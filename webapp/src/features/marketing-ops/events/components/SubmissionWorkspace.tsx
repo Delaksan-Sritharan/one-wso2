@@ -95,6 +95,7 @@ import { issuesByField } from "../lib/issueGroups";
 import { ChangeListButton } from "./ChangeList";
 import FillDialog, { type FillTarget } from "./FillDialog";
 import TitleDialog from "./TitleDialog";
+import PushPanel from "./PushPanel";
 import {
   CampaignUrlField,
   SdrOwnerField,
@@ -1035,6 +1036,11 @@ function Workspace({
         )}
       </WorkspaceHead>
 
+      {/* Approved means on its way to Salesforce: how that is going. */}
+      {(status === "Approved" || status === "Imported") && (
+        <PushPanel id={id} approved={status === "Approved"} />
+      )}
+
       {/* The campaign, checked the moment the list opens rather than at Submit: machine
           review refuses a list without a campaign ID, and this is where it is fixed. */}
       {editable &&
@@ -1819,21 +1825,29 @@ const SECTION = {
   mb: 0.5,
 } as const;
 
-/** The Review steps, in the order they run. The last five are the server's checks and
+/** The Review steps, in the order they run. The last six are the server's checks and
  *  share its keys; their labels match the server's so nothing changes when results land. */
 const REVIEW_STEPS: Omit<ReviewStep, "state">[] = [
   { key: "grid", label: "Every cell matches the template" },
   { key: "save", label: "Your latest changes are saved" },
-  { key: "rows", label: "Every row has a name, a valid email and confirmed opt-in" },
+  { key: "rows", label: "Every row has a name, a company, a valid email and confirmed opt-in" },
   { key: "duplicates", label: "No one is listed twice" },
   { key: "sdr", label: "An SDR owner is set" },
   { key: "titles", label: "Job titles are in English" },
   { key: "campaign", label: "The campaign exists in Salesforce" },
+  { key: "statuses", label: "The campaign has a member status for each lead type" },
 ];
 
 /** Fields whose problems make a row unusable — the server's invariants (invariants.check).
  *  A duplicate is not among them: that one an admin may judge. */
-const UNUSABLE_FIELDS = new Set<string>([SPECIAL.firstName, SPECIAL.lastName, SPECIAL.email, SPECIAL.optInStatus]);
+const UNUSABLE_FIELDS = new Set<string>([
+  SPECIAL.firstName,
+  SPECIAL.lastName,
+  SPECIAL.email,
+  SPECIAL.optInStatus,
+  // Salesforce refuses a new lead without one, and an admin can't fill it in either.
+  "company_name",
+]);
 
 /** The grid's problems, one line per distinct message, with the rows that have it.
  *

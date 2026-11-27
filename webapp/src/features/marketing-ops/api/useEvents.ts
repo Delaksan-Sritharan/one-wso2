@@ -51,6 +51,7 @@ import type {
   NotificationSettingsOut,
   Payload,
   PicklistSyncStatus,
+  PushResult,
   ReferenceResponse,
   ReviewResult,
   SubmissionFull,
@@ -74,6 +75,7 @@ const KEY = {
   geography: ["marketing-ops", "events", "geography"] as const,
   picklists: ["marketing-ops", "events", "picklists"] as const,
   flaggedTitles: (q: string) => ["marketing-ops", "events", "flagged-titles", q] as const,
+  push: (id: string, admin: boolean) => ["marketing-ops", "events", "push", id, admin] as const,
   queue: ["marketing-ops", "events", "review", "queue"] as const,
   reviewSubmission: (id: string) => ["marketing-ops", "events", "review", id] as const,
   reviewComments: (id: string) => ["marketing-ops", "events", "review", "comments", id] as const,
@@ -646,6 +648,49 @@ export function useMarkImported() {
     mutationFn: async (id: string) =>
       authedPost<{ ok: boolean }>(urls.eventsReviewImported(id), await getAccessToken(), {}),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["marketing-ops", "events"] }),
+  });
+}
+
+// How pushing a list to Salesforce went. Polled while a push runs — and, for a list just
+// approved, until the push has started — so the screen follows it without a reload.
+export function usePushResult(id: string | null, { admin, approved }: { admin: boolean; approved: boolean }) {
+  const { getAccessToken, ready } = useBase();
+  return useQuery<PushResult>({
+    queryKey: KEY.push(id ?? "", admin),
+    enabled: ready && Boolean(id),
+    queryFn: async () =>
+      authedGet<PushResult>(
+        admin ? urls.eventsReviewPush(id!) : urls.eventsSubmissionPush(id!),
+        await getAccessToken(),
+      ),
+    refetchInterval: (q) => {
+      const s = q.state.data?.status;
+      return s === "pushing" || (approved && !s) ? 3000 : false;
+    },
+    refetchOnMount: true,
+    retry: httpRetry,
+  });
+}
+
+// Retry: push the approved list again. The push runs after the response; the result
+// query above follows it.
+export function useRetryPush(admin: boolean) {
+  const { getAccessToken } = useBase();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) =>
+      authedPost<PushResult>(
+        admin ? urls.eventsReviewPush(id) : urls.eventsSubmissionPush(id),
+        await getAccessToken(),
+        {},
+      ),
+    onSuccess: (_data, id) => {
+      // Shown as pushing at once; the poll takes over from here.
+      qc.setQueryData<PushResult>(KEY.push(id, admin), (old) =>
+        old ? { ...old, status: "pushing", error: null } : old,
+      );
+      return qc.invalidateQueries({ queryKey: KEY.push(id, admin) });
+    },
   });
 }
 

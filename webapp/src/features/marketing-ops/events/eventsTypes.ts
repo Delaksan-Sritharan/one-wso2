@@ -75,9 +75,12 @@ export interface MemberStatus {
   score: number;
   sort_order?: number;
   enabled: boolean;
+  /** The Salesforce campaign member status this lead type's leads are added to the
+   *  campaign as, e.g. "Booth Scan"; null until an admin sets it. */
+  sf_member_status?: string | null;
 }
 
-export type MemberStatusInput = Pick<MemberStatus, "name" | "score" | "enabled">;
+export type MemberStatusInput = Pick<MemberStatus, "name" | "score" | "enabled" | "sf_member_status">;
 
 export type Status = "Draft" | "Submitted" | "ChangesRequested" | "Approved" | "Imported";
 
@@ -180,6 +183,35 @@ export interface GeographyStatus {
   countries_with_states: { country: string; states: number }[];
   stale: boolean;
   refresh_hours: number;
+}
+
+/** A lead the last push couldn't put in Salesforce, and why. */
+export interface PushFailure {
+  email: string;
+  /** The lead type it was pushed as. */
+  tab: string;
+  /** Its row in that tab, counting from 1. */
+  row_number: number;
+  error: string;
+}
+
+/** How pushing a list to Salesforce went. */
+export interface PushResult {
+  /** null: not pushed yet. "partial": some leads failed (Retry). "failed": the push
+   *  couldn't run at all; `error` says why. */
+  status: "pushing" | "pushed" | "partial" | "failed" | null;
+  started_at: string | null;
+  finished_at: string | null;
+  /** Counts: leads, leads_created, leads_found, members_added, members_updated, failed,
+   *  merged (a second row for the same email), and owner_found (whether the SDR owner
+   *  is a Salesforce user, so new leads got them as owner). */
+  summary: Partial<Record<
+    "leads" | "leads_created" | "leads_found" | "members_added" | "members_updated" | "failed" | "merged",
+    number
+  >> & { owner_found?: boolean };
+  error: string | null;
+  /** The leads that failed, at most 200. */
+  failed: PushFailure[];
 }
 
 /** A stored job title the check took as not English, for an admin to correct. */

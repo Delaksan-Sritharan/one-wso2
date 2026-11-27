@@ -1,0 +1,119 @@
+// Copyright (c) 2026 WSO2 LLC. (https://www.wso2.com).
+//
+// WSO2 LLC. licenses this file to you under the Apache License,
+// Version 2.0 (the "License"); you may not use this file except
+// in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing,
+// software distributed under the License is distributed on an
+// "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+// KIND, either express or implied.  See the License for the
+// specific language governing permissions and limitations
+// under the License.
+
+// An approved list on its way to Salesforce: sending, done, or what went wrong.
+//
+// The push runs on the server once the list is approved — every lead found or created,
+// then added to the event's campaign (or its membership updated). This shows how it
+// went, and offers Retry when some leads failed or Salesforce couldn't be reached.
+// Retry is safe: what is already in Salesforce is found, not added twice.
+
+import { Alert, Box, Button, CircularProgress, Stack, Typography } from "@wso2/oxygen-ui";
+import { RefreshCwIcon } from "@wso2/oxygen-ui-icons-react";
+import { usePushResult, useRetryPush } from "../../api/useEvents";
+import { describeEventsError } from "../lib/serverError";
+import { plural, pushSummary } from "../lib/push";
+import { quietBtn } from "./eventsStyles";
+
+export default function PushPanel({
+  id,
+  approved,
+  admin = false,
+}: {
+  id: string;
+  /** The list is approved and not yet fully pushed: a push is due, so wait for it. */
+  approved: boolean;
+  /** The admin's view (review routes) rather than the list owner's. */
+  admin?: boolean;
+}) {
+  const push = usePushResult(id, { admin, approved });
+  const retry = useRetryPush(admin);
+  const r = push.data;
+
+  if (push.isError) {
+    return (
+      <Alert severity="error" sx={{ mt: 2, fontSize: 13 }}>
+        Couldn't load how the push to Salesforce went. {describeEventsError(push.error)}
+      </Alert>
+    );
+  }
+  if (!r) return null;
+  // An imported list from before the push existed: nothing to say.
+  if (!r.status && !approved) return null;
+
+  const retryButton = (
+    <Button
+      size="small"
+      sx={quietBtn}
+      disabled={retry.isPending}
+      startIcon={retry.isPending ? <CircularProgress size={14} /> : <RefreshCwIcon size={15} />}
+      onClick={() => retry.mutate(id)}
+    >
+      Retry
+    </Button>
+  );
+
+  if (!r.status || r.status === "pushing") {
+    return (
+      <Stack direction="row" spacing={1} sx={{ alignItems: "center", mt: 2 }} role="status">
+        <CircularProgress size={16} />
+        <Typography sx={{ fontSize: 13 }}>Sending the leads to Salesforce…</Typography>
+      </Stack>
+    );
+  }
+
+  const ownerNote =
+    r.summary.owner_found === false && (r.summary.leads_created ?? 0) > 0
+      ? " The SDR owner isn't a Salesforce user, so new leads kept Salesforce's default owner."
+      : "";
+
+  return (
+    <Box sx={{ mt: 2 }}>
+      {r.status === "pushed" && (
+        <Alert severity="success" sx={{ fontSize: 13 }}>
+          <b>In Salesforce.</b> {pushSummary(r.summary)}
+          {ownerNote}
+        </Alert>
+      )}
+      {r.status === "partial" && (
+        <Alert severity="warning" sx={{ fontSize: 13 }} action={retryButton}>
+          <b>{plural(r.summary.failed ?? r.failed.length, "lead")} didn't go into Salesforce.</b>{" "}
+          {pushSummary(r.summary)}
+          {ownerNote}
+        </Alert>
+      )}
+      {r.status === "failed" && (
+        <Alert severity="error" sx={{ fontSize: 13 }} action={retryButton}>
+          <b>The list couldn't be sent to Salesforce.</b> {r.error}
+        </Alert>
+      )}
+      {retry.isError && (
+        <Alert severity="error" sx={{ fontSize: 12.5, mt: 1 }}>
+          {describeEventsError(retry.error)}
+        </Alert>
+      )}
+      {r.failed.length > 0 && (
+        <Box component="ul" aria-label="Leads that failed" sx={{ m: 0, mt: 1, pl: 2.5 }}>
+          {r.failed.map((f) => (
+            <Typography component="li" key={f.email} sx={{ fontSize: 12.5, mb: 0.25 }}>
+              <b>{f.tab}</b> · row {f.row_number} · {f.email} — {f.error}
+            </Typography>
+          ))}
+        </Box>
+      )}
+    </Box>
+  );
+}

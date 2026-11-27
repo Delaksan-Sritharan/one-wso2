@@ -58,6 +58,7 @@ import {
 } from "../../api/useEvents";
 import type { Status, SubmissionSummary, Tab } from "../eventsTypes";
 import AttendeeGrid from "./AttendeeGrid";
+import PushPanel from "./PushPanel";
 import { fromPayloadReadOnly } from "../rules/model";
 import type { EventsConfig } from "../rules/schema";
 import {
@@ -366,6 +367,9 @@ export function ReviewDetail({ id, onBack }: { id: string; onBack: () => void })
           </Button>
         )}
       </WorkspaceHead>
+
+      {/* An approved list goes to Salesforce on its own; this is how that went. */}
+      {released && <PushPanel id={id} approved={approved} admin />}
 
       {error && (
         <Alert severity="error" sx={{ mb: 2, fontSize: 13 }}>

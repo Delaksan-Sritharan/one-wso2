@@ -1,0 +1,83 @@
+// Copyright (c) 2026 WSO2 LLC. (https://www.wso2.com).
+//
+// WSO2 LLC. licenses this file to you under the Apache License,
+// Version 2.0 (the "License"); you may not use this file except
+// in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing,
+// software distributed under the License is distributed on an
+// "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+// KIND, either express or implied.  See the License for the
+// specific language governing permissions and limitations
+// under the License.
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import type { PushResult } from "../eventsTypes";
+
+let result: PushResult | undefined;
+const retry = vi.fn();
+const polled: { approved?: boolean }[] = [];
+vi.mock("../../api/useEvents", () => ({
+  usePushResult: (_id: string, opts: { approved: boolean }) => {
+    polled.push(opts);
+    return { data: result, isError: false };
+  },
+  useRetryPush: () => ({ mutate: retry, isPending: false, isError: false }),
+}));
+
+const { default: PushPanel } = await import("./PushPanel");
+
+const base: PushResult = { status: null, started_at: null, finished_at: null, summary: {}, error: null, failed: [] };
+
+beforeEach(() => {
+  retry.mockReset();
+  polled.length = 0;
+});
+
+describe("PushPanel", () => {
+  it("waits for the push of a list just approved", () => {
+    result = base;
+    render(<PushPanel id="s1" approved />);
+    expect(screen.getByRole("status").textContent).toMatch(/Sending the leads to Salesforce/);
+    expect(polled[0].approved).toBe(true);
+  });
+
+  it("says nothing for a list imported before the push existed", () => {
+    result = base;
+    const { container } = render(<PushPanel id="s1" approved={false} />);
+    expect(container.textContent).toBe("");
+  });
+
+  it("lists the leads that failed and retries the push", () => {
+    result = {
+      ...base,
+      status: "partial",
+      summary: { leads_created: 1, members_added: 1, failed: 1 },
+      failed: [{ email: "bad@example.com", tab: "Booth", row_number: 2, error: "Company: required" }],
+    };
+    render(<PushPanel id="s1" approved />);
+    expect(screen.getByText(/1 lead didn't go into Salesforce/)).toBeTruthy();
+    expect(screen.getByRole("list", { name: "Leads that failed" }).textContent).toContain(
+      "row 2 · bad@example.com — Company: required",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(retry).toHaveBeenCalledWith("s1");
+  });
+
+  it("says why a push couldn't run", () => {
+    result = { ...base, status: "failed", error: "Couldn't reach Salesforce." };
+    render(<PushPanel id="s1" approved />);
+    expect(screen.getByText(/couldn't be sent to Salesforce/).textContent).toBeTruthy();
+    expect(screen.getByText(/Couldn't reach Salesforce\./)).toBeTruthy();
+  });
+
+  it("notes when new leads couldn't be given to the SDR owner", () => {
+    result = { ...base, status: "pushed", summary: { leads_created: 3, members_added: 3, owner_found: false } };
+    render(<PushPanel id="s1" approved={false} />);
+    expect(screen.getByText(/kept Salesforce's default owner/)).toBeTruthy();
+  });
+});
