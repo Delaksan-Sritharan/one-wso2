@@ -85,7 +85,7 @@ import {
   type Model,
 } from "../rules/model";
 import { buildRequest } from "../rules/suggest";
-import { distinctTitles, titleKey } from "../rules/titles";
+import { TITLE_FIELD, distinctTitles, titleKey } from "../rules/titles";
 import { buildReport, type Report } from "../rules/report";
 import { SPECIAL, labelOf, liveStatuses, picklistOf, type EventsConfig, type Field } from "../rules/schema";
 import { columnsFor } from "../rules/columns";
@@ -489,7 +489,10 @@ function Workspace({
   const askedTitles = useRef(new Set<string>());
   const askForTitles = useCallback(
     async (current: Model) => {
-      const titles = distinctTitles(current.tabs).filter((t) => !askedTitles.current.has(titleKey(t)));
+      // A title the uploader wrote is taken as written: not asked about.
+      const titles = distinctTitles(current.tabs).filter(
+        (t) => !askedTitles.current.has(titleKey(t)) && !current.ownTitles?.has(titleKey(t)),
+      );
       if (!titles.length || askingTitles.current) return;
       askingTitles.current = true;
       setCheckingTitles(true);
@@ -731,9 +734,9 @@ function Workspace({
 
   /** One job title answered on every row that holds it — one undo step per answer. */
   const onAnswerTitle = useCallback(
-    (key: string, answer: string) => {
+    (key: string, answer: string, own: boolean) => {
       if (!model) return;
-      apply(answerTitle(model, key, answer, ref, config));
+      apply(answerTitle(model, key, answer, ref, config, own));
     },
     [model, ref, config, apply],
   );
@@ -1038,7 +1041,7 @@ function Workspace({
 
       {/* Approved means on its way to Salesforce: how that is going. */}
       {(status === "Approved" || status === "Imported") && (
-        <PushPanel id={id} approved={status === "Approved"} />
+        <PushPanel id={id} approved={status === "Approved"} eventName={submission.event_name} />
       )}
 
       {/* The campaign, checked the moment the list opens rather than at Submit: machine
@@ -1847,6 +1850,9 @@ const UNUSABLE_FIELDS = new Set<string>([
   SPECIAL.optInStatus,
   // Salesforce refuses a new lead without one, and an admin can't fill it in either.
   "company_name",
+  // A title not in English is the uploader's to fix — writing their own when the check is
+  // wrong — not an admin's (the server refuses it at /escalate too).
+  TITLE_FIELD,
 ]);
 
 /** The grid's problems, one line per distinct message, with the rows that have it.

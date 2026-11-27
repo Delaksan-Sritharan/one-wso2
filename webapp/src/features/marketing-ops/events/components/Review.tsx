@@ -369,7 +369,7 @@ export function ReviewDetail({ id, onBack }: { id: string; onBack: () => void })
       </WorkspaceHead>
 
       {/* An approved list goes to Salesforce on its own; this is how that went. */}
-      {released && <PushPanel id={id} approved={approved} admin />}
+      {released && <PushPanel id={id} approved={approved} admin eventName={sub.event_name} />}
 
       {error && (
         <Alert severity="error" sx={{ mb: 2, fontSize: 13 }}>

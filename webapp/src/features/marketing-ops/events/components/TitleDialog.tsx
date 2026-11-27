@@ -54,7 +54,8 @@ export default function TitleDialog({
   /** What is still unanswered, live — an answered title drops out, which is how the
    *  dialog moves on. */
   pending: PendingTitle[];
-  onAnswer: (key: string, answer: string) => void;
+  /** `own`: the uploader wrote it, so it is taken as written. */
+  onAnswer: (key: string, answer: string, own: boolean) => void;
   onClose: () => void;
 }) {
   // Skipping moves past a title without answering it; it comes round again at the end.
@@ -70,9 +71,9 @@ export default function TitleDialog({
   ];
   const current = order[0];
 
-  const answer = (value: string) => {
+  const answer = (value: string, written = false) => {
     if (!current) return;
-    onAnswer(current.key, value);
+    onAnswer(current.key, value, written);
     setSkipped((s) => s.filter((k) => k !== current.key));
     setCustom(null);
     setAnswered((n) => n + 1);
@@ -152,7 +153,7 @@ export default function TitleDialog({
                   onChange={(e) => setCustom(e.target.value)}
                   inputProps={{ "aria-label": "Your own English title" }}
                   onKeyDown={(e) => {
-                    if (e.key === "Enter" && own && !ownError) answer(own);
+                    if (e.key === "Enter" && own && !ownError) answer(own, true);
                   }}
                   error={!!ownError}
                   helperText={ownError || " "}
@@ -172,7 +173,7 @@ export default function TitleDialog({
             <Button sx={quietBtn} onClick={() => setCustom(null)}>
               Back
             </Button>
-            <Button variant="contained" sx={primaryBtn} disabled={!own || !!ownError} onClick={() => answer(own)}>
+            <Button variant="contained" sx={primaryBtn} disabled={!own || !!ownError} onClick={() => answer(own, true)}>
               Use this title
             </Button>
           </>

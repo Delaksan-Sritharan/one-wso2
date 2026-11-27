@@ -20,6 +20,7 @@ import type { PushResult } from "../eventsTypes";
 
 let result: PushResult | undefined;
 const retry = vi.fn();
+const download = vi.fn();
 const polled: { approved?: boolean }[] = [];
 vi.mock("../../api/useEvents", () => ({
   usePushResult: (_id: string, opts: { approved: boolean }) => {
@@ -27,6 +28,7 @@ vi.mock("../../api/useEvents", () => ({
     return { data: result, isError: false };
   },
   useRetryPush: () => ({ mutate: retry, isPending: false, isError: false }),
+  useDownloadFailedLeads: () => ({ mutate: download, isPending: false, isError: false }),
 }));
 
 const { default: PushPanel } = await import("./PushPanel");
@@ -35,6 +37,7 @@ const base: PushResult = { status: null, started_at: null, finished_at: null, su
 
 beforeEach(() => {
   retry.mockReset();
+  download.mockReset();
   polled.length = 0;
 });
 
@@ -59,13 +62,15 @@ describe("PushPanel", () => {
       summary: { leads_created: 1, members_added: 1, failed: 1 },
       failed: [{ email: "bad@example.com", tab: "Booth", row_number: 2, error: "Company: required" }],
     };
-    render(<PushPanel id="s1" approved />);
+    render(<PushPanel id="s1" approved eventName="Example Summit" />);
     expect(screen.getByText(/1 lead didn't go into Salesforce/)).toBeTruthy();
     expect(screen.getByRole("list", { name: "Leads that failed" }).textContent).toContain(
       "row 2 · bad@example.com — Company: required",
     );
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(retry).toHaveBeenCalledWith("s1");
+    fireEvent.click(screen.getByRole("button", { name: "Download" }));
+    expect(download).toHaveBeenCalledWith({ id: "s1", filename: "Example Summit - not in Salesforce.csv" });
   });
 
   it("says why a push couldn't run", () => {

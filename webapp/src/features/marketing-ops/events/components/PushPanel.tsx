@@ -22,8 +22,8 @@
 // Retry is safe: what is already in Salesforce is found, not added twice.
 
 import { Alert, Box, Button, CircularProgress, Stack, Typography } from "@wso2/oxygen-ui";
-import { RefreshCwIcon } from "@wso2/oxygen-ui-icons-react";
-import { usePushResult, useRetryPush } from "../../api/useEvents";
+import { Download, RefreshCwIcon } from "@wso2/oxygen-ui-icons-react";
+import { useDownloadFailedLeads, usePushResult, useRetryPush } from "../../api/useEvents";
 import { describeEventsError } from "../lib/serverError";
 import { plural, pushSummary } from "../lib/push";
 import { quietBtn } from "./eventsStyles";
@@ -32,8 +32,11 @@ export default function PushPanel({
   id,
   approved,
   admin = false,
+  eventName = "",
 }: {
   id: string;
+  /** For the downloaded file's name. */
+  eventName?: string;
   /** The list is approved and not yet fully pushed: a push is due, so wait for it. */
   approved: boolean;
   /** The admin's view (review routes) rather than the list owner's. */
@@ -41,6 +44,7 @@ export default function PushPanel({
 }) {
   const push = usePushResult(id, { admin, approved });
   const retry = useRetryPush(admin);
+  const download = useDownloadFailedLeads(admin);
   const r = push.data;
 
   if (push.isError) {
@@ -64,6 +68,26 @@ export default function PushPanel({
     >
       Retry
     </Button>
+  );
+  // The refused leads as a file, with the reason for each — to collect what's missing
+  // separately and send them again in a new list.
+  const actions = (
+    <Stack direction="row" spacing={0.5}>
+      {r && r.failed.length > 0 && (
+        <Button
+          size="small"
+          sx={quietBtn}
+          disabled={download.isPending}
+          startIcon={download.isPending ? <CircularProgress size={14} /> : <Download size={15} />}
+          onClick={() =>
+            download.mutate({ id, filename: `${eventName || "event"} - not in Salesforce.csv` })
+          }
+        >
+          Download
+        </Button>
+      )}
+      {retryButton}
+    </Stack>
   );
 
   if (!r.status || r.status === "pushing") {
@@ -89,7 +113,7 @@ export default function PushPanel({
         </Alert>
       )}
       {r.status === "partial" && (
-        <Alert severity="warning" sx={{ fontSize: 13 }} action={retryButton}>
+        <Alert severity="warning" sx={{ fontSize: 13 }} action={actions}>
           <b>{plural(r.summary.failed ?? r.failed.length, "lead")} didn't go into Salesforce.</b>{" "}
           {pushSummary(r.summary)}
           {ownerNote}
@@ -98,6 +122,11 @@ export default function PushPanel({
       {r.status === "failed" && (
         <Alert severity="error" sx={{ fontSize: 13 }} action={retryButton}>
           <b>The list couldn't be sent to Salesforce.</b> {r.error}
+        </Alert>
+      )}
+      {download.isError && (
+        <Alert severity="error" sx={{ fontSize: 12.5, mt: 1 }}>
+          Couldn't download the leads. {describeEventsError(download.error)}
         </Alert>
       )}
       {retry.isError && (

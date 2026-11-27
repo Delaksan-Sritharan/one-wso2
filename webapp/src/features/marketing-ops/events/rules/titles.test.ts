@@ -156,3 +156,32 @@ describe("titleIssue", () => {
     expect(titleIssue("Constructor", own)?.code).toBe(NOT_ENGLISH);
   });
 });
+
+describe("a title the uploader wrote", () => {
+  it("is taken as written: not flagged again, and kept through a save and reload", () => {
+    const written = answerTitle(load(["Directeur Technique"]), "directeur technique",
+                                "Director Técnico", ref, config, true);
+    // Even if the check later says the written title isn't English, it stays as written.
+    const checked = applyTranslations(
+      written, [{ key: "director técnico", english: "Technical Director", language: "Spanish" }], ref, config);
+    expect(checked.tabs.Booth[0].data.job_title).toBe("Director Técnico");
+    expect(titleIssues(checked)).toEqual([undefined]);
+
+    const payload = toPayload(checked);
+    expect(payload.own_titles).toEqual(["director técnico"]);
+    const reloaded = applyTranslations(
+      fromPayload(payload, event, ref, config),
+      [{ key: "director técnico", english: "Technical Director", language: "Spanish" }], ref, config);
+    expect(titleIssues(reloaded)).toEqual([undefined]);
+  });
+
+  it("is still refused when it is the flagged title typed back", () => {
+    const base = load(["Directeur Technique"]);
+    expect(answerTitle(base, "directeur technique", "Directeur Technique", ref, config, true)).toBe(base);
+  });
+
+  it("only counts when written: taking the suggestion records nothing", () => {
+    const m = answerTitle(load(["Directeur Technique"]), "directeur technique", "Technical Director", ref, config);
+    expect(toPayload(m).own_titles).toBeUndefined();
+  });
+});

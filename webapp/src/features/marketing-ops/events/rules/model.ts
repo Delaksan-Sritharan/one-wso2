@@ -68,6 +68,10 @@ export interface Model {
   /** Job titles that are not in English, by titleKey, as the server answered. Held like
    *  `suggestions`: asked once per session, re-attached on every revalidation. */
   translations: Record<string, Translation>
+  /** Titles the uploader wrote themselves ("Write my own"), by titleKey. Taken as
+   *  written: never flagged or asked about again on this list. Stored with the list
+   *  (`own_titles`), where automatic review reads it too. */
+  ownTitles?: Set<string>
 }
 
 export interface Payload {
@@ -81,6 +85,8 @@ export interface Payload {
    *  `from` is precisely what the cell used to hold. Keyed by row POSITION for the same
    *  reason `dismissed` is: ids are session-local. */
   changes?: StoredChange[]
+  /** See Model.ownTitles. */
+  own_titles?: string[]
 }
 
 /** One cell someone changed, as stored. */
@@ -254,7 +260,10 @@ export function applyTranslations(model: Model, answers: {
   if (!answers.length) return model
   const translations = { ...model.translations }
   for (const a of answers) {
-    if (a.english) translations[a.key] = { english: a.english, language: a.language ?? null }
+    // A title the uploader wrote is taken as written, whatever the answer says.
+    if (a.english && !model.ownTitles?.has(a.key)) {
+      translations[a.key] = { english: a.english, language: a.language ?? null }
+    }
   }
   return revalidate({ ...model, translations }, ref, config)
 }
@@ -298,12 +307,23 @@ export function accept(model: Model, cells: { tab: Tab; rowId: string; field: Fi
  *  "Directeur Technique" are one question, not two.
  *
  *  There is no keeping it: an empty answer, or the same title typed back in another
- *  case or spacing, changes nothing and the title stays flagged. */
+ *  case or spacing, changes nothing and the title stays flagged.
+ *
+ *  `own`: the uploader wrote it ("Write my own"). It is then taken as written — never
+ *  flagged or asked about again on this list — which is the way out when the check is
+ *  wrong about a title. */
 export function answerTitle(model: Model, key: string, answer: string,
-                            ref: Reference, config: EventsConfig): Model {
+                            ref: Reference, config: EventsConfig, own = false): Model {
   const value = answer.trim()
   if (!value || titleKey(value) === key) return model
-  return revalidate(retitle(model, key, value), ref, config)
+  let next = retitle(model, key, value)
+  if (own) {
+    const written = titleKey(value)
+    const translations = { ...next.translations }
+    delete translations[written]
+    next = { ...next, translations, ownTitles: new Set([...(model.ownTitles ?? []), written]) }
+  }
+  return revalidate(next, ref, config)
 }
 
 /** Every row whose title has this key, set to `value`. Not revalidated. */
@@ -520,13 +540,16 @@ export function toPayload(model: Model): Payload {
     dismissed: [...model.dismissed],
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     changes: changesOf(model).map(({ rowId, who, ...stored }) => stored),
+    ...(model.ownTitles?.size ? { own_titles: [...model.ownTitles] } : {}),
   }
 }
 
 export function fromPayload(payload: Payload | undefined, event: EventContext,
                             ref: Reference, config: EventsConfig): Model {
-  return build(payload?.tabs ?? {}, event, ref, config, new Set(payload?.dismissed ?? []),
-               {}, payload?.changes ?? [])
+  const model = build(payload?.tabs ?? {}, event, ref, config, new Set(payload?.dismissed ?? []),
+                      {}, payload?.changes ?? [])
+  const own = (payload?.own_titles ?? []).map(titleKey).filter(Boolean)
+  return own.length ? { ...model, ownTitles: new Set(own) } : model
 }
 
 /** Shape stored rows into grid rows and run NOTHING over them.

@@ -694,6 +694,20 @@ export function useRetryPush(admin: boolean) {
   });
 }
 
+// Download the leads the last push couldn't put in Salesforce, with the reason for each,
+// so the uploader can collect what's missing and send them again in a new list.
+export function useDownloadFailedLeads(admin: boolean) {
+  const { getAccessToken } = useBase();
+  return useMutation({
+    mutationFn: async ({ id, filename }: { id: string; filename: string }) =>
+      downloadAuthed(
+        admin ? urls.eventsReviewPushFailed(id) : urls.eventsSubmissionPushFailed(id),
+        await getAccessToken(),
+        filename,
+      ),
+  });
+}
+
 // Clear a finished list out of the queue. The server refuses anything still with its
 // submitter — only Approved and Imported can be removed this way.
 export function useRemoveFromQueue() {
