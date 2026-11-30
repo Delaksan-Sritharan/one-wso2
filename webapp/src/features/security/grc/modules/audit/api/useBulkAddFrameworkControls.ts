@@ -30,7 +30,9 @@ interface BulkAddPayload {
 /**
  * Adds many controls to a framework in one request. The server validates every
  * row first and rejects the whole file (422, row-numbered message) if any row
- * is invalid or duplicates a control already in the framework.
+ * is invalid or reuses an existing control number with different details. A row
+ * identical to an existing control is skipped (counted in `skipped`), so the
+ * same file can be uploaded again after a part-way failure (409).
  */
 export function useBulkAddFrameworkControls() {
   const authFetch = useAuthApiClient();

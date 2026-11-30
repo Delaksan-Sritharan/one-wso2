@@ -297,7 +297,15 @@ function CsvUpload({ frameworkId, existingCount, onCancel, onDone }: FormProps &
   const confirm = () => {
     bulk.mutate(
       { frameworkId, controls: rows },
-      { onSuccess: (data) => onDone(`${data.total} control${data.total === 1 ? "" : "s"} added from ${fileName}.`) },
+      {
+        onSuccess: (data) => {
+          const skipped = data.skipped ?? 0;
+          onDone(
+            `${data.total} control${data.total === 1 ? "" : "s"} added from ${fileName}.` +
+              (skipped > 0 ? ` ${skipped} already in this framework, skipped.` : ""),
+          );
+        },
+      },
     );
   };
 
@@ -309,8 +317,9 @@ function CsvUpload({ frameworkId, existingCount, onCancel, onDone }: FormProps &
       <Typography variant="body2" color="text.secondary">
         Required columns: control_number, description. Optional: evidence_requirement, requirement_type (DESIGN or OE),
         control_type (CONFIG or NON_CONFIG), scope (COMMON or PRODUCT_SPECIFIC). Controls are added to the {existingCount}{" "}
-        already in this framework, up to {MAX_CSV_CONTROLS} per file. A control number that already exists, or any invalid row,
-        rejects the whole file.
+        already in this framework, up to {MAX_CSV_CONTROLS} per file. A control already in the framework with identical details is
+        skipped, so a file can be uploaded again after a failed upload. A control number that exists with different details,
+        or any invalid row, rejects the whole file.
       </Typography>
       <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
         <input ref={fileRef} type="file" accept=".csv,text/csv" hidden onChange={(e) => void handleFile(e)} />
