@@ -31,7 +31,7 @@ import {
 import { ArrowLeft } from "@wso2/oxygen-ui-icons-react";
 import { STATUS_LABEL, type Status } from "../eventsTypes";
 import { useCampaignCheck } from "../../api/useEvents";
-import { campaignUrlHint } from "../lib/campaignUrl";
+import { campaignLeadTypes, campaignUrlHint, type LeadTypeFit } from "../lib/campaignUrl";
 import { sdrOwnerHint } from "../lib/sdrOwner";
 import { campaignIdFrom } from "../rules/validate";
 import { fieldHint, fieldInput, primaryBtn, quietBtn, STATUS_STYLE } from "./eventsStyles";
@@ -114,6 +114,7 @@ export function CampaignUrlField({
   const campaignId = campaignIdFrom(value);
   const check = useCampaignCheck(campaignId);
   const hint = campaignUrlHint(value, { checking: check.isFetching, check: check.data });
+  const fit = campaignId && !check.isFetching ? campaignLeadTypes(check.data) : null;
   return (
     <>
       <TextField
@@ -136,7 +137,48 @@ export function CampaignUrlField({
       >
         {hint.text}
       </Typography>
+      {fit && <CampaignLeadTypes types={fit.types} warning={fit.warning} />}
     </>
+  );
+}
+
+/** Which lead types the campaign takes, as soon as the link is in: a list whose type it
+ *  can't take stops at Review, so it is said here, before anything is uploaded. */
+function CampaignLeadTypes({ types, warning }: { types: LeadTypeFit[]; warning?: string }) {
+  return (
+    <Box sx={{ mt: 0.75 }}>
+      <Box
+        role="list"
+        aria-label="Lead types this campaign takes"
+        sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 0.5 }}
+      >
+        <Typography component="span" sx={{ fontSize: 11.5, color: "text.secondary", mr: 0.5 }}>
+          Takes
+        </Typography>
+        {types.map((t) => (
+          <Tooltip key={t.name} title={t.why ?? ""} disableHoverListener={!t.why}>
+            <Chip
+              role="listitem"
+              size="small"
+              variant="outlined"
+              color={t.supported ? "success" : "default"}
+              label={t.name}
+              aria-label={t.supported ? `${t.name}: yes` : `${t.name}: no. ${t.why}`}
+              sx={{
+                height: 20,
+                fontSize: 11,
+                ...(t.supported ? {} : { color: "text.disabled", textDecoration: "line-through" }),
+              }}
+            />
+          </Tooltip>
+        ))}
+      </Box>
+      {warning && (
+        <Typography sx={{ ...fieldHint, color: "warning.main" }} role="alert">
+          {warning}
+        </Typography>
+      )}
+    </Box>
   );
 }
 

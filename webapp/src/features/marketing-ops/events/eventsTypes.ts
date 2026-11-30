@@ -166,6 +166,17 @@ export interface CampaignInfo {
 export interface CampaignCheck {
   result: "found" | "not_found" | "unavailable";
   campaign?: CampaignInfo | null;
+  /** Each enabled lead type and whether the campaign takes it; null when the campaign
+   *  wasn't found or its member statuses couldn't be read. */
+  lead_types?: CampaignLeadType[] | null;
+}
+
+/** A lead type the campaign can take: the type has a Salesforce member status in
+ *  Settings, and the campaign has that status. */
+export interface CampaignLeadType {
+  name: string;
+  sf_member_status?: string | null;
+  supported: boolean;
 }
 
 /** How fresh the country and state lists are — a copy of Salesforce's, refreshed when

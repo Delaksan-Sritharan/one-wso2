@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import type { CampaignCheck } from "../eventsTypes";
+import type { CampaignCheck, CampaignLeadType } from "../eventsTypes";
 import { campaignIdFrom } from "../rules/validate";
 
 /** What Salesforce said about the campaign, as far as the field knows. */
@@ -60,5 +60,43 @@ export function campaignUrlHint(url: string, lookup?: CampaignLookup): { tone: H
   return {
     tone: "plain",
     text: `Campaign ID ${id}. Couldn’t check Salesforce just now — it’s checked again when you submit.`,
+  };
+}
+
+/** One lead type as the campaign field shows it: whether this campaign takes it and, if
+ *  not, why. */
+export interface LeadTypeFit {
+  name: string;
+  supported: boolean;
+  why?: string;
+}
+
+/** Which lead types the campaign takes — leads go in with the member status Settings
+ *  gives their type, and only if the campaign has it. Null when that isn't known (no
+ *  campaign found, or its statuses couldn't be read): Review asks again at Submit. */
+export function campaignLeadTypes(check?: CampaignCheck): {
+  types: LeadTypeFit[];
+  /** Said when the campaign takes none of them. */
+  warning?: string;
+} | null {
+  if (check?.result !== "found" || !check.lead_types?.length) return null;
+  const types = check.lead_types.map((t: CampaignLeadType) => ({
+    name: t.name,
+    supported: t.supported,
+    why: t.supported
+      ? undefined
+      : t.sf_member_status
+        ? `The campaign has no “${t.sf_member_status}” member status.`
+        : "No Salesforce member status is set for this lead type yet (Settings → Events).",
+  }));
+  if (types.some((t) => t.supported)) return { types };
+  const wanted = check.lead_types.map((t) => t.sf_member_status).filter((s): s is string => Boolean(s));
+  return {
+    types,
+    warning: wanted.length
+      ? `This campaign can’t take any lead type: it has none of the member statuses ${wanted
+          .map((s) => `“${s}”`)
+          .join(", ")}. Ask the campaign’s owner to add the ones you need in Salesforce.`
+      : "No lead type has a Salesforce member status yet. An admin sets them in Settings → Events.",
   };
 }

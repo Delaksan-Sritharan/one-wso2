@@ -15,7 +15,8 @@
 // under the License.
 
 import { describe, expect, it } from "vitest";
-import { campaignUrlHint } from "./campaignUrl";
+import { campaignLeadTypes, campaignUrlHint } from "./campaignUrl";
+import type { CampaignCheck } from "../eventsTypes";
 
 const URL = "https://wso2.lightning.force.com/lightning/r/Campaign/701VM00000wKhfJYAS/view";
 
@@ -52,5 +53,47 @@ describe("campaignUrlHint", () => {
   it("never reads an unreachable Salesforce as a missing campaign", () => {
     expect(campaignUrlHint(URL, { checking: false, check: { result: "unavailable" } }).tone).toBe("plain");
     expect(campaignUrlHint(URL, { checking: false }).tone).toBe("plain");
+  });
+});
+
+describe("campaignLeadTypes", () => {
+  const found = (lead_types: CampaignCheck["lead_types"]): CampaignCheck => ({
+    result: "found",
+    campaign: { id: "701VM00000wKhfJYAS", name: "Example Summit", isActive: true },
+    lead_types,
+  });
+
+  it("says which lead types the campaign takes, and why not the others", () => {
+    const fit = campaignLeadTypes(
+      found([
+        { name: "Booth", sf_member_status: "Booth Scan", supported: true },
+        { name: "Session", sf_member_status: "Session Attendee", supported: false },
+        { name: "Registrants", sf_member_status: null, supported: false },
+      ]),
+    );
+    expect(fit?.warning).toBeUndefined();
+    expect(fit?.types.map((t) => [t.name, t.supported])).toEqual([
+      ["Booth", true],
+      ["Session", false],
+      ["Registrants", false],
+    ]);
+    expect(fit?.types[1].why).toMatch(/no “Session Attendee” member status/);
+    expect(fit?.types[2].why).toMatch(/Settings → Events/);
+  });
+
+  it("warns when the campaign takes none of them, naming the statuses it lacks", () => {
+    const fit = campaignLeadTypes(
+      found([
+        { name: "Booth", sf_member_status: "Booth Scan", supported: false },
+        { name: "Session", sf_member_status: "Session Attendee", supported: false },
+      ]),
+    );
+    expect(fit?.warning).toMatch(/can’t take any lead type.*“Booth Scan”, “Session Attendee”/);
+  });
+
+  it("says nothing when it isn't known", () => {
+    expect(campaignLeadTypes(found(null))).toBeNull();
+    expect(campaignLeadTypes({ result: "unavailable" })).toBeNull();
+    expect(campaignLeadTypes(undefined)).toBeNull();
   });
 });
