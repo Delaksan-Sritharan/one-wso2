@@ -21,12 +21,9 @@ import type { PushResult } from "../eventsTypes";
 let result: PushResult | undefined;
 const retry = vi.fn();
 const download = vi.fn();
-const polled: { approved?: boolean }[] = [];
+let fetching = false;
 vi.mock("../../api/useEvents", () => ({
-  usePushResult: (_id: string, opts: { approved: boolean }) => {
-    polled.push(opts);
-    return { data: result, isError: false };
-  },
+  usePushResult: () => ({ data: result, isError: false, isFetching: fetching }),
   useRetryPush: () => ({ mutate: retry, isPending: false, isError: false }),
   useDownloadFailedLeads: () => ({ mutate: download, isPending: false, isError: false }),
 }));
@@ -38,15 +35,30 @@ const base: PushResult = { status: null, started_at: null, finished_at: null, su
 beforeEach(() => {
   retry.mockReset();
   download.mockReset();
-  polled.length = 0;
+  fetching = false;
 });
 
 describe("PushPanel", () => {
-  it("waits for the push of a list just approved", () => {
-    result = base;
+  it("follows a push under way", () => {
+    result = { ...base, status: "pushing" };
     render(<PushPanel id="s1" approved />);
     expect(screen.getByRole("status").textContent).toMatch(/Sending the leads to Salesforce/);
-    expect(polled[0].approved).toBe(true);
+  });
+
+  it("offers to send a list approved before the push existed", () => {
+    result = base;
+    render(<PushPanel id="s1" approved />);
+    expect(screen.getByText(/Not sent to Salesforce/)).toBeTruthy();
+    expect(screen.queryByRole("status")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Send to Salesforce" }));
+    expect(retry).toHaveBeenCalledWith("s1");
+  });
+
+  it("waits for a fresh answer before calling a list not sent", () => {
+    result = base;
+    fetching = true;
+    const { container } = render(<PushPanel id="s1" approved />);
+    expect(container.textContent).toBe("");
   });
 
   it("says nothing for a list imported before the push existed", () => {

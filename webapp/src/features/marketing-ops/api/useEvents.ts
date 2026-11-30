@@ -653,7 +653,7 @@ export function useMarkImported() {
 
 // How pushing a list to Salesforce went. Polled while a push runs — and, for a list just
 // approved, until the push has started — so the screen follows it without a reload.
-export function usePushResult(id: string | null, { admin, approved }: { admin: boolean; approved: boolean }) {
+export function usePushResult(id: string | null, { admin }: { admin: boolean }) {
   const { getAccessToken, ready } = useBase();
   return useQuery<PushResult>({
     queryKey: KEY.push(id ?? "", admin),
@@ -663,10 +663,9 @@ export function usePushResult(id: string | null, { admin, approved }: { admin: b
         admin ? urls.eventsReviewPush(id!) : urls.eventsSubmissionPush(id!),
         await getAccessToken(),
       ),
-    refetchInterval: (q) => {
-      const s = q.state.data?.status;
-      return s === "pushing" || (approved && !s) ? 3000 : false;
-    },
+    // Every approval marks the list as pushing before it answers, so "pushing" is all
+    // there is to follow.
+    refetchInterval: (q) => (q.state.data?.status === "pushing" ? 3000 : false),
     refetchOnMount: true,
     retry: httpRetry,
   });
@@ -684,13 +683,12 @@ export function useRetryPush(admin: boolean) {
         await getAccessToken(),
         {},
       ),
-    onSuccess: (_data, id) => {
-      // Shown as pushing at once; the poll takes over from here.
-      qc.setQueryData<PushResult>(KEY.push(id, admin), (old) =>
-        old ? { ...old, status: "pushing", error: null } : old,
-      );
-      return qc.invalidateQueries({ queryKey: KEY.push(id, admin) });
-    },
+    // The answer already reads "pushing" (the server marks it before answering); the
+    // poll takes over from here.
+    onSuccess: (data, id) =>
+      data
+        ? qc.setQueryData<PushResult>(KEY.push(id, admin), data)
+        : qc.invalidateQueries({ queryKey: KEY.push(id, admin) }),
   });
 }
 

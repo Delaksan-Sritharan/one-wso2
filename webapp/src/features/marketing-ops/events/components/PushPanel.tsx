@@ -19,7 +19,8 @@
 // The push runs on the server once the list is approved — every lead found or created,
 // then added to the event's campaign (or its membership updated). This shows how it
 // went, and offers Retry when some leads failed or Salesforce couldn't be reached.
-// Retry is safe: what is already in Salesforce is found, not added twice.
+// Retry is safe: what is already in Salesforce is found, not added twice. A list approved
+// before the push existed was never sent: it says so and offers to send it.
 
 import { Alert, Box, Button, CircularProgress, Stack, Typography } from "@wso2/oxygen-ui";
 import { Download, RefreshCwIcon } from "@wso2/oxygen-ui-icons-react";
@@ -37,12 +38,12 @@ export default function PushPanel({
   id: string;
   /** For the downloaded file's name. */
   eventName?: string;
-  /** The list is approved and not yet fully pushed: a push is due, so wait for it. */
+  /** The list is approved and not yet fully pushed, so it can be sent (again). */
   approved: boolean;
   /** The admin's view (review routes) rather than the list owner's. */
   admin?: boolean;
 }) {
-  const push = usePushResult(id, { admin, approved });
+  const push = usePushResult(id, { admin });
   const retry = useRetryPush(admin);
   const download = useDownloadFailedLeads(admin);
   const r = push.data;
@@ -55,8 +56,9 @@ export default function PushPanel({
     );
   }
   if (!r) return null;
-  // An imported list from before the push existed: nothing to say.
-  if (!r.status && !approved) return null;
+  // An imported list from before the push existed: nothing to say. While a cached
+  // answer is being refreshed (the list was just approved), wait for the fresh one.
+  if (!r.status && (!approved || push.isFetching)) return null;
 
   const retryButton = (
     <Button
@@ -90,7 +92,37 @@ export default function PushPanel({
     </Stack>
   );
 
-  if (!r.status || r.status === "pushing") {
+  if (!r.status) {
+    return (
+      <Box sx={{ mt: 2 }}>
+        <Alert
+          severity="info"
+          sx={{ fontSize: 13 }}
+          action={
+            <Button
+              size="small"
+              sx={quietBtn}
+              disabled={retry.isPending}
+              startIcon={retry.isPending ? <CircularProgress size={14} /> : undefined}
+              onClick={() => retry.mutate(id)}
+            >
+              Send to Salesforce
+            </Button>
+          }
+        >
+          <b>Not sent to Salesforce.</b> This list was approved before lists went to
+          Salesforce on their own.
+        </Alert>
+        {retry.isError && (
+          <Alert severity="error" sx={{ fontSize: 12.5, mt: 1 }}>
+            {describeEventsError(retry.error)}
+          </Alert>
+        )}
+      </Box>
+    );
+  }
+
+  if (r.status === "pushing") {
     return (
       <Stack direction="row" spacing={1} sx={{ alignItems: "center", mt: 2 }} role="status">
         <CircularProgress size={16} />
