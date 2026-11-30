@@ -23,11 +23,13 @@ import {
   Header,
   IconButton,
   InputBase,
+  Tooltip,
   Typography,
 } from "@wso2/oxygen-ui";
 import {
   ExternalLinkIcon,
   SearchIcon,
+  SparklesIcon,
   XIcon,
 } from "@wso2/oxygen-ui-icons-react";
 import BrandLockup from "@components/top-bar/BrandLockup";
@@ -55,6 +57,10 @@ export interface AskNoveraPaletteProps {
   initialQuery?: string;
   /** Optional user capabilities for role-based catalog filtering */
   userCaps?: Set<Capability>;
+  /** Hands the text to Novera when no application and no content matched. */
+  onAskNovera?: (question: string) => void;
+  /** Opens Novera's chat with nothing asked yet (the Ask Novera button, empty search). */
+  onOpenNovera?: () => void;
   /**
    * Reports every change to the text, including clearing it, so the top bar's
    * search field shows the same text and can close the panel when it is emptied.
@@ -75,6 +81,8 @@ export default function AskNoveraPalette({
   onClose,
   initialQuery = "",
   userCaps,
+  onAskNovera,
+  onOpenNovera,
   onQueryChange,
 }: AskNoveraPaletteProps): JSX.Element {
   const navigate = useNavigate();
@@ -153,15 +161,45 @@ export default function AskNoveraPalette({
     onClose();
   };
 
-  // The search: the Best Match app and its related results.
+  // The search: Best Match app, its related results, and whether Enter asks Novera.
   const results = useSearchResults(canvasQuery, userCaps);
   const { primaryApp, subApps, nothingMatched } = results;
 
+  // Panel 3, Ask Novera "<text>": the last panel of every search, under the
+  // results, so Novera is always one click away.
+  const showNoveraPanel = Boolean(onAskNovera) && Boolean(canvasQuery.trim());
+  // Enter goes to Novera only when nothing matched; otherwise Enter opens the
+  // Best Match (see handleCanvasSearchSubmit). Any text can be asked from panel 3.
+  const canAskNovera = Boolean(onAskNovera) && results.offerNovera;
+
+  const askNovera = (): void => {
+    const question = canvasQuery.trim();
+    if (!question || !onAskNovera) return;
+    onAskNovera(question);
+    onClose();
+  };
+
+  // Ask Novera button in the search field: straight to Novera, asking the text if there is any.
+  const showNoveraButton = Boolean(onAskNovera || onOpenNovera);
+  const openNoveraDirectly = (): void => {
+    const question = canvasQuery.trim();
+    if (question && onAskNovera) {
+      onAskNovera(question);
+    } else if (onOpenNovera) {
+      onOpenNovera();
+    } else {
+      return;
+    }
+    onClose();
+  };
+
   const handleCanvasSearchSubmit = (e: FormEvent<HTMLFormElement>): void => {
     e.preventDefault();
-    // Enter opens the Best Match app.
+    // Enter opens the Best Match app; with no match, it asks Novera.
     if (primaryApp) {
       handleOpenApp(primaryApp.href, primaryApp.isExternal);
+    } else if (canAskNovera) {
+      askNovera();
     }
   };
 
@@ -297,6 +335,41 @@ export default function AskNoveraPalette({
                 }`,
             }}
           >
+            {/* Ask Novera: an icon button first in the search field, matching the top bar;
+                opens Novera with the typed text (if any). */}
+            {showNoveraButton ? (
+              <Tooltip
+                arrow
+                placement="bottom-start"
+                title={
+                  <Box sx={{ py: 0.25 }}>
+                    <Box component="span" sx={{ display: "block", fontWeight: 700 }}>
+                      Ask Novera
+                    </Box>
+                    <Box component="span" sx={{ display: "block", opacity: 0.85 }}>
+                      Chat with Novera, WSO2&rsquo;s assistant
+                    </Box>
+                  </Box>
+                }
+              >
+                <IconButton
+                  type="button"
+                  onClick={openNoveraDirectly}
+                  aria-label="Ask Novera"
+                  sx={{
+                    flexShrink: 0,
+                    width: 30,
+                    height: 30,
+                    borderRadius: "14px",
+                    bgcolor: "primary.main",
+                    color: "primary.contrastText",
+                    "&:hover": { bgcolor: "primary.dark" },
+                  }}
+                >
+                  <SparklesIcon size={18} />
+                </IconButton>
+              </Tooltip>
+            ) : null}
             <SearchIcon size={16} style={{ flexShrink: 0 }} />
             <InputBase
               inputRef={canvasInputRef}
@@ -307,7 +380,7 @@ export default function AskNoveraPalette({
                 setCanvasQuery(e.target.value);
                 onQueryChange?.(e.target.value);
               }}
-              placeholder="Search apps by name, description, or keyword..."
+              placeholder="Search apps, or ask Novera a question…"
               inputProps={{ "aria-label": "Search query" }}
               sx={{
                 flex: 1,
@@ -555,6 +628,40 @@ export default function AskNoveraPalette({
               </Box>
             ) : null}
           </Box>
+
+          {/* Panel 3: Ask Novera "<text>", last, for every search */}
+          {showNoveraPanel ? (
+            <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
+              <Typography
+                variant="overline"
+                sx={{ color: "text.secondary", fontWeight: 600, letterSpacing: 0.5 }}
+              >
+                Novera
+              </Typography>
+              <Button
+                variant="outlined"
+                onClick={askNovera}
+                startIcon={<SparklesIcon size={16} />}
+                sx={{
+                  justifyContent: "flex-start",
+                  borderRadius: 1,
+                  textTransform: "none",
+                  fontWeight: 600,
+                  fontSize: 13.5,
+                  px: 2,
+                  py: 1.25,
+                }}
+              >
+                Ask Novera &ldquo;{canvasQuery.trim()}&rdquo;
+              </Button>
+              {/* Only when Enter actually asks Novera (nothing matched). */}
+              {canAskNovera ? (
+                <Typography variant="caption" sx={{ color: "text.secondary" }}>
+                  or press Enter
+                </Typography>
+              ) : null}
+            </Box>
+          ) : null}
         </Box>
       </Box>
     </Dialog>

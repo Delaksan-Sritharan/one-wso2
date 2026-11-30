@@ -36,11 +36,12 @@ import {
   Typography,
   useTheme,
 } from "@wso2/oxygen-ui";
-import { MenuIcon, SearchIcon, XIcon } from "@wso2/oxygen-ui-icons-react";
+import { MenuIcon, SearchIcon, SparklesIcon, XIcon } from "@wso2/oxygen-ui-icons-react";
 import AppsGridIcon from "./AppsGridIcon";
 import BrandLockup, { BRAND_CLEAR_SPACE } from "./BrandLockup";
 import { Link as RouterLink, useLocation, useNavigate } from "react-router";
 import { landingPath } from "@config/landingConfig";
+import { isPreviewEnabled } from "@config/previewFeatures";
 import PinnedTabs from "@features/pinned/components/PinnedTabs";
 import PinThisPageButton from "@features/pinned/components/PinThisPageButton";
 import StoreButton from "@features/swag-store/components/StoreButton";
@@ -48,6 +49,7 @@ import { usePinnedEntries } from "@features/pinned/usePinned";
 import { useUserInfo } from "@api/useUserInfo";
 import { capabilitiesFromPrivileges } from "@constants/appMenu";
 import AskNoveraPalette from "@components/ask-novera/AskNoveraPalette";
+import type { NoveraPageState } from "@features/novera/pages/NoveraPage";
 import SearchSuggestions from "@components/ask-novera/SearchSuggestions";
 import { isRaillessLocation } from "@layouts/fullPageRoutes";
 import { suggestionDomId, suggestionsFor, type Suggestion } from "@components/ask-novera/suggestionRows";
@@ -103,6 +105,9 @@ export default function TopBar({
     [userInfo.data?.privileges],
   );
   const theme = useTheme();
+  // Novera (the button in the search pill, and the Ask Novera rows of the
+  // search) only while its preview flag is on; the search itself is always there.
+  const noveraEnabled = isPreviewEnabled("novera");
   const location = useLocation();
   // On the results page the search bar shows the text it lists results for.
   const queryFor = (loc: { pathname: string; search: string }) =>
@@ -131,13 +136,20 @@ export default function TopBar({
     setSuggestOpen(false);
     setActiveIndex(-1);
   }
+  // Novera is a full page (/novera): the Novera button in the pill opens it,
+  // and the search hands it a question in router state.
+  const openNovera = (question?: string) => {
+    // The question goes in router state, never in the URL (see NoveraPageState).
+    if (question) navigate("/novera", { state: { q: question } satisfies NoveraPageState });
+    else navigate("/novera");
+  };
 
   // The dropdown's rows: the Best Match app, its first related screens, then
   // "Show all results" (the same search the results page runs).
   const results = useSearchResults(searchQuery, userCaps);
   const suggestions = useMemo<Suggestion[]>(
-    () => (results.trimmed ? suggestionsFor(results.primaryApp, results.subApps) : []),
-    [results.trimmed, results.primaryApp, results.subApps],
+    () => (results.trimmed ? suggestionsFor(results.primaryApp, results.subApps, { novera: noveraEnabled }) : []),
+    [results.trimmed, results.primaryApp, results.subApps, noveraEnabled],
   );
   const showSuggestions = suggestOpen && suggestions.length > 0;
 
@@ -153,6 +165,11 @@ export default function TopBar({
     navigate(`/search?q=${encodeURIComponent(q)}`);
   };
   const pickSuggestion = (s: Suggestion): void => {
+    if (s.kind === "novera") {
+      closeSuggestions();
+      openNovera(searchQuery.trim());
+      return;
+    }
     if (!s.entry) {
       showAllResults();
       return;
@@ -293,7 +310,9 @@ export default function TopBar({
               borderColor: isFocused ? "primary.main" : "divider",
               // A 20px corner: well rounded, but still a search field rather than a capsule.
               borderRadius: "20px",
-              px: 1.75,
+              // Room for the Novera button at the start of the pill when it is shown.
+              pl: noveraEnabled ? 0.75 : 1.75,
+              pr: 1.75,
               py: 0.5,
               minHeight: 40,
               color: "text.secondary",
@@ -309,6 +328,44 @@ export default function TopBar({
               "&:hover": { borderColor: isFocused ? "primary.main" : "text.disabled" },
             }}
           >
+            {/* Novera: an icon button first in the search pill; opens Novera directly,
+                without the search. Its tooltip always says what it does. */}
+            {noveraEnabled ? (
+              <Tooltip
+                arrow
+                placement="bottom-start"
+                title={
+                  <Box sx={{ py: 0.25 }}>
+                    <Box component="span" sx={{ display: "block", fontWeight: 700 }}>
+                      Ask Novera
+                    </Box>
+                    <Box component="span" sx={{ display: "block", opacity: 0.85 }}>
+                      Chat with Novera, WSO2&rsquo;s assistant
+                    </Box>
+                  </Box>
+                }
+              >
+                <IconButton
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openNovera();
+                  }}
+                  aria-label="Novera chat"
+                  sx={{
+                    flexShrink: 0,
+                    width: 30,
+                    height: 30,
+                    borderRadius: "14px",
+                    bgcolor: "primary.main",
+                    color: "primary.contrastText",
+                    "&:hover": { bgcolor: "primary.dark" },
+                  }}
+                >
+                  <SparklesIcon size={18} />
+                </IconButton>
+              </Tooltip>
+            ) : null}
             <SearchIcon size={16} style={{ flexShrink: 0 }} />
             <InputBase
               inputRef={inputRef}
@@ -446,6 +503,9 @@ export default function TopBar({
           onClose={() => setResultsOpen(false)}
           initialQuery={searchQuery}
           userCaps={userCaps}
+          // Without these the panel shows neither the Novera button nor the Ask Novera panel.
+          onAskNovera={noveraEnabled ? (question) => openNovera(question) : undefined}
+          onOpenNovera={noveraEnabled ? () => openNovera() : undefined}
           // Keep the top bar's field in step with the panel's. Emptying it (the
           // clear button or deleting the text) closes the panel and returns to the
           // page, with focus back in the top bar's now-empty field.
