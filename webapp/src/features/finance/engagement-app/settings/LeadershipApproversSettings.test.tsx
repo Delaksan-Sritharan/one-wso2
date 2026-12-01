@@ -20,6 +20,7 @@ const state = vi.hoisted(() => ({
   emails: [] as string[],
   pending: false,
   error: false,
+  saving: false,
   save: vi.fn(),
   saveAsync: vi.fn(),
   success: vi.fn(),
@@ -34,7 +35,7 @@ vi.mock("../api/budgetApi", () => ({
     error: new Error("Server said no"),
     refetch: vi.fn(),
   }),
-  useSaveLeadershipApprovers: () => ({ mutate: state.save, mutateAsync: state.saveAsync, isPending: false }),
+  useSaveLeadershipApprovers: () => ({ mutate: state.save, mutateAsync: state.saveAsync, isPending: state.saving }),
 }));
 vi.mock("@context/notifications/NotificationsContext", () => ({ useNotifications: () => ({ showSuccess: state.success, showError: vi.fn() }) }));
 vi.mock("../api/usePeopleFaces", () => ({ usePeopleFaces: () => (e: string) => (e === "l@example.com" ? { fullName: "Lena Leader" } : {}) }));
@@ -59,6 +60,7 @@ beforeEach(() => {
   state.emails = ["l@example.com"];
   state.pending = false;
   state.error = false;
+  state.saving = false;
   state.save.mockReset();
   state.saveAsync.mockReset().mockResolvedValue({});
   state.success.mockReset();
@@ -95,6 +97,13 @@ describe("LeadershipApproversSettings", () => {
     fireEvent.click(within(row).getByRole("button", { name: "Remove" }));
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove" }));
     expect(state.saveAsync).toHaveBeenCalledWith({ emails: ["m@example.com"] });
+  });
+
+  it("disables Add and Remove while a save is in flight, so two quick edits cannot overwrite each other", () => {
+    state.saving = true;
+    draw();
+    expect(screen.getByRole("button", { name: "Add Leadership Approver" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Remove" })).toBeDisabled();
   });
 
   it("disables Add at 20 people and says why", () => {

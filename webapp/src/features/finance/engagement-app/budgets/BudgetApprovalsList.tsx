@@ -16,7 +16,7 @@
 
 import { useState, type JSX } from "react";
 import { useSearchParams } from "react-router";
-import { Alert, Box, Typography } from "@wso2/oxygen-ui";
+import { Alert, Box, TablePagination, Typography } from "@wso2/oxygen-ui";
 import { useEngagementAccess } from "../api/useEngagementUserInfo";
 import { approvalKey, useBudgetApprovals, type BudgetApprovalItem } from "../api/budgetApi";
 import EaTable, { type Column, tableState } from "../components/EaTable";
@@ -28,6 +28,7 @@ import { fmtRange } from "../model/format";
 import { useListView } from "../model/useListView";
 import DecideBudgetDialog from "./DecideBudgetDialog";
 import SetAnotherLineDialog from "./SetAnotherLineDialog";
+import { GoLiveHint } from "./GoLive";
 import { usd } from "./budgetFormat";
 
 const FILTERS: FilterDef[] = [
@@ -125,7 +126,8 @@ export default function BudgetApprovalsList(): JSX.Element {
   const [deciding, setDeciding] = useState<{ item: BudgetApprovalItem; decision: "Approved" | "Rejected"; review?: boolean } | null>(null);
   // A link from an email opens the decision for its allocation once the list has it.
   const linkedId = params.get("allocation");
-  const linked = linkedId && !decided ? [...rows, ...legacy].find((t) => t.allocationId === linkedId && t.canDecide) : undefined;
+  const linkedRow = linkedId && !decided ? [...rows, ...legacy].find((t) => t.allocationId === linkedId) : undefined;
+  const linked = linkedRow?.canDecide && !linkedRow.cannotDecideReason ? linkedRow : undefined;
   const open = deciding ?? (linked ? { item: linked, decision: "Approved" as const, review: true } : null);
   const close = () => {
     setDeciding(null);
@@ -153,6 +155,7 @@ export default function BudgetApprovalsList(): JSX.Element {
           { label: "Reject", danger: true, onClick: () => setDeciding({ item: t, decision: "Rejected" }) },
         ]
       : [];
+  const pager = list.pager(page?.total ?? 0, query.isPlaceholderData);
   const table = (label: string, items: readonly BudgetApprovalItem[], empty: JSX.Element, paged: boolean) => (
     <EaTable
       ariaLabel={label}
@@ -174,9 +177,10 @@ export default function BudgetApprovalsList(): JSX.Element {
         onApply={list.setFilters}
         onRemove={list.removeFilter}
       />
+      <GoLiveHint goLive={page?.goLive} notActive={page?.notActive} />
       {linkedId && page && !decided && !linked ? (
         <Alert severity="info" sx={{ mb: 1.5 }}>
-          {`Allocation ${linkedId} is not waiting for your decision on this page. It may be decided already.`}
+          {linkedRow ? (linkedRow.cannotDecideReason ?? "You cannot decide this allocation right now.") : "This allocation is not in your list of approvals."}
         </Alert>
       ) : null}
       {query.isError ? (
@@ -187,23 +191,26 @@ export default function BudgetApprovalsList(): JSX.Element {
         table("Decided budget approvals", rows, <Empty title="No Decisions Yet" body="Budgets you approved or rejected in the last 90 days appear here." />, true)
       ) : sections ? (
         <>
-          <Section title="Budget owner approval" note="Allocations on lines you own.">
+          <Section title="Budget Owner Approval" note="Allocations on lines you own.">
             {table("Allocations waiting for budget owner approval", owner, nothing, false)}
           </Section>
-          <Section title="Leadership approval" note="The owner approved and the line has nothing left. Any one leadership approver decides.">
-            {table("Allocations waiting for leadership approval", leadership, <Empty title="Nothing Waiting for Leadership" body="Allocations that go over budget appear here after their owner approves." />, true)}
+          <Section title="Leadership Approval" note="The owner approved and the line has nothing left. Any one leadership approver decides.">
+            {table("Allocations waiting for leadership approval", leadership, <Empty title="Nothing Waiting for Leadership" body="Allocations that go over budget appear here after their owner approves." />, false)}
           </Section>
+          {pager.total > pager.pageSize ? (
+            <TablePagination component="div" count={pager.total} page={pager.page} rowsPerPage={pager.pageSize} rowsPerPageOptions={[pager.pageSize]} onPageChange={(_, p) => pager.onPage(p)} />
+          ) : null}
         </>
       ) : (
         table("Allocations waiting for budget approval", rows, nothing, true)
       )}
       {!decided && !page?.notActive && legacy.length > 0 ? (
-        <Section title="Earlier travel requests" note="These travel requests were created before budgets moved to allocations and still wait for a decision.">
+        <Section title="Earlier travel requests" note="These travel requests were created before budgets moved to allocations and still wait for a decision. They show on the first page only.">
           <EaTable ariaLabel="Earlier travel requests waiting for budget approval" columns={COLUMNS} rows={legacy} rowKey={approvalKey} actions={actions} empty={null} />
         </Section>
       ) : null}
       {setting?.jobNumber ? (
-        <SetAnotherLineDialog target={{ jobNumber: setting.jobNumber, label: `${setting.jobNumber}, ${setting.travellerName}`, rejected: undefined }} onClose={() => setSetting(null)} />
+        <SetAnotherLineDialog target={{ jobNumber: setting.jobNumber, label: `${setting.jobNumber}, ${setting.travellerName}`, rejected: setting.lineId === undefined ? undefined : { lineId: setting.lineId, name: setting.lineName } }} onClose={() => setSetting(null)} />
       ) : null}
       {open ? <DecideBudgetDialog item={open.item} decision={open.decision} review={open.review} onClose={close} /> : null}
     </>

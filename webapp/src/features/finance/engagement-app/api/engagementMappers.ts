@@ -20,6 +20,7 @@ import * as DM from "./dashboardMappers";
 import type * as V from "./engagementTypes";
 import type * as W from "./engagementWire";
 import { SEARCH_KINDS } from "./engagementTypes";
+import { isPreviewEnabled } from "@config/previewFeatures";
 import { ALLOCATION_STATUSES, ENGAGEMENT_STATUSES, REQUEST_STATUSES, TRAVEL_STATUSES } from "../model/statuses";
 
 const norm = (x: string) => x.replace(/[\s_-]+/g, "").toLowerCase();
@@ -223,7 +224,7 @@ export function allocation(a: W.WAllocationWithEngagement, parent?: V.Engagement
     travelRequired: a.travelRequired ? "Yes" : "No",
     travelRequest: a.travelRequest?.canOpen ? a.travelRequest.jobNumber : undefined,
     travelRaised: Boolean(a.travelRequest && !a.travelRequest.canOpen),
-    tripApproval: a.travelRequest?.budgetApproval,
+    tripApproval: isPreviewEnabled("travelBudgets") ? a.travelRequest?.budgetApproval : undefined,
     budget: allocationBudget(a.budget),
     status: canon(a.clearanceStatus ?? "Tentative", ALLOCATION_STATUSES),
     comment: opt(a.comment),
@@ -237,7 +238,7 @@ export function engagementDetail(e: W.WEngagementDetail): V.Engagement {
     ...summary,
     access: e.scope,
     tentativeDates: e.tentativeDates,
-    budgetLine: e.budgetLine ?? undefined,
+    budgetLine: isPreviewEnabled("travelBudgets") ? (e.budgetLine ?? undefined) : undefined,
     accountId: opt(e.accountId),
     opportunityId: opt(e.opportunityId),
     lineItemId: opt(e.opportunityLineItemId),
@@ -341,7 +342,7 @@ const HELD: ReadonlySet<string> = new Set<V.BudgetState>(["NoLine", "PendingAppr
 
 /** The budget decision of an allocation that has no trip yet, undefined for any other state (the trip carries its own budget). */
 export const allocationBudget = (b: W.WAllocationBudget | null | undefined): V.AllocationBudget | undefined =>
-  b && HELD.has(b.state)
+  b && isPreviewEnabled("travelBudgets") && HELD.has(b.state)
     ? { state: b.state as V.BudgetState, message: b.message || "", line: b.line ?? undefined, reason: b.reason || b.approval?.reason || undefined, year: b.year ?? undefined }
     : undefined;
 
@@ -371,8 +372,8 @@ export function travelDetail(t: W.WTravelRequestDetail): V.TravelRequest {
       expenses: Boolean(t.tabs.expenses),
     },
     counts: t.counts ?? undefined,
-    budget: t.budget ? tripBudget(t.budget) : undefined,
-    budgetHold: t.budgetHold ?? undefined,
+    budget: t.budget && isPreviewEnabled("travelBudgets") ? tripBudget(t.budget) : undefined,
+    budgetHold: isPreviewEnabled("travelBudgets") ? (t.budgetHold ?? undefined) : undefined,
   };
 }
 

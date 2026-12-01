@@ -19,6 +19,7 @@ import { Navigate, useSearchParams } from "react-router";
 import {
   Alert,
   Autocomplete,
+  Tooltip,
   Box,
   Button,
   Checkbox,
@@ -51,6 +52,7 @@ import EaTable, { type Column, tableState } from "../components/EaTable";
 import { Empty, Failed, ListCard, SectionTitle } from "../components/ListCard";
 import ListToolbar from "../components/ListToolbar";
 import { ruleText } from "../budgets/budgetFormat";
+import { SettingsGoLiveHint } from "../budgets/GoLive";
 import BudgetLinesSettings from "./BudgetLinesSettings";
 import LeadershipApproversSettings from "./LeadershipApproversSettings";
 import { Two, Mono } from "../components/StatusChips";
@@ -94,9 +96,15 @@ export default function SettingsPage({ tab }: { tab: SettingsTab }): JSX.Element
         ) : tab === "travel-roles" ? (
           <RoleSettings key="travel" app="travel" />
         ) : tab === "budget-lines" ? (
-          <BudgetLinesSettings />
+          <>
+            <SettingsGoLiveHint />
+            <BudgetLinesSettings />
+          </>
         ) : tab === "leadership-approvers" ? (
-          <LeadershipApproversSettings />
+          <>
+            <SettingsGoLiveHint />
+            <LeadershipApproversSettings />
+          </>
         ) : (
           <AllocationTypes />
         )}
@@ -284,6 +292,11 @@ function AllocationTypes(): JSX.Element {
   const waitingId = budgetsOn ? params.get("allocation") : null;
   const waiting = useAllocations({ search: waitingId ?? undefined, limit: 5 }, Boolean(waitingId)).data?.items.find((a) => a.id === waitingId);
   const waitingType = waiting ? (types.data ?? []).find((t) => t.name === waiting.engagement.allocationType && t.engagementTypeId === waiting.engagement.typeId) : undefined;
+  // Until the rules and lines are read, a type's line is unknown: the table must not say "Not set" and the dialog must not open with an empty line.
+  const budgetsLoading = budgetsOn && (rules.isPending || budgetLines.isPending);
+  const budgetsFailed = budgetsOn && (rules.isError || budgetLines.isError);
+  // The server refuses a new type from anyone but a super admin of both apps while budgets are on, and the line must be readable to be chosen.
+  const addBlocked = budgetsOn && !budgetAdmin ? "Only a super admin of both apps can add an allocation type while travel budgets are on." : budgetsFailed ? "The budget lines could not be loaded." : budgetsLoading ? "The budget lines are loading." : undefined;
   const typeFilter = list.filters.engagementType ?? "";
   const budgetFilter = budgetsOn ? (list.filters.budgetLine ?? "") : "";
   const ruleKindOf = (id: string): RuleKind => rules.data?.find((r) => r.allocationTypeId === id)?.ruleKind ?? "NONE";
@@ -332,21 +345,26 @@ function AllocationTypes(): JSX.Element {
           Department, except for Marketing Events. For Marketing Events, the notifications are sent only to the lead of the engagement creator / updater. If Notify To
           Allocations is Yes or not selected, the notifications are sent to the Allocations group email.
       </Typography>
+      {budgetsOn ? <SettingsGoLiveHint /> : null}
       {waitingId ? (
         <Alert
           severity="info"
           sx={{ mb: 1.5 }}
           action={
             waitingType && budgetAdmin ? (
-              <Button size="small" color="inherit" disabled={rules.isPending || budgetLines.isPending} onClick={() => setEditing(waitingType)}>
+              <Button size="small" color="inherit" disabled={budgetsLoading} onClick={() => setEditing(waitingType)}>
                 Set Budget Line
+              </Button>
+            ) : !waitingType ? (
+              <Button size="small" color="inherit" onClick={() => list.setFilters({ ...list.filters, budgetLine: "NONE" })}>
+                Show Types Without a Line
               </Button>
             ) : undefined
           }
         >
           {waitingType
             ? `Allocation ${waitingId} waits for a budget line. Set the budget line of its allocation type, ${waitingType.name}.`
-            : `Allocation ${waitingId} waits for a budget line. Set the budget line of its allocation type below.`}
+            : `Allocation ${waitingId} waits for a budget line. Find its allocation type in the table below and set its budget line.`}
         </Alert>
       ) : null}
       <ListToolbar
@@ -364,13 +382,27 @@ function AllocationTypes(): JSX.Element {
         onRemove={list.removeFilter}
         right={
           lineOnly ? undefined : (
-            <Button variant="contained" size="small" startIcon={<PlusIcon size={14} />} onClick={() => setEditing("new")}>
-              Add Allocation Type
-            </Button>
+            <Tooltip title={addBlocked ?? ""}>
+              <span>
+                <Button variant="contained" size="small" startIcon={<PlusIcon size={14} />} disabled={Boolean(addBlocked)} onClick={() => setEditing("new")}>
+                  Add Allocation Type
+                </Button>
+              </span>
+            </Tooltip>
           )
         }
       />
-      {types.isError ? (
+      {budgetsFailed ? (
+        <Failed
+          what="the budget lines"
+          error={rules.error ?? budgetLines.error}
+          onRetry={() => {
+            void rules.refetch();
+            void budgetLines.refetch();
+          }}
+          retrying={rules.isFetching || budgetLines.isFetching}
+        />
+      ) : types.isError ? (
         <Failed what="the allocation types" error={types.error} onRetry={() => void types.refetch()} retrying={types.isFetching} />
       ) : (
         <EaTable
@@ -382,13 +414,13 @@ function AllocationTypes(): JSX.Element {
           rowKey={(x) => x.id}
           {...tableState(types)}
           actions={(x) => [
-            { label: "Edit", disabled: budgetsOn && (rules.isPending || budgetLines.isPending), onClick: () => setEditing(x) },
+            { label: "Edit", disabled: budgetsLoading, onClick: () => setEditing(x) },
             ...(lineOnly ? [] : [{ label: "Delete", danger: true, onClick: () => setDeleting(x) }]),
           ]}
           empty={q || typeFilter || budgetFilter ? <Empty title="No Allocation Types Match" body="Change the search or the filter to see more." /> : <Empty title="No Allocation Types Yet" body="Add an allocation type to offer it on the engagement forms." />}
         />
       )}
-      {editing ? (
+      {editing && !budgetsFailed ? (
         <AllocationTypeDialog
           type={editing === "new" ? undefined : editing}
           defaultTypeId={typeFilter ? (Number(typeFilter) as EngagementTypeId) : 1}
@@ -463,13 +495,18 @@ export function AllocationTypeDialog({
           {
             id: type?.id,
             idempotencyKey: type ? undefined : idem.key,
-            engagementTypeId: Number(f.engagementTypeId) as EngagementTypeId,
-            name: f.name.trim(),
-            code: f.code.trim(),
-            suffix: f.suffix.trim() || undefined,
-            department: f.department.trim().toUpperCase() || undefined,
-            notifyToAllocations: (f.notifyToAllocations || undefined) as AllocationTypeDef["notifyToAllocations"],
-            color: f.color,
+            // A line-only edit sends the type exactly as stored, including an absent colour, so the server sees no changed field.
+            ...(lineOnly && type
+              ? { engagementTypeId: type.engagementTypeId, name: type.name, code: type.code, suffix: type.suffix, department: type.department, notifyToAllocations: type.notifyToAllocations, color: type.color }
+              : {
+                  engagementTypeId: Number(f.engagementTypeId) as EngagementTypeId,
+                  name: f.name.trim(),
+                  code: f.code.trim(),
+                  suffix: f.suffix.trim() || undefined,
+                  department: f.department.trim().toUpperCase() || undefined,
+                  notifyToAllocations: (f.notifyToAllocations || undefined) as AllocationTypeDef["notifyToAllocations"],
+                  color: f.color,
+                }),
             budgetLineCode: budget && budgetAdmin ? line : undefined,
           },
           {

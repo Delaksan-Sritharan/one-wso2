@@ -30,6 +30,7 @@ const summary: BudgetSummary = {
   ratesPending: false,
   expenseAvailable: true,
   truncated: false,
+  goLive: { enforcing: true },
   lines: [{ ...fig, lineId: 7, functionName: "Sales", name: "EU", holderEmails: ["r@example.com"], approvalRequired: true, status: "Active", trips: 3, openTripsWithoutCost: 1, unconvertedCount: 0, ratesPending: false }],
   totals: { ...fig, budgetUsd: 3200000, leftUsd: 5 },
   unassigned: { spentUsd: 4120.55, tripsWithoutLine: 1, noTripSpendUsd: 0 },
@@ -53,7 +54,7 @@ describe("BudgetSummaryTable", () => {
     expect(screen.getByText("Awaiting Approval (USD)")).toBeInTheDocument();
     expect(screen.getAllByText("2,500.00")).toHaveLength(2);
     expect(screen.getAllByText("2 allocations").length).toBeGreaterThan(0);
-    expect(screen.getByText("Awaiting approval")).toBeInTheDocument();
+    expect(screen.getByText("Awaiting Approval")).toBeInTheDocument();
     expect(screen.getByText("USD 2,500 (2 allocations)")).toBeInTheDocument();
     expect(screen.getByText(/Awaiting approval is not taken off\./)).toBeInTheDocument();
   });
@@ -63,7 +64,7 @@ describe("BudgetSummaryTable", () => {
     const s = { ...summary, lines: [{ ...summary.lines[0], lineId: 1, name: "Low", ...low }, summary.lines[0]] };
     render(<BudgetSummaryTable summary={s} />);
     expect(screen.getByText("Total Budget")).toBeInTheDocument();
-    expect(screen.getByText("Left for the year")).toBeInTheDocument();
+    expect(screen.getByText("Left for the Year")).toBeInTheDocument();
     expect(screen.getByText("1 line at 80% or more")).toBeInTheDocument();
     expect(screen.getByText("Sub Function")).toBeInTheDocument();
     expect(screen.getByText("Used")).toBeInTheDocument();

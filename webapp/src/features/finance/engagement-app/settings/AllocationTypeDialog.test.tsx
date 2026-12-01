@@ -152,6 +152,17 @@ describe("AllocationTypeDialog budget line", () => {
     expect(state.saveType.mock.calls[0][0]).toMatchObject({ id: "11", name: "Pre-Sale", code: "PS", budgetLineCode: "SALES_EU" });
   });
 
+  it("sends the original values unchanged, including an absent colour, on a line-only edit", () => {
+    state.types = false;
+    draw({ rule: { allocationTypeId: "11", ruleKind: "NONE" } });
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: /Budget Line/ }));
+    fireEvent.click(within(screen.getByRole("listbox")).getByText("Sales: EU"));
+    confirm();
+    const sent = state.saveType.mock.calls[0][0];
+    expect(sent.color).toBeUndefined();
+    expect(sent).toMatchObject({ engagementTypeId: 3, name: "Pre-Sale", code: "PS", budgetLineCode: "SALES_EU" });
+  });
+
   it("asks for no line and sends none while budgets are off", () => {
     draw({ budgets: false });
     expect(screen.queryByRole("combobox", { name: /Budget Line/ })).not.toBeInTheDocument();

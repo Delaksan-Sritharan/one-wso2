@@ -20,11 +20,11 @@ import { Alert, Box, Button, Card, Stack, Table, TableBody, TableCell, TableHead
 import { PlusIcon } from "@wso2/oxygen-ui-icons-react";
 import RoutedTabs, { type RoutedTabDef } from "@components/routed-tabs/RoutedTabs";
 import { HttpError } from "@api/http";
-import { isPreviewEnabled } from "@config/previewFeatures";
 import { useNotifications } from "@context/notifications/NotificationsContext";
 import type { CardExpense, ExpenseClaim, Invoice, PerDiem, PerDiemPayment, TravelRequest, TripExpenses, TripPayments } from "../api/engagementTypes";
 import { useJobCostSummary, useTravelRequest, useTripExpenses, useTripInvoices, useTripPayments, useTripPerDiems } from "../api/useEngagementApi";
 import { useDeletePerDiem } from "../api/useEngagementMutations";
+import { AssignAgentButton, BudgetHoldAlert } from "../budgets/BudgetHold";
 import { useEngagementAccess } from "../api/useEngagementUserInfo";
 import { ConfirmDialog } from "../components/EaDialog";
 import { countBadge } from "../components/tabBadge";
@@ -170,18 +170,12 @@ function TravelRequestView({ t, cost, tab, area, back }: { t: TravelRequest; cos
   if (!tabs.some((x) => x.segment === tab)) return <Navigate to={pathOf(t.jobNumber)} replace />;
   const basePath = pathOf(t.jobNumber, "info").replace(/\/info$/, "");
 
-  const hold = isPreviewEnabled("travelBudgets") ? assignHold(t.budget) : undefined;
+  const hold = assignHold(t.budget);
   const actions =
     area === "finance" ? (
       t.status === "New" && canAssign ? (
         <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
-          <Tooltip title={hold ?? ""}>
-            <span>
-              <Button variant="contained" disabled={Boolean(hold)} onClick={() => setDialog("assign")}>
-                Assign Travel Agent
-              </Button>
-            </span>
-          </Tooltip>
+          <AssignAgentButton hold={hold} onAssign={() => setDialog("assign")} />
         </Stack>
       ) : canEdit && t.status !== "New" ? (
         <Button variant="contained" onClick={() => setDialog("update")}>
@@ -285,17 +279,13 @@ function SectionLoading({ tab }: { tab: TravelTab }): JSX.Element {
 }
 
 function InfoTab({ t }: { t: TravelRequest }): JSX.Element {
-  const budget = isPreviewEnabled("travelBudgets") ? t.budget : undefined;
+  const { onlyAgent } = useEngagementAccess();
+  // Nothing budget-related for someone who is only a Travel Agent.
+  const budget = onlyAgent ? undefined : t.budget;
   return (
     <Box sx={{ pt: 1 }}>
       {t.budgetHold ? (
-        <Alert severity="warning" sx={{ mb: 2 }}>
-          {t.budgetHold === "NoLine"
-            ? "This travel request has no budget line yet. It cannot be updated until the Travel Team sets one."
-            : t.budgetHold === "Rejected"
-              ? "The budget for this travel request was rejected. It cannot be updated unless another budget line is chosen and approved."
-              : "This travel request is waiting for budget approval. It cannot be updated until an owner of the budget line approves it."}
-        </Alert>
+        <BudgetHoldAlert hold={t.budgetHold} onlyAgent={onlyAgent} />
       ) : null}
       <FactsGrid
         columns={3}

@@ -131,6 +131,8 @@ export interface EngagementAccess {
    * an agent who isn't also a Travel Team member (Travel 1, 2 or 5). Only then is a missing agency their own.
    */
   readonly agencyScope: boolean;
+  /** A Travel Agent with no Travel Team privilege: nothing budget-related shows. */
+  readonly onlyAgent: boolean;
   readonly dashboard: boolean;
   readonly approvals: boolean;
   readonly engagements: boolean;
@@ -220,7 +222,8 @@ export function engagementAccess(info: UserInfo | undefined): EngagementAccess {
     p,
     isAgent,
     agencyName: info?.travel.agency?.name,
-    agencyScope: isAgent && !anyOf(t, TRAVEL.NEW_REQUESTS, TRAVEL.ALL_REQUESTS, TRAVEL.EDIT_AGENT),
+    agencyScope: onlyAgent,
+    onlyAgent,
     dashboard: a.has(ALLOC.DASHBOARD) || isAgent,
     approvals: anyOf(a, ALLOC.APPROVE_INTERNAL_VIEW, ALLOC.APPROVE_MARKETING_VIEW),
     engagements: customerEngagements || internalEngagements,

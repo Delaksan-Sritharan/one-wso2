@@ -37,7 +37,7 @@ export default function BudgetApprovalNotice(): JSX.Element | null {
         </Button>
       }
     >
-      {`${n} ${n === 1 ? "allocation is" : "allocations are"} waiting for your budget approval.`}
+      {`${n} ${n === 1 ? "allocation is" : "allocations are"} in your budget approvals.`}
     </Alert>
   );
 }

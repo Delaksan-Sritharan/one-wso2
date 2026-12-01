@@ -24,17 +24,9 @@ import { useEngagementMutation } from "./useEngagementMutations";
 
 const MINUTE = 60 * 1000;
 
-/** The allocation type decides the line, so a preview has a line from it or none. */
-export type SuggestionSource = "ALLOCATION_TYPE" | "NONE";
 export type RuleKind = "LINE" | "NONE";
 
 // ---------------------------------------------------------------- wire
-
-interface WLineRef {
-  lineId: number;
-  code?: string;
-  name: string;
-}
 
 interface WFigures {
   budgetUsd: number;
@@ -65,14 +57,14 @@ export interface WBudgetPreview {
   inScope: boolean;
   year?: number;
   country?: string;
-  suggested?: (WLineRef & { code: string }) | null;
-  source?: SuggestionSource;
   /** The allocation type's line needs its owners' approval before the travel request exists. */
   approvalRequired?: boolean;
   /** The allocation type has no line yet. */
   noLine?: boolean;
   /** Budgets are on in the app but the entity does not apply them. */
   notActive?: boolean;
+  effectiveFrom?: string | null;
+  enforcing?: boolean;
   line?: (WFigures & { lineId: number; name: string; holderEmails?: string[] | null }) | null;
   typicalCost?: { usd?: number | null; basis: "country" | "global" | "none"; sampleSize: number } | null;
   warning?: boolean;
@@ -94,6 +86,8 @@ export interface WBudgetSummary {
   years?: number[];
   ratesPending: boolean;
   expenseAvailable: boolean;
+  effectiveFrom?: string | null;
+  enforcing?: boolean;
   /** The cost ledger or the awaiting list hit its limit: the figures are incomplete. */
   truncated?: boolean;
   lines: (WAwaiting & WFigures & {
@@ -148,11 +142,15 @@ export interface LineFigures {
   readonly usedPercent: number;
 }
 
+/** When budget approval starts (RFC 3339) and whether it has. Before it, travel requests are created as usual. */
+export interface GoLive {
+  readonly effectiveFrom?: string;
+  readonly enforcing: boolean;
+}
+
 export interface BudgetPreview {
   readonly inScope: boolean;
   readonly country?: string;
-  readonly suggested?: { readonly lineId: number; readonly code: string; readonly name: string };
-  readonly source: SuggestionSource;
   readonly line?: LineFigures & { readonly lineId: number; readonly name: string; readonly holderEmails: readonly string[] };
   /** The travel request is created only after the line's owners approve. */
   readonly approvalRequired: boolean;
@@ -160,6 +158,7 @@ export interface BudgetPreview {
   readonly noLine: boolean;
   /** Budgets are not being applied right now. */
   readonly notActive: boolean;
+  readonly goLive: GoLive;
   readonly typicalCost?: { readonly usd?: number; readonly basis: "country" | "global" | "none"; readonly sampleSize: number };
   readonly warning: boolean;
   readonly ratesPending: boolean;
@@ -192,6 +191,7 @@ export interface BudgetSummary {
   readonly years: readonly number[];
   readonly ratesPending: boolean;
   readonly expenseAvailable: boolean;
+  readonly goLive: GoLive;
   readonly truncated: boolean;
   readonly lines: readonly SummaryLine[];
   readonly totals: LineFigures & AwaitingFigures;
@@ -209,6 +209,8 @@ export interface AllocationTypeRule {
 // ---------------------------------------------------------------- mappers
 
 const opt = (x: string | null | undefined): string | undefined => (x ? x : undefined);
+
+const goLive = (w: { effectiveFrom?: string | null; enforcing?: boolean }): GoLive => ({ effectiveFrom: opt(w.effectiveFrom), enforcing: Boolean(w.enforcing) });
 
 const PREFIX: Readonly<Record<string, string>> = { Sales: "Sales", "Research and Development": "R&D", "General Administration": "G&A" };
 
@@ -236,11 +238,10 @@ const awaiting = (f: WAwaiting): AwaitingFigures => ({ awaitingApprovalUsd: f.aw
 export const budgetPreview = (p: WBudgetPreview): BudgetPreview => ({
   inScope: p.inScope,
   country: opt(p.country),
-  suggested: p.suggested ? { lineId: p.suggested.lineId, code: p.suggested.code, name: p.suggested.name } : undefined,
-  source: p.source ?? "NONE",
   approvalRequired: Boolean(p.approvalRequired),
   noLine: Boolean(p.noLine),
   notActive: Boolean(p.notActive),
+  goLive: goLive(p),
   line: p.line ? { ...figures(p.line), lineId: p.line.lineId, name: p.line.name, holderEmails: p.line.holderEmails ?? [] } : undefined,
   typicalCost: p.typicalCost ? { usd: p.typicalCost.usd ?? undefined, basis: p.typicalCost.basis, sampleSize: p.typicalCost.sampleSize } : undefined,
   warning: Boolean(p.warning),
@@ -252,6 +253,7 @@ export const budgetSummary = (s: WBudgetSummary): BudgetSummary => ({
   years: s.years ?? [],
   ratesPending: s.ratesPending,
   expenseAvailable: s.expenseAvailable,
+  goLive: goLive(s),
   truncated: Boolean(s.truncated),
   lines: s.lines.map((l) => ({ ...figures(l), ...awaiting(l), lineId: l.lineId, functionName: l.functionName, name: l.name, holderEmails: l.holderEmails ?? [], approvalRequired: Boolean(l.approvalRequired), status: l.status, trips: l.trips, openTripsWithoutCost: l.openTripsWithoutCost, unconvertedCount: l.unconvertedCount ?? 0, ratesPending: Boolean(l.ratesPending) })),
   totals: { ...figures(s.totals), ...awaiting(s.totals) },
@@ -300,7 +302,6 @@ export interface Breakdown {
   /** This trip's typical cost: shown, never counted. */
   readonly typicalCostUsd?: number;
   readonly overBudget: boolean;
-  readonly overByUsd: number;
   /** Some costs could not be converted, so the line is treated as over budget. */
   readonly incompleteFigures: boolean;
   readonly note?: string;
@@ -317,7 +318,6 @@ interface WBreakdown {
   leftUsd: number;
   typicalCostUsd?: number | null;
   overBudget: boolean;
-  overByUsd: number;
   incompleteFigures?: boolean;
   note?: string | null;
 }
@@ -359,6 +359,7 @@ export interface BudgetApprovalItem {
   readonly allocationType?: string;
   readonly customerName?: string;
   readonly lineName: string;
+  readonly lineId?: number;
   readonly leftUsd?: number;
   readonly typicalCostUsd?: number;
   readonly allocatorName?: string;
@@ -366,7 +367,7 @@ export interface BudgetApprovalItem {
   readonly approval: { readonly status: ApprovalState; readonly reason?: string; readonly decidedBy?: string; readonly decidedAt?: string };
   /** The caller may decide this stage now. */
   readonly canDecide: boolean;
-  /** Why a person who would otherwise decide may not (their own trip, or the same person at both stages). */
+  /** Why a person who would otherwise decide may not. The server words it. */
   readonly cannotDecideReason?: string;
 }
 
@@ -378,7 +379,6 @@ const breakdown = (b: WBreakdown): Breakdown => ({
   leftUsd: b.leftUsd,
   typicalCostUsd: b.typicalCostUsd ?? undefined,
   overBudget: b.overBudget,
-  overByUsd: b.overByUsd,
   incompleteFigures: Boolean(b.incompleteFigures),
   note: opt(b.note),
 });
@@ -395,6 +395,7 @@ export const approvalItem = (i: WApprovalItem): BudgetApprovalItem => ({
   allocationType: opt(i.allocationType),
   customerName: opt(i.customerName),
   lineName: i.line?.name ?? "",
+  lineId: i.line?.lineId,
   leftUsd: i.leftUsd ?? undefined,
   typicalCostUsd: i.typicalCostUsd ?? undefined,
   allocatorName: opt(i.allocatorName) ?? opt(i.allocatorEmail),
@@ -418,6 +419,7 @@ export interface BudgetApprovalPage {
   readonly legacyTrips: readonly BudgetApprovalItem[];
   /** Budgets are not being applied right now: nothing to decide. */
   readonly notActive: boolean;
+  readonly goLive: GoLive;
 }
 
 /**
@@ -428,13 +430,14 @@ export const useBudgetApprovals = (params: EngagementQueryParams, enabled = true
   useEngagementGet(
     ["budgets", "approvals", params],
     urls.budgetApprovals(params),
-    (w: { items: WApprovalItem[]; total: number; approver?: boolean; leadership?: boolean; legacyTrips?: WApprovalItem[]; notActive?: boolean }): BudgetApprovalPage => ({
+    (w: { items: WApprovalItem[]; total: number; approver?: boolean; leadership?: boolean; legacyTrips?: WApprovalItem[]; notActive?: boolean; effectiveFrom?: string | null; enforcing?: boolean }): BudgetApprovalPage => ({
       items: w.items.map(approvalItem),
       total: w.total,
       approver: Boolean(w.approver),
       leadership: Boolean(w.leadership),
       legacyTrips: (w.legacyTrips ?? []).map(approvalItem),
       notActive: Boolean(w.notActive),
+      goLive: goLive(w),
     }),
     { enabled: on(enabled), keepPrevious: true, staleTime: MINUTE },
   );
@@ -488,12 +491,14 @@ export const useSaveBudgetLine = () =>
 
 export const useRetireBudgetLine = () => useEngagementMutation(({ id }: { id: number }, token) => authedDelete(urls.budgetLine(id), token), () => BUDGETS, true);
 
-/** Replaces the whole set of leadership approvers (a super admin of both apps). */
+/**
+ * Replaces the whole set of leadership approvers (a super admin of both apps). Not a background write: the mutation settles only after the list is read
+ * again, so the next edit is built from what the server holds.
+ */
 export const useSaveLeadershipApprovers = () =>
   useEngagementMutation(
     ({ emails }: { emails: readonly string[] }, token) => authedPut<{ emails: string[] }>(urls.budgetLeadershipApprovers, token, { emails }),
     () => BUDGETS,
-    true,
   );
 
 /** Sets another budget line on a Rejected allocation. Only a super admin of both apps may, and only while it is Rejected. */
@@ -503,6 +508,9 @@ export const useSetAllocationBudgetLine = () =>
     () => [...BUDGETS, ["allocations"], ["team-allocations"], ["engagements"], ["travel-requests"], ["me"]],
     true,
   );
+
+/** What a decision led to, from the server's answer: Approved (the trip is created), PendingLeadership (leadership decides next) or Rejected. */
+export type ApprovalOutcome = "Approved" | "PendingLeadership" | "Rejected";
 
 /** Sets another line on a pre-existing Rejected trip. Only a super admin of both apps may (the server checks). */
 export const useSetTripBudgetLine = () =>
@@ -518,11 +526,50 @@ export const useSetTripBudgetLine = () =>
  */
 export const useDecideBudgetApproval = () =>
   useEngagementMutation(
-    ({ item, decision, reason }: { item: Pick<BudgetApprovalItem, "allocationId" | "jobNumber">; decision: "Approved" | "Rejected"; reason?: string }, token) =>
-      authedPost<unknown>(item.allocationId ? urls.allocationBudgetApproval(item.allocationId) : urls.tripBudgetApproval(item.jobNumber ?? ""), token, {
+    async ({ item, decision, reason }: { item: Pick<BudgetApprovalItem, "allocationId" | "jobNumber">; decision: "Approved" | "Rejected"; reason?: string }, token): Promise<ApprovalOutcome> => {
+      const res = await authedPost<{ state?: string } | null>(item.allocationId ? urls.allocationBudgetApproval(item.allocationId) : urls.tripBudgetApproval(item.jobNumber ?? ""), token, {
         decision,
         reason: reason?.trim() || undefined,
-      }),
+      });
+      return res?.state === "PendingLeadership" ? "PendingLeadership" : res?.state === "Rejected" ? "Rejected" : decision === "Rejected" ? "Rejected" : "Approved";
+    },
     () => [...BUDGETS, ["allocations"], ["team-allocations"], ["engagements"], ["travel-requests"], ["dashboard"], ["me"]],
     true,
+  );
+
+// ---------------------------------------------------------------- go-live readiness
+
+export type ReadinessCode = "budget_year" | "types_without_line" | "lines_without_owner" | "leadership_empty" | "line_recipients_empty";
+
+export interface ReadinessCheck {
+  readonly code: ReadinessCode | string;
+  readonly ok: boolean;
+  /** How many things fail the check. */
+  readonly count: number;
+  /** The server's sentence. */
+  readonly message: string;
+  /** The first of the things that fail. */
+  readonly items: readonly string[];
+}
+
+/** What is still missing before budget approval is enforced (a super admin of both apps). */
+export interface Readiness {
+  readonly goLive: GoLive;
+  /** False while the budget tables are not installed: no checks are made. */
+  readonly installed: boolean;
+  readonly ready: boolean;
+  readonly checks: readonly ReadinessCheck[];
+}
+
+export const useBudgetReadiness = (enabled = true) =>
+  useEngagementGet(
+    ["budgets", "readiness"],
+    urls.budgetReadiness,
+    (w: { effectiveFrom?: string | null; enforcing?: boolean; installed?: boolean; ready?: boolean; checks?: { code: string; ok: boolean; count?: number; message?: string; items?: string[] | null }[] }): Readiness => ({
+      goLive: goLive(w),
+      installed: w.installed !== false,
+      ready: Boolean(w.ready),
+      checks: (w.checks ?? []).map((c) => ({ code: c.code, ok: c.ok, count: c.count ?? 0, message: c.message ?? "", items: c.items ?? [] })),
+    }),
+    { enabled: on(enabled), staleTime: MINUTE },
   );

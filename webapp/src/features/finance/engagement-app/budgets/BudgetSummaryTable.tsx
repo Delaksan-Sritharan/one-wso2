@@ -158,9 +158,9 @@ function SummaryStrip({ summary }: { readonly summary: BudgetSummary }): JSX.Ele
       <Box sx={{ display: "flex", flexWrap: "wrap", gap: "12px 32px" }}>
         <Tile label="Total Budget" value={usd(t.budgetUsd)} help="budget" />
         <Tile label="Spent" value={usd(t.spentUsd)} help="spent" />
-        <Tile label="Upcoming trips" value={usd(t.committedUsd)} help="upcoming" />
-        <Tile label="Awaiting approval" value={`${usd(t.awaitingApprovalUsd)} (${plural(t.awaitingApprovalCount, "allocation")})`} help="awaiting" />
-        <Tile label="Left for the year" value={usd(t.leftUsd)} help="left" />
+        <Tile label="Upcoming Trips" value={usd(t.committedUsd)} help="upcoming" />
+        <Tile label="Awaiting Approval" value={`${usd(t.awaitingApprovalUsd)} (${plural(t.awaitingApprovalCount, "allocation")})`} help="awaiting" />
+        <Tile label="Left for the Year" value={usd(t.leftUsd)} help="left" />
       </Box>
       <BudgetMeter label="All budget lines" budget={t.budgetUsd} spent={t.spentUsd} committed={t.committedUsd} />
       <Box sx={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 1 }}>

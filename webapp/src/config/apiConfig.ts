@@ -2544,6 +2544,7 @@ export const engagementServiceUrls = {
   allocationBudgetApproval: (allocationId: string): string => ea(`/budgets/allocations/${encodeSegment(allocationId)}/approval`),
   tripBudgetLine: (job: string): string => ea(`/travel-requests/${encodeSegment(job)}/budget-line`),
   allocationBudgetLine: (allocationId: string): string => ea(`/budgets/allocations/${encodeSegment(allocationId)}/line`),
+  budgetReadiness: ea("/budgets/readiness"),
   budgetLeadershipApprovers: ea("/budgets/leadership-approvers"),
   tripBudgetApproval: (job: string): string => ea(`/budgets/trips/${encodeSegment(job)}/approval`),
 } as const;

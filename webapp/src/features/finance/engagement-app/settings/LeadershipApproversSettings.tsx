@@ -54,7 +54,7 @@ export default function LeadershipApproversSettings(): JSX.Element {
       </Typography>
       <ListToolbar
         right={
-          <Button variant="contained" size="small" startIcon={<PlusIcon size={14} />} disabled={!approvers.data || full} title={full ? `The list holds up to ${MAX_APPROVERS} people.` : undefined} onClick={() => setAdding(true)}>
+          <Button variant="contained" size="small" startIcon={<PlusIcon size={14} />} disabled={!approvers.data || full || save.isPending} title={full ? `The list holds up to ${MAX_APPROVERS} people.` : save.isPending ? "Saving the list." : undefined} onClick={() => setAdding(true)}>
             Add Leadership Approver
           </Button>
         }
@@ -68,7 +68,7 @@ export default function LeadershipApproversSettings(): JSX.Element {
           rows={emails}
           rowKey={(e) => e}
           {...tableState(approvers)}
-          actions={(e) => [{ label: "Remove", danger: true, onClick: () => setRemoving(e) }]}
+          actions={(e) => [{ label: "Remove", danger: true, disabled: save.isPending, onClick: () => setRemoving(e) }]}
           empty={<Empty title="No Leadership Approvers Yet" body="Add the people who approve allocations that would take a travel budget line over budget." />}
         />
       )}

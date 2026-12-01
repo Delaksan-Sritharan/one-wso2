@@ -26,11 +26,10 @@ import BudgetPreviewCard from "./BudgetPreviewCard";
 const preview: BudgetPreview = {
   inScope: true,
   country: "Germany",
-  source: "ALLOCATION_TYPE",
   approvalRequired: false,
   noLine: false,
   notActive: false,
-  suggested: { lineId: 7, code: "SALES_EU", name: "Sales: EU" },
+  goLive: { enforcing: true },
   line: { lineId: 7, name: "Sales: EU", holderEmails: [], budgetUsd: 75000, spentUsd: 21350.1, committedUsd: 8400, leftUsd: 1950, usedPercent: 97.4 },
   typicalCost: { usd: 2800, basis: "country", sampleSize: 14 },
   warning: true,
@@ -84,6 +83,24 @@ describe("BudgetPreviewCard", () => {
     expect(screen.queryByText(/^As of/)).not.toBeInTheDocument();
   });
 
+  it("before go-live shows one hint and the figures as information, with no approval note", () => {
+    state.q = { data: { ...preview, approvalRequired: true, goLive: { effectiveFrom: "2999-01-01T00:00:00Z", enforcing: false } }, isPending: false, isError: false };
+    draw();
+    expect(screen.getByText("Budget approval starts on 1 Jan 2999. Until then travel requests are created as usual.")).toBeInTheDocument();
+    expect(screen.getByText("Sales: EU")).toBeInTheDocument();
+    expect(screen.queryByText(/budget owner approves this trip first/)).not.toBeInTheDocument();
+  });
+
+  it("shows no hint once enforcing, and none when budgets are not active", () => {
+    state.q = { data: { ...preview, goLive: { effectiveFrom: "2027-01-01T00:00:00Z", enforcing: true } }, isPending: false, isError: false };
+    const { unmount } = draw();
+    expect(screen.queryByText(/Budget approval starts/)).not.toBeInTheDocument();
+    unmount();
+    state.q = { data: { ...preview, notActive: true, goLive: { effectiveFrom: "2999-01-01T00:00:00Z", enforcing: false } }, isPending: false, isError: false };
+    draw();
+    expect(screen.queryByText(/Budget approval starts/)).not.toBeInTheDocument();
+  });
+
   it("says the owner approves first when the line needs approval", () => {
     state.q = { data: { ...preview, approvalRequired: true }, isPending: false, isError: false };
     draw();
@@ -113,7 +130,7 @@ describe("BudgetPreviewCard", () => {
   });
 
   it("says the budget line is to be decided when the allocation type has none", () => {
-    state.q = { data: { ...preview, suggested: undefined, line: undefined, source: "NONE", noLine: true, warning: false }, isPending: false, isError: false };
+    state.q = { data: { ...preview, line: undefined, noLine: true, warning: false }, isPending: false, isError: false };
     draw();
     expect(screen.getByText(/Budget line to be decided/)).toBeInTheDocument();
     expect(screen.queryByRole("meter")).not.toBeInTheDocument();
@@ -128,7 +145,7 @@ describe("BudgetPreviewCard", () => {
   });
 
   it("says no budget applies when the date is outside every year", () => {
-    state.q = { data: { inScope: false, source: "NONE", approvalRequired: false, noLine: false, notActive: false, warning: false, ratesPending: false }, isPending: false, isError: false };
+    state.q = { data: { inScope: false, approvalRequired: false, noLine: false, notActive: false, goLive: { enforcing: true }, warning: false, ratesPending: false }, isPending: false, isError: false };
     draw();
     expect(screen.getByText("No travel budget applies to trips starting on this date.")).toBeInTheDocument();
   });

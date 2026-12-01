@@ -22,7 +22,8 @@ import { utcStamp } from "../dashboard/travelCosts/costFormat";
 import { DelayedSkeleton } from "../components/EaSkeletons";
 import BudgetMeter, { BudgetLegend } from "./BudgetMeter";
 import { HowLineIsChosen } from "./BudgetHelp";
-import { usd } from "./budgetFormat";
+import { beforeGoLive, usd } from "./budgetFormat";
+import { GoLiveHint } from "./GoLive";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -86,13 +87,18 @@ export default function BudgetPreviewCard({
           No travel budget applies to trips starting on this date.
         </Typography>
       ) : (
-        <Body p={data} asOf={preview.dataUpdatedAt} still={still} creates={creates} />
+        <>
+          <GoLiveHint goLive={data.goLive} />
+          <Body p={data} asOf={preview.dataUpdatedAt} still={still} creates={creates} />
+        </>
       )}
     </Box>
   );
 }
 
 function Body({ p, asOf, still, creates }: { p: BudgetPreview; asOf?: number; still: string; creates: boolean }): JSX.Element {
+  // Before go-live the figures are information only: nothing is held and no owner is asked.
+  const before = beforeGoLive(p.goLive);
   const typical = p.typicalCost;
   const country = p.country || "this country";
   const fig = p.line;
@@ -108,7 +114,9 @@ function Body({ p, asOf, still, creates }: { p: BudgetPreview; asOf?: number; st
     return (
       <Box sx={{ display: "grid", gap: 1.5 }}>
         <Alert severity="info">
-          {creates
+          {before
+            ? "The allocation type has no budget line yet. Set one before budget approval starts."
+            : creates
             ? "Budget line to be decided. The allocation type has no budget line yet. The allocation is saved without a travel request, and the travel request is created once a budget line is set."
             : "The allocation type has no budget line yet. When the allocation is confirmed, it waits for one before a travel request is created."}
         </Alert>
@@ -128,7 +136,7 @@ function Body({ p, asOf, still, creates }: { p: BudgetPreview; asOf?: number; st
       <Box><HowLineIsChosen /></Box>
       {!creates ? (
         <Alert severity="info">The budget is decided when the allocation is confirmed.</Alert>
-      ) : p.approvalRequired ? (
+      ) : p.approvalRequired && !before ? (
         <Alert severity="info">The budget owner approves this trip first. The travel request is created after that.</Alert>
       ) : null}
       {creates && short ? <Alert severity="warning">{`This line may not cover a typical trip to ${country}. ${still}`}</Alert> : null}

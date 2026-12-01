@@ -34,6 +34,9 @@ vi.mock("../api/budgetApi", () => ({
   useSetAllocationBudgetLine: () => ({ mutate: state.save, isPending: false }),
   useSetTripBudgetLine: () => ({ mutate: state.saveTrip, isPending: false }),
 }));
+const refresh = vi.hoisted(() => vi.fn());
+vi.mock("@tanstack/react-query", async (orig) => ({ ...(await orig<typeof import("@tanstack/react-query")>()), useQueryClient: () => ({ invalidateQueries: refresh }) }));
+vi.mock("../api/engagementBasis", () => ({ useEngagementBasis: () => ({ key: (...p: unknown[]) => ["engagement-app", ...p] }) }));
 vi.mock("@context/notifications/NotificationsContext", () => ({ useNotifications: () => ({ showSuccess: state.success }) }));
 
 import { fireEvent, render, screen, within } from "@testing-library/react";
@@ -45,6 +48,7 @@ const target = {allocationId:"A1",label:"A1, Tess Traveller",rejected:{ lineId: 
 beforeEach(() => {
   state.save.mockReset();
   state.saveTrip.mockReset();
+  refresh.mockReset();
 });
 
 describe("SetAnotherLineDialog", () => {
@@ -89,5 +93,7 @@ describe("SetAnotherLineDialog", () => {
     fireEvent.click(within(screen.getByRole("listbox")).getByText(/Sales: APAC/));
     fireEvent.click(screen.getByRole("button", { name: "Set Budget Line" }));
     expect(screen.getByText("The budget of this allocation was not rejected.")).toBeInTheDocument();
+    expect(refresh).toHaveBeenCalledWith({ queryKey: ["engagement-app", "budgets"] });
+    expect(refresh).toHaveBeenCalledWith({ queryKey: ["engagement-app", "allocations"] });
   });
 });

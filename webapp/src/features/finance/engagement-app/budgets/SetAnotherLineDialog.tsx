@@ -15,6 +15,9 @@
 // under the License.
 
 import { useState, type JSX } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { HttpError } from "@api/http";
+import { useEngagementBasis } from "../api/engagementBasis";
 import { MenuItem, TextField } from "@wso2/oxygen-ui";
 import { useNotifications } from "@context/notifications/NotificationsContext";
 import { useBudgetLines, useBudgetSummary, useSetAllocationBudgetLine, useSetTripBudgetLine } from "../api/budgetApi";
@@ -45,6 +48,8 @@ export default function SetAnotherLineDialog({ target, onClose }: { readonly tar
   const saveTrip = useSetTripBudgetLine();
   const notify = useNotifications();
   const rejected = target.rejected;
+  const queryClient = useQueryClient();
+  const { key } = useEngagementBasis();
   const [line, setLine] = useState("");
   const [error, setError] = useState<unknown>();
   const options = (lines.data ?? []).filter((l) => l.status === "Active" && l.id !== rejected?.lineId);
@@ -53,7 +58,14 @@ export default function SetAnotherLineDialog({ target, onClose }: { readonly tar
       notify.showSuccess("Budget line set");
       onClose();
     },
-    onError: setError,
+    // Refused because the state moved on (409) or the person may not (403): show the server's message and read the lists again.
+    onError: (e: Error) => {
+      setError(e);
+      if (e instanceof HttpError && (e.status === 409 || e.status === 403)) {
+        void queryClient.invalidateQueries({ queryKey: key("budgets") });
+        void queryClient.invalidateQueries({ queryKey: key("allocations") });
+      }
+    },
   };
   return (
     <EaDialog

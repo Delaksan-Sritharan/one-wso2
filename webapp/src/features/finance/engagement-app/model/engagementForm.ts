@@ -61,7 +61,6 @@ export interface EngagementFormState {
   domain: string;
   scope: string;
   comment: string;
-  /** The travel budget line code chosen on the engagement; empty for none. */
 }
 
 export const emptyFunding = (percentage = "100"): FundingRow => ({ region: "", subRegion: "", businessUnit: "", productUnit: "", percentage });

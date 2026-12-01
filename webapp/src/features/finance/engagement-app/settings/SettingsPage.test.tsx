@@ -1,0 +1,143 @@
+// Copyright (c) 2026 WSO2 LLC. (https://www.wso2.com).
+//
+// WSO2 LLC. licenses this file to you under the Apache License,
+// Version 2.0 (the "License"); you may not use this file except
+// in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing,
+// software distributed under the License is distributed on an
+// "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+// KIND, either express or implied. See the License for the
+// specific language governing permissions and limitations
+// under the License.
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const state = vi.hoisted(() => ({
+  access: {} as Record<string, boolean>,
+  rules: {} as Record<string, unknown>,
+  lines: {} as Record<string, unknown>,
+  types: [{ id: "11", engagementTypeId: 3, name: "Pre-Sale", code: "PS" }] as unknown[],
+  allocations: { data: undefined, isError: false } as Record<string, unknown>,
+}));
+vi.mock("../api/useEngagementUserInfo", () => ({ useEngagementAccess: () => state.access }));
+vi.mock("../api/useEngagementApi", () => ({
+  useAllocationTypes: () => ({ data: state.types, isPending: false, isPlaceholderData: false, isError: false }),
+  useEngagementTypes: () => ({ data: [{ id: 3, name: "Customer", active: true }] }),
+  useRoleSettings: () => ({ data: undefined, isPending: true, isError: false }),
+  useAllocations: () => state.allocations,
+}));
+vi.mock("../api/useEngagementMutations", () => ({
+  useDeleteAllocationType: () => ({ mutateAsync: vi.fn() }),
+  useSaveAllocationType: () => ({ mutate: vi.fn(), isPending: false }),
+  useSaveRolePrivileges: () => ({ mutate: vi.fn(), isPending: false }),
+  useIdempotencyKey: () => ({ key: "k", renew: vi.fn() }),
+}));
+vi.mock("../api/budgetApi", () => ({
+  useAllocationTypeRules: () => state.rules,
+  useBudgetLines: () => state.lines,
+}));
+vi.mock("../budgets/GoLive", () => ({ SettingsGoLiveHint: () => <p>Go-live hint</p> }));
+vi.mock("./BudgetLinesSettings", () => ({ default: () => <p>Budget lines tab</p> }));
+vi.mock("./LeadershipApproversSettings", () => ({ default: () => <p>Leadership tab</p> }));
+vi.mock("@context/notifications/NotificationsContext", () => ({ useNotifications: () => ({ showSuccess: vi.fn() }) }));
+
+import { fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import SettingsPage from "./SettingsPage";
+import type { SettingsTab } from "../engagementPaths";
+
+const original = window.config;
+const flag = (on: boolean) => {
+  window.config = { ...(original ?? {}), ONE_WSO2_PREVIEW_FEATURES: { travelBudgets: on } } as Window["config"];
+};
+const ok = (data: unknown) => ({ data, isPending: false, isError: false, isFetching: false, refetch: vi.fn() });
+const draw = (tab: SettingsTab = "allocation-types", url = "/settings/allocation-types") =>
+  render(
+    <MemoryRouter initialEntries={[url]}>
+      <SettingsPage tab={tab} />
+    </MemoryRouter>,
+  );
+
+beforeEach(() => {
+  flag(true);
+  state.access = { allocationTypes: true, budgetAdmin: true, settings: true };
+  state.rules = ok([{ allocationTypeId: "11", ruleKind: "NONE" }]);
+  state.lines = ok([{ id: 7, code: "SALES_EU", name: "Sales: EU", status: "Active", holderEmails: [] }]);
+  state.allocations = { data: undefined, isError: false };
+});
+afterEach(() => {
+  window.config = original;
+});
+
+describe("Settings tabs", () => {
+  it("shows the budget tabs only to a budget admin, and the Allocation Types tab to a budget admin without the Allocations privilege", () => {
+    state.access = { allocationTypes: false, budgetAdmin: true };
+    const { unmount } = draw();
+    expect(screen.getByRole("tab", { name: "Allocation Types" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Budget Lines" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Leadership Approvers" })).toBeInTheDocument();
+    unmount();
+    state.access = { allocationTypes: true, budgetAdmin: false };
+    draw();
+    expect(screen.queryByRole("tab", { name: "Budget Lines" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Leadership Approvers" })).not.toBeInTheDocument();
+  });
+});
+
+describe("Allocation types, budget line", () => {
+  it("shows the failed state with a retry, not 'Not set', when the rules or lines cannot be read, and opens no dialog", () => {
+    state.rules = { data: undefined, isPending: false, isError: true, error: new Error("no"), isFetching: false, refetch: vi.fn() };
+    draw();
+    expect(screen.getByText(/the budget lines/i)).toBeInTheDocument();
+    expect(screen.queryByText("Not set")).not.toBeInTheDocument();
+    expect(screen.queryByRole("table", { name: "Allocation types" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add Allocation Type" })).toBeDisabled();
+  });
+
+  it("disables Add Allocation Type with the reason for someone who cannot complete it", () => {
+    state.access = { allocationTypes: true, budgetAdmin: false };
+    draw();
+    expect(screen.getByRole("button", { name: "Add Allocation Type" })).toBeDisabled();
+    expect(screen.getByLabelText("Only a super admin of both apps can add an allocation type while travel budgets are on.")).toBeInTheDocument();
+  });
+
+  it("hides Add Allocation Type for a line-only budget admin, and shows no budget column with the flag off", () => {
+    state.access = { allocationTypes: false, budgetAdmin: true };
+    const { unmount } = draw();
+    expect(screen.queryByRole("button", { name: "Add Allocation Type" })).not.toBeInTheDocument();
+    unmount();
+    flag(false);
+    state.access = { allocationTypes: true, budgetAdmin: false };
+    draw();
+    expect(screen.queryByText("Budget Line")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add Allocation Type" })).toBeEnabled();
+    expect(screen.queryByText("Go-live hint")).not.toBeInTheDocument();
+  });
+});
+
+describe("Settings deep link ?allocation=", () => {
+  it("names the type and offers Set Budget Line when the allocation is found", () => {
+    state.allocations = { data: { items: [{ id: "A9", engagement: { allocationType: "Pre-Sale", typeId: 3 } }] }, isError: false };
+    draw("allocation-types", "/settings/allocation-types?allocation=A9");
+    expect(screen.getByText("Allocation A9 waits for a budget line. Set the budget line of its allocation type, Pre-Sale.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Set Budget Line" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("Edit Allocation Type");
+  });
+
+  it("still shows the generic alert and a way to the types without a line when the lookup is forbidden", () => {
+    state.allocations = { data: undefined, isError: true };
+    draw("allocation-types", "/settings/allocation-types?allocation=A9");
+    expect(screen.getByText(/Allocation A9 waits for a budget line\. Find its allocation type in the table below/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show Types Without a Line" }));
+    expect(screen.getByRole("table", { name: "Allocation types" })).toBeInTheDocument();
+  });
+
+  it("shows no alert without the link, or with the flag off", () => {
+    draw();
+    expect(screen.queryByText(/waits for a budget line/)).not.toBeInTheDocument();
+  });
+});

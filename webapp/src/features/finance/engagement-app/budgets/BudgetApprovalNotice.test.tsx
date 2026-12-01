@@ -36,14 +36,14 @@ describe("BudgetApprovalNotice", () => {
     state.owner = true;
     state.total = 3;
     draw();
-    expect(screen.getByText("3 allocations are waiting for your budget approval.")).toBeInTheDocument();
+    expect(screen.getByText("3 allocations are in your budget approvals.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Review" })).toHaveAttribute("href", "/finance/engagement-app/approvals/travel-budgets");
   });
 
   it("says allocation in the singular, and shows nothing for none or for a person who owns no line", () => {
     state.total = 1;
     const { unmount } = draw();
-    expect(screen.getByText("1 allocation is waiting for your budget approval.")).toBeInTheDocument();
+    expect(screen.getByText("1 allocation is in your budget approvals.")).toBeInTheDocument();
     unmount();
     state.total = 0;
     expect(draw().container).toBeEmptyDOMElement();

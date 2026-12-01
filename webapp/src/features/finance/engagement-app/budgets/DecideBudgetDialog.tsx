@@ -82,8 +82,9 @@ export default function DecideBudgetDialog({
         decide.mutate(
           { item, decision, reason: reject ? reason : undefined },
           {
-            onSuccess: () => {
-              notify.showSuccess(reject ? "Budget rejected" : leadership || !(b?.overBudget || b?.incompleteFigures) ? "Budget approved" : "Budget approved. Leadership approval is next");
+            // What the server did decides the message, not the figures loaded earlier.
+            onSuccess: (outcome) => {
+              notify.showSuccess(outcome === "Rejected" ? "Budget rejected" : outcome === "PendingLeadership" ? "Budget approved. Leadership approval is next" : "Budget approved");
               onClose();
             },
             onError: (e) => {
@@ -106,7 +107,7 @@ export default function DecideBudgetDialog({
             { label: "Allocation Type", value: item.allocationType },
             { label: "Customer", value: item.customerName },
             { label: "Allocated By", value: item.allocatorName },
-            { label: "Stage", value: leadership ? "Leadership approval" : "Budget owner approval" },
+            { label: "Stage", value: leadership ? "Leadership Approval" : "Budget Owner Approval" },
           ]}
         />
         {b ? (
@@ -160,7 +161,7 @@ export default function DecideBudgetDialog({
                 : "Approving creates the travel request. The Travel Team is told."}
         </Typography>
         {reject ? (
-          <TextField size="small" fullWidth required multiline minRows={2} label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} slotProps={{ htmlInput: { maxLength: 500 } }} />
+          <TextField autoFocus size="small" fullWidth required multiline minRows={2} label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} slotProps={{ htmlInput: { maxLength: 500 } }} />
         ) : null}
       </Stack>
     </EaDialog>

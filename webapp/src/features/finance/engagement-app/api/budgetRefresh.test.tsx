@@ -25,7 +25,7 @@ vi.mock("./engagementBasis", () => ({
   useEngagementBasis: () => ({ getToken: async () => "t", key: (...parts: unknown[]) => ["engagement", "u1", ...parts] }),
 }));
 
-import { useAddInvoice, useInvoiceBatch, usePaymentBatch, useSavePayment } from "./useEngagementMutations";
+import { useAddInvoice, useInvoiceBatch, usePaymentBatch, useSaveAllocationType, useSavePayment } from "./useEngagementMutations";
 
 function setup() {
   const client = new QueryClient();
@@ -55,5 +55,19 @@ describe("budget figures refresh after cost changes", () => {
   it("invalidates the budget queries once a payment is added or pushed", async () => {
     expect(await fire(useSavePayment, { jobNumber: "J", amount: 5, idempotencyKey: "k" })).toBe(true);
     expect(await fire(usePaymentBatch, { action: "push", ids: ["P"] })).toBe(true);
+  });
+});
+
+describe("an allocation type's line refreshes what shows it", () => {
+  it("invalidates the budget figures, the Budget Line column's data and the allocation rows after a type is saved", async () => {
+    const { wrapper } = setup();
+    const client = (wrapper({ children: null }) as { props: { client: QueryClient } }).props.client;
+    const spy = vi.spyOn(client, "invalidateQueries");
+    const { result } = renderHook(useSaveAllocationType, { wrapper });
+    await act(async () => {
+      await result.current.mutateAsync({ id: "1", engagementTypeId: 3, name: "Pre-Sale", code: "PS", budgetLineCode: "SALES_EU" });
+    });
+    const keys = spy.mock.calls.map(([f]) => JSON.stringify(f?.queryKey));
+    for (const part of ["settings", "budgets", "allocations", "travel-requests"]) expect(keys.some((k) => k.includes(`"${part}"`))).toBe(true);
   });
 });

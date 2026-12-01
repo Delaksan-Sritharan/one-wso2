@@ -16,7 +16,8 @@
 
 // How the travel budget screens word money, percentages and where a suggestion came from.
 
-import type { AllocationTypeRule, BudgetLine } from "../api/budgetApi";
+import type { AllocationTypeRule, BudgetLine, GoLive } from "../api/budgetApi";
+import { fmtDate } from "../model/format";
 import type { AllocationBudget } from "../api/engagementTypes";
 
 /** The Budget filter of the Travel Requests and Allocations lists: [value, label]. */
@@ -28,10 +29,10 @@ export const BUDGET_FILTER: readonly (readonly [string, string])[] = [
   ["noApproval", "No approval needed"],
 ];
 
-/** "USD 42,300", and "USD 45,249.90" when there are cents. */
+/** "USD 42,300", "USD 45,249.90" when there are cents, and "-USD 1,200" when negative. */
 export function usd(amount: number): string {
   const digits = Number.isInteger(amount) ? 0 : 2;
-  return `USD ${amount.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
+  return `${amount < 0 ? "-" : ""}USD ${Math.abs(amount).toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
 }
 
 /** "39.7%". */
@@ -45,3 +46,10 @@ export function ruleText(rule: AllocationTypeRule | undefined, lines: readonly B
 
 /** A success message with where the budget decision stands, when the allocation's travel request is held back ("Allocation added successfully. Waiting for budget approval"). */
 export const withBudgetNote = (message: string, budget?: Pick<AllocationBudget, "message">): string => (budget?.message ? `${message}. ${budget.message}` : message);
+
+/** Before the go-live instant: when it is, and that nothing is held until then. */
+export const goLiveText = (g: GoLive): string => `Budget approval starts on ${fmtDate(g.effectiveFrom)}. Until then travel requests are created as usual.`;
+
+/** True while budget approval has a start date that has not come. */
+export const beforeGoLive = (g?: GoLive): g is GoLive & { effectiveFrom: string } => Boolean(g && !g.enforcing && g.effectiveFrom && Date.parse(g.effectiveFrom) > Date.now());
+

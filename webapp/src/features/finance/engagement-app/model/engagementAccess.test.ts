@@ -208,6 +208,22 @@ describe("travel budgets", () => {
     expect(flags(user([], [29]))).toEqual([false, true, false]);
   });
 
+  it("keeps budget access for a Travel Team member who is also linked to an agency", () => {
+    flag(true);
+    for (const id of [1, 5]) {
+      const info: UserInfo = { ...user([6], [id]), travel: { privileges: [id], roles: [], agency: { id: 1, name: "Agency" } } };
+      const a = engagementAccess(info);
+      expect([a.onlyAgent, a.travelBudgets, a.budgetPreview, a.agencyScope]).toEqual([false, true, true, false]);
+    }
+  });
+
+  it("makes agencyScope the same rule as onlyAgent, and keeps an only-agent out of everything budget-related even as an owner", () => {
+    flag(true);
+    const agent: UserInfo = { ...user([6], [49]), budgetOwner: true, budgetLeadership: true, travel: { privileges: [49], roles: [], agency: { id: 1, name: "Agency" } } };
+    const a = engagementAccess(agent);
+    expect([a.onlyAgent, a.agencyScope, a.travelBudgets, a.budgetApprovals, a.budgetPreview, a.budgetAdmin, a.budgetFull]).toEqual([true, true, false, false, false, false, false]);
+  });
+
   it("shows nothing to a Travel Agent, even one who owns a line or is a super admin", () => {
     flag(true);
     const agent: UserInfo = { ...superAdmin([23], [29]), budgetOwner: true, budgetLeadership: true, travel: { privileges: [29, 49], roles: ["app-travel-admin-super"], agency: { id: 1, name: "Agency" } } as UserInfo["travel"] };

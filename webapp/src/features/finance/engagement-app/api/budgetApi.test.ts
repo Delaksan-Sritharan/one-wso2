@@ -55,13 +55,11 @@ describe("approval", () => {
 
 describe("mappers", () => {
   it("maps a preview and treats a missing source as none", () => {
-    expect(budgetPreview({ inScope: false })).toEqual({ inScope: false, source: "NONE", approvalRequired: false, noLine: false, notActive: false, warning: false, ratesPending: false, country: undefined, suggested: undefined, line: undefined, typicalCost: undefined });
+    expect(budgetPreview({ inScope: false })).toEqual({ inScope: false, approvalRequired: false, noLine: false, notActive: false, goLive: { effectiveFrom: undefined, enforcing: false }, warning: false, ratesPending: false, country: undefined, line: undefined, typicalCost: undefined });
     const p = budgetPreview({
       inScope: true,
       country: "Germany",
-      source: "ALLOCATION_TYPE",
       approvalRequired: true,
-      suggested: { lineId: 7, code: "SALES_EU", name: "Sales: EU" },
       line: { lineId: 7, name: "Sales: EU", holderEmails: ["r@example.com"], budgetUsd: 75000, spentUsd: 21350.1, committedUsd: 8400, upcomingUsd: 8000, leftUsd: 45649.9, usedPercent: 39.7 },
       typicalCost: { usd: null, basis: "none", sampleSize: 0 },
       warning: false,
@@ -72,8 +70,13 @@ describe("mappers", () => {
     expect(p.typicalCost).toEqual({ usd: undefined, basis: "none", sampleSize: 0 });
   });
 
+  it("reads when budget approval starts and whether it has", () => {
+    expect(budgetPreview({ inScope: true, effectiveFrom: "2027-01-01T00:00:00Z", enforcing: false }).goLive).toEqual({ effectiveFrom: "2027-01-01T00:00:00Z", enforcing: false });
+    expect(budgetPreview({ inScope: true, enforcing: true }).goLive).toEqual({ effectiveFrom: undefined, enforcing: true });
+  });
+
   it("reads the allocation type with no line as noLine", () => {
-    expect(budgetPreview({ inScope: true, source: "NONE", noLine: true, line: null }).noLine).toBe(true);
+    expect(budgetPreview({ inScope: true, noLine: true, line: null }).noLine).toBe(true);
   });
 
   it("keeps the years a summary offers, and none when the backend sends none", () => {
@@ -114,16 +117,16 @@ describe("approval items", () => {
     startDate: "2027-02-01",
     endDate: "2027-02-05",
     line: { lineId: 7, name: "Sales: EU" },
-    breakdown: { lineBudgetUsd: 1000, spentUsd: 600, upcomingUsd: 400, awaitingApprovalUsd: 250, leftUsd: 0, typicalCostUsd: null, overBudget: true, overByUsd: 0, incompleteFigures: true, note: "Some costs could not be converted." },
+    breakdown: { lineBudgetUsd: 1000, spentUsd: 600, upcomingUsd: 400, awaitingApprovalUsd: 250, leftUsd: 0, typicalCostUsd: null, overBudget: true, incompleteFigures: true, note: "Some costs could not be converted." },
     approval: { status: "PendingLeadership" as const },
     canDecide: false,
-    cannotDecideReason: "You approved as owner.",
+    cannotDecideReason: "This allocation cannot be decided right now.",
   };
 
   it("maps an allocation keyed item with its breakdown and no job number yet", () => {
     const i = approvalItem(wire);
-    expect(i).toMatchObject({ allocationId: "1234", stage: "LEADERSHIP", jobNumber: undefined, travellerName: "t@example.com", lineName: "Sales: EU", canDecide: false, cannotDecideReason: "You approved as owner." });
-    expect(i.breakdown).toEqual({ lineBudgetUsd: 1000, spentUsd: 600, upcomingUsd: 400, awaitingApprovalUsd: 250, leftUsd: 0, typicalCostUsd: undefined, overBudget: true, overByUsd: 0, incompleteFigures: true, note: "Some costs could not be converted." });
+    expect(i).toMatchObject({ allocationId: "1234", stage: "LEADERSHIP", jobNumber: undefined, travellerName: "t@example.com", lineName: "Sales: EU", canDecide: false, cannotDecideReason: "This allocation cannot be decided right now." });
+    expect(i.breakdown).toEqual({ lineBudgetUsd: 1000, spentUsd: 600, upcomingUsd: 400, awaitingApprovalUsd: 250, leftUsd: 0, typicalCostUsd: undefined, overBudget: true, incompleteFigures: true, note: "Some costs could not be converted." });
     expect(approvalKey(i)).toBe("1234");
   });
 
