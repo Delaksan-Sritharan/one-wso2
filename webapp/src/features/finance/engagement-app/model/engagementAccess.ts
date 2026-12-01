@@ -204,8 +204,10 @@ export function engagementAccess(info: UserInfo | undefined): EngagementAccess {
   const allocationRoles = bothSuperAdmin && a.has(ALLOC.ROLE_SETTINGS);
   const travelRoles = bothSuperAdmin && t.has(TRAVEL.ROLE_SETTINGS);
   const allocationTypes = a.has(ALLOC.ALLOCATION_TYPES);
-  // Nothing budget-related shows for a Travel Agent.
-  const budgets = isPreviewEnabled("travelBudgets") && !isAgent;
+  // Nothing budget-related shows for someone who is only a Travel Agent. A Travel Team member who is also listed
+  // under an agency keeps their budget access (the backend decides by privilege, not by the agency link).
+  const onlyAgent = isAgent && !anyOf(t, TRAVEL.NEW_REQUESTS, TRAVEL.ALL_REQUESTS, TRAVEL.EDIT_AGENT);
+  const budgets = isPreviewEnabled("travelBudgets") && !onlyAgent;
   const budgetAdmin = budgets && bothSuperAdmin && a.has(ALLOC.ROLE_SETTINGS) && t.has(TRAVEL.ROLE_SETTINGS);
   const budgetFull = budgetAdmin || (budgets && anyOf(t, TRAVEL.NEW_REQUESTS, TRAVEL.EDIT_AGENT, TRAVEL.ROLE_SETTINGS, TRAVEL.VIEW_FUNDING));
   // Owners need no role: being an owner (email) of a line is the access.
