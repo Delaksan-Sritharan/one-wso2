@@ -138,20 +138,20 @@ describe("BudgetApprovalsList, pending", () => {
     expect(state.decide.mock.calls[0][0]).toEqual({ item: expect.objectContaining({ allocationId: "1234" }), decision: "Approved", reason: undefined });
   });
 
-  it("says leadership approval will be needed when the line has nothing left", () => {
+  it("says a special approval will be needed when the line has nothing left", () => {
     state.items = [alloc({ breakdown: { ...breakdown, leftUsd: 0, overBudget: true } })];
     draw();
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
-    expect(screen.getByRole("dialog")).toHaveTextContent("This line has nothing left. If you approve, leadership approves too before the travel request is created.");
+    expect(screen.getByRole("dialog")).toHaveTextContent("This line has nothing left. If you approve, a special approval is needed before the travel request is created.");
   });
 
-  it("shows the note and says leadership is needed when figures are incomplete", () => {
+  it("shows the note and says a special approval is needed when figures are incomplete", () => {
     state.items = [alloc({ breakdown: { ...breakdown, incompleteFigures: true, note: "2 costs in XYZ could not be converted." } })];
     draw();
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
     const dialog = screen.getByRole("dialog");
     expect(dialog).toHaveTextContent("2 costs in XYZ could not be converted.");
-    expect(dialog).toHaveTextContent("treated as over budget. If you approve, leadership approves too");
+    expect(dialog).toHaveTextContent("treated as over budget. If you approve, a special approval is needed");
   });
 
   it("shows a 503 and a 403 message, lets the approver try again after the 503 and does not refresh", () => {
@@ -174,7 +174,7 @@ describe("BudgetApprovalsList, pending", () => {
     const dialog = screen.getByRole("dialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Reject" }));
     expect(state.decide).not.toHaveBeenCalled();
-    expect(dialog).toHaveTextContent("Add a reason.");
+    expect(dialog).toHaveTextContent("Add a reason for the rejection.");
     fireEvent.change(screen.getByLabelText(/Reason/), { target: { value: "Over budget" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Reject" }));
     expect(state.decide.mock.calls[0][0]).toMatchObject({ decision: "Rejected", reason: "Over budget" });
@@ -247,7 +247,7 @@ describe("BudgetApprovalsList, pending", () => {
     state.decide.mockImplementation((_v: unknown, o?: { onSuccess: (r: unknown) => void }) => o?.onSuccess("PendingLeadership"));
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Approve" }));
-    expect(state.success).toHaveBeenLastCalledWith("Budget approved. Leadership approval is next");
+    expect(state.success).toHaveBeenLastCalledWith("Budget approved. A special approval is next");
   });
 
   it("focuses the Reason field when Reject is chosen", () => {
@@ -275,7 +275,7 @@ describe("BudgetApprovalsList, pending", () => {
     draw();
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
     const dialog = screen.getByRole("dialog");
-    expect(dialog).toHaveTextContent("Approving records your decision. The travel request is created once every required budget approval is given.");
+    expect(dialog).toHaveTextContent("Approving records your decision. The travel request is created once every required approval is given.");
     expect(dialog).not.toHaveTextContent("Approving creates the travel request.");
   });
 
@@ -301,9 +301,9 @@ describe("BudgetApprovalsList, pending", () => {
     draw();
     rowAction("Tess Traveller", "Reject");
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Reject" }));
-    expect(screen.getByRole("dialog")).toHaveTextContent("Add a reason.");
+    expect(screen.getByRole("dialog")).toHaveTextContent("Add a reason for the rejection.");
     fireEvent.change(screen.getByLabelText(/Reason/), { target: { value: "No" } });
-    expect(screen.getByRole("dialog")).not.toHaveTextContent("Add a reason.");
+    expect(screen.getByRole("dialog")).not.toHaveTextContent("Add a reason for the rejection.");
   });
 
   it("shows the go-live hint before go-live only", () => {
@@ -357,15 +357,15 @@ describe("BudgetApprovalsList, leadership", () => {
   it("shows a leadership section only to a leadership approver", () => {
     state.items = [alloc(), alloc({ allocationId: "5678", stage: "LEADERSHIP", travellerName: "Lena Leader", approval: { status: "PendingLeadership" } })];
     const { unmount } = draw();
-    expect(screen.queryByText("Leadership Approval")).not.toBeInTheDocument();
+    expect(screen.queryByText("Special Approval")).not.toBeInTheDocument();
     unmount();
     state.leadership = true;
     draw();
     expect(screen.getByText("Budget Owner Approval")).toBeInTheDocument();
-    expect(screen.getByText("Leadership Approval")).toBeInTheDocument();
-    const leadership = screen.getByRole("table", { name: "Allocations waiting for leadership approval" });
+    expect(screen.getByText("Special Approval")).toBeInTheDocument();
+    const leadership = screen.getByRole("table", { name: "Allocations waiting for special approval" });
     expect(within(leadership).getByText("Lena Leader")).toBeInTheDocument();
-    expect(within(leadership).getByText("Awaiting Leadership Approval")).toBeInTheDocument();
+    expect(within(leadership).getByText("Awaiting Special Approval")).toBeInTheDocument();
     expect(within(screen.getByRole("table", { name: "Allocations waiting for budget owner approval" })).queryByText("Lena Leader")).not.toBeInTheDocument();
   });
 
@@ -373,8 +373,8 @@ describe("BudgetApprovalsList, leadership", () => {
     state.leadership = true;
     state.items = [alloc({ allocationId: "5678", stage: "LEADERSHIP", breakdown: { ...breakdown, leftUsd: 0, overBudget: true }, approval: { status: "PendingLeadership" } })];
     draw();
-    fireEvent.click(within(screen.getByRole("table", { name: "Allocations waiting for leadership approval" })).getByRole("button", { name: "Approve" }));
-    expect(screen.getByRole("dialog")).toHaveTextContent("leadership approval is needed. The budget owner has approved.");
+    fireEvent.click(within(screen.getByRole("table", { name: "Allocations waiting for special approval" })).getByRole("button", { name: "Approve" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("this trip needs a special approval.");
   });
 });
 

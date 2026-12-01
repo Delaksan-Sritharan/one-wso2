@@ -68,7 +68,7 @@ describe("TravelCell budget state", () => {
   it.each([
     ["NoLine", "Budget Line To Be Decided", "Budget line to be decided"],
     ["PendingApproval", "Awaiting Budget Approval", "Waiting for budget approval"],
-    ["PendingLeadership", "Awaiting Leadership Approval", "Waiting for leadership approval"],
+    ["PendingLeadership", "Awaiting Special Approval", "Waiting for leadership approval"],
     ["Rejected", "Budget Rejected", "Budget rejected"],
   ] as const)("shows the %s state as a chip and the server's message, and no job number", (state, chip, message) => {
     draw(alloc({ travelRequest: undefined, budget: held(state) }));
@@ -91,10 +91,6 @@ describe("TravelCell budget state", () => {
     expect(screen.getByText("Budget rejected: Not this quarter")).toBeInTheDocument();
   });
 
-  it("still shows a pre-existing trip's approval chip", () => {
-    draw(alloc({ tripApproval: "Pending" }));
-    expect(screen.getByText("Awaiting Budget Approval")).toBeInTheDocument();
-  });
 });
 
 describe("TravelCell approved and preparing", () => {
@@ -134,7 +130,7 @@ describe("TravelCell before go-live", () => {
   it("shows what the allocation list showed before the feature: no chip, no message, no action, whatever the server sends", () => {
     access.budgetsEnforcing = false;
     access.budgetAdmin = true;
-    draw(alloc({ travelRequest: undefined, budget: held("Rejected", { reason: "No" }), tripApproval: "Pending" }));
+    draw(alloc({ travelRequest: undefined, budget: held("Rejected", { reason: "No" })}));
     expect(screen.getByText("Not Raised")).toBeInTheDocument();
     expect(screen.queryByText(/Budget|Awaiting/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Budget Line/ })).not.toBeInTheDocument();
@@ -177,7 +173,7 @@ describe("TravelCell line change", () => {
 
   it("offers nothing on an allocation with a trip, whoever looks", () => {
     access.budgetAdmin = true;
-    draw(alloc({ tripApproval: "Rejected" }));
+    draw(alloc());
     expect(screen.queryByRole("button", { name: CHANGE })).not.toBeInTheDocument();
   });
 });

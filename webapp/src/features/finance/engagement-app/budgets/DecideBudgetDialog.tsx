@@ -27,8 +27,8 @@ import { fmtRange } from "../model/format";
 import { usd } from "./budgetFormat";
 
 /**
- * Approve or Reject what waits for the person: the trip, the line's figures at this moment and, when the line has nothing left, that leadership approves too.
- * Any one owner (or leadership approver) decides, once, and a rejection is final, so it needs a reason. With `review` (a link from an email) the dialog opens
+ * Approve or Reject what waits for the person: the trip, the line's figures at this moment and, when the line has nothing left, that a special approval is needed too.
+ * Any one owner (or special approver) decides, once, and a rejection is final, so it needs a reason. With `review` (a link from an email) the dialog opens
  * on Approve and offers Reject beside it. The server works out the figures when it records the decision. A 409 (decided already, or the allocation changed)
  * shows the server's message and refreshes the list.
  */
@@ -78,14 +78,14 @@ export default function DecideBudgetDialog({
         ) : undefined
       }
       onConfirm={() => {
-        if (reject && !reason.trim()) return setError("Add a reason. The allocator and the Travel Team are told why.");
+        if (reject && !reason.trim()) return setError("Add a reason for the rejection.");
         setError(undefined);
         decide.mutate(
           { item, decision, reason: reject ? reason : undefined },
           {
             // What the server did decides the message, not the figures loaded earlier.
             onSuccess: (outcome) => {
-              notify.showSuccess(outcome === "Rejected" ? "Budget rejected" : outcome === "PendingLeadership" ? "Budget approved. Leadership approval is next" : "Budget approved");
+              notify.showSuccess(outcome === "Rejected" ? "Budget rejected" : outcome === "PendingLeadership" ? "Budget approved. A special approval is next" : "Budget approved");
               onClose();
             },
             onError: (e) => {
@@ -108,7 +108,7 @@ export default function DecideBudgetDialog({
             { label: "Allocation Type", value: item.allocationType },
             { label: "Customer", value: item.customerName },
             { label: "Allocated By", value: item.allocatorName },
-            { label: "Stage", value: leadership ? "Leadership Approval" : "Budget Owner Approval" },
+            { label: "Stage", value: leadership ? "Special Approval" : "Budget Owner Approval" },
           ]}
         />
         {b ? (
@@ -128,14 +128,14 @@ export default function DecideBudgetDialog({
             {b.incompleteFigures ? (
               <Alert severity="warning">
                 {leadership
-                  ? "Some costs could not be converted, so this line is treated as over budget. The budget owner has approved and leadership approval is needed."
-                  : "Some costs could not be converted, so this line is treated as over budget. If you approve, leadership approves too before the travel request is created."}
+                  ? "Some costs could not be converted, so this line is treated as over budget. This trip needs a special approval."
+                  : "Some costs could not be converted, so this line is treated as over budget. If you approve, a special approval is needed before the travel request is created."}
               </Alert>
             ) : b.overBudget ? (
               <Alert severity="warning">
                 {leadership
-                  ? "This line has nothing left, so leadership approval is needed. The budget owner has approved."
-                  : "This line has nothing left. If you approve, leadership approves too before the travel request is created."}
+                  ? "This line has nothing left, so this trip needs a special approval."
+                  : "This line has nothing left. If you approve, a special approval is needed before the travel request is created."}
               </Alert>
             ) : null}
           </>
@@ -146,12 +146,12 @@ export default function DecideBudgetDialog({
           {reject
             ? "A rejection is final. No travel request is created."
             : leadership
-              ? "Approving creates the travel request. The Travel Team is told."
+              ? "Approving creates the travel request."
               : !b
-                ? "Approving records your decision. The travel request is created once every required budget approval is given."
+                ? "Approving records your decision. The travel request is created once every required approval is given."
                 : b.overBudget || b.incompleteFigures
-                  ? "Approving asks leadership next. The travel request is created after they approve."
-                  : "Approving creates the travel request. The Travel Team is told."}
+                  ? "Approving asks for a special approval next. The travel request is created after that."
+                  : "Approving creates the travel request."}
         </Typography>
         {reject ? (
           <TextField autoFocus size="small" fullWidth required multiline minRows={2} label="Reason" value={reason} onChange={(e) => {

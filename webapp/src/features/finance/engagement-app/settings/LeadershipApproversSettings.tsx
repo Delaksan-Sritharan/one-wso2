@@ -14,7 +14,8 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useState, type JSX } from "react";
+import { useEffect, useRef, useState, type JSX } from "react";
+import { useLocation } from "react-router";
 import { Box, Button, Typography } from "@wso2/oxygen-ui";
 import { PlusIcon } from "@wso2/oxygen-ui-icons-react";
 import { useNotifications } from "@context/notifications/NotificationsContext";
@@ -31,7 +32,7 @@ import PersonPicker from "../components/PersonPicker";
 const MAX_APPROVERS = 20;
 
 /**
- * Preferences → Leadership Approvers (super admins of both apps): the people who approve an allocation after its line owner when the line has nothing left.
+ * The special approvers: the people who approve an allocation when its line has nothing left.
  * Any one of them decides. Every change saves the whole list.
  */
 export default function LeadershipApproversSettings(): JSX.Element {
@@ -39,6 +40,12 @@ export default function LeadershipApproversSettings(): JSX.Element {
   const save = useSaveLeadershipApprovers();
   const notify = useNotifications();
   const faceOf = usePeopleFaces();
+  const { hash } = useLocation();
+  const top = useRef<HTMLDivElement>(null);
+  // A link such as the readiness panel's brings this section into view.
+  useEffect(() => {
+    if (hash === "#special-approvers") top.current?.scrollIntoView?.({ block: "start" });
+  }, [hash]);
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
   const emails = approvers.data ?? [];
@@ -48,40 +55,40 @@ export default function LeadershipApproversSettings(): JSX.Element {
   ];
   return (
     <>
-      <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 2, mt: 3 }}>
+      <Box ref={top} id="special-approvers" sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 2, mt: 3 }}>
         <Typography component="h2" sx={{ fontSize: 15, fontWeight: 600 }}>
-          Leadership Approvers
+          Special Approvers
         </Typography>
         <Button variant="contained" size="small" startIcon={<PlusIcon size={14} />} disabled={!approvers.data || full || save.isPending} title={full ? `The list holds up to ${MAX_APPROVERS} people.` : save.isPending ? "Saving the list." : undefined} onClick={() => setAdding(true)}>
-          Add Leadership Approver
+          Add Special Approver
         </Button>
       </Box>
       <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, mb: 1.5 }}>
-        When a trip would take a budget line over its budget, the line owner approves first, then any one of these people. Without a leadership approver, such a trip cannot be approved.
+        When a trip would take a budget line over its budget, it needs a special approval. Any one of these people can give it. Without special approvers, such a trip cannot be approved.
       </Typography>
       {approvers.isError ? (
-        <Failed what="the leadership approvers" error={approvers.error} onRetry={() => void approvers.refetch()} retrying={approvers.isFetching} />
+        <Failed what="the special approvers" error={approvers.error} onRetry={() => void approvers.refetch()} retrying={approvers.isFetching} />
       ) : (
         <EaTable
-          ariaLabel="Leadership approvers"
+          ariaLabel="Special approvers"
           columns={columns}
           rows={emails}
           rowKey={(e) => e}
           {...tableState(approvers)}
           actions={(e) => [{ label: "Remove", danger: true, disabled: save.isPending, onClick: () => setRemoving(e) }]}
-          empty={<Empty title="No Leadership Approvers Yet" body="Add the people who approve allocations that would take a travel budget line over budget." />}
+          empty={<Empty title="No Special Approvers Yet" body="Add the people who give a special approval when a trip would take a budget line over its budget." />}
         />
       )}
       {adding ? <AddApproverDialog emails={emails} onClose={() => setAdding(false)} /> : null}
       {removing ? (
         <ConfirmDialog
-          title="Remove Leadership Approver"
+          title="Remove Special Approver"
           confirmLabel="Remove"
           busyLabel="Removing…"
-          text={`Remove ${faceOf(removing).fullName ?? removing} from the leadership approvers? Allocations already waiting for leadership stay open for the others.`}
+          text={`Remove ${faceOf(removing).fullName ?? removing} from the special approvers? Trips already waiting for a special approval stay open for the others.`}
           danger
           run={() => save.mutateAsync({ emails: emails.filter((e) => e !== removing) })}
-          onDone={() => notify.showSuccess("Leadership approver removed")}
+          onDone={() => notify.showSuccess("Special approver removed")}
           onClose={() => setRemoving(null)}
         />
       ) : null}
@@ -96,7 +103,7 @@ function AddApproverDialog({ emails, onClose }: { readonly emails: readonly stri
   const [error, setError] = useState<unknown>();
   return (
     <EaDialog
-      title="Add Leadership Approver"
+      title="Add Special Approver"
       confirmLabel="Add"
       busy={save.isPending}
       error={error}
@@ -104,13 +111,13 @@ function AddApproverDialog({ emails, onClose }: { readonly emails: readonly stri
       onConfirm={() => {
         if (!person) return setError("Choose a person.");
         const email = person.email.trim().toLowerCase();
-        if (emails.some((e) => e.toLowerCase() === email)) return setError("This person is already a leadership approver.");
+        if (emails.some((e) => e.toLowerCase() === email)) return setError("This person is already a special approver.");
         setError(undefined);
         save.mutate(
           { emails: [...emails, email] },
           {
             onSuccess: () => {
-              notify.showSuccess("Leadership approver added");
+              notify.showSuccess("Special approver added");
               onClose();
             },
             onError: setError,

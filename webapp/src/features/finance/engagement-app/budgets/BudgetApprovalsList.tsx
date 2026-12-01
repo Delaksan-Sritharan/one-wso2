@@ -195,8 +195,8 @@ export default function BudgetApprovalsList(): JSX.Element {
           <Section title="Budget Owner Approval" note="Allocations waiting for a budget owner's approval.">
             {table("Allocations waiting for budget owner approval", owner, nothing, false)}
           </Section>
-          <Section title="Leadership Approval" note="The owner approved and the line has nothing left. Any one leadership approver decides.">
-            {table("Allocations waiting for leadership approval", leadership, <Empty title="Nothing Waiting for Leadership" body="Allocations that go over budget appear here after their owner approves." />, false)}
+          <Section title="Special Approval" note="The line has nothing left, so these trips need a special approval from any one special approver.">
+            {table("Allocations waiting for special approval", leadership, <Empty title="Nothing Waiting for Special Approval" body="Allocations that go over budget appear here after the first approval." />, false)}
           </Section>
           {pager.total > pager.pageSize ? (
             <TablePagination component="div" count={pager.total} page={pager.page} rowsPerPage={pager.pageSize} rowsPerPageOptions={[pager.pageSize]} onPageChange={(_, p) => pager.onPage(p)} />

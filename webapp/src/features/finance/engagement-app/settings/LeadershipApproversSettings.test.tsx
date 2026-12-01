@@ -49,9 +49,9 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import LeadershipApproversSettings from "./LeadershipApproversSettings";
 
-const draw = () =>
+const draw = (url = "/") =>
   render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[url]}>
       <LeadershipApproversSettings />
     </MemoryRouter>,
   );
@@ -67,6 +67,13 @@ beforeEach(() => {
 });
 
 describe("LeadershipApproversSettings", () => {
+  it("brings the section into view when the link names it", () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    draw("/#special-approvers");
+    expect(scroll).toHaveBeenCalled();
+  });
+
   it("lists the people, named from the directory", () => {
     draw();
     expect(screen.getByText("Lena Leader")).toBeInTheDocument();
@@ -75,7 +82,7 @@ describe("LeadershipApproversSettings", () => {
 
   it("adds a person by replacing the whole list, in lower case", () => {
     draw();
-    fireEvent.click(screen.getByRole("button", { name: "Add Leadership Approver" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add Special Approver" }));
     const dialog = screen.getByRole("dialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Person" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
@@ -84,7 +91,7 @@ describe("LeadershipApproversSettings", () => {
 
   it("clears the missing-person error once a person is chosen", () => {
     draw();
-    fireEvent.click(screen.getByRole("button", { name: "Add Leadership Approver" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add Special Approver" }));
     const dialog = screen.getByRole("dialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
     expect(dialog).toHaveTextContent("Choose a person.");
@@ -94,7 +101,7 @@ describe("LeadershipApproversSettings", () => {
 
   it("asks for a person first", () => {
     draw();
-    fireEvent.click(screen.getByRole("button", { name: "Add Leadership Approver" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add Special Approver" }));
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Add" }));
     expect(state.save).not.toHaveBeenCalled();
     expect(screen.getByText("Choose a person.")).toBeInTheDocument();
@@ -112,14 +119,14 @@ describe("LeadershipApproversSettings", () => {
   it("disables Add and Remove while a save is in flight, so two quick edits cannot overwrite each other", () => {
     state.saving = true;
     draw();
-    expect(screen.getByRole("button", { name: "Add Leadership Approver" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Add Special Approver" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Remove" })).toBeDisabled();
   });
 
   it("disables Add at 20 people and says why", () => {
     state.emails = Array.from({ length: 20 }, (_, i) => `p${i}@example.com`);
     draw();
-    const add = screen.getByRole("button", { name: "Add Leadership Approver" });
+    const add = screen.getByRole("button", { name: "Add Special Approver" });
     expect(add).toBeDisabled();
     expect(add).toHaveAttribute("title", "The list holds up to 20 people.");
   });
@@ -127,16 +134,16 @@ describe("LeadershipApproversSettings", () => {
   it("shows an empty state, a loading state and a failed state", () => {
     state.emails = [];
     const empty = draw();
-    expect(screen.getByText("No Leadership Approvers Yet")).toBeInTheDocument();
+    expect(screen.getByText("No Special Approvers Yet")).toBeInTheDocument();
     empty.unmount();
     state.pending = true;
     const loading = draw();
-    expect(screen.queryByText("No Leadership Approvers Yet")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Add Leadership Approver" })).toBeDisabled();
+    expect(screen.queryByText("No Special Approvers Yet")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add Special Approver" })).toBeDisabled();
     loading.unmount();
     state.pending = false;
     state.error = true;
     draw();
-    expect(screen.getByText(/the leadership approvers/i)).toBeInTheDocument();
+    expect(screen.getByText(/the special approvers/i)).toBeInTheDocument();
   });
 });

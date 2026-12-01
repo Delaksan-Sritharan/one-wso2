@@ -73,8 +73,15 @@ describe("GoLiveReadiness", () => {
     expect(screen.getByText("Go-Live Readiness")).toBeInTheDocument();
     expect(screen.getByText(/Allocation types without a budget line \(3\): Pre-Sale, Workshop, Event/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open Allocation Types" })).toHaveAttribute("href", "/finance/engagement-app/settings/allocation-types?budgetLine=NONE");
-    expect(screen.getByRole("link", { name: "Open Leadership Approvers" })).toHaveAttribute("href", "/finance/engagement-app/settings/travel-budgets");
+    expect(screen.getByRole("link", { name: "Open Special Approvers" })).toHaveAttribute("href", "/finance/engagement-app/settings/travel-budgets#special-approvers");
+    expect(screen.getByText("No special approvers are set")).toBeInTheDocument();
     expect(screen.getAllByRole("link")).toHaveLength(2);
+  });
+
+  it("opens Budget Lines already filtered to lines that need an owner", () => {
+    state.q = ready([check("lines_without_owner", false, 2, "2 lines need an owner", ["A", "B"])]);
+    draw();
+    expect(screen.getByRole("link", { name: "Open Budget Lines" })).toHaveAttribute("href", "/finance/engagement-app/settings/travel-budgets?owner=MISSING");
   });
 
   it("says everything is ready for the date when all is clear before go-live", () => {
@@ -91,7 +98,7 @@ describe("GoLiveReadiness", () => {
     unmount();
     state.q = ready([check("leadership_empty", false, 1, "No leadership approvers are set")], live);
     draw();
-    expect(screen.getByText(/No leadership approvers are set/)).toBeInTheDocument();
+    expect(screen.getByText(/No special approvers are set/)).toBeInTheDocument();
   });
 
   it("is hidden while the budget tables are not installed, and has loading and failed states", () => {

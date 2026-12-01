@@ -204,8 +204,6 @@ export interface Allocation {
   readonly travelRequest?: string;
   /** True when a travel request exists that the caller may not open. */
   readonly travelRaised?: boolean;
-  /** The approval of a trip of the first version that still waits on its own record. Only with travel budgets on. */
-  readonly tripApproval?: BudgetApprovalStatus;
   /** Where the budget decision stands while the trip does not exist yet. Only with travel budgets on. */
   readonly budget?: AllocationBudget;
   readonly status: AllocationStatus;
@@ -312,18 +310,6 @@ export interface TripBudget {
   readonly jobNumber: string;
   readonly year?: number;
   readonly line?: { readonly lineId: number; readonly name: string };
-  /** The owners' approval of the trip; absent when the line needs none. */
-  readonly approval?: BudgetApproval;
-}
-
-export type BudgetApprovalStatus = "Pending" | "Approved" | "Rejected";
-
-/** "Awaiting Budget Approval", "Budget Approved" or "Budget Rejected". */
-export interface BudgetApproval {
-  readonly status: BudgetApprovalStatus;
-  readonly reason?: string;
-  readonly decidedBy?: string;
-  readonly decidedAt?: string;
 }
 
 export interface TravelRequest extends TravelRequestSummary {

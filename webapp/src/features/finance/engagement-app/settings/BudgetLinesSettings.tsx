@@ -65,13 +65,18 @@ export default function BudgetLinesSettings(): JSX.Element {
   const holderNames = (l: BudgetLine) => l.holderEmails.map((e) => faceOf(e).fullName ?? e).join(", ");
   const COLUMNS = columnsOf(holderNames);
   const q = list.search.toLowerCase();
-  const rows = (lines.data ?? []).filter((l) => !q || [l.functionName, l.subFunction, holderNames(l), ...l.holderEmails].some((v) => v.toLowerCase().includes(q)));
+  const needsOwner = list.filters.owner === "MISSING";
+  const rows = (lines.data ?? []).filter((l) => (!needsOwner || (l.approvalRequired && l.holderEmails.length === 0)) && (!q || [l.functionName, l.subFunction, holderNames(l), ...l.holderEmails].some((v) => v.toLowerCase().includes(q))));
   return (
     <>
       <ListToolbar
         search={list.search}
         placeholder="Search budget lines"
         onSearch={list.setSearch}
+        filters={[{ key: "owner", label: "Owner", type: "select", options: [["MISSING", "Approval needed, no owner"]] }]}
+        applied={list.filters}
+        onApply={list.setFilters}
+        onRemove={list.removeFilter}
         right={
           <Box sx={{ display: "flex", gap: 1, alignItems: "center" }}>
             {years.length > 1 ? (

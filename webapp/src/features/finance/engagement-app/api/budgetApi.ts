@@ -64,7 +64,7 @@ export interface WBudgetPreview {
   notActive?: boolean;
   effectiveFrom?: string | null;
   enforcing?: boolean;
-  line?: (WFigures & { lineId: number; name: string; holderEmails?: string[] | null }) | null;
+  line?: (WFigures & { lineId: number; name: string }) | null;
   typicalCost?: { usd?: number | null; basis: "country" | "global" | "none"; sampleSize: number } | null;
   warning?: boolean;
   ratesPending?: boolean;
@@ -150,7 +150,7 @@ export interface GoLive {
 export interface BudgetPreview {
   readonly inScope: boolean;
   readonly country?: string;
-  readonly line?: LineFigures & { readonly lineId: number; readonly name: string; readonly holderEmails: readonly string[] };
+  readonly line?: LineFigures & { readonly lineId: number; readonly name: string };
   /** The travel request is created only after the line's owners approve. */
   readonly approvalRequired: boolean;
   /** The allocation type has no line yet, so the allocation waits for one. */
@@ -226,7 +226,7 @@ export const budgetLine = (l: WBudgetLine): BudgetLine => ({
   name: l.name || budgetLineName(l),
   holderEmails: l.holderEmails ?? [],
   amountUsd: l.amountUsd,
-  approvalRequired: Boolean(l.approvalRequired) && (l.holderEmails ?? []).length > 0,
+  approvalRequired: Boolean(l.approvalRequired),
   status: l.status === "Retired" ? "Retired" : "Active",
   sortOrder: l.sortOrder,
 });
@@ -241,7 +241,7 @@ export const budgetPreview = (p: WBudgetPreview): BudgetPreview => ({
   noLine: Boolean(p.noLine),
   notActive: Boolean(p.notActive),
   goLive: goLive(p),
-  line: p.line ? { ...figures(p.line), lineId: p.line.lineId, name: p.line.name, holderEmails: p.line.holderEmails ?? [] } : undefined,
+  line: p.line ? { ...figures(p.line), lineId: p.line.lineId, name: p.line.name } : undefined,
   typicalCost: p.typicalCost ? { usd: p.typicalCost.usd ?? undefined, basis: p.typicalCost.basis, sampleSize: p.typicalCost.sampleSize } : undefined,
   warning: Boolean(p.warning),
   ratesPending: Boolean(p.ratesPending),

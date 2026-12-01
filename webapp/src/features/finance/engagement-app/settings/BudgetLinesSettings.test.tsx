@@ -77,9 +77,9 @@ const old = {
   sortOrder: 20,
 };
 
-const draw = () =>
+const draw = (url = "/") =>
   render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[url]}>
       <BudgetLinesSettings />
     </MemoryRouter>,
   );
@@ -204,6 +204,14 @@ describe("BudgetLinesSettings", () => {
       amountUsd: 80000,
       status: "Active",
     });
+  });
+
+  it("filters to lines that need approval and have no owner, from the readiness link", () => {
+    state.lines = [eu, { ...eu, id: 9, name: "Sales: APAC", subFunction: "APAC", holderEmails: [] }, { ...eu, id: 10, subFunction: "Other", holderEmails: [], approvalRequired: false }];
+    draw("/?owner=MISSING");
+    expect(screen.getByText("APAC")).toBeInTheDocument();
+    expect(screen.queryByText("EU")).not.toBeInTheDocument();
+    expect(screen.queryByText("Other")).not.toBeInTheDocument();
   });
 
   it("retires an active line after a confirmation", async () => {

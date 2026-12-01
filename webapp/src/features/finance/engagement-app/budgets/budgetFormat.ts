@@ -57,7 +57,7 @@ const SHOWN = 5;
 /** The server's sentence with the count once (it may already be in the sentence), "types" rather than "type(s)", and a few names. */
 export function gapText(c: ReadinessCheck): string {
   const one = c.count === 1;
-  let text = c.message.replace(/\((e?s)\)/g, (_m, suffix: string) => (one ? "" : suffix));
+  let text = (c.code === "leadership_empty" ? "No special approvers are set" : c.message).replace(/\((e?s)\)/g, (_m, suffix: string) => (one ? "" : suffix));
   if (c.count > 1 && !new RegExp(`\\b${c.count}\\b`).test(text)) text += ` (${c.count})`;
   const names = c.items.slice(0, SHOWN);
   if (names.length) {

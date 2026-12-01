@@ -87,7 +87,7 @@ export default function SetAnotherLineDialog({ target, onClose }: { readonly tar
         value={line}
         disabled={lines.isPending}
         onChange={(e) => setLine(e.target.value)}
-        helperText={`${rejected ? `The budget was rejected on ${rejected.name}. ` : ""}The decision starts again on the line you choose. Its owners are asked, or the travel request is created if the line needs no approval.`}
+        helperText={`${rejected ? `The budget was rejected on ${rejected.name}. ` : ""}The approval starts again on the line you choose, or the travel request is created if that line needs no approval.`}
       >
         {options.map((l) => {
           const left = summary.data?.lines.find((s) => s.lineId === l.id)?.leftUsd;

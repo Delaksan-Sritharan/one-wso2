@@ -36,7 +36,6 @@ import { Empty, Failed, ListCard, SectionTitle } from "../components/ListCard";
 import { PersonTwo } from "../components/PersonChip";
 import { ExpenseStatusChip, TravelStatusChip, Two, Mono } from "../components/StatusChips";
 import { engagementPaths, myEngagementPaths, type TravelTab } from "../engagementPaths";
-import ApprovalChip from "../budgets/ApprovalChip";
 import { TRAVEL } from "../model/engagementAccess";
 import { useSortedRows } from "../model/useSortedRows";
 import { engagementName, fmtDate, fmtDateTime, fmtRange, money, place } from "../model/format";
@@ -291,13 +290,7 @@ export function InfoTab({ t }: { t: TravelRequest }): JSX.Element {
           { label: "Travel Location", value: t.travelLocation || t.city || "—" },
           budget && {
             label: "Budget Line (From Allocation Type)",
-            value: (
-              <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
-                <span>{budget.line?.name ?? "Not set"}</span>
-                {budget.approval ? <ApprovalChip status={budget.approval.status} /> : null}
-                {budget.approval?.status === "Rejected" && budget.approval.reason ? <span>{`Reason: ${budget.approval.reason}`}</span> : null}
-              </Stack>
-            ),
+            value: budget.line?.name ?? "Not set",
           },
           t.funding?.length
             ? {

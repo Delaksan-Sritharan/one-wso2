@@ -48,9 +48,9 @@ describe("budget line names", () => {
 describe("approval", () => {
   const base = { id: 7, year: 2027, code: "SALES_EU", functionName: "Sales", subFunction: "EU", amountUsd: 1, status: "Active", sortOrder: 1 };
 
-  it("reads the approval switch, and never as on without an owner", () => {
+  it("reads the approval switch as the server sends it, with or without an owner", () => {
     expect(budgetLine({ ...base, holderEmails: ["r@example.com"], approvalRequired: true }).approvalRequired).toBe(true);
-    expect(budgetLine({ ...base, holderEmails: [], approvalRequired: true }).approvalRequired).toBe(false);
+    expect(budgetLine({ ...base, holderEmails: [], approvalRequired: true }).approvalRequired).toBe(true);
     expect(budgetLine({ ...base, holderEmails: ["r@example.com"] }).approvalRequired).toBe(false);
   });
 });
@@ -62,7 +62,7 @@ describe("mappers", () => {
       inScope: true,
       country: "Germany",
       approvalRequired: true,
-      line: { lineId: 7, name: "Sales: EU", holderEmails: ["r@example.com"], budgetUsd: 75000, spentUsd: 21350.1, upcomingUsd: 8000, leftUsd: 45649.9, usedPercent: 39.7 },
+      line: { lineId: 7, name: "Sales: EU", budgetUsd: 75000, spentUsd: 21350.1, upcomingUsd: 8000, leftUsd: 45649.9, usedPercent: 39.7 },
       typicalCost: { usd: null, basis: "none", sampleSize: 0 },
       warning: false,
     });

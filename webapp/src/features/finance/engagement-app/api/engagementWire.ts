@@ -341,7 +341,7 @@ export interface WAllocation {
   travelRequired?: boolean;
   clearanceStatus?: ClearanceStatus;
   comment?: string | null;
-  travelRequest?: { jobNumber: string; canOpen?: boolean; budgetApproval?: "Pending" | "Approved" | "Rejected" } | null;
+  travelRequest?: { jobNumber: string; canOpen?: boolean } | null;
   /** While the trip does not exist yet: where its budget decision stands. */
   budget?: WAllocationBudget | null;
   actions?: { changeStatus?: boolean };
@@ -446,7 +446,6 @@ export interface WAllocationBudget {
   year?: number | null;
   /** The rejection's reason, for people who may see it. */
   reason?: string | null;
-  approval?: { status: string; reason?: string | null } | null;
 }
 
 /** What creating an allocation or changing its status answers. */
@@ -459,8 +458,6 @@ export interface WTripBudget {
   jobNumber: string;
   year?: number | null;
   line?: { lineId: number; name: string } | null;
-  /** The owners' approval; null when the trip needs none. */
-  approval?: { status: "Pending" | "Approved" | "Rejected"; reason?: string | null; decidedBy?: string | null; decidedAt?: string | null } | null;
 }
 
 export interface WTravelRequestSummary {

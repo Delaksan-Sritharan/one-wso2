@@ -31,7 +31,7 @@ const preview: BudgetPreview = {
   noLine: false,
   notActive: false,
   goLive: { enforcing: true },
-  line: { lineId: 7, name: "Sales: EU", holderEmails: [], budgetUsd: 75000, spentUsd: 21350.1, committedUsd: 8400, leftUsd: 1950, usedPercent: 97.4 },
+  line: { lineId: 7, name: "Sales: EU", budgetUsd: 75000, spentUsd: 21350.1, committedUsd: 8400, leftUsd: 1950, usedPercent: 97.4 },
   typicalCost: { usd: 2800, basis: "country", sampleSize: 14 },
   warning: true,
   ratesPending: false,

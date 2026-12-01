@@ -16,7 +16,7 @@
 
 import { useState, type JSX } from "react";
 import { Button, Stack, Typography } from "@wso2/oxygen-ui";
-import ApprovalChip, { BudgetStateChip } from "../budgets/ApprovalChip";
+import { BudgetStateChip } from "../budgets/ApprovalChip";
 import SetAnotherLineDialog from "../budgets/SetAnotherLineDialog";
 import type { Allocation } from "../api/engagementTypes";
 import { useEngagementAccess } from "../api/useEngagementUserInfo";
@@ -42,15 +42,13 @@ export function TravelCell({ allocation, travelBase = engagementPaths.travelRequ
   // An approved budget with its trip is no hold. Approved with no job number yet is a neutral state.
   // Budget states and chips show only once budget approval has started.
   const budget = budgetsEnforcing ? a.budget : undefined;
-  const tripApproval = budgetsEnforcing ? a.tripApproval : undefined;
   const held = budget && ((budget.state !== "Approved" && budget.state !== "Preparing") || !hasTrip) ? budget : undefined;
   const message = held?.state === "Approved" ? "Budget approved, travel request being created" : held?.message || (held?.state === "Preparing" ? "Travel request is being prepared" : undefined);
   const job = a.travelRequest ? <JobLink job={a.travelRequest} to={travelBase} /> : held ? null : a.travelRaised ? <>Yes</> : <Muted>Not Raised</Muted>;
-  if (!tripApproval && !held) return <>{job}</>;
+  if (!held) return <>{job}</>;
   return (
     <Stack spacing={0.5} sx={{ alignItems: "flex-start" }} onClick={(e) => e.stopPropagation()}>
       {job}
-      {tripApproval ? <ApprovalChip status={tripApproval} /> : null}
       {held ? <BudgetStateChip state={held.state} /> : null}
       {message ? (
         <Typography component="span" sx={{ fontSize: 12, color: "text.secondary" }}>

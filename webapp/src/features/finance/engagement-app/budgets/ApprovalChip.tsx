@@ -21,7 +21,7 @@ import { Status } from "../components/StatusChips";
 
 const LABEL: Readonly<Record<ApprovalState, string>> = {
   Pending: "Awaiting Budget Approval",
-  PendingLeadership: "Awaiting Leadership Approval",
+  PendingLeadership: "Awaiting Special Approval",
   Approved: "Budget Approved",
   Rejected: "Budget Rejected",
   Withdrawn: "Withdrawn",
@@ -35,7 +35,7 @@ export default function ApprovalChip({ status }: { readonly status: ApprovalStat
 const STATE_LABEL: Readonly<Record<BudgetState, string>> = {
   NoLine: "Budget Line To Be Decided",
   PendingApproval: "Awaiting Budget Approval",
-  PendingLeadership: "Awaiting Leadership Approval",
+  PendingLeadership: "Awaiting Special Approval",
   Approved: "Budget Approved",
   Rejected: "Budget Rejected",
   Preparing: "Travel Request Being Prepared",

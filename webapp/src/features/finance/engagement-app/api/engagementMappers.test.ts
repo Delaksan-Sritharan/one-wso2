@@ -116,17 +116,15 @@ describe("travel budget fields are mapped as the server sends them", () => {
     startDate: "2027-02-01",
     endDate: "2027-02-05",
     travelRequired: true,
-    travelRequest: { jobNumber: "TRV-1", canOpen: true, budgetApproval: "Pending" as const },
+    travelRequest: { jobNumber: "TRV-1", canOpen: true },
     budget: { state: "PendingApproval" as const, message: "Waiting for budget approval", year: 2027, reason: null },
   };
 
-  it("maps the budget state, its year and the trip approval, and nothing when the server sends none", () => {
+  it("maps the budget state and its year, and nothing when the server sends none", () => {
     const a = allocation(wireAllocation as never);
     expect(a.budget).toMatchObject({ state: "PendingApproval", message: "Waiting for budget approval", year: 2027 });
-    expect(a.tripApproval).toBe("Pending");
     const none = allocation({ ...wireAllocation, budget: null, travelRequest: { jobNumber: "TRV-1", canOpen: true } } as never);
     expect(none.budget).toBeUndefined();
-    expect(none.tripApproval).toBeUndefined();
   });
 
   it("maps Preparing, Approved and Rejected with a reason when on, and ignores a state that holds nothing", () => {
