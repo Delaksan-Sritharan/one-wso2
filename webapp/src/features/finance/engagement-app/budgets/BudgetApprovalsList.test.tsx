@@ -28,11 +28,15 @@ const state = vi.hoisted(() => ({
   goLive: { enforcing: true } as { effectiveFrom?: string; enforcing: boolean },
   total: undefined as number | undefined,
   success: vi.fn(),
+  /** What the allocationId filter answers, per status. */
+  linked: { pending: [] as object[], decided: [] as object[] },
 }));
 vi.mock("../api/budgetApi", async (orig) => ({
   ...(await orig<typeof import("../api/budgetApi")>()),
-  useBudgetApprovals: (params: object) => {
-    state.calls.push(params);
+  useBudgetApprovals: (params: { status?: string; allocationId?: string }, enabled = true) => {
+    state.calls.push({ ...params, enabled });
+    if (params.allocationId)
+      return { data: enabled ? { items: state.linked[params.status === "decided" ? "decided" : "pending"], total: 0, leadership: false, notActive: false, goLive: { enforcing: true } } : undefined, isPending: enabled ? false : true, isSuccess: enabled, isError: false };
     return {
       data: state.pending || state.error ? undefined : { items: state.items, total: state.total ?? state.items.length, approver: true, leadership: state.leadership, notActive: state.notActive, goLive: state.goLive },
       isPending: state.pending,
@@ -107,6 +111,7 @@ beforeEach(() => {
   state.goLive = { enforcing: true };
   state.total = undefined;
   state.success.mockReset();
+  state.linked = { pending: [], decided: [] };
 });
 
 describe("BudgetApprovalsList, pending", () => {
@@ -176,8 +181,12 @@ describe("BudgetApprovalsList, pending", () => {
     expect(screen.queryByRole("button", { name: /actions|more|Approve/i })).not.toBeInTheDocument();
   });
 
-  it("opens the decision of the allocation in ?allocation= (the link in the email), with Reject beside Approve", () => {
-    draw("/approvals/travel-budgets?allocation=1234");
+  it("asks for the linked allocation by itself, so it is found whatever page the list is on, and opens its decision with Reject beside Approve", () => {
+    state.total = 60;
+    state.items = [alloc({ allocationId: "1" })];
+    state.linked.pending = [alloc({ allocationId: "999" })];
+    draw("/approvals/travel-budgets?allocation=999");
+    expect(state.calls).toContainEqual(expect.objectContaining({ status: "pending", allocationId: "999", enabled: true }));
     const dialog = screen.getByRole("dialog");
     expect(dialog).toHaveTextContent("Approve Budget");
     fireEvent.click(within(dialog).getByRole("button", { name: "Reject" }));
@@ -185,17 +194,35 @@ describe("BudgetApprovalsList, pending", () => {
     expect(screen.getByLabelText(/Reason/)).toBeInTheDocument();
   });
 
-  it("says when the linked allocation is not waiting any more", () => {
+  it("asks for a decided allocation only when it is not pending, and shows it read-only with no actions", () => {
+    state.linked.decided = [alloc({ allocationId: "999", canDecide: false, approval: { status: "Approved", decidedBy: "o@example.com" } })];
+    draw("/approvals/travel-budgets?allocation=999");
+    expect(state.calls).toContainEqual(expect.objectContaining({ status: "decided", allocationId: "999", enabled: true }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    const table = screen.getByRole("table", { name: "Linked allocation" });
+    expect(within(table).getByText("#999")).toBeInTheDocument();
+    expect(within(table).getByText("Budget Approved")).toBeInTheDocument();
+    expect(screen.getByText("Allocation 999 is already decided.")).toBeInTheDocument();
+    expect(within(table).queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("says the allocation is not in the person's list when neither the pending nor the decided list has it", () => {
     draw("/approvals/travel-budgets?allocation=999");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.getByText("This allocation is not in your list of approvals.")).toBeInTheDocument();
   });
 
-  it("says so when the linked allocation is in the list but cannot be decided by the caller", () => {
-    state.items = [alloc({ canDecide: false })];
-    draw("/approvals/travel-budgets?allocation=1234");
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  it("does not ask for the decided list while the allocation is pending, and shows a pending one the person cannot decide read-only", () => {
+    state.linked.pending = [alloc({ allocationId: "999", canDecide: false })];
+    draw("/approvals/travel-budgets?allocation=999");
+    expect(state.calls.some((c) => (c as { status?: string; allocationId?: string; enabled?: boolean }).status === "decided" && (c as { enabled?: boolean }).enabled)).toBe(false);
     expect(screen.getByText("You cannot decide this allocation right now.")).toBeInTheDocument();
+    expect(within(screen.getByRole("table", { name: "Linked allocation" })).queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("asks for no linked allocation without a link", () => {
+    draw();
+    expect(state.calls.some((c) => (c as { allocationId?: string; enabled?: boolean }).allocationId && (c as { enabled?: boolean }).enabled)).toBe(false);
   });
 
   it("says Approved or leadership-next from the server's answer, not from the figures loaded earlier", () => {
@@ -238,13 +265,6 @@ describe("BudgetApprovalsList, pending", () => {
     expect(screen.getByRole("dialog")).toHaveTextContent("Add a reason.");
     fireEvent.change(screen.getByLabelText(/Reason/), { target: { value: "No" } });
     expect(screen.getByRole("dialog")).not.toHaveTextContent("Add a reason.");
-  });
-
-  it("says the allocation may be on another page when there are more pages", () => {
-    state.total = 60;
-    state.items = [alloc()];
-    draw("/approvals/travel-budgets?allocation=999");
-    expect(screen.getByText(/not on this page/)).toBeInTheDocument();
   });
 
   it("shows the go-live hint before go-live only", () => {

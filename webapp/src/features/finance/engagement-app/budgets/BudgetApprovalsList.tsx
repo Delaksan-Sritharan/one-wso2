@@ -121,10 +121,16 @@ export default function BudgetApprovalsList(): JSX.Element {
   const leadership = rows.filter((t) => t.stage === "LEADERSHIP");
   const sections = !decided && Boolean(page?.leadership);
   const [deciding, setDeciding] = useState<{ item: BudgetApprovalItem; decision: "Approved" | "Rejected"; review?: boolean } | null>(null);
-  // A link from an email opens the decision for its allocation once the list has it.
+  // A link from an email names an allocation. It is asked for by itself, so it is found whatever page the list is on: pending first, then decided.
   const linkedId = params.get("allocation");
-  const linkedRow = linkedId && !decided ? rows.find((t) => t.allocationId === linkedId) : undefined;
-  const linked = linkedRow?.canDecide ? linkedRow : undefined;
+  const asked = Boolean(linkedId) && !page?.notActive;
+  const linkedPending = useBudgetApprovals({ status: "pending", allocationId: linkedId ?? undefined, limit: 1 }, asked);
+  const pendingItem = linkedPending.data?.items.find((t) => t.allocationId === linkedId);
+  const linkedDecided = useBudgetApprovals({ status: "decided", allocationId: linkedId ?? undefined, limit: 1 }, asked && linkedPending.isSuccess && !pendingItem);
+  const decidedItem = linkedDecided.data?.items.find((t) => t.allocationId === linkedId);
+  const linkedRow = pendingItem ?? decidedItem;
+  const linkedLoading = asked && (linkedPending.isPending || (!pendingItem && linkedPending.isSuccess && linkedDecided.isPending));
+  const linked = pendingItem?.canDecide ? pendingItem : undefined;
   const open = deciding ?? (linked ? { item: linked, decision: "Approved" as const, review: true } : null);
   const close = () => {
     setDeciding(null);
@@ -169,14 +175,14 @@ export default function BudgetApprovalsList(): JSX.Element {
         onRemove={list.removeFilter}
       />
       <GoLiveHint goLive={page?.goLive} notActive={page?.notActive} />
-      {linkedId && page && !decided && !linked ? (
-        <Alert severity="info" sx={{ mb: 1.5 }}>
-          {linkedRow
-            ? "You cannot decide this allocation right now."
-            : (page?.total ?? 0) > rows.length
-              ? "This allocation is not on this page. Use the page controls to look for it. It may also be decided already."
-              : "This allocation is not in your list of approvals."}
-        </Alert>
+      {linkedId && !page?.notActive && !linkedLoading && !linked ? (
+        <Section title="Linked Allocation" note={linkedRow ? (decidedItem ? `Allocation ${linkedId} is already decided.` : "You cannot decide this allocation right now.") : undefined}>
+          {linkedRow ? (
+            <EaTable ariaLabel="Linked allocation" columns={COLUMNS} rows={[linkedRow]} rowKey={approvalKey} empty={null} />
+          ) : (
+            <Alert severity="info">This allocation is not in your list of approvals.</Alert>
+          )}
+        </Section>
       ) : null}
       {query.isError ? (
         <Failed what="the budget approvals" error={query.error} onRetry={() => void query.refetch()} retrying={query.isFetching} />
