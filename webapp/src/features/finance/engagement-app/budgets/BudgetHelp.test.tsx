@@ -49,7 +49,7 @@ describe("HowLineIsChosen", () => {
     const dialog = await screen.findByRole("dialog");
     expect(dialog.querySelectorAll("li")).toHaveLength(4);
     expect(dialog).toHaveTextContent("Every allocation type is linked to a budget line.");
-    expect(dialog).toHaveTextContent("If the line's budget is already used up, leadership must approve as well.");
+    expect(dialog).toHaveTextContent("If the line's budget is already used up, a special approval is also needed from the designated approvers.");
     expect(dialog).not.toHaveTextContent(/super admin/i);
     expect(dialog).toHaveTextContent("Costs are converted to USD at NetSuite's rate on the day the trip is allocated.");
   });
