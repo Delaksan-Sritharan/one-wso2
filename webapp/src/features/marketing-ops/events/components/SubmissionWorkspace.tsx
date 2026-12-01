@@ -76,6 +76,8 @@ import {
   fillField,
   fromPayload,
   pendingTitles,
+  pendingValues,
+  answerValue,
   reject,
   rederive,
   removeRows,
@@ -87,7 +89,17 @@ import {
 import { buildRequest } from "../rules/suggest";
 import { TITLE_FIELD, distinctTitles, titleKey } from "../rules/titles";
 import { buildReport, type Report } from "../rules/report";
-import { SPECIAL, labelOf, liveStatuses, picklistOf, type EventsConfig, type Field } from "../rules/schema";
+import {
+  SPECIAL,
+  defsOf,
+  isMultiPicklist,
+  keyOf,
+  labelOf,
+  liveStatuses,
+  picklistOf,
+  type EventsConfig,
+  type Field,
+} from "../rules/schema";
 import { columnsFor } from "../rules/columns";
 import AttendeeGrid, { type CellRef } from "./AttendeeGrid";
 import IssueBar from "./IssueBar";
@@ -95,6 +107,7 @@ import { issuesByField } from "../lib/issueGroups";
 import { ChangeListButton } from "./ChangeList";
 import FillDialog, { type FillTarget } from "./FillDialog";
 import TitleDialog from "./TitleDialog";
+import ValueDialog from "./ValueDialog";
 import PushPanel from "./PushPanel";
 import {
   CampaignUrlField,
@@ -294,6 +307,9 @@ function Workspace({
   const [filling, setFilling] = useState<FillTarget | null>(null);
   /** The job-title dialog (TitleDialog). */
   const [reviewingTitles, setReviewingTitles] = useState(false);
+  /** The multi-select column whose values not on the list are being gone through
+   *  (ValueDialog), or null. */
+  const [reviewingValues, setReviewingValues] = useState<Field | null>(null);
 
   // The active row filter, or null for "show everything". `field` scopes it to one column —
   // an any-issue filter is useless on a real list, where one sheet had a problem in every
@@ -748,6 +764,30 @@ function Workspace({
     [model, ref, config, apply],
   );
   const titlesLeft = useMemo(() => (model ? pendingTitles(model) : []), [model]);
+
+  /** One value not on a multi-select list answered on every row that holds it — one undo
+   *  step per answer. */
+  const onAnswerValue = useCallback(
+    (key: string, values: string[]) => {
+      if (!model || !reviewingValues) return;
+      apply(answerValue(model, reviewingValues, key, values, ref, config));
+    },
+    [model, reviewingValues, ref, config, apply],
+  );
+  const valuesLeft = useMemo(
+    () => (model && reviewingValues ? pendingValues(model, reviewingValues, config) : []),
+    [model, reviewingValues, config],
+  );
+  /** This tab's multi-select columns that have a value not on the list. */
+  const reviewValues = useMemo(
+    () =>
+      model
+        ? defsOf(config, active)
+            .map(keyOf)
+            .filter((f) => isMultiPicklist(config, active, f) && pendingValues(model, f, config).length > 0)
+        : [],
+    [model, active, config],
+  );
 
   const toggleRow = useCallback((rowId: string) => {
     setSelected((prev) => {
@@ -1361,6 +1401,8 @@ function Workspace({
                         onAccept={onAccept}
                         onReject={onReject}
                         onReviewTitles={() => setReviewingTitles(true)}
+                        reviewValues={reviewValues}
+                        onReviewValues={(field) => setReviewingValues(field)}
                         onJump={(field) => {
                           const off = jumpTo?.field === field;
                           setJumpTo(off ? null : { field, nonce: (jumpTo?.nonce ?? 0) + 1 });
@@ -1513,6 +1555,15 @@ function Workspace({
         optionsFor={optionsFor}
         onClose={() => setFilling(null)}
         onApply={onFill}
+      />
+
+      <ValueDialog
+        open={!!reviewingValues}
+        label={reviewingValues ? labelOf(config, active, reviewingValues) : ""}
+        options={(reviewingValues && picklistOf(config, active, reviewingValues)) || []}
+        pending={valuesLeft}
+        onAnswer={onAnswerValue}
+        onClose={() => setReviewingValues(null)}
       />
 
       <TitleDialog

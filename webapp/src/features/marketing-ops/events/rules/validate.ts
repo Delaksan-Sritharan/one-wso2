@@ -160,6 +160,39 @@ function caseMatch(value: string, allowed: readonly string[]): string | undefine
   return matches.length === 1 ? matches[0] : undefined
 }
 
+/** The values in a multi-select cell as validation reads them (multiValues), and which
+ *  of them aren't on the list in any spelling. */
+export function multiParts(value: string, allowed: readonly string[]): { parts: string[]; unknown: string[] } {
+  const known = (v: string) => lookup(v, allowed) !== undefined
+  const parts = multiValues(value, known)
+  return { parts, unknown: parts.filter(p => !known(p)) }
+}
+
+/** List values a value not on the list probably means, for the uploader to confirm —
+ *  never applied without them. Empty when there is no fair guess.
+ *
+ *  - An abbreviation: "API Management" → APIM (a word in capitals is kept whole, others
+ *    give their first letter), "Identity and Access Management" → IAM, "Open Banking" → OB.
+ *  - Otherwise a word of it that is a list value ("Cloud Native" → Cloud), or a list
+ *    value it starts with or that starts with it ("Integrations" → Integration,
+ *    "Health" → Healthcare). */
+export function guessValues(value: string, allowed: readonly string[]): string[] {
+  const words = value.split(/[\s\-&+]+/).filter(w => w && !STOP_WORDS.has(w.toLowerCase()))
+  if (!words.length) return []
+  const short = words.map(w => (/^[A-Z0-9]{2,}$/.test(w) ? w : w[0])).join('').toLowerCase()
+  const abbreviation = allowed.find(a => a.toLowerCase() === short)
+  if (abbreviation && words.length > 1) return [abbreviation]
+
+  const v = value.trim().toLowerCase()
+  const lower = words.map(w => w.toLowerCase())
+  return allowed.filter(a => {
+    const l = a.toLowerCase()
+    return lower.includes(l) || (Math.min(l.length, v.length) >= 4 && (v.startsWith(l) || l.startsWith(v)))
+  })
+}
+
+const STOP_WORDS = new Set(['and', 'of', 'the', 'for', 'in', 'to'])
+
 /** A multi-select cell whose values are all on the list, written only some other way:
  *  joined with ",", "|", "/" or a space, spaced, a value twice, or in other capitals —
  *  "APIM, IAM", "apim/iam", "APIM IAM": Salesforce's form of it, "APIM;IAM". No value
@@ -241,8 +274,7 @@ export function validateRow(row: Row, tab: Tab, ref: Reference, config: EventsCo
     if (def.data_type === 'multipicklist' && def.picklist.length) {
       // Several values in one cell, as Salesforce stores them: each must be allowed, and
       // they are written its way — the canonical spellings, once each, joined with ";".
-      const parts = multiValues(value, p => lookup(p, def.picklist) !== undefined)
-      const unknown = parts.filter(p => !lookup(p, def.picklist))
+      const { parts, unknown } = multiParts(value, def.picklist)
       if (unknown.length) {
         issue({ field: f, code: 'not_in_picklist', bucket: 'fixable', value,
                 options: def.picklist,

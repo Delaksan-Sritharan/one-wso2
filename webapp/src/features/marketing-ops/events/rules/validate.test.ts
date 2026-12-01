@@ -21,8 +21,8 @@ import { describe, expect, it } from "vitest";
 import type { FieldDef } from "../eventsTypes";
 import type { Reference } from "./reference";
 import type { EventsConfig } from "./schema";
-import { EMAIL_RE, tidyMulti, validateRows, type Row } from "./validate";
-import { build, changesOf } from "./model";
+import { EMAIL_RE, guessValues, tidyMulti, validateRows, type Row } from "./validate";
+import { answerValue, build, changesOf, pendingValues } from "./model";
 
 const LOOSE_EMAIL = "^[^@\\s]+@[^@\\s.]+\\.[^@\\s]+$"; // the pattern Settings holds today
 function def(field_name: string, extra: Partial<FieldDef> = {}): FieldDef {
@@ -188,5 +188,67 @@ describe("tidying a multi-select cell", () => {
 
   it("asks when a value matches two list entries in different capitals", () => {
     expect(tidyMulti("ai", ["AI", "Ai"])).toBeUndefined();
+  });
+});
+
+describe("values not on a multi-select list", () => {
+  const AREAS = ["APIM", "Integration", "IAM", "Healthcare", "Cloud", "OB", "AI"];
+  const multi: EventsConfig = {
+    statuses: [
+      { name: "Booth", score: 5, enabled: true },
+      { name: "Session", score: 10, enabled: true },
+    ],
+    fields: {
+      Booth: [def("Lead Area of Interest", { data_type: "multipicklist", picklist: AREAS })],
+      Session: [def("Lead Area of Interest", { data_type: "multipicklist", picklist: AREAS })],
+    },
+  };
+  const F = "lead_area_of_interest";
+  const model = () =>
+    build(
+      {
+        Booth: [{ [F]: "API Management, IAM" }, { [F]: "Blockchain" }, { [F]: "api management" }],
+        Session: [{ [F]: "APIM/Blockchain" }, { [F]: "Cloud" }],
+      },
+      { name: "Example Summit", date: "2026-10-22" },
+      ref,
+      multi,
+    );
+
+  it.each([
+    ["API Management", ["APIM"]],
+    ["Identity and Access Management", ["IAM"]],
+    ["Open Banking", ["OB"]],
+    ["Integrations", ["Integration"]],
+    ["Health", ["Healthcare"]],
+    ["Cloud Native", ["Cloud"]],
+    ["AI Agents", ["AI"]],
+    ["Blockchain", []],
+    ["Web3", []],
+  ])("guesses what %s means", (value, guess) => {
+    expect(guessValues(value, AREAS)).toEqual(guess);
+  });
+
+  it("lists each distinct one once, across tabs, with its rows and guess", () => {
+    expect(pendingValues(model(), F, multi)).toEqual([
+      { key: "api management", value: "API Management", guess: ["APIM"], rows: 2 },
+      { key: "blockchain", value: "Blockchain", guess: [], rows: 2 },
+    ]);
+  });
+
+  it("replaces it on every row and tab, keeping the rest of the cell", () => {
+    const next = answerValue(model(), F, "api management", ["APIM"], ref, multi);
+    expect(next.tabs.Booth.map((r) => r.data[F])).toEqual(["APIM;IAM", "Blockchain", "APIM"]);
+    expect(pendingValues(next, F, multi).map((p) => p.key)).toEqual(["blockchain"]);
+    expect(next.tabs.Booth[0].issues.filter((i) => i.field === F)).toEqual([]);
+  });
+
+  it("takes several values, or none to remove it", () => {
+    let next = answerValue(model(), F, "blockchain", ["Cloud", "AI"], ref, multi);
+    expect(next.tabs.Booth[1].data[F]).toBe("Cloud;AI");
+    expect(next.tabs.Session[0].data[F]).toBe("APIM;Cloud;AI");
+    next = answerValue(model(), F, "blockchain", [], ref, multi);
+    expect(next.tabs.Booth[1].data[F]).toBe("");
+    expect(next.tabs.Session[0].data[F]).toBe("APIM");
   });
 });

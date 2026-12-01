@@ -66,3 +66,22 @@ describe("IssueBar on Job Title", () => {
     expect(props.onReject).toHaveBeenCalledWith([cell("r1")]);
   });
 });
+
+describe("IssueBar on a multi-select column", () => {
+  it("offers Review for values not on the list", async () => {
+    const user = userEvent.setup();
+    const onReviewValues = vi.fn();
+    render(
+      <IssueBar
+        groups={[{ field: "lead_area_of_interest", label: "Area", suggested: [], translations: [], blocked: 2 }]}
+        editable
+        onAccept={vi.fn()}
+        onReject={vi.fn()}
+        reviewValues={["lead_area_of_interest"]}
+        onReviewValues={onReviewValues}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: /Go through each value not on the list/ }));
+    expect(onReviewValues).toHaveBeenCalledWith("lead_area_of_interest");
+  });
+});

@@ -26,9 +26,11 @@
 // comparison over a few hundred rows) and means a stale "all clear" can never survive
 // an edit that broke something.
 
-import { COMPUTED_FIELDS, type EventsConfig, type Field, type Tab } from './schema'
+import { COMPUTED_FIELDS, MULTI_SEPARATOR, isMultiPicklist, picklistOf, type EventsConfig, type Field,
+         type Tab } from './schema'
 import type { Reference } from './reference'
-import { deriveAll, validateRows, type EventContext, type Issue, type Row } from './validate'
+import { deriveAll, guessValues, multiParts, tidyMulti, validateRows, type EventContext, type Issue,
+         type Row } from './validate'
 import { NOT_ENGLISH, TITLE_FIELD, titleIssue, titleKey, type Translation } from './titles'
 
 export interface GridRow {
@@ -378,6 +380,63 @@ export function pendingTitles(model: Model): PendingTitle[] {
     }
   }
   return [...out.values()]
+}
+
+/** A value in a multi-select column that isn't on the list ("Blockchain", "API
+ *  Management"): one per distinct value, whatever tab or row it is on. */
+export interface PendingValue {
+  /** Lower-cased, so "blockchain" and "Blockchain" are one question. */
+  key: string
+  /** As first written in the list. */
+  value: string
+  /** List values it probably means, if there is a fair guess. */
+  guess: string[]
+  rows: number
+}
+
+/** Every value in this multi-select column that isn't on the list, in the order the list
+ *  first mentions them. */
+export function pendingValues(model: Model, field: Field, config: EventsConfig): PendingValue[] {
+  const out = new Map<string, PendingValue>()
+  for (const [tab, rows] of Object.entries(model.tabs)) {
+    const allowed = isMultiPicklist(config, tab, field) ? picklistOf(config, tab, field) : undefined
+    if (!allowed) continue
+    for (const r of rows) {
+      const seenHere = new Set<string>()
+      for (const u of multiParts(r.data[field] ?? '', allowed).unknown) {
+        const key = u.toLowerCase()
+        if (seenHere.has(key)) continue
+        seenHere.add(key)
+        const seen = out.get(key)
+        if (seen) seen.rows++
+        else out.set(key, { key, value: u, guess: guessValues(u, allowed), rows: 1 })
+      }
+    }
+  }
+  return [...out.values()]
+}
+
+/** Replace a value not on the list with list values — or with nothing, to drop it — on
+ *  every row that holds it, in every tab. The rest of each cell is kept, and the result
+ *  is written Salesforce's way ("APIM;IAM"). One decision per value. */
+export function answerValue(model: Model, field: Field, key: string, replacement: string[],
+                            ref: Reference, config: EventsConfig): Model {
+  const tabs = { ...model.tabs }
+  const dismissed = new Set(model.dismissed)
+  let changed = false
+  for (const [tab, rows] of Object.entries(tabs)) {
+    const allowed = isMultiPicklist(config, tab, field) ? picklistOf(config, tab, field) : undefined
+    if (!allowed) continue
+    tabs[tab] = rows.map((r, i) => {
+      const { parts } = multiParts(r.data[field] ?? '', allowed)
+      if (!parts.some(p => p.toLowerCase() === key)) return r
+      const joined = parts.flatMap(p => (p.toLowerCase() === key ? replacement : [p])).join(MULTI_SEPARATOR)
+      changed = true
+      dismissed.delete(dismissKey(tab, i, field))
+      return { ...r, data: { ...r.data, [field]: tidyMulti(joined, allowed) ?? joined } }
+    })
+  }
+  return changed ? revalidate({ ...model, tabs, dismissed }, ref, config) : model
 }
 
 /** Dismiss the suggestions on these cells. The value is untouched, so the cell stays

@@ -16,7 +16,7 @@
 
 import type { MouseEvent } from "react";
 import { Box, Tooltip, Typography } from "@wso2/oxygen-ui";
-import { Check, Languages, X } from "@wso2/oxygen-ui-icons-react";
+import { Check, Languages, ListChecks, X } from "@wso2/oxygen-ui-icons-react";
 import { tint, useToneColors } from "./eventsStyles";
 import type { FieldIssues } from "../lib/issueGroups";
 import { TITLE_FIELD } from "../rules/titles";
@@ -44,6 +44,8 @@ export default function IssueBar({
   onReject,
   onJump,
   onReviewTitles,
+  reviewValues,
+  onReviewValues,
 }: {
   groups: FieldIssues[];
   editable: boolean;
@@ -54,6 +56,9 @@ export default function IssueBar({
   onJump?: (field: string) => void;
   /** Opens the job-title dialog in place of Job Title's accept-all and reject-all. */
   onReviewTitles?: () => void;
+  /** Multi-select columns with values not on the list, which open ValueDialog. */
+  reviewValues?: string[];
+  onReviewValues?: (field: string) => void;
 }) {
   const tones = useToneColors();
 
@@ -82,6 +87,9 @@ export default function IssueBar({
         // title (TitleDialog). Any other suggestion on the column (a pick-list spelling,
         // say) keeps accept-all and reject-all.
         const titles = g.field === TITLE_FIELD && !!onReviewTitles && g.translations.length > 0;
+        // Values not on a multi-select list have no one suggestion to take in bulk; the
+        // dialog goes through each distinct one (ValueDialog).
+        const values = !!onReviewValues && !!reviewValues?.includes(g.field);
         const inBulk = titles
           ? g.suggested.filter((c) => !g.translations.some((t) => t.row_id === c.row_id))
           : g.suggested;
@@ -171,6 +179,25 @@ export default function IssueBar({
                     sx={{ ...action, width: "auto", px: 0.9, gap: 0.5, color: tones.accepted, fontFamily: "inherit" }}
                   >
                     <Languages size={12} />
+                    <Typography component="span" sx={{ fontSize: 11, fontWeight: 700, color: "inherit" }}>
+                      Review
+                    </Typography>
+                  </Box>
+                </Tooltip>
+              </>
+            )}
+            {editable && values && (
+              <>
+                <Box sx={{ width: "1px", bgcolor: tint(colour, 0.25), flexShrink: 0 }} />
+                <Tooltip title="Go through each value not on the list: pick what it means, or remove it" arrow>
+                  <Box
+                    component="button"
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => onReviewValues?.(g.field)}
+                    sx={{ ...action, width: "auto", px: 0.9, gap: 0.5, color: tones.accepted, fontFamily: "inherit" }}
+                  >
+                    <ListChecks size={12} />
                     <Typography component="span" sx={{ fontSize: 11, fontWeight: 700, color: "inherit" }}>
                       Review
                     </Typography>
