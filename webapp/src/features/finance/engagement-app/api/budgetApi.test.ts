@@ -114,7 +114,7 @@ describe("approval items", () => {
     startDate: "2027-02-01",
     endDate: "2027-02-05",
     line: { lineId: 7, name: "Sales: EU" },
-    breakdown: { lineBudgetUsd: 1000, spentUsd: 600, upcomingUsd: 400, awaitingApprovalUsd: 250, leftUsd: 0, typicalCostUsd: null, overBudget: true, overByUsd: 0 },
+    breakdown: { lineBudgetUsd: 1000, spentUsd: 600, upcomingUsd: 400, awaitingApprovalUsd: 250, leftUsd: 0, typicalCostUsd: null, overBudget: true, overByUsd: 0, incompleteFigures: true, note: "Some costs could not be converted." },
     approval: { status: "PendingLeadership" as const },
     canDecide: true,
   };
@@ -122,7 +122,7 @@ describe("approval items", () => {
   it("maps an allocation keyed item with its breakdown and no job number yet", () => {
     const i = approvalItem(wire);
     expect(i).toMatchObject({ allocationId: "1234", stage: "LEADERSHIP", jobNumber: undefined, travellerName: "t@example.com", lineName: "Sales: EU", canDecide: true });
-    expect(i.breakdown).toEqual({ lineBudgetUsd: 1000, spentUsd: 600, upcomingUsd: 400, awaitingApprovalUsd: 250, leftUsd: 0, typicalCostUsd: undefined, overBudget: true, overByUsd: 0 });
+    expect(i.breakdown).toEqual({ lineBudgetUsd: 1000, spentUsd: 600, upcomingUsd: 400, awaitingApprovalUsd: 250, leftUsd: 0, typicalCostUsd: undefined, overBudget: true, overByUsd: 0, incompleteFigures: true, note: "Some costs could not be converted." });
     expect(approvalKey(i)).toBe("1234");
   });
 

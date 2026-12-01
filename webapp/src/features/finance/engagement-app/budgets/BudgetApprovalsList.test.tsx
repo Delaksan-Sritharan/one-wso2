@@ -51,7 +51,7 @@ import { MemoryRouter } from "react-router";
 import { HttpError } from "@api/http";
 import BudgetApprovalsList from "./BudgetApprovalsList";
 
-const breakdown = { lineBudgetUsd: 10000, spentUsd: 6000, upcomingUsd: 3000, awaitingApprovalUsd: 1500, leftUsd: 1950, typicalCostUsd: 2800, overBudget: false, overByUsd: 0 };
+const breakdown = { lineBudgetUsd: 10000, spentUsd: 6000, upcomingUsd: 3000, awaitingApprovalUsd: 1500, leftUsd: 1950, typicalCostUsd: 2800, overBudget: false, overByUsd: 0, incompleteFigures: false };
 
 const alloc = (over: object = {}) => ({
   allocationId: "1234",
@@ -122,6 +122,29 @@ describe("BudgetApprovalsList, pending", () => {
     draw();
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
     expect(screen.getByRole("dialog")).toHaveTextContent("This line has nothing left. If you approve, leadership approves too before the travel request is created.");
+  });
+
+  it("shows the note and says leadership is needed when figures are incomplete", () => {
+    state.items = [alloc({ breakdown: { ...breakdown, incompleteFigures: true, note: "2 costs in XYZ could not be converted." } })];
+    draw();
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("2 costs in XYZ could not be converted.");
+    expect(dialog).toHaveTextContent("treated as over budget. If you approve, leadership approves too");
+  });
+
+  it("shows a 503 and a 403 message, lets the approver try again after the 503 and does not refresh", () => {
+    state.decide.mockImplementationOnce((_v: unknown, o?: { onError: (e: unknown) => void }) => o?.onError(new HttpError("/x", 503, JSON.stringify({ message: "The figures are not complete yet. Try again in a minute." }))));
+    draw();
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Approve" }));
+    expect(dialog).toHaveTextContent("The figures are not complete yet. Try again in a minute.");
+    expect(state.invalidate).not.toHaveBeenCalled();
+    expect(within(dialog).getByRole("button", { name: "Approve" })).toBeEnabled();
+    state.decide.mockImplementationOnce((_v: unknown, o?: { onError: (e: unknown) => void }) => o?.onError(new HttpError("/x", 403, JSON.stringify({ message: "You cannot decide your own trip." }))));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Approve" }));
+    expect(dialog).toHaveTextContent("You cannot decide your own trip.");
   });
 
   it("will not reject without a reason, then rejects with it", () => {

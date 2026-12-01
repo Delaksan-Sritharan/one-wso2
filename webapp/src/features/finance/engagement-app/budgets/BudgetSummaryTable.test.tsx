@@ -29,7 +29,8 @@ const summary: BudgetSummary = {
   years: [],
   ratesPending: false,
   expenseAvailable: true,
-  lines: [{ ...fig, lineId: 7, functionName: "Sales", name: "EU", holderEmails: ["r@example.com"], approvalRequired: true, status: "Active", trips: 3, openTripsWithoutCost: 1 }],
+  truncated: false,
+  lines: [{ ...fig, lineId: 7, functionName: "Sales", name: "EU", holderEmails: ["r@example.com"], approvalRequired: true, status: "Active", trips: 3, openTripsWithoutCost: 1, unconvertedCount: 0 }],
   totals: { ...fig, budgetUsd: 3200000, leftUsd: 5 },
   unassigned: { spentUsd: 4120.55, tripsWithoutLine: 1, noTripSpendUsd: 0 },
   unconverted: { count: 0, currencies: [] },
@@ -82,6 +83,14 @@ describe("BudgetSummaryTable", () => {
   it("warns that spent may be low when card expenses and claims could not be loaded", () => {
     render(<BudgetSummaryTable summary={{ ...summary, expenseAvailable: false }} />);
     expect(screen.getByText("Card expenses and claims could not be loaded, so spent may be low.")).toBeInTheDocument();
+  });
+
+  it("says some costs were left out when a line has unconverted costs or the ledger was cut", () => {
+    const { unmount } = render(<BudgetSummaryTable summary={{ ...summary, lines: [{ ...summary.lines[0], unconvertedCount: 2 }] }} />);
+    expect(screen.getByText("Some costs could not be converted and are left out of these figures.")).toBeInTheDocument();
+    unmount();
+    render(<BudgetSummaryTable summary={{ ...summary, truncated: true }} />);
+    expect(screen.getByText("There are too many costs to read at once, so these figures are incomplete.")).toBeInTheDocument();
   });
 
   it("says how many rows without an exchange rate are left out", () => {

@@ -83,11 +83,12 @@ export default function DecideBudgetDialog({
           { item, decision, reason: reject ? reason : undefined },
           {
             onSuccess: () => {
-              notify.showSuccess(reject ? "Budget rejected" : leadership || !b?.overBudget ? "Budget approved" : "Budget approved. Leadership approval is next");
+              notify.showSuccess(reject ? "Budget rejected" : leadership || !(b?.overBudget || b?.incompleteFigures) ? "Budget approved" : "Budget approved. Leadership approval is next");
               onClose();
             },
             onError: (e) => {
               setError(e);
+              // 503: the figures are not complete yet and nothing changed, so the approver can try again. 403: the server's message says why.
               if (e instanceof HttpError && e.status === 409) {
                 setStale(true);
                 void queryClient.invalidateQueries({ queryKey: key("budgets", "approvals") });
@@ -121,7 +122,14 @@ export default function DecideBudgetDialog({
                 { label: "This Trip, Typically", value: b.typicalCostUsd === undefined ? "No past trips to compare" : usd(b.typicalCostUsd) },
               ]}
             />
-            {b.overBudget ? (
+            {b.note ? <Alert severity="info">{b.note}</Alert> : null}
+            {b.incompleteFigures ? (
+              <Alert severity="warning">
+                {leadership
+                  ? "Some costs could not be converted, so this line is treated as over budget. The budget owner has approved and leadership approval is needed."
+                  : "Some costs could not be converted, so this line is treated as over budget. If you approve, leadership approves too before the travel request is created."}
+              </Alert>
+            ) : b.overBudget ? (
               <Alert severity="warning">
                 {leadership
                   ? "This line has nothing left, so leadership approval is needed. The budget owner has approved."
@@ -147,7 +155,7 @@ export default function DecideBudgetDialog({
               : "Approving counts the trip against the line. The Travel Team can then arrange travel."
             : reject
               ? "A rejection is final. No travel request is created, and only a super admin of both apps can set another budget line."
-              : !leadership && b?.overBudget
+              : !leadership && (b?.overBudget || b?.incompleteFigures)
                 ? "Approving asks leadership next. The travel request is created after they approve."
                 : "Approving creates the travel request. The Travel Team is told."}
         </Typography>

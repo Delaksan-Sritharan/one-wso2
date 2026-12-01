@@ -92,6 +92,8 @@ export interface WBudgetSummary {
   years?: number[];
   ratesPending: boolean;
   expenseAvailable: boolean;
+  /** The cost ledger hit its limit: the figures are incomplete. */
+  truncated?: boolean;
   lines: (WAwaiting & WFigures & {
     lineId: number;
     code: string;
@@ -102,6 +104,7 @@ export interface WBudgetSummary {
     status: string;
     trips: number;
     openTripsWithoutCost: number;
+    unconvertedCount?: number;
   })[];
   totals: WAwaiting & WFigures;
   unassigned: { spentUsd: number; tripsWithoutLine: number; noTripSpendUsd: number };
@@ -173,6 +176,8 @@ export interface SummaryLine extends LineFigures, AwaitingFigures {
   readonly status: string;
   readonly trips: number;
   readonly openTripsWithoutCost: number;
+  /** Costs left out of this line for want of an exchange rate. */
+  readonly unconvertedCount: number;
 }
 
 export interface BudgetSummary {
@@ -180,6 +185,7 @@ export interface BudgetSummary {
   readonly years: readonly number[];
   readonly ratesPending: boolean;
   readonly expenseAvailable: boolean;
+  readonly truncated: boolean;
   readonly lines: readonly SummaryLine[];
   readonly totals: LineFigures & AwaitingFigures;
   readonly unassigned: { readonly spentUsd: number; readonly tripsWithoutLine: number; readonly noTripSpendUsd: number };
@@ -238,7 +244,8 @@ export const budgetSummary = (s: WBudgetSummary): BudgetSummary => ({
   years: s.years ?? [],
   ratesPending: s.ratesPending,
   expenseAvailable: s.expenseAvailable,
-  lines: s.lines.map((l) => ({ ...figures(l), ...awaiting(l), lineId: l.lineId, functionName: l.functionName, name: l.name, holderEmails: l.holderEmails ?? [], approvalRequired: Boolean(l.approvalRequired), status: l.status, trips: l.trips, openTripsWithoutCost: l.openTripsWithoutCost })),
+  truncated: Boolean(s.truncated),
+  lines: s.lines.map((l) => ({ ...figures(l), ...awaiting(l), lineId: l.lineId, functionName: l.functionName, name: l.name, holderEmails: l.holderEmails ?? [], approvalRequired: Boolean(l.approvalRequired), status: l.status, trips: l.trips, openTripsWithoutCost: l.openTripsWithoutCost, unconvertedCount: l.unconvertedCount ?? 0 })),
   totals: { ...figures(s.totals), ...awaiting(s.totals) },
   unassigned: s.unassigned,
   unconverted: { count: s.unconverted?.count ?? 0, currencies: s.unconverted?.currencies ?? [] },
@@ -286,6 +293,9 @@ export interface Breakdown {
   readonly typicalCostUsd?: number;
   readonly overBudget: boolean;
   readonly overByUsd: number;
+  /** Some costs could not be converted, so the line is treated as over budget. */
+  readonly incompleteFigures: boolean;
+  readonly note?: string;
 }
 
 export type ApprovalStage = "OWNER" | "LEADERSHIP";
@@ -300,6 +310,8 @@ interface WBreakdown {
   typicalCostUsd?: number | null;
   overBudget: boolean;
   overByUsd: number;
+  incompleteFigures?: boolean;
+  note?: string | null;
 }
 
 interface WApprovalItem {
@@ -356,6 +368,8 @@ const breakdown = (b: WBreakdown): Breakdown => ({
   typicalCostUsd: b.typicalCostUsd ?? undefined,
   overBudget: b.overBudget,
   overByUsd: b.overByUsd,
+  incompleteFigures: Boolean(b.incompleteFigures),
+  note: opt(b.note),
 });
 
 export const approvalItem = (i: WApprovalItem): BudgetApprovalItem => ({
