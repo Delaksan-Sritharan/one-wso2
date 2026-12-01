@@ -52,6 +52,7 @@ export function useEngagementGet<TWire, TView>(
     persist,
     expectForbidden = false,
     pollWhilePreparing = false,
+    pollWhile,
   }: {
     enabled?: boolean;
     staleTime?: number;
@@ -62,6 +63,8 @@ export function useEngagementGet<TWire, TView>(
     expectForbidden?: boolean;
     /** Ask again every few seconds while the answer is "preparing", for up to 15 minutes. */
     pollWhilePreparing?: boolean;
+    /** Ask again every 30 seconds while the answer says something is still being prepared (an allocation's budget step). */
+    pollWhile?: (wire: TWire) => boolean;
   } = {},
 ): UseQueryResult<TView, Error> {
   const { getToken, ready, key, sub, subState, retryIdentity } = useEngagementBasis();
@@ -99,7 +102,7 @@ export function useEngagementGet<TWire, TView>(
     refetchOnMount: true,
     gcTime: CACHE_TIME,
     retry: pollWhilePreparing ? (count, error) => !isPreparing(error) && httpRetry(count, error) : httpRetry,
-    refetchInterval: pollWhilePreparing ? (q) => (isPreparing(q.state.error) ? PREPARING_POLL_MS : false) : false,
+    refetchInterval: (q) => (pollWhilePreparing && isPreparing(q.state.error) ? PREPARING_POLL_MS : q.state.data !== undefined && pollWhile?.(q.state.data) ? 30_000 : false),
     // Keep the previous result (its total, for the pager) while the next page loads, the table showing a skeleton meanwhile; never another subject's rows (key[1] is the subject).
     placeholderData: keepPrevious ? (previous, previousQuery) => (previousQuery?.queryKey[1] === sub ? previous : undefined) : undefined,
   });
@@ -253,6 +256,8 @@ export const useAllocations = (params: EngagementQueryParams, enabled = true) =>
   useEngagementGet(["allocations", params], urls.allocations(params), pageOf((a: W.WAllocationWithEngagement) => M.allocation(a)), {
     enabled,
     keepPrevious: true,
+    // A confirmed allocation's budget step runs just after the save: look again until no row says Preparing.
+    pollWhile: (w) => w.items.some((a) => a.budget?.state === "Preparing"),
   });
 
 /** The Allocate page's timeline: people by email, or by business unit / department / team. */

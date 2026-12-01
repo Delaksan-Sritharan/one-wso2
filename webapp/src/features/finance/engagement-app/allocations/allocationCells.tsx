@@ -48,7 +48,7 @@ export function TravelCell({ allocation, travelBase = engagementPaths.travelRequ
   const job = a.travelRequest ? <JobLink job={a.travelRequest} to={travelBase} /> : held ? null : a.travelRaised ? <>Yes</> : <Muted>Not Raised</Muted>;
   if (!tripApproval && !held) return <>{job}</>;
   return (
-    <Stack spacing={0.5} sx={{ alignItems: "flex-start" }}>
+    <Stack spacing={0.5} sx={{ alignItems: "flex-start" }} onClick={(e) => e.stopPropagation()}>
       {job}
       {tripApproval ? <ApprovalChip status={tripApproval} /> : null}
       {held ? <BudgetStateChip state={held.state} /> : null}

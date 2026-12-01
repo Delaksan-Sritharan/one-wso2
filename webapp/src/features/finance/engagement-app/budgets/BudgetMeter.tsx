@@ -47,7 +47,7 @@ export default function BudgetMeter({
   const status = meterStatus(m.used);
   const now = Math.round(Math.min(100, m.used));
   const text = `${usd(spent)} spent, ${usd(committed)} upcoming trips${trip > 0 ? `, about ${usd(trip)} for this trip` : ""}, of ${usd(budget)}${m.over > 0 ? `, ${usd(m.over)} over` : ""}`;
-  const bar = (pct: number, part: Part) => (pct > 0 ? <Box data-segment={part} sx={[{ width: `${pct}%`, minWidth: 3, height: "100%", flexShrink: 0, }, fill(part)]} /> : null);
+  const bar = (pct: number, part: Part) => (pct > 0 ? <Box data-segment={part} sx={[{ width: `${pct}%`, minWidth: 3, height: "100%" }, fill(part)]} /> : null);
   return (
     <Box sx={{ minWidth: 0 }}>
       <Box

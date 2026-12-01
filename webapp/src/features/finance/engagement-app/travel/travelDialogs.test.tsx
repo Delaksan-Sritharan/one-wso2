@@ -16,14 +16,14 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const state = vi.hoisted(() => ({ access: {} as Record<string, unknown>, detail: undefined as unknown, detailJob: undefined as string | undefined }));
+const state = vi.hoisted(() => ({ access: {} as Record<string, unknown>, detail: undefined as unknown, detailJob: undefined as string | undefined, detailError: false }));
 vi.mock("../api/useEngagementUserInfo", () => ({ useEngagementAccess: () => state.access }));
 vi.mock("../api/useEngagementApi", () => ({
   useReferenceData: () => ({ data: { travelAgents: ["Acme Travel"] } }),
   useVisaOptions: () => ({ data: [], isPending: false, isError: false }),
   useTravelRequest: (job?: string) => {
     state.detailJob = job;
-    return { data: job ? state.detail : undefined };
+    return { data: job ? state.detail : undefined, isError: state.detailError };
   },
   useTripPayments: () => ({ data: undefined }),
 }));
@@ -50,6 +50,7 @@ beforeEach(() => {
   state.access = { ...ZERO, budgetsEnforcing: true };
   state.detail = held;
   state.detailJob = undefined;
+  state.detailError = false;
 });
 
 describe("AssignDialog budget hold", () => {
@@ -57,6 +58,14 @@ describe("AssignDialog budget hold", () => {
     render(<AssignDialog trip={summary} onClose={() => undefined} />);
     expect(screen.getByRole("combobox", { name: /Travel Agent/ })).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByText("Waiting for budget approval")).toBeInTheDocument();
+  });
+
+  it("does not treat a failed budget read as nothing holding the trip", () => {
+    state.detail = undefined;
+    state.detailError = true;
+    render(<AssignDialog trip={summary} onClose={() => undefined} />);
+    expect(screen.getByRole("combobox", { name: /Travel Agent/ })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByText("The budget check could not be read. Close this and try again.")).toBeInTheDocument();
   });
 
   it("neither reads the trip's budget nor holds anything before go-live", () => {

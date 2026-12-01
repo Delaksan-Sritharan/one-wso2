@@ -71,7 +71,10 @@ export default function DecideBudgetDialog({
       onClose={onClose}
       extraActions={
         review && !stale ? (
-          <Button color={reject ? "inherit" : "error"} onClick={() => setDecision(reject ? "Approved" : "Rejected")}>
+          <Button color={reject ? "inherit" : "error"} onClick={() => {
+              setDecision(reject ? "Approved" : "Rejected");
+              setError(undefined);
+            }}>
             {reject ? "Back to Approve" : "Reject"}
           </Button>
         ) : undefined
@@ -161,7 +164,10 @@ export default function DecideBudgetDialog({
                 : "Approving creates the travel request. The Travel Team is told."}
         </Typography>
         {reject ? (
-          <TextField autoFocus size="small" fullWidth required multiline minRows={2} label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} slotProps={{ htmlInput: { maxLength: 500 } }} />
+          <TextField autoFocus size="small" fullWidth required multiline minRows={2} label="Reason" value={reason} onChange={(e) => {
+            setReason(e.target.value);
+            setError(undefined);
+          }} slotProps={{ htmlInput: { maxLength: 500 } }} />
         ) : null}
       </Stack>
     </EaDialog>

@@ -85,10 +85,14 @@ export function AssignDialog({ trip, onClose }: { trip: TravelRequestSummary; on
   const [wentBack, setWentBack] = useState(false);
   // The list row has no budget data: the trip's own read says whether the budget approval holds the assignment.
   const detail = useTravelRequest(budgetsEnforcing ? trip.jobNumber : undefined);
-  const hold = budgetsEnforcing ? assignHold(detail.data?.budget) : undefined;
+  // A failed read must not look like "nothing holds it": the assignment waits until the check can be read.
+  const hold = !budgetsEnforcing ? undefined : detail.isError ? "The budget check could not be read. Close this and try again." : assignHold(detail.data?.budget);
+  // A hold that arrives after the agent or In Progress was chosen overrides them, so they are never submitted behind the disabled field.
+  const agentValue = hold ? "" : agent;
+  const statusValue: TravelStatus | "" = hold && status === "In Progress" ? "" : status;
   // The confirm step replaces the form for a moment: No (or a failed save) goes back to it with everything still filled in.
   if (confirm) {
-    const step = ASSIGN_STEP[status === "In Progress" || status === "On Hold" ? status : "Cancelled"];
+    const step = ASSIGN_STEP[statusValue === "In Progress" || statusValue === "On Hold" ? statusValue : "Cancelled"];
     return (
       <ConfirmDialog
         title={step.title}
@@ -97,7 +101,7 @@ export function AssignDialog({ trip, onClose }: { trip: TravelRequestSummary; on
         busyLabel={step.busy}
         cancelLabel="Go Back"
         danger={step.danger}
-        run={() => save.mutateAsync({ jobNumber: trip.jobNumber, status: status as TravelStatus, agency: agent || undefined, visa: visa || undefined })}
+        run={() => save.mutateAsync({ jobNumber: trip.jobNumber, status: statusValue as TravelStatus, agency: agentValue || undefined, visa: visa || undefined })}
         onDone={() => {
           notify.showSuccess("Travel request updated successfully");
           onClose();
@@ -118,9 +122,9 @@ export function AssignDialog({ trip, onClose }: { trip: TravelRequestSummary; on
       onClose={onClose}
       onConfirm={() => {
         const next: Record<string, string> = {};
-        if (!status) next.status = "Select the travel status";
-        else if (needsAgentAndVisa(status)) {
-          if (!agent) next.agent = "Select a travel agent to put the request in progress";
+        if (!statusValue) next.status = "Select the travel status";
+        else if (needsAgentAndVisa(statusValue)) {
+          if (!agentValue) next.agent = "Select a travel agent to put the request in progress";
           if (!visa) next.visa = "Select a visa to put the request in progress";
         }
         setErrs(next);
@@ -139,7 +143,7 @@ export function AssignDialog({ trip, onClose }: { trip: TravelRequestSummary; on
         />
         <Select
           label="Travel Agent"
-          value={agent}
+          value={agentValue}
           error={errs.agent}
           disabled={Boolean(hold)}
           hint={hold}
@@ -149,7 +153,7 @@ export function AssignDialog({ trip, onClose }: { trip: TravelRequestSummary; on
             if (v) setStatus("In Progress");
           }}
         />
-        <Select label="Travel Status" required value={status} error={errs.status} options={hold ? ["On Hold", "Cancelled"] : ["In Progress", "On Hold", "Cancelled"]} onChange={(v) => setStatus(v as TravelStatus)} />
+        <Select label="Travel Status" required value={statusValue} error={errs.status} options={hold ? ["On Hold", "Cancelled"] : ["In Progress", "On Hold", "Cancelled"]} onChange={(v) => setStatus(v as TravelStatus)} />
         {options.isPending ? (
           <Skeleton variant="rounded" height={40} />
         ) : options.isError ? (

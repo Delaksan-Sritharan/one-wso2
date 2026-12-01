@@ -35,7 +35,9 @@ export function TravelBudgetsIndex(): JSX.Element {
 /** Travel Budgets: what each budget line of the year has, spent, still to come and left. */
 export default function TravelBudgetsPage(): JSX.Element {
   const [params, setParams] = useSearchParams();
-  const requested = Number(params.get("year")) || undefined;
+  // Only a whole year reaches the request: anything else in the address is ignored.
+  const asked = Number(params.get("year"));
+  const requested = Number.isInteger(asked) && asked >= 2000 && asked <= 2100 ? asked : undefined;
   const summary = useBudgetSummary(requested);
   const { budgetAdmin, budgetsInfo } = useEngagementAccess();
   const before = beforeGoLive(budgetsInfo);

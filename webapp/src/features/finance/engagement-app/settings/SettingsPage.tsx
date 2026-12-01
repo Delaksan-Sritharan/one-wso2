@@ -491,7 +491,8 @@ export function AllocationTypeDialog({
       error={error}
       onClose={onClose}
       onConfirm={() => {
-        if (!f.engagementTypeId || !f.name.trim() || !f.code.trim()) return setError("Engagement Type, Allocation Type and Default Engagement Code are required.");
+        // A line-only edit sends the stored values, so what the disabled fields hold is not checked here.
+        if (!lineOnly && (!f.engagementTypeId || !f.name.trim() || !f.code.trim())) return setError("Engagement Type, Allocation Type and Default Engagement Code are required.");
         if (budget && !budgetAdmin && !type) return setError("Only a super admin of both apps can add an allocation type while travel budgets are on.");
         if (budget && budgetAdmin && !line) return setError("Choose the travel budget line of the allocation type.");
         setError(undefined);

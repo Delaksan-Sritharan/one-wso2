@@ -267,6 +267,22 @@ describe("BudgetApprovalsList, pending", () => {
     expect(cell.closest("div[class*='MuiBox-root']")).not.toBeNull();
   });
 
+  it("clears the missing-reason error once a reason is typed", () => {
+    draw();
+    rowAction("Tess Traveller", "Reject");
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Reject" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("Add a reason.");
+    fireEvent.change(screen.getByLabelText(/Reason/), { target: { value: "No" } });
+    expect(screen.getByRole("dialog")).not.toHaveTextContent("Add a reason.");
+  });
+
+  it("says the allocation may be on another page when there are more pages", () => {
+    state.total = 60;
+    state.items = [alloc()];
+    draw("/approvals/travel-budgets?allocation=999");
+    expect(screen.getByText(/not on this page/)).toBeInTheDocument();
+  });
+
   it("shows the go-live hint before go-live only", () => {
     state.goLive = { effectiveFrom: "2999-01-01T00:00:00Z", enforcing: false };
     const { unmount } = draw();

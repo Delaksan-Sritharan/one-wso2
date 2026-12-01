@@ -163,6 +163,16 @@ describe("AllocationTypeDialog budget line", () => {
     expect(sent).toMatchObject({ engagementTypeId: 3, name: "Pre-Sale", code: "PS", budgetLineCode: "SALES_EU" });
   });
 
+  it("lets a line-only budget admin set the line on a type that has no default engagement code", () => {
+    state.types = false;
+    render(<AllocationTypeDialog type={{ ...type, code: undefined as unknown as string }} defaultTypeId={3} departments={[]} budget={{ rule: { allocationTypeId: "11", ruleKind: "NONE" }, lines }} onClose={vi.fn()} />);
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: /Budget Line/ }));
+    fireEvent.click(within(screen.getByRole("listbox")).getByText("Sales: EU"));
+    confirm();
+    expect(state.saveType).toHaveBeenCalled();
+    expect(state.saveType.mock.calls[0][0]).toMatchObject({ id: "11", budgetLineCode: "SALES_EU" });
+  });
+
   it("asks for no line and sends none while budgets are off", () => {
     draw({ budgets: false });
     expect(screen.queryByRole("combobox", { name: /Budget Line/ })).not.toBeInTheDocument();

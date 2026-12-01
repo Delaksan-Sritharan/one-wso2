@@ -141,6 +141,22 @@ describe("TravelCell before go-live", () => {
   });
 });
 
+describe("TravelCell inside a clickable row", () => {
+  it("does not let a click on Set Another Budget Line reach the row", () => {
+    access.budgetAdmin = true;
+    const open = vi.fn();
+    render(
+      <MemoryRouter>
+        <div onClick={open}>
+          <TravelCell allocation={alloc({ travelRequest: undefined, budget: held("Rejected") })} />
+        </div>
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Set Another Budget Line" }));
+    expect(open).not.toHaveBeenCalled();
+  });
+});
+
 describe("TravelCell line change", () => {
   it.each(["NoLine", "PendingApproval", "PendingLeadership", "Rejected"] as const)("offers nobody but a super admin of both apps a way to change the line, in %s", (state) => {
     draw(alloc({ travelRequest: undefined, budget: held(state) }));

@@ -181,7 +181,11 @@ export default function BudgetApprovalsList(): JSX.Element {
       <GoLiveHint goLive={page?.goLive} notActive={page?.notActive} />
       {linkedId && page && !decided && !linked ? (
         <Alert severity="info" sx={{ mb: 1.5 }}>
-          {linkedRow ? (linkedRow.cannotDecideReason ?? "You cannot decide this allocation right now.") : "This allocation is not in your list of approvals."}
+          {linkedRow
+            ? (linkedRow.cannotDecideReason ?? "You cannot decide this allocation right now.")
+            : (page?.total ?? 0) > rows.length
+              ? "This allocation is not on this page. Use the page controls to look for it. It may also be decided already."
+              : "This allocation is not in your list of approvals."}
         </Alert>
       ) : null}
       {query.isError ? (

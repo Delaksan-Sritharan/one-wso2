@@ -153,7 +153,7 @@ export function BudgetApprovalsPage(): JSX.Element {
   const access = useEngagementAccess();
   const segments = segmentsOf(access);
   return (
-    <EaPage collapsedSearch title="Approvals" subtitle="Allocations on your budget lines wait for the approval of any one owner. The travel request is created once one of you approves.">
+    <EaPage collapsedSearch title="Approvals" subtitle="Allocations on your budget lines wait for the approval of any one owner. The travel request is created once every required budget approval is given.">
       <ListCard>
         <ApprovalTabs segments={segments} budgetTab={access.budgetApprovals} />
         <BudgetApprovalsList />

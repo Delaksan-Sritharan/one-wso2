@@ -16,8 +16,13 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const state = vi.hoisted(() => ({ q: {} as Record<string, unknown>, admin: false }));
-vi.mock("../api/budgetApi", () => ({ useBudgetSummary: () => state.q }));
+const state = vi.hoisted(() => ({ q: {} as Record<string, unknown>, admin: false, year: undefined as number | undefined }));
+vi.mock("../api/budgetApi", () => ({
+  useBudgetSummary: (year?: number) => {
+    state.year = year;
+    return state.q;
+  },
+}));
 vi.mock("../api/useEngagementUserInfo", () => ({ useEngagementAccess: () => ({ budgetAdmin: state.admin }) }));
 vi.mock("./BudgetSummaryTable", () => ({ default: ({ summary }: { summary?: unknown }) => <p>{summary ? "Summary table" : "Summary loading"}</p> }));
 vi.mock("./GoLive", () => ({
@@ -30,7 +35,7 @@ import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import TravelBudgetsPage from "./TravelBudgetsPage";
 
-const draw = () => render(<MemoryRouter><TravelBudgetsPage /></MemoryRouter>);
+const draw = (url = "/") => render(<MemoryRouter initialEntries={[url]}><TravelBudgetsPage /></MemoryRouter>);
 
 beforeEach(() => {
   state.admin = false;
@@ -44,6 +49,15 @@ describe("TravelBudgetsPage", () => {
     expect(screen.getByText("Summary table")).toBeInTheDocument();
     expect(screen.queryByRole("tab")).not.toBeInTheDocument();
     expect(screen.queryByText("Readiness panel")).not.toBeInTheDocument();
+  });
+
+  it("asks only for a whole year from the address, ignoring anything else", () => {
+    draw("/?year=2026");
+    expect(state.year).toBe(2026);
+    for (const bad of ["2026.5", "Infinity", "abc", "-1", "99999"]) {
+      draw(`/?year=${bad}`);
+      expect(state.year).toBeUndefined();
+    }
   });
 
   it("offers a year select only when there is more than one year", () => {

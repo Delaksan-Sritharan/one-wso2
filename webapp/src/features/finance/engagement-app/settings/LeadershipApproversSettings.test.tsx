@@ -82,6 +82,16 @@ describe("LeadershipApproversSettings", () => {
     expect(state.save.mock.calls[0][0]).toEqual({ emails: ["l@example.com", "new@example.com"] });
   });
 
+  it("clears the missing-person error once a person is chosen", () => {
+    draw();
+    fireEvent.click(screen.getByRole("button", { name: "Add Leadership Approver" }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
+    expect(dialog).toHaveTextContent("Choose a person.");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Person" }));
+    expect(dialog).not.toHaveTextContent("Choose a person.");
+  });
+
   it("asks for a person first", () => {
     draw();
     fireEvent.click(screen.getByRole("button", { name: "Add Leadership Approver" }));

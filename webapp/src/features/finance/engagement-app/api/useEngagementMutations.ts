@@ -363,7 +363,7 @@ export const useSaveAllocationType = () =>
       return id ? authedPut<unknown>(urls.allocationType(id), token, body) : authedPost<unknown>(urls.allocationTypes(), token, body, idem(idempotencyKey));
     },
     // A type's line also moves the Budget Line column, the budget figures and the allocation rows that waited for a line.
-    () => [["settings", "allocation-types"], ["reference-data"], ["budgets"], ["allocations"], ["team-allocations"], ["travel-requests"]],
+    () => [["settings", "allocation-types"], ["reference-data"], ["budgets"], ["allocations"], ["team-allocations"], ["engagements"], ["travel-requests"]],
   );
 
 export const useDeleteAllocationType = () =>

@@ -118,7 +118,12 @@ function AddApproverDialog({ emails, onClose }: { readonly emails: readonly stri
         );
       }}
     >
-      <PersonPicker label="Person" required value={person} onChange={setPerson} />
+      <PersonPicker label="Person" required value={person}
+        onChange={(p) => {
+          setPerson(p);
+          setError(undefined);
+        }}
+      />
     </EaDialog>
   );
 }
