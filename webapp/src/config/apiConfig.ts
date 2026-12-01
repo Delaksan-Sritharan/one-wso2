@@ -1153,6 +1153,7 @@ export const marketingOpsServiceUrls = {
     `${marketingOpsBackendUrl}/api/events/statuses${includeDisabled ? "?include_disabled=true" : ""}`,
   eventsStatus: (name: string) =>
     `${marketingOpsBackendUrl}/api/events/statuses/${encodeURIComponent(name)}`,
+  eventsStatusOrder: `${marketingOpsBackendUrl}/api/events/statuses/order`,
   eventsStatusDuplicate: (source: string) =>
     `${marketingOpsBackendUrl}/api/events/statuses/${encodeURIComponent(source)}/duplicate`,
   // Submission emails — admin only, reading included.

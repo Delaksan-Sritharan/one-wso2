@@ -515,6 +515,17 @@ export function useDeleteStatus() {
 // Copy a status AND its whole column list under a new name — one call, one transaction.
 // A status that arrived without its columns would look complete while importing every
 // heading as free text, which is exactly the failure the column contract prevents.
+/** Which lead type wins: every status by name, top first. */
+export function useSaveStatusOrder() {
+  const { getAccessToken } = useBase();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (names: string[]) =>
+      authedPut<MemberStatus[]>(urls.eventsStatusOrder, await getAccessToken(), { names }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["marketing-ops", "events", "statuses"] }),
+  });
+}
+
 export function useDuplicateStatus() {
   const { getAccessToken } = useBase();
   const qc = useQueryClient();

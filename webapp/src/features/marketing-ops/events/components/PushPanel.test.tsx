@@ -114,7 +114,7 @@ describe("PushPanel", () => {
     render(<PushPanel id="s1" approved />);
     expect(screen.getByText(/None of the 4 leads went into Salesforce\./)).toBeTruthy();
     expect(screen.queryByText(/0 new leads/)).toBeNull();
-    expect(screen.queryByText(/higher-scoring/)).toBeNull();
+    expect(screen.queryByText(/higher in the lead-type order/)).toBeNull();
     expect(screen.queryByRole("button", { name: /Show all/ })).toBeNull();
   });
 

@@ -75,6 +75,9 @@ export interface MemberStatus {
   name: string;
   score: number;
   sort_order?: number;
+  /** Which lead type wins, 1 first: for someone on two lists of one event, and the
+   *  order a campaign membership only moves up. Set in Settings → Events. */
+  priority?: number | null;
   enabled: boolean;
   /** The Salesforce campaign member status this lead type's leads are added to the
    *  campaign as, e.g. "Booth Scan"; null until an admin sets it. */

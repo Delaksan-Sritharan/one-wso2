@@ -36,7 +36,7 @@ describe("pushSummary", () => {
   it("says when rows were merged as the same person", () => {
     expect(pushSummary({ leads_created: 2, merged: 1, members_added: 2 })).toBe(
       "2 new leads, 0 already in Salesforce. 2 added to the campaign. 1 row for someone listed " +
-        "under two lead types went in as the higher-scoring one.",
+        "under two lead types went in as the one higher in the lead-type order.",
     );
   });
 });
