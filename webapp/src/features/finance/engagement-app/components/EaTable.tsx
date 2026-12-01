@@ -86,7 +86,6 @@ const BARE_SX = {
   "& .MuiTableCell-alignRight": { whiteSpace: "nowrap" },
 } as const;
 
-/** The one table every Engagement App list uses. */
 /**
  * The Actions cell of a wide table: pinned to the right edge of the scroll area, over the cells that scroll under it. It is the last column, so it takes
  * its own layout space (nothing hides under it at the end of the scroll). The theme gives table cells a translucent fill, so the fill is set again with
@@ -100,6 +99,7 @@ const STICKY_SX = {
   boxShadow: (t: { palette: { divider: string } }) => `-1px 0 0 ${t.palette.divider}`,
 } as const;
 
+/** The one table every Engagement App list uses. */
 export default function EaTable<T>({
   columns,
   rows,

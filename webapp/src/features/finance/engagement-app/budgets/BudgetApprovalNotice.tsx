@@ -25,7 +25,7 @@ import { engagementPaths } from "../engagementPaths";
 export default function BudgetApprovalNotice(): JSX.Element | null {
   const { budgetApprovals } = useEngagementAccess();
   const waiting = useBudgetApprovals({ limit: 1 }, budgetApprovals);
-  const n = (waiting.data?.total ?? 0) + (waiting.data?.legacyTrips.length ?? 0);
+  const n = waiting.data?.total ?? 0;
   if (!budgetApprovals || n === 0) return null;
   return (
     <Alert

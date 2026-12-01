@@ -64,7 +64,7 @@ import BudgetApprovalsList from "./BudgetApprovalsList";
 
 const breakdown = { lineBudgetUsd: 10000, spentUsd: 6000, upcomingUsd: 3000, awaitingApprovalUsd: 1500, leftUsd: 1950, typicalCostUsd: 2800, overBudget: false, overByUsd: 0, incompleteFigures: false };
 
-const alloc = (over: object = {}) => ({
+const alloc = (over: Record<string, unknown> = {}) => withKind({
   allocationId: "1234",
   stage: "OWNER",
   jobNumber: undefined,
@@ -84,6 +84,11 @@ const alloc = (over: object = {}) => ({
   canDecide: true,
   ...over,
 });
+
+/** The items arrive from the mapper with a kind: an allocation, or a first-version trip (no allocation id). */
+function withKind<T extends { allocationId?: unknown }>(i: T) {
+  return { ...i, kind: i.allocationId === "" ? "trip" : "allocation" };
+}
 
 const draw = (url = "/approvals/travel-budgets") =>
   render(
@@ -118,7 +123,7 @@ beforeEach(() => {
 describe("BudgetApprovalsList, pending", () => {
   it("lists what an approver needs to decide, with no job number until the trip exists", () => {
     draw();
-    for (const text of ["#1234", "Not created yet", "Tess Traveller", "Germany", "Sales: EU", "Pre-Sale Engagement", "Acme", "Alex Allocator", "USD 2,800", "USD 1,950", "Awaiting Budget Approval"])
+    for (const text of ["#1234", "Not created yet", "Tess Traveller", "Germany", "Sales: EU", "Pre-Sale Engagement", "Acme", "Alex Allocator", "USD 2,800.00", "USD 1,950.00", "Awaiting Budget Approval"])
       expect(screen.getByText(text)).toBeInTheDocument();
     expect(state.calls[0]).toMatchObject({ status: "pending" });
   });
@@ -127,7 +132,7 @@ describe("BudgetApprovalsList, pending", () => {
     draw();
     fireEvent.click(screen.getByRole("button", { name: "Approve" })); // the primary action sits on the row
     const dialog = screen.getByRole("dialog");
-    for (const text of ["USD 10,000", "USD 6,000", "USD 3,000", "USD 1,500", "USD 1,950", "USD 2,800"]) expect(within(dialog).getByText(text)).toBeInTheDocument();
+    for (const text of ["USD 10,000.00", "USD 6,000.00", "USD 3,000.00", "USD 1,500.00", "USD 1,950.00", "USD 2,800.00"]) expect(within(dialog).getByText(text)).toBeInTheDocument();
     for (const label of ["Line Budget", "Spent", "Upcoming Trips", "Awaiting Approval", "Left", "This Trip, Typically"]) expect(within(dialog).getByText(label)).toBeInTheDocument();
     expect(within(dialog).queryByText(/nothing left/)).not.toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole("button", { name: "Approve" }));
@@ -348,7 +353,7 @@ describe("BudgetApprovalsList, leadership and earlier trips", () => {
     expect(screen.getByText("TRV-2027-01-0042")).toBeInTheDocument();
     fireEvent.click(within(screen.getByRole("table", { name: "Earlier travel requests waiting for budget approval" })).getByRole("button", { name: "Approve" }));
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Approve" }));
-    expect(state.decide.mock.calls[0][0].item).toMatchObject({ allocationId: "", jobNumber: "TRV-2027-01-0042" });
+    expect(state.decide.mock.calls[0][0].item).toMatchObject({ kind: "trip", jobNumber: "TRV-2027-01-0042" });
   });
 });
 

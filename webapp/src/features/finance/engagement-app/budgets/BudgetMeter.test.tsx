@@ -15,7 +15,8 @@
 
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
-import BudgetMeter, { BudgetLegend, SERIES, meterShares, meterStatus } from "./BudgetMeter";
+import BudgetMeter, { BudgetLegend } from "./BudgetMeter";
+import { SERIES, meterShares, meterStatus } from "./meterMath";
 
 describe("meterShares", () => {
   it("sizes the segments as shares of the budget", () => {
@@ -46,14 +47,14 @@ describe("BudgetMeter", () => {
     expect(m).toHaveAttribute("aria-valuemin", "0");
     expect(m).toHaveAttribute("aria-valuemax", "100");
     expect(m).toHaveAttribute("aria-valuenow", "50");
-    expect(m).toHaveAccessibleName("Sales: EU: USD 250 spent, USD 250 upcoming trips, of USD 1,000");
+    expect(m).toHaveAccessibleName("Sales: EU: USD 250.00 spent, USD 250.00 upcoming trips, of USD 1,000.00");
     expect(screen.queryByTestId("meter-over")).not.toBeInTheDocument();
   });
 
   it("shows the over state and caps the value at 100", () => {
     render(<BudgetMeter label="x" budget={1000} spent={900} committed={0} trip={2400} />);
     expect(screen.getByRole("meter")).toHaveAttribute("aria-valuenow", "100");
-    expect(screen.getByText("This trip would go over by USD 2,300")).toBeInTheDocument();
+    expect(screen.getByText("This trip would go over by USD 2,300.00")).toBeInTheDocument();
     expect(screen.getByTestId("meter-over")).toBeInTheDocument();
   });
 
@@ -76,8 +77,8 @@ describe("BudgetLegend", () => {
   it("words each segment and the basis", () => {
     render(<BudgetLegend spent={44.89} committed={0} trip={1154} caption="Based on all countries" />);
     expect(screen.getByText("Spent USD 44.89")).toBeInTheDocument();
-    expect(screen.getByText("Upcoming trips USD 0")).toBeInTheDocument();
-    expect(screen.getByText("This trip about USD 1,154")).toBeInTheDocument();
+    expect(screen.getByText("Upcoming trips USD 0.00")).toBeInTheDocument();
+    expect(screen.getByText("This trip about USD 1,154.00")).toBeInTheDocument();
     expect(screen.getByText("Based on all countries")).toBeInTheDocument();
   });
 });

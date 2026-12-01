@@ -282,6 +282,5 @@ export function changesOf(orig: EngagementFormState, now: EngagementFormState, a
     if (JSON.stringify(orig[field]) === JSON.stringify(now[field])) continue;
     for (const k of keys) out[k] = full[k];
   }
-  // Clearing the line sends "" (an absent value means no change).
   return out as Partial<EngagementInput>;
 }

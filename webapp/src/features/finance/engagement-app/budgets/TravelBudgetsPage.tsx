@@ -19,6 +19,8 @@ import { Navigate, useSearchParams } from "react-router";
 import { MenuItem, TextField } from "@wso2/oxygen-ui";
 import { useBudgetSummary } from "../api/budgetApi";
 import { useEngagementAccess } from "../api/useEngagementUserInfo";
+import { fmtDate } from "../model/format";
+import { beforeGoLive } from "./budgetFormat";
 import { GoLiveReadiness, ServerGoLiveHint } from "./GoLive";
 import EaPage from "../components/EaPage";
 import { Failed, ListCard } from "../components/ListCard";
@@ -35,7 +37,8 @@ export default function TravelBudgetsPage(): JSX.Element {
   const [params, setParams] = useSearchParams();
   const requested = Number(params.get("year")) || undefined;
   const summary = useBudgetSummary(requested);
-  const { budgetAdmin } = useEngagementAccess();
+  const { budgetAdmin, budgetsInfo } = useEngagementAccess();
+  const before = beforeGoLive(budgetsInfo);
   const year = requested ?? summary.data?.year;
   const years = summary.data?.years ?? [];
   return (
@@ -43,7 +46,7 @@ export default function TravelBudgetsPage(): JSX.Element {
       title="Travel Budgets"
       subtitle={
         <>
-          Travel spend against each budget line for the year. <HowLineIsChosen />
+          Travel spend against each budget line for the year. <HowLineIsChosen startsOn={before ? fmtDate(budgetsInfo?.effectiveFrom) : undefined} />
         </>
       }
       actions={
@@ -77,7 +80,7 @@ export default function TravelBudgetsPage(): JSX.Element {
         {summary.isError ? (
           <Failed what="the travel budgets" error={summary.error} onRetry={() => void summary.refetch()} retrying={summary.isFetching} />
         ) : (
-          <BudgetSummaryTable summary={summary.data} />
+          <BudgetSummaryTable summary={summary.data} showAwaiting={!before} />
         )}
       </ListCard>
     </EaPage>

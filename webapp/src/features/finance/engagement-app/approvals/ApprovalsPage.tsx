@@ -142,7 +142,7 @@ function ApprovalTabs({ segments, count, budgetTab }: { segments: ApprovalSegmen
       tabs={[
         ...(segments.includes("internal") ? [{ segment: "internal", label: "Internal Engagements", ...count?.("internal") }] : []),
         ...(segments.includes("marketing") ? [{ segment: "marketing", label: "Marketing Events", ...count?.("events") }] : []),
-        ...(budgetTab ? [{ segment: "travel-budgets", label: "Travel Budgets", ...countBadge(waiting.data ? waiting.data.total + waiting.data.legacyTrips.length : undefined, (n) => `${n} in your budget approvals`, waiting.isPending) }] : []),
+        ...(budgetTab ? [{ segment: "travel-budgets", label: "Travel Budgets", ...countBadge(waiting.data?.total, (n) => `${n} in your budget approvals`, waiting.isPending) }] : []),
       ]}
     />
   );

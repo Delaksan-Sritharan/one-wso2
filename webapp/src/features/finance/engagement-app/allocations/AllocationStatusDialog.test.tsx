@@ -20,7 +20,7 @@ vi.mock("../api/useEngagementMutations", () => ({
   useSetAllocationStatus: () => ({ mutate: state.mutate, isPending: false }),
 }));
 vi.mock("../api/useEngagementUserInfo", () => ({
-  useEngagementAccess: () => ({ budgetPreview: true }),
+  useEngagementAccess: () => ({ budgetStep: true }),
 }));
 vi.mock("@context/notifications/NotificationsContext", () => ({
   useNotifications: () => ({ showSuccess: vi.fn() }),

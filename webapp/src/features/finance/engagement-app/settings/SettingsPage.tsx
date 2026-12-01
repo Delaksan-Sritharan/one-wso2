@@ -61,6 +61,12 @@ import { TABLE_HEAD_SX } from "../components/eaStyles";
 import { columnAccessors, sortRows } from "../model/sorting";
 import { useListView } from "../model/useListView";
 
+/** The Budget Line filter of Allocation Types: no line, or one. */
+const BUDGET_LINE_OPTIONS: readonly (readonly [string, string])[] = [
+  ["NONE", "Not set"],
+  ["LINE", "Has a Line"],
+];
+
 const LABEL: Record<SettingsTab, string> = {
   "allocation-roles": "Allocation Roles",
   "travel-roles": "Travel Roles",
@@ -372,7 +378,7 @@ function AllocationTypes(): JSX.Element {
         filters={[
           { key: "engagementType", label: "Engagement Type", type: "select", options: (engagementTypes.data ?? []).map((t) => [String(t.id), t.name] as const) },
           ...(budgetsOn
-            ? [{ key: "budgetLine", label: "Budget Line", type: "select" as const, options: [["NONE", "Not set"], ["LINE", "A line"]] as (readonly [string, string])[] }]
+            ? [{ key: "budgetLine", label: "Budget Line", type: "select" as const, options: BUDGET_LINE_OPTIONS }]
             : []),
         ]}
         applied={list.filters}

@@ -174,9 +174,7 @@ function TravelRequestView({ t, cost, tab, area, back }: { t: TravelRequest; cos
   const actions =
     area === "finance" ? (
       t.status === "New" && canAssign ? (
-        <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
-          <AssignAgentButton hold={hold} onAssign={() => setDialog("assign")} />
-        </Stack>
+        <AssignAgentButton hold={hold} onAssign={() => setDialog("assign")} />
       ) : canEdit && t.status !== "New" ? (
         <Button variant="contained" onClick={() => setDialog("update")}>
           Update Travel Details
@@ -278,13 +276,14 @@ function SectionLoading({ tab }: { tab: TravelTab }): JSX.Element {
   }
 }
 
-function InfoTab({ t }: { t: TravelRequest }): JSX.Element {
+export function InfoTab({ t }: { t: TravelRequest }): JSX.Element {
   const { onlyAgent, budgetsEnforcing } = useEngagementAccess();
-  // Nothing budget-related for someone who is only a Travel Agent, nor before budget approval starts.
+  // Nothing budget-related for someone who is only a Travel Agent, nor before budget approval starts. An agent still hears, in neutral words, that the
+  // request cannot be updated yet, because the server refuses their updates while the budget holds it.
   const budget = onlyAgent || !budgetsEnforcing ? undefined : t.budget;
   return (
     <Box sx={{ pt: 1 }}>
-      {t.budgetHold && budgetsEnforcing ? (
+      {t.budgetHold && (budgetsEnforcing || onlyAgent) ? (
         <BudgetHoldAlert hold={t.budgetHold} onlyAgent={onlyAgent} />
       ) : null}
       <FactsGrid

@@ -16,7 +16,8 @@
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { FIGURE_HELP, HowLineIsChosen, InfoTip } from "./BudgetHelp";
+import { HowLineIsChosen, InfoTip } from "./BudgetHelp";
+import { FIGURE_HELP } from "./figureHelp";
 
 describe("InfoTip", () => {
   it.each(Object.entries(FIGURE_HELP))("is reachable by keyboard and explains %s", async (figure, text) => {

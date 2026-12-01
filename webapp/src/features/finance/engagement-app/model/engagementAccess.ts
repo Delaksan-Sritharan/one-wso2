@@ -176,7 +176,7 @@ export interface EngagementAccess {
   readonly budgetFull: boolean;
   /** An owner of a budget line, a leadership approver or a super admin of both apps: the Budget Approvals tab. */
   readonly budgetApprovals: boolean;
-  readonly budgetPreview: boolean;
+  readonly budgetStep: boolean;
   readonly myTravelRequests: boolean;
   readonly myDocuments: boolean;
   readonly myVisas: boolean;
@@ -271,7 +271,7 @@ export function engagementAccess(info: UserInfo | undefined): EngagementAccess {
     travelBudgets,
     budgetFull,
     budgetApprovals,
-    budgetPreview: enforcing && anyOf(a, ALLOC.ALLOCATE_PAID, ALLOC.ALLOCATE_INTERNAL, ALLOC.INTERNAL_ALLOCATION_STATUS, ALLOC.TEAM_ALLOCATIONS, ALLOC.ALLOCATE_POST_SALE, ALLOC.ALLOCATE_PRE_SALE),
+    budgetStep: enforcing && anyOf(a, ALLOC.ALLOCATE_PAID, ALLOC.ALLOCATE_INTERNAL, ALLOC.INTERNAL_ALLOCATION_STATUS, ALLOC.TEAM_ALLOCATIONS, ALLOC.ALLOCATE_POST_SALE, ALLOC.ALLOCATE_PRE_SALE),
     myTravelRequests: anyOf(t, TRAVEL.MY_TRAVEL_REQUESTS, TRAVEL.VIEW_OWN_REQUEST),
     myDocuments: t.has(TRAVEL.VIEW_OWN_DOCUMENT),
     myVisas: t.has(TRAVEL.VIEW_OWN_VISA),

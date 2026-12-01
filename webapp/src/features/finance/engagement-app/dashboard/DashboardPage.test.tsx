@@ -45,7 +45,7 @@ vi.mock("../api/useEngagementApi", () => ({
   },
 }));
 vi.mock("../api/useEngagementUserInfo", () => ({ useEngagementAccess: () => ({ isAgent: false, p: { a: new Set() } }) }));
-vi.mock("@hooks/useAsgardeoUser", () => ({ useAsgardeoUser: () => ({ email: "a@example.com", givenName: "Ayesha" }) }));
+vi.mock("@hooks/useAsgardeoUser", () => ({ useAsgardeoUser: () => ({ email: "a@wso2.com", givenName: "Ayesha" }) }));
 vi.mock("../budgets/BudgetApprovalNotice", () => ({ default: () => null }));
 vi.mock("./travelCosts/useCostCsv", () => ({ useCostCsv: () => () => Promise.resolve() }));
 

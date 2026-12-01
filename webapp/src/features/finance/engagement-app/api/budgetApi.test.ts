@@ -134,7 +134,7 @@ describe("approval items", () => {
 
   it("keys a trip of the first version by its job number", () => {
     const i = approvalItem({ ...wire, allocationId: "", stage: undefined, jobNumber: "TRV-1", breakdown: null, leftUsd: 500 });
-    expect(i).toMatchObject({ allocationId: "", stage: "OWNER", jobNumber: "TRV-1", breakdown: undefined, leftUsd: 500 });
+    expect(i).toMatchObject({ kind: "trip", stage: "OWNER", jobNumber: "TRV-1", breakdown: undefined, leftUsd: 500 });
     expect(approvalKey(i)).toBe("TRV-1");
   });
 });

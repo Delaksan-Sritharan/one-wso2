@@ -53,11 +53,11 @@ const STATUS_LABEL = {
 const STATUS_TONE = { Pending: "warning", PendingLeadership: "warning", Approved: "success", Rejected: "error", Withdrawn: "default" } as const;
 
 const COLUMNS: readonly Column<BudgetApprovalItem>[] = [
-  { key: "alloc", label: "Allocation", render: (t) => (t.allocationId ? `#${t.allocationId}` : "—") },
+  { key: "alloc", label: "Allocation", render: (t) => (t.kind === "allocation" ? `#${t.allocationId}` : "—") },
   { key: "job", label: "Job Number", render: (t) => (t.jobNumber ? <JobLink job={t.jobNumber} /> : "Not created yet") },
   { key: "who", label: "Traveller", render: (t) => <Two main={t.travellerName} sub={t.travellerEmail} /> },
   { key: "dest", label: "Destination", render: (t) => t.country || "—" },
-  { key: "dates", label: "Travel Dates", render: (t) => <span style={{ whiteSpace: "nowrap" }}>{fmtRange(t.startDate, t.endDate)}</span> },
+  { key: "dates", label: "Travel Dates", render: (t) => <Box component="span" sx={{ whiteSpace: "nowrap" }}>{fmtRange(t.startDate, t.endDate)}</Box> },
   { key: "line", label: "Budget Line", render: (t) => t.lineName || "—" },
   { key: "type", label: "Allocation Type", render: (t) => t.allocationType || "—" },
   { key: "customer", label: "Customer", render: (t) => t.customerName || "—" },
@@ -126,7 +126,7 @@ export default function BudgetApprovalsList(): JSX.Element {
   const [deciding, setDeciding] = useState<{ item: BudgetApprovalItem; decision: "Approved" | "Rejected"; review?: boolean } | null>(null);
   // A link from an email opens the decision for its allocation once the list has it.
   const linkedId = params.get("allocation");
-  const linkedRow = linkedId && !decided ? [...rows, ...legacy].find((t) => t.allocationId === linkedId) : undefined;
+  const linkedRow = linkedId && !decided ? [...rows, ...legacy].find((t) => t.kind === "allocation" && t.allocationId === linkedId) : undefined;
   const linked = linkedRow?.canDecide && !linkedRow.cannotDecideReason ? linkedRow : undefined;
   const open = deciding ?? (linked ? { item: linked, decision: "Approved" as const, review: true } : null);
   const close = () => {
@@ -145,8 +145,8 @@ export default function BudgetApprovalsList(): JSX.Element {
   const [setting, setSetting] = useState<BudgetApprovalItem | null>(null);
   const actions = (t: BudgetApprovalItem) =>
     // A pre-existing Rejected trip has one way out: a super admin of both apps sets another line. Nothing else gets that action.
-    t.allocationId === "" && t.approval.status === "Rejected"
-      ? budgetAdmin && t.jobNumber
+    t.kind === "trip" && t.approval.status === "Rejected"
+      ? budgetAdmin
         ? [{ label: "Set Another Budget Line", primary: true, onClick: () => setSetting(t) }]
         : []
       : t.canDecide && !t.cannotDecideReason

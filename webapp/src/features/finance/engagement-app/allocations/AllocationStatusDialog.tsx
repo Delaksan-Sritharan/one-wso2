@@ -36,9 +36,9 @@ export default function AllocationStatusDialog({ allocation, onClose }: { alloca
   const [statusError, setStatusError] = useState("");
   const save = useSetAllocationStatus();
   const notify = useNotifications();
-  const { budgetPreview, budgetsEnforcing } = useEngagementAccess();
+  const { budgetStep, budgetsEnforcing } = useEngagementAccess();
   const a = allocation;
-  const trip = budgetPreview && status !== "" && statusCreatesTrip(a, status);
+  const trip = budgetStep && status !== "" && statusCreatesTrip(a, status);
   return (
     <EaDialog
       title="Update Allocation Status"

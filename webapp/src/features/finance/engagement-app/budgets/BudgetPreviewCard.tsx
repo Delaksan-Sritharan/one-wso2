@@ -106,8 +106,8 @@ function Body({ p, asOf, still, creates }: { p: BudgetPreview; asOf?: number; st
   const short = fig !== undefined && tripUsd !== undefined && tripUsd > fig.leftUsd;
   const headline = fig
     ? fig.leftUsd >= 0
-      ? `${usd(fig.leftUsd)} left of ${fig.budgetUsd.toLocaleString("en-US")}`
-      : `${usd(-fig.leftUsd)} over ${fig.budgetUsd.toLocaleString("en-US")}`
+      ? `${usd(fig.leftUsd)} left of ${usd(fig.budgetUsd)}`
+      : `${usd(-fig.leftUsd)} over ${usd(fig.budgetUsd)}`
     : undefined;
   const basis = typical ? typicalBasis(typical, country) : undefined;
   if (p.noLine || !fig)

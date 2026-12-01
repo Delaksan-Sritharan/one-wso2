@@ -15,6 +15,7 @@
 // under the License.
 
 import { useState, type JSX } from "react";
+import { useDebouncedValue } from "@hooks/useDebouncedValue";
 import { Alert, Box, Checkbox, FormControlLabel, MenuItem, TextField } from "@wso2/oxygen-ui";
 import { useNotifications } from "@context/notifications/NotificationsContext";
 import { defaultOverlapsOf } from "../api/engagementHttp";
@@ -65,11 +66,14 @@ export default function AllocationDialog({
     postEngagementEnd: addDays(defaultEnd(e.start, e.end), 2),
   });
   const [error, setError] = useState<unknown>();
-  const { budgetPreview, budgetsEnforcing } = useEngagementAccess();
+  const { budgetStep, budgetsEnforcing } = useEngagementAccess();
   const trip = willCreateTrip(f, cust);
-  // Load the budget while the form is filled in, so the card is ready once travel is chosen.
-  const datesOk = /^\d{4}-\d{2}-\d{2}$/.test(f.start) && /^\d{4}-\d{2}-\d{2}$/.test(f.end) && f.end >= f.start;
-  useBudgetPreview({ engagementId: e.id, travellerEmail: consultant.email, startDate: f.start, endDate: f.end }, budgetPreview && f.travel !== "No" && datesOk);
+  // The card asks for the budget itself once the dates settle. Asking here as well, for the same dates, only warms the cache, so it waits for the dates to
+  // settle too and asks only when travel is required.
+  const dates = useDebouncedValue(`${f.start}|${f.end}`, 300);
+  const [settledStart, settledEnd] = dates.split("|");
+  const datesOk = /^\d{4}-\d{2}-\d{2}$/.test(settledStart) && /^\d{4}-\d{2}-\d{2}$/.test(settledEnd) && settledEnd >= settledStart;
+  useBudgetPreview({ engagementId: e.id, travellerEmail: consultant.email, startDate: settledStart, endDate: settledEnd }, budgetStep && f.travel === "Yes" && datesOk);
   const create = useCreateAllocation();
   const idem = useIdempotencyKey();
   // Default allocations the backend would trim or split: asked once, then resent with the go-ahead.
@@ -180,7 +184,7 @@ export default function AllocationDialog({
           <MenuItem value="No">No</MenuItem>
         </TextField>
         {!needsStatus ? <span /> : null}
-        {budgetPreview && f.travel === "Yes" ? (
+        {budgetStep && f.travel === "Yes" ? (
           <BudgetPreviewCard engagementId={e.id} travellerEmail={consultant.email} startDate={f.start} endDate={f.end} creates={trip} />
         ) : null}
         <TextField

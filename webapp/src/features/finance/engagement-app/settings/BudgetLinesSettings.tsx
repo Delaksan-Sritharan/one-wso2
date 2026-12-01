@@ -17,6 +17,8 @@
 import { useState, type JSX } from "react";
 import { Autocomplete, Box, Button, FormControlLabel, FormHelperText, MenuItem, Stack, Switch, TextField } from "@wso2/oxygen-ui";
 import { PlusIcon } from "@wso2/oxygen-ui-icons-react";
+import { describeError } from "@api/errors";
+import { eaError } from "../api/engagementHttp";
 import { useNotifications } from "@context/notifications/NotificationsContext";
 import { useBudgetLines, useBudgetSummary, useRetireBudgetLine, useSaveBudgetLine, type BudgetLine } from "../api/budgetApi";
 import { useIdempotencyKey } from "../api/useEngagementMutations";
@@ -57,7 +59,7 @@ export default function BudgetLinesSettings(): JSX.Element {
   const reactivate = (l: BudgetLine) =>
     save.mutate(
       { id: l.id, body: { ...l, status: "Active" } },
-      { onSuccess: () => notify.showSuccess("Budget line reactivated"), onError: (e) => notify.showError(e instanceof Error ? e.message : "Could not reactivate the budget line") },
+      { onSuccess: () => notify.showSuccess("Budget line reactivated"), onError: (e) => notify.showError(describeError(eaError(e))) },
     );
   const faceOf = usePeopleFaces();
   const holderNames = (l: BudgetLine) => l.holderEmails.map((e) => faceOf(e).fullName ?? e).join(", ");

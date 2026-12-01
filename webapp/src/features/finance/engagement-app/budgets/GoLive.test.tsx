@@ -43,8 +43,9 @@ describe("GoLiveHint", () => {
     expect(container).toBeEmptyDOMElement();
     rerender(<GoLiveHint goLive={before} notActive />);
     expect(container).toBeEmptyDOMElement();
+    // The server's state decides, not the clock: a tab that has not read /user-info since go-live keeps the hint until it does.
     rerender(<GoLiveHint goLive={{ effectiveFrom: "2020-01-01T00:00:00Z", enforcing: false }} />);
-    expect(container).toBeEmptyDOMElement();
+    expect(container).toHaveTextContent("Budget approval starts on 1 Jan 2020.");
   });
 
   it("reads when approval starts from what the server says in /user-info, and shows nothing once enforcing or without budgets", () => {

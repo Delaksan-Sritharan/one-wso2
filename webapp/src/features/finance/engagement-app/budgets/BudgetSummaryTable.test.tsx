@@ -55,7 +55,7 @@ describe("BudgetSummaryTable", () => {
     expect(screen.getAllByText("2,500.00")).toHaveLength(2);
     expect(screen.getAllByText("2 allocations").length).toBeGreaterThan(0);
     expect(screen.getByText("Awaiting Approval")).toBeInTheDocument();
-    expect(screen.getByText("USD 2,500 (2 allocations)")).toBeInTheDocument();
+    expect(screen.getByText("USD 2,500.00 (2 allocations)")).toBeInTheDocument();
     expect(screen.getByText(/Awaiting approval is not taken off\./)).toBeInTheDocument();
   });
 

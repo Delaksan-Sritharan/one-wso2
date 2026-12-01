@@ -29,7 +29,7 @@ import {
 } from "./engagementAccess";
 
 const user = (allocations: number[], travel: number[] = []): UserInfo => ({
-  email: "jane@example.com",
+  email: "jane@wso2.com",
   allocations: { privileges: allocations },
   travel: { privileges: travel },
 });
@@ -99,7 +99,7 @@ describe("who sees what", () => {
 
   it("the role tabs need both super admin groups", () => {
     const both: UserInfo = {
-      email: "jane@example.com",
+      email: "jane@wso2.com",
       allocations: { privileges: [ALLOC.ROLE_SETTINGS], roles: ["app-allocations-admin-super-stg"] },
       travel: { privileges: [TRAVEL.ROLE_SETTINGS], roles: ["app-travel-admin-super-stg"] },
     };
@@ -178,7 +178,7 @@ const acc = (info: UserInfo) => engagementAccess({ ...info, budgets: stage === "
 describe("travel budgets", () => {
   const flags = (info: UserInfo) => {
     const a = acc(info);
-    return [a.budgetAdmin, a.travelBudgets, a.budgetPreview];
+    return [a.budgetAdmin, a.travelBudgets, a.budgetStep];
   };
   const superAdmin = (allocations: number[], travel: number[]): UserInfo => ({
     email: "jane@example.com",
@@ -211,7 +211,7 @@ describe("travel budgets", () => {
     for (const id of [1, 5]) {
       const info: UserInfo = { ...user([6], [id]), travel: { privileges: [id], roles: [], agency: { id: 1, name: "Agency" } } };
       const a = acc(info);
-      expect([a.onlyAgent, a.travelBudgets, a.budgetPreview, a.agencyScope]).toEqual([false, true, true, false]);
+      expect([a.onlyAgent, a.travelBudgets, a.budgetStep, a.agencyScope]).toEqual([false, true, true, false]);
     }
   });
 
@@ -219,20 +219,20 @@ describe("travel budgets", () => {
     stage = "enforcing";
     const agent: UserInfo = { ...user([6], [49]), budgetOwner: true, budgetLeadership: true, travel: { privileges: [49], roles: [], agency: { id: 1, name: "Agency" } } };
     const a = acc(agent);
-    expect([a.onlyAgent, a.agencyScope, a.travelBudgets, a.budgetApprovals, a.budgetPreview, a.budgetAdmin, a.budgetFull]).toEqual([true, true, false, false, false, false, false]);
+    expect([a.onlyAgent, a.agencyScope, a.travelBudgets, a.budgetApprovals, a.budgetStep, a.budgetAdmin, a.budgetFull]).toEqual([true, true, false, false, false, false, false]);
   });
 
   it("shows nothing to a Travel Agent, even one who owns a line or is a super admin", () => {
     stage = "enforcing";
     const agent: UserInfo = { ...superAdmin([23], [29]), budgetOwner: true, budgetLeadership: true, travel: { privileges: [29, 49], roles: ["app-travel-admin-super"], agency: { id: 1, name: "Agency" } } as UserInfo["travel"] };
     const a = acc(agent);
-    expect([a.isAgent, a.budgetAdmin, a.travelBudgets, a.budgetApprovals, a.budgetPreview]).toEqual([true, false, false, false, false]);
+    expect([a.isAgent, a.budgetAdmin, a.travelBudgets, a.budgetApprovals, a.budgetStep]).toEqual([true, false, false, false, false]);
   });
 
   it("shows the budget preview to those who allocate or change an allocation status", () => {
     stage = "enforcing";
-    for (const id of [6, 16, 20, 21, 32, 33]) expect(acc(user([id])).budgetPreview).toBe(true);
-    expect(acc(user([1, 3])).budgetPreview).toBe(false);
+    for (const id of [6, 16, 20, 21, 32, 33]) expect(acc(user([id])).budgetStep).toBe(true);
+    expect(acc(user([1, 3])).budgetStep).toBe(false);
   });
 });
 
@@ -289,7 +289,7 @@ describe("budgets stage from the server", () => {
   const surfaces = (a: ReturnType<typeof engagementAccess>) => ({
     stage: a.budgetsStage,
     always: [a.budgetsOn, a.travelBudgets, a.budgetAdmin, a.budgetFull],
-    afterGoLive: [a.budgetsEnforcing, a.budgetApprovals, a.budgetPreview, a.budgetFilter],
+    afterGoLive: [a.budgetsEnforcing, a.budgetApprovals, a.budgetStep, a.budgetFilter],
   });
 
   it("is off when the server sends no budgets, and when it says disabled", () => {

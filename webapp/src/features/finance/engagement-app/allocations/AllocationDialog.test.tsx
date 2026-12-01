@@ -16,7 +16,7 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const state = vi.hoisted(() => ({ mutate: vi.fn(), access: { budgetPreview: true, budgetsEnforcing: true } }));
+const state = vi.hoisted(() => ({ mutate: vi.fn(), access: { budgetStep: true, budgetsEnforcing: true } }));
 vi.mock("../api/useEngagementMutations", () => ({
   useCreateAllocation: () => ({ mutate: state.mutate, isPending: false }),
   useIdempotencyKey: () => ({ key: "k", renew: vi.fn() }),
@@ -44,7 +44,7 @@ const chooseTravel = (value: string) => {
 };
 
 beforeEach(() => {
-  state.access = { budgetPreview: true, budgetsEnforcing: true };
+  state.access = { budgetStep: true, budgetsEnforcing: true };
   state.mutate.mockReset();
   showSuccess.mockClear();
 });
@@ -65,10 +65,11 @@ describe("AllocationDialog travel budget", () => {
     expect(screen.queryByText(/Budget card/)).not.toBeInTheDocument();
   });
 
-  it("loads the budget before travel is chosen but shows it only for travel", () => {
+  it("asks for the budget only when travel is required, and not while travel is blank or No", () => {
     draw();
-    expect(screen.queryByText(/Budget card/)).not.toBeInTheDocument();
-    expect(prefetch).toHaveBeenLastCalledWith(expect.objectContaining({ engagementId: "1" }), true);
+    expect(prefetch).toHaveBeenLastCalledWith(expect.objectContaining({ engagementId: "1" }), false);
+    chooseTravel("Yes");
+    expect(prefetch).toHaveBeenLastCalledWith(expect.anything(), true);
     chooseTravel("No");
     expect(prefetch).toHaveBeenLastCalledWith(expect.anything(), false);
   });
@@ -89,7 +90,7 @@ describe("AllocationDialog travel budget", () => {
   });
 
   it("before go-live shows no budget card and no budget note, and still loads nothing budget-related", () => {
-    state.access = { budgetPreview: false, budgetsEnforcing: false };
+    state.access = { budgetStep: false, budgetsEnforcing: false };
     state.mutate.mockImplementation((_v, o: { onSuccess: (b: unknown) => void }) => o.onSuccess({ state: "PendingApproval", message: "Waiting for budget approval" }));
     draw();
     chooseTravel("Yes");

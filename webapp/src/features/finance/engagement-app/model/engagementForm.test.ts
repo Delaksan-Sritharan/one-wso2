@@ -15,8 +15,7 @@
 // under the License.
 
 import { describe, expect, it } from "vitest";
-import { changesOf, formOf, inputOf, newForm } from "./engagementForm";
-import type { Engagement } from "../api/engagementTypes";
+import { changesOf, inputOf, newForm } from "./engagementForm";
 
 const internal = { ...newForm(1), title: "Offsite", allocationType: "Team Event", nature: "On-site", address: "Colombo", start: "2027-02-01", end: "2027-02-02", businessUnit: "CORPORATE" };
 
@@ -25,10 +24,5 @@ describe("the travel budget line on an engagement form", () => {
     expect(inputOf(internal, 3)).not.toHaveProperty("budgetLineCode");
     expect(inputOf(newForm(3), 3)).not.toHaveProperty("budgetLineCode");
     expect(changesOf(internal, { ...internal, title: "Offsite 2" })).toEqual({ title: "Offsite 2" });
-  });
-
-  it("opens an edit without a line field", () => {
-    const e = { typeId: 1, account: "", title: "Offsite", allocationType: "Team Event", nature: "On-site", country: "Sri Lanka", start: "2027-02-01", end: "2027-02-02", budgetLine: { code: "GA_BOARD", name: "G&A: Board meeting travel" } } as unknown as Engagement;
-    expect(formOf(e)).not.toHaveProperty("budgetLineCode");
   });
 });

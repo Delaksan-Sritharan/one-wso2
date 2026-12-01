@@ -56,7 +56,7 @@ describe("SetAnotherLineDialog", () => {
     render(<SetAnotherLineDialog target={target} onClose={vi.fn()} />);
     fireEvent.mouseDown(screen.getByRole("combobox", { name: /Budget Line/ }));
     const list = within(screen.getByRole("listbox"));
-    expect(list.getByText("Sales: APAC, USD 51,200 left")).toBeInTheDocument();
+    expect(list.getByText("Sales: APAC, USD 51,200.00 left")).toBeInTheDocument();
     expect(list.queryByText(/Sales: EU/)).not.toBeInTheDocument();
     expect(list.queryByText(/Old line/)).not.toBeInTheDocument();
   });

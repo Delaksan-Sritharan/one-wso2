@@ -22,9 +22,11 @@ import BudgetHolders from "./BudgetHolders";
 import { Empty } from "../components/ListCard";
 import { Two } from "../components/StatusChips";
 import { n2, plural } from "../model/format";
-import BudgetMeter, { BudgetLegend, meterStatus } from "./BudgetMeter";
+import BudgetMeter, { BudgetLegend } from "./BudgetMeter";
+import { meterStatus } from "./meterMath";
 import { percent, usd } from "./budgetFormat";
-import { InfoTip, type FigureHelp } from "./BudgetHelp";
+import { InfoTip } from "./BudgetHelp";
+import type { FigureHelp } from "./figureHelp";
 
 type Row = { readonly kind: "line"; readonly line: SummaryLine } | { readonly kind: "unassigned" } | { readonly kind: "total" };
 
@@ -33,7 +35,7 @@ const QUIET = { color: "text.secondary" } as const;
 const num = (n: number): ReactNode => n2(n);
 
 /** The budget, what has been spent, what is coming up and what is left, per budget line, with the spend that has no line and the totals. */
-export default function BudgetSummaryTable({ summary }: { readonly summary?: BudgetSummary }): JSX.Element {
+export default function BudgetSummaryTable({ summary, showAwaiting = true }: { readonly summary?: BudgetSummary; readonly showAwaiting?: boolean }): JSX.Element {
   const sorted = summary ? [...summary.lines].sort((a, b) => b.usedPercent - a.usedPercent) : [];
   const rows: readonly Row[] = summary ? [...sorted.map((line): Row => ({ kind: "line", line })), { kind: "unassigned" }, { kind: "total" }] : [];
   const figure =
@@ -41,6 +43,18 @@ export default function BudgetSummaryTable({ summary }: { readonly summary?: Bud
     (r: Row): ReactNode =>
       !summary ? null : r.kind === "line" ? cell(pick(r.line)) : r.kind === "total" ? <strong>{cell(pick(summary.totals))}</strong> : "—";
   const left = (n: number): ReactNode => (n < 0 ? <Box component="span" sx={{ color: "error.main" }}>{n2(n)}</Box> : n2(n));
+  const awaitingColumn: Column<Row> = {
+    key: "awaiting",
+    label: "Awaiting Approval (USD)",
+    labelAdornment: <InfoTip figure="awaiting" />,
+    align: "right",
+    render: (r) => {
+      const f = r.kind === "line" ? r.line : r.kind === "total" ? summary?.totals : undefined;
+      if (!f) return r.kind === "unassigned" ? "—" : null;
+      const cell = <Two main={<Box component="span" sx={QUIET}>{n2(f.awaitingApprovalUsd)}</Box>} sub={plural(f.awaitingApprovalCount, "allocation")} />;
+      return r.kind === "total" ? <strong>{cell}</strong> : cell;
+    },
+  };
   const columns: Column<Row>[] = [
     { key: "function", label: "Function", render: (r) => (r.kind === "line" ? r.line.functionName : r.kind === "total" ? <strong>Total</strong> : "Unassigned") },
     {
@@ -66,18 +80,7 @@ export default function BudgetSummaryTable({ summary }: { readonly summary?: Bud
       render: (r) => <Box component="span" sx={QUIET}>{r.kind === "unassigned" && summary ? num(summary.unassigned.spentUsd) : figure((f) => f.spentUsd)(r)}</Box>,
     },
     { key: "committed", label: "Upcoming Trips (USD)", labelAdornment: <InfoTip figure="upcoming" />, align: "right", render: (r) => <Box component="span" sx={QUIET}>{figure((f) => f.committedUsd)(r)}</Box> },
-    {
-      key: "awaiting",
-      label: "Awaiting Approval (USD)",
-      labelAdornment: <InfoTip figure="awaiting" />,
-      align: "right",
-      render: (r) => {
-        const f = r.kind === "line" ? r.line : r.kind === "total" ? summary?.totals : undefined;
-        if (!f) return r.kind === "unassigned" ? "—" : null;
-        const cell = <Two main={<Box component="span" sx={QUIET}>{n2(f.awaitingApprovalUsd)}</Box>} sub={plural(f.awaitingApprovalCount, "allocation")} />;
-        return r.kind === "total" ? <strong>{cell}</strong> : cell;
-      },
-    },
+    ...(showAwaiting ? [awaitingColumn] : []),
     { key: "left", label: "Left (USD)", labelAdornment: <InfoTip figure="left" />, align: "right", render: figure((f) => f.leftUsd, left) },
     {
       key: "used",
@@ -123,7 +126,7 @@ export default function BudgetSummaryTable({ summary }: { readonly summary?: Bud
           {`${plural(summary.unconverted.count, "row")} without an exchange rate ${summary.unconverted.count === 1 ? "is" : "are"} left out of these figures.`}
         </Alert>
       ) : null}
-      {summary ? <SummaryStrip summary={summary} /> : null}
+      {summary ? <SummaryStrip summary={summary} showAwaiting={showAwaiting} /> : null}
       <EaTable
         ariaLabel="Travel budget by budget line"
         columns={columns}
@@ -134,7 +137,7 @@ export default function BudgetSummaryTable({ summary }: { readonly summary?: Bud
         empty={<Empty title="No Budget Lines Yet" />}
       />
       <Typography variant="caption" component="p" color="text.secondary" sx={{ mt: 0.5, mb: 0 }}>
-        Converted to USD at NetSuite&apos;s rate on the day each trip was allocated. Left is the budget minus spent minus upcoming trips. Awaiting approval is not taken off.
+        Converted to USD at NetSuite&apos;s rate on the day each trip was allocated. Left is the budget minus spent minus upcoming trips.{showAwaiting ? " Awaiting approval is not taken off." : ""}
       </Typography>
     </>
   );
@@ -150,7 +153,7 @@ function Tile({ label, value, help }: { readonly label: string; readonly value: 
 }
 
 /** The whole year at a glance: the totals, one meter and how many lines are close to their budget. */
-function SummaryStrip({ summary }: { readonly summary: BudgetSummary }): JSX.Element {
+function SummaryStrip({ summary, showAwaiting }: { readonly summary: BudgetSummary; readonly showAwaiting: boolean }): JSX.Element {
   const t = summary.totals;
   const near = summary.lines.filter((l) => l.usedPercent >= 80).length;
   return (
@@ -159,7 +162,7 @@ function SummaryStrip({ summary }: { readonly summary: BudgetSummary }): JSX.Ele
         <Tile label="Total Budget" value={usd(t.budgetUsd)} help="budget" />
         <Tile label="Spent" value={usd(t.spentUsd)} help="spent" />
         <Tile label="Upcoming Trips" value={usd(t.committedUsd)} help="upcoming" />
-        <Tile label="Awaiting Approval" value={`${usd(t.awaitingApprovalUsd)} (${plural(t.awaitingApprovalCount, "allocation")})`} help="awaiting" />
+        {showAwaiting ? <Tile label="Awaiting Approval" value={`${usd(t.awaitingApprovalUsd)} (${plural(t.awaitingApprovalCount, "allocation")})`} help="awaiting" /> : null}
         <Tile label="Left for the Year" value={usd(t.leftUsd)} help="left" />
       </Box>
       <BudgetMeter label="All budget lines" budget={t.budgetUsd} spent={t.spentUsd} committed={t.committedUsd} />

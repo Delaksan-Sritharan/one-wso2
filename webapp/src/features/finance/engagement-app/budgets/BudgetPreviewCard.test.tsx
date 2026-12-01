@@ -65,10 +65,10 @@ describe("BudgetPreviewCard", () => {
     const line = { ...preview.line!, budgetUsd: 30000, leftUsd: 250, usedPercent: 99.2 };
     state.q = { data: { ...preview, line }, isPending: false, isError: false };
     draw();
-    expect(screen.getByText("USD 250 left of 30,000")).toBeInTheDocument();
+    expect(screen.getByText("USD 250.00 left of USD 30,000.00")).toBeInTheDocument();
     expect(screen.getByText("Spent USD 21,350.10")).toBeInTheDocument();
-    expect(screen.getByText("Upcoming trips USD 8,400")).toBeInTheDocument();
-    expect(screen.getByText("This trip about USD 2,800")).toBeInTheDocument();
+    expect(screen.getByText("Upcoming trips USD 8,400.00")).toBeInTheDocument();
+    expect(screen.getByText("This trip about USD 2,800.00")).toBeInTheDocument();
     expect(screen.getByRole("meter")).toHaveAttribute("aria-valuenow", "100");
     expect(screen.getByText("This trip would go over by USD 2,550.10")).toBeInTheDocument();
   });

@@ -38,7 +38,7 @@ vi.mock("./useEngagementUserInfo", async (importOriginal) => ({
 }));
 
 const user = (allocations: number[], travel: number[] = []): UserInfo => ({
-  email: "jane@example.com",
+  email: "jane@wso2.com",
   allocations: { privileges: allocations },
   travel: { privileges: travel },
 });

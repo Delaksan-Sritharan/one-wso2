@@ -55,7 +55,7 @@ export default function DecideBudgetDialog({
   const reject = decision === "Rejected";
   const leadership = item.stage === "LEADERSHIP";
   // A trip of the first version: it exists already and has no allocation.
-  const legacy = item.allocationId === "";
+  const legacy = item.kind === "trip";
   const b = item.breakdown;
   const trip = item.jobNumber ? `${item.jobNumber}, ` : "";
   return (

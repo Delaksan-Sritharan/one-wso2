@@ -350,13 +350,8 @@ interface WApprovalItem {
   cannotDecideReason?: string | null;
 }
 
-/** An allocation in the Travel Budgets approvals (or, for `allocationId` "", a trip of the first version that still waits on its own record). */
-export interface BudgetApprovalItem {
-  /** Empty for a trip of the first version. */
-  readonly allocationId: string;
+interface ApprovalCommon {
   readonly stage: ApprovalStage;
-  /** Absent until the trip exists. */
-  readonly jobNumber?: string;
   readonly travellerEmail: string;
   readonly travellerName: string;
   readonly country: string;
@@ -377,6 +372,21 @@ export interface BudgetApprovalItem {
   readonly cannotDecideReason?: string;
 }
 
+/** An allocation waiting in the Travel Budgets approvals. Its job number is absent until the trip exists. */
+export interface AllocationApprovalItem extends ApprovalCommon {
+  readonly kind: "allocation";
+  readonly allocationId: string;
+  readonly jobNumber?: string;
+}
+
+/** A trip of the first version that still waits on its own record: it exists already, has a job number and no allocation. */
+export interface TripApprovalItem extends ApprovalCommon {
+  readonly kind: "trip";
+  readonly jobNumber: string;
+}
+
+export type BudgetApprovalItem = AllocationApprovalItem | TripApprovalItem;
+
 const breakdown = (b: WBreakdown): Breakdown => ({
   lineBudgetUsd: b.lineBudgetUsd,
   spentUsd: b.spentUsd,
@@ -389,10 +399,9 @@ const breakdown = (b: WBreakdown): Breakdown => ({
   note: opt(b.note),
 });
 
-export const approvalItem = (i: WApprovalItem): BudgetApprovalItem => ({
-  allocationId: i.allocationId ?? "",
+export const approvalItem = (i: WApprovalItem): BudgetApprovalItem => {
+  const common: ApprovalCommon = {
   stage: i.stage ?? "OWNER",
-  jobNumber: opt(i.jobNumber),
   travellerEmail: i.travellerEmail ?? "",
   travellerName: i.travellerName || i.travellerEmail || "",
   country: i.country ?? "",
@@ -409,16 +418,16 @@ export const approvalItem = (i: WApprovalItem): BudgetApprovalItem => ({
   approval: { status: i.approval.status, reason: opt(i.approval.reason), decidedBy: opt(i.approval.decidedBy), decidedAt: opt(i.approval.decidedAt) },
   canDecide: i.canDecide,
   cannotDecideReason: opt(i.cannotDecideReason),
-});
+  };
+  return i.allocationId ? { ...common, kind: "allocation", allocationId: i.allocationId, jobNumber: opt(i.jobNumber) } : { ...common, kind: "trip", jobNumber: i.jobNumber ?? "" };
+};
 
 /** The row's identity: the allocation, or the job number of a trip of the first version. */
-export const approvalKey = (i: Pick<BudgetApprovalItem, "allocationId" | "jobNumber">): string => i.allocationId || i.jobNumber || "";
+export const approvalKey = (i: BudgetApprovalItem): string => (i.kind === "allocation" ? i.allocationId : i.jobNumber);
 
 export interface BudgetApprovalPage {
   readonly items: readonly BudgetApprovalItem[];
   readonly total: number;
-  /** An owner of a line, or a super admin of both apps. */
-  readonly approver: boolean;
   /** A leadership approver: the Leadership section is shown. */
   readonly leadership: boolean;
   /** Trips of the first version still waiting on their own record. First page of the pending list only. */
@@ -430,7 +439,6 @@ export interface BudgetApprovalPage {
 
 /**
  * The allocations waiting for the signed-in person's budget decision (`status` "pending", the default) or decided in the last 90 days ("decided").
- * `approver` is false for a person who owns no line and is not a leadership approver, so the tab stays hidden.
  */
 export const useBudgetApprovals = (params: EngagementQueryParams, enabled = true) =>
   useEngagementGet(
@@ -439,7 +447,6 @@ export const useBudgetApprovals = (params: EngagementQueryParams, enabled = true
     (w: { items: WApprovalItem[]; total: number; approver?: boolean; leadership?: boolean; legacyTrips?: WApprovalItem[]; notActive?: boolean; effectiveFrom?: string | null; enforcing?: boolean }): BudgetApprovalPage => ({
       items: w.items.map(approvalItem),
       total: w.total,
-      approver: Boolean(w.approver),
       leadership: Boolean(w.leadership),
       legacyTrips: (w.legacyTrips ?? []).map(approvalItem),
       notActive: Boolean(w.notActive),
@@ -491,10 +498,11 @@ export const useSaveBudgetLine = () =>
         approvalRequired,
       });
     },
-    () => BUDGETS,
+    // A renamed line also shows on the allocation rows and trips that carry it.
+    () => [...BUDGETS, ["allocations"], ["team-allocations"], ["engagements"], ["travel-requests"], ["me"]],
   );
 
-export const useRetireBudgetLine = () => useEngagementMutation(({ id }: { id: number }, token) => authedDelete(urls.budgetLine(id), token), () => BUDGETS);
+export const useRetireBudgetLine = () => useEngagementMutation(({ id }: { id: number }, token) => authedDelete(urls.budgetLine(id), token), () => [...BUDGETS, ["allocations"], ["travel-requests"]]);
 
 /**
  * Replaces the whole set of leadership approvers (a super admin of both apps). Not a background write: the mutation settles only after the list is read
@@ -531,8 +539,8 @@ export const useSetTripBudgetLine = () =>
  */
 export const useDecideBudgetApproval = () =>
   useEngagementMutation(
-    async ({ item, decision, reason }: { item: Pick<BudgetApprovalItem, "allocationId" | "jobNumber">; decision: "Approved" | "Rejected"; reason?: string }, token): Promise<ApprovalOutcome> => {
-      const res = await authedPost<{ state?: string } | null>(item.allocationId ? urls.allocationBudgetApproval(item.allocationId) : urls.tripBudgetApproval(item.jobNumber ?? ""), token, {
+    async ({ item, decision, reason }: { item: BudgetApprovalItem; decision: "Approved" | "Rejected"; reason?: string }, token): Promise<ApprovalOutcome> => {
+      const res = await authedPost<{ state?: string } | null>(item.kind === "allocation" ? urls.allocationBudgetApproval(item.allocationId) : urls.tripBudgetApproval(item.jobNumber), token, {
         decision,
         reason: reason?.trim() || undefined,
       });
