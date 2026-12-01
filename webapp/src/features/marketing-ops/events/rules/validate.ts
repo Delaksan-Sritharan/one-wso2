@@ -141,9 +141,21 @@ export function optInMethod(event: EventContext): string {
   return year ? `${name}, ${year}` : name
 }
 
-/** Recompute the fields MOP owns. Returns a new row; the caller decides whether to keep
- *  it. Applied on load and after any change to the event, so a corrected date flows
- *  through every row without a re-upload. */
+/** A multi-select cell written with every value exactly as the list has it, only joined
+ *  some other way — "APIM, IAM", "APIM | IAM", a value twice: Salesforce's form of it,
+ *  "APIM;IAM". Nothing about the values changes, so nobody is asked to accept it.
+ *  undefined when the cell is already so, or when a value isn't on the list as written
+ *  ("apim", "Blockchain") — that is a real question, and validation asks it. */
+export function tidyMulti(value: string, allowed: readonly string[]): string | undefined {
+  const parts = splitMulti(value)
+  if (!parts.length || parts.some(p => !allowed.includes(p))) return undefined
+  const tidy = [...new Set(parts)].join(MULTI_SEPARATOR)
+  return tidy !== value ? tidy : undefined
+}
+
+/** Recompute the fields MOP owns, and tidy multi-select cells (tidyMulti). Returns a new
+ *  row; the caller decides whether to keep it. Applied on load and after any change to
+ *  the event, so a corrected date flows through every row without a re-upload. */
 export function derive(row: Row, tab: Tab, event: EventContext, config: EventsConfig): Row {
   const next = { ...row }
   next.score = String(scoreOf(config, tab))
@@ -154,6 +166,12 @@ export function derive(row: Row, tab: Tab, event: EventContext, config: EventsCo
   // is a flat file with nowhere else to carry it. Always set, even to '', so a URL that
   // was cleared does not leave the old ID behind.
   next.campaign_id = campaignIdFrom(event.campaignUrl)
+  for (const def of defsOf(config, tab)) {
+    if (def.computed || def.data_type !== 'multipicklist') continue
+    const f = slug(def.field_name)
+    const tidy = tidyMulti(next[f] ?? '', def.picklist)
+    if (tidy !== undefined) next[f] = tidy
+  }
   return next
 }
 

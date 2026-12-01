@@ -145,10 +145,22 @@ export function build(rowsByTab: Record<string, Row[]>, event: EventContext,
     tabs[tab] = withIssues(
       derived.map((data, i) => ({
         id: newId(), data, issues: [],
-        original: { ...data, ...(undo.get(`${tab}|${i}`) ?? {}) },
+        // A cell derive() tidied keeps what the file said as its original, so the tidy
+        // shows as a change ("Was …") instead of passing as what was imported.
+        original: { ...data, ...untidied(rows[i], data), ...(undo.get(`${tab}|${i}`) ?? {}) },
       })), tab, ref, config, state)
   }
   return { tabs, ...state }
+}
+
+/** The cells derive() changed that aren't MOP's own computed ones, as the file had them. */
+function untidied(raw: Row, data: Row): Row {
+  const out: Row = {}
+  for (const f of Object.keys(data)) {
+    if ((COMPUTED_FIELDS as readonly string[]).includes(f)) continue
+    if ((raw[f] ?? '') !== (data[f] ?? '')) out[f] = raw[f] ?? ''
+  }
+  return out
 }
 
 /** Every cell that differs from what was imported, in tab and row order.

@@ -21,7 +21,8 @@ import { describe, expect, it } from "vitest";
 import type { FieldDef } from "../eventsTypes";
 import type { Reference } from "./reference";
 import type { EventsConfig } from "./schema";
-import { EMAIL_RE, validateRows, type Row } from "./validate";
+import { EMAIL_RE, tidyMulti, validateRows, type Row } from "./validate";
+import { build, changesOf } from "./model";
 
 const LOOSE_EMAIL = "^[^@\\s]+@[^@\\s.]+\\.[^@\\s]+$"; // the pattern Settings holds today
 function def(field_name: string, extra: Partial<FieldDef> = {}): FieldDef {
@@ -129,5 +130,39 @@ describe("a multi-select pick list", () => {
     expect(i.suggestion).toBeUndefined();
     expect(i.options).toEqual(AREAS);
     expect(i.message).toBe("“Blockchain”, “Quantum” aren’t among the allowed values for Lead Area of Interest.");
+  });
+});
+
+describe("tidying a multi-select cell", () => {
+  const AREAS = ["APIM", "Integration", "IAM"];
+
+  it.each([
+    ["APIM, IAM", "APIM;IAM"],
+    ["APIM | IAM", "APIM;IAM"],
+    ["APIM;;IAM;APIM", "APIM;IAM"],
+    [" APIM ", "APIM"],
+  ])("only the separators change: %s -> %s", (from, to) => {
+    expect(tidyMulti(from, AREAS)).toBe(to);
+  });
+
+  it.each(["APIM;IAM", "apim, iam", "APIM, Blockchain", ""])("leaves %s for validation", (value) => {
+    expect(tidyMulti(value, AREAS)).toBeUndefined();
+  });
+
+  it("applies on load with nothing to accept, and still shows as a change", () => {
+    const multi: EventsConfig = {
+      statuses: [{ name: "Booth", score: 5, enabled: true }],
+      fields: { Booth: [def("Lead Area of Interest", { data_type: "multipicklist", picklist: AREAS })] },
+    };
+    const model = build(
+      { Booth: [{ lead_area_of_interest: "APIM, IAM" }] },
+      { name: "Example Summit", date: "2026-10-22" },
+      ref,
+      multi,
+    );
+    const [row] = model.tabs.Booth;
+    expect(row.data.lead_area_of_interest).toBe("APIM;IAM");
+    expect(row.issues.filter((i) => i.field === "lead_area_of_interest")).toEqual([]);
+    expect(changesOf(model).map((c) => [c.from, c.to])).toEqual([["APIM, IAM", "APIM;IAM"]]);
   });
 });
