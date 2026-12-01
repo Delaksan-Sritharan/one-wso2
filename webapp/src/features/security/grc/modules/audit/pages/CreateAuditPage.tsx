@@ -253,10 +253,55 @@ function draftToRequest(d: DraftControl): AddControlRequest {
 // because they require database IDs — set them manually after upload.
 const CSV_REQUIRED_COLS = ["control_number", "description", "evidence_requirement"];
 
+/**
+ * RFC 4180 tokenizer: handles quoted fields containing commas, newlines and
+ * escaped quotes (""), CRLF/LF line endings and a leading UTF-8 BOM.
+ * Fully blank records are dropped.
+ */
+function tokenizeCSV(input: string): string[][] {
+  const text = input.replace(/^\uFEFF/, "");
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = "";
+  let inQuotes = false;
+  const endCell = () => { row.push(cell); cell = ""; };
+  const endRow = () => {
+    endCell();
+    if (row.some((c) => c.trim() !== "")) rows.push(row);
+    row = [];
+  };
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') { cell += '"'; i++; } else inQuotes = false;
+      } else cell += ch;
+    } else if (ch === '"') inQuotes = true;
+    else if (ch === ",") endCell();
+    else if (ch === "\n") endRow();
+    else if (ch === "\r") { if (text[i + 1] === "\n") i++; endRow(); }
+    else cell += ch;
+  }
+  if (cell !== "" || row.length > 0) endRow();
+  return rows;
+}
+
+// "requirement_type (DESIGN/OE)" -> "requirement_type"; "Control Number" -> "control_number"
+function normalizeHeader(h: string): string {
+  return h
+    .replace(/\([^)]*\)/g, "")
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, "_");
+}
+
+// Accept "Design", "NON-CONFIG", "non config", etc.
+const normalizeEnum = (v: string) => v.trim().toUpperCase().replace(/[\s-]+/g, "_");
+
 function parseCSV(text: string): DraftControl[] | string {
-  const lines = text.trim().split(/\r?\n/);
-  if (lines.length < 2) return "CSV must have a header row and at least one data row.";
-  const headers = lines[0].split(",").map((h) => h.trim().toLowerCase().replace(/\s+/g, "_"));
+  const records = tokenizeCSV(text);
+  if (records.length < 2) return "CSV must have a header row and at least one data row.";
+  const headers = records[0].map(normalizeHeader);
   const missing = CSV_REQUIRED_COLS.filter((c) => !headers.includes(c));
   if (missing.length > 0) return `Missing required columns: ${missing.join(", ")}`;
 
@@ -264,32 +309,29 @@ function parseCSV(text: string): DraftControl[] | string {
   const has = (name: string) => idx(name) >= 0;
   const validReq = (v: string): v is RequirementType => v === "DESIGN" || v === "OE";
   const validCtl = (v: string): v is ControlType => v === "CONFIG" || v === "NON_CONFIG";
-  const validScope = (v: string): v is ControlScope => v === "COMMON" || v === "PRODUCT_SPECIFIC";
 
   const drafts: DraftControl[] = [];
-  for (let i = 1; i < lines.length; i++) {
-    const line = lines[i].trim();
-    if (!line) continue;
-    // Simple split — fields with commas must be quoted. Basic unquoting only.
-    const cells = line.match(/(".*?"|[^,]+|(?<=,)(?=,)|(?<=,)$|^(?=,))/g)?.map((c) =>
-      c.startsWith('"') ? c.slice(1, -1) : c.trim(),
-    ) ?? line.split(",").map((c) => c.trim());
+  for (let i = 1; i < records.length; i++) {
+    const cells = records[i].map((c) => c.trim());
 
     const cn   = cells[idx("control_number")] ?? "";
     const desc = cells[idx("description")] ?? "";
     if (!cn || !desc) continue;
 
     // Optional columns — validate only when the column is present; fall back to defaults.
-    const rawReq   = has("requirement_type") ? (cells[idx("requirement_type")] ?? "").toUpperCase() : "DESIGN";
-    const rawCtl   = has("control_type")     ? (cells[idx("control_type")]     ?? "").toUpperCase() : "NON_CONFIG";
-    const rawScope = has("scope")            ? (cells[idx("scope")]            ?? "").toUpperCase() : "COMMON";
+    // A blank cell falls back to the default, same as an omitted column.
+    const cell = (name: string) => (has(name) ? (cells[idx(name)] ?? "") : "");
+    const rawReq = normalizeEnum(cell("requirement_type")) || "DESIGN";
+    const rawCtl = normalizeEnum(cell("control_type")) || "NON_CONFIG";
+    // Scope is COMMON or PRODUCT_SPECIFIC; a product name (e.g. "Asgardeo")
+    // means the control is specific to that product.
+    const scopeCell = normalizeEnum(cell("scope"));
+    const rawScope: ControlScope = scopeCell === "" || scopeCell === "COMMON" ? "COMMON" : "PRODUCT_SPECIFIC";
 
     if (!validReq(rawReq))
-      return `Row ${i + 1}: requirement_type must be DESIGN or OE, got "${rawReq}"`;
+      return `Row ${i + 1}: requirement_type must be DESIGN or OE, got "${cell("requirement_type")}"`;
     if (!validCtl(rawCtl))
-      return `Row ${i + 1}: control_type must be CONFIG or NON_CONFIG, got "${rawCtl}"`;
-    if (!validScope(rawScope))
-      return `Row ${i + 1}: scope must be COMMON or PRODUCT_SPECIFIC, got "${rawScope}"`;
+      return `Row ${i + 1}: control_type must be CONFIG or NON_CONFIG, got "${cell("control_type")}"`;
 
     const pop: PopulationDraft | null = rawReq === "OE"
       ? {
