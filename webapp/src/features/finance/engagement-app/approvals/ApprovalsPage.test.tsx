@@ -16,9 +16,10 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const state = vi.hoisted(() => ({ access: {} as Record<string, unknown>, total: 3 as number | undefined }));
+const state = vi.hoisted(() => ({ access: {} as Record<string, unknown>, total: 3 as number | undefined, tabs: { internal: 5, events: 2 } }));
 vi.mock("../api/useEngagementUserInfo", () => ({ useEngagementAccess: () => state.access }));
 vi.mock("../api/budgetApi", () => ({ useBudgetApprovals: () => ({ data: state.total === undefined ? undefined : { total: state.total }, isPending: false }) }));
+vi.mock("../api/useEngagementApi", () => ({ useApprovals: (segment: "internal" | "events", _p: object, enabled: boolean) => ({ data: enabled ? { total: state.tabs[segment] } : undefined, isPending: !enabled }) }));
 vi.mock("../budgets/BudgetApprovalsList", () => ({ default: () => <p>Budget approvals list</p> }));
 vi.mock("../components/EaPage", () => ({ default: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
 
@@ -58,6 +59,14 @@ describe("Approvals for a budget-only person", () => {
     draw(<BudgetApprovalsPage />, "/finance/engagement-app/approvals/travel-budgets");
     expect(screen.getByText("Travel Budgets")).toBeInTheDocument();
     expect(screen.getByText("Budget approvals list")).toBeInTheDocument();
+    expect(screen.getByText("3")).toBeInTheDocument();
+  });
+
+  it("keeps the Internal Engagements and Marketing Events badges on the Travel Budgets tab", () => {
+    state.access = { p: { a: { has: () => true } }, approvals: true, budgetApprovals: true, budgetsEnforcing: true };
+    draw(<BudgetApprovalsPage />, "/finance/engagement-app/approvals/travel-budgets");
+    expect(screen.getByText("5")).toBeInTheDocument();
+    expect(screen.getByText("2")).toBeInTheDocument();
     expect(screen.getByText("3")).toBeInTheDocument();
   });
 });

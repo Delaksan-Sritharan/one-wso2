@@ -65,15 +65,6 @@ describe("AllocationDialog travel budget", () => {
     expect(screen.queryByText(/Budget card/)).not.toBeInTheDocument();
   });
 
-  it("asks for the budget only when travel is required, and not while travel is blank or No", () => {
-    draw();
-    expect(prefetch).toHaveBeenLastCalledWith(expect.objectContaining({ engagementId: "1" }), false);
-    chooseTravel("Yes");
-    expect(prefetch).toHaveBeenLastCalledWith(expect.anything(), true);
-    chooseTravel("No");
-    expect(prefetch).toHaveBeenLastCalledWith(expect.anything(), false);
-  });
-
   it("tells the card that a tentative allocation creates no trip", () => {
     draw();
     chooseTravel("Yes");

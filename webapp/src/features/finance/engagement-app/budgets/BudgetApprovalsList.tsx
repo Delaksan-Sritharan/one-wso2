@@ -21,7 +21,8 @@ import { approvalKey, useBudgetApprovals, type BudgetApprovalItem } from "../api
 import EaTable, { type Column, tableState } from "../components/EaTable";
 import { Empty, Failed } from "../components/ListCard";
 import ListToolbar, { type FilterDef } from "../components/ListToolbar";
-import { Status, Two } from "../components/StatusChips";
+import { Two } from "../components/StatusChips";
+import ApprovalChip from "./ApprovalChip";
 import JobLink from "../invoices/JobLink";
 import { fmtRange } from "../model/format";
 import { useListView } from "../model/useListView";
@@ -40,15 +41,6 @@ const FILTERS: FilterDef[] = [
     ],
   },
 ];
-
-const STATUS_LABEL = {
-  Pending: "Awaiting Budget Approval",
-  PendingLeadership: "Awaiting Leadership Approval",
-  Approved: "Budget Approved",
-  Rejected: "Budget Rejected",
-  Withdrawn: "Withdrawn",
-} as const;
-const STATUS_TONE = { Pending: "warning", PendingLeadership: "warning", Approved: "success", Rejected: "error", Withdrawn: "default" } as const;
 
 const COLUMNS: readonly Column<BudgetApprovalItem>[] = [
   { key: "alloc", label: "Allocation", render: (t) => `#${t.allocationId}` },
@@ -83,7 +75,7 @@ const COLUMNS: readonly Column<BudgetApprovalItem>[] = [
     label: "Status",
     render: (t) => (
       <Two
-        main={<Status label={STATUS_LABEL[t.approval.status]} tone={STATUS_TONE[t.approval.status]} />}
+        main={<ApprovalChip status={t.approval.status} />}
         sub={t.approval.status === "Rejected" ? t.approval.reason : t.approval.decidedBy}
       />
     ),

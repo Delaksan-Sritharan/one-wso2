@@ -15,7 +15,6 @@
 // under the License.
 
 import { useState, type JSX } from "react";
-import { useDebouncedValue } from "@hooks/useDebouncedValue";
 import { Alert, Box, Checkbox, FormControlLabel, MenuItem, TextField } from "@wso2/oxygen-ui";
 import { useNotifications } from "@context/notifications/NotificationsContext";
 import { defaultOverlapsOf } from "../api/engagementHttp";
@@ -30,7 +29,6 @@ import { defaultEnd, validateAllocation, willCreateTrip, type AllocationFormStat
 import { INTERNAL_START_STATUSES } from "../model/statuses";
 import BudgetPreviewCard from "../budgets/BudgetPreviewCard";
 import { withBudgetNote } from "../budgets/budgetFormat";
-import { useBudgetPreview } from "../api/budgetApi";
 
 /** Add New Allocation (AddNewAllocationPopup.js), for one consultant on one engagement: the legacy fields in the legacy order. */
 export default function AllocationDialog({
@@ -68,12 +66,6 @@ export default function AllocationDialog({
   const [error, setError] = useState<unknown>();
   const { budgetStep, budgetsEnforcing } = useEngagementAccess();
   const trip = willCreateTrip(f, cust);
-  // The card asks for the budget itself once the dates settle. Asking here as well, for the same dates, only warms the cache, so it waits for the dates to
-  // settle too and asks only when travel is required.
-  const dates = useDebouncedValue(`${f.start}|${f.end}`, 300);
-  const [settledStart, settledEnd] = dates.split("|");
-  const datesOk = /^\d{4}-\d{2}-\d{2}$/.test(settledStart) && /^\d{4}-\d{2}-\d{2}$/.test(settledEnd) && settledEnd >= settledStart;
-  useBudgetPreview({ engagementId: e.id, travellerEmail: consultant.email, startDate: settledStart, endDate: settledEnd }, budgetStep && f.travel === "Yes" && datesOk);
   const create = useCreateAllocation();
   const idem = useIdempotencyKey();
   // Default allocations the backend would trim or split: asked once, then resent with the go-ahead.

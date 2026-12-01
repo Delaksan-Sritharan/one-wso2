@@ -20,7 +20,7 @@ import { authedDelete, authedPost, authedPut } from "@api/http";
 import { engagementServiceUrls as urls, type EngagementQueryParams } from "@config/apiConfig";
 import { useEngagementGet } from "./useEngagementApi";
 import { useEngagementAccess } from "./useEngagementUserInfo";
-import { useEngagementMutation } from "./useEngagementMutations";
+import { ALLOCATION_AFFECTS, useEngagementMutation } from "./useEngagementMutations";
 
 const MINUTE = 60 * 1000;
 
@@ -482,10 +482,10 @@ export const useSaveBudgetLine = () =>
       });
     },
     // A renamed line also shows on the allocation rows and trips that carry it.
-    () => [...BUDGETS, ["allocations"], ["team-allocations"], ["engagements"], ["travel-requests"], ["me"]],
+    () => ALLOCATION_AFFECTS,
   );
 
-export const useRetireBudgetLine = () => useEngagementMutation(({ id }: { id: number }, token) => authedDelete(urls.budgetLine(id), token), () => [...BUDGETS, ["allocations"], ["travel-requests"]]);
+export const useRetireBudgetLine = () => useEngagementMutation(({ id }: { id: number }, token) => authedDelete(urls.budgetLine(id), token), () => ALLOCATION_AFFECTS);
 
 /**
  * Replaces the whole set of leadership approvers (a super admin of both apps). Not a background write: the mutation settles only after the list is read
@@ -501,7 +501,7 @@ export const useSaveLeadershipApprovers = () =>
 export const useSetAllocationBudgetLine = () =>
   useEngagementMutation(
     ({ allocationId, budgetLineId }: { allocationId: string; budgetLineId: number }, token) => authedPut<unknown>(urls.allocationBudgetLine(allocationId), token, { budgetLineId }),
-    () => [...BUDGETS, ["allocations"], ["team-allocations"], ["engagements"], ["travel-requests"], ["me"]],
+    () => ALLOCATION_AFFECTS,
     true,
   );
 
@@ -523,7 +523,7 @@ export const useDecideBudgetApproval = () =>
       });
       return res?.state === "PendingLeadership" ? "PendingLeadership" : res?.state === "Rejected" ? "Rejected" : decision === "Rejected" ? "Rejected" : "Approved";
     },
-    () => [...BUDGETS, ["allocations"], ["team-allocations"], ["engagements"], ["travel-requests"], ["dashboard"], ["me"]],
+    () => ALLOCATION_AFFECTS,
     true,
   );
 

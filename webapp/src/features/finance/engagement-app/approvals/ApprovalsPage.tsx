@@ -152,10 +152,13 @@ function ApprovalTabs({ segments, count, budgetTab }: { segments: ApprovalSegmen
 export function BudgetApprovalsPage(): JSX.Element {
   const access = useEngagementAccess();
   const segments = segmentsOf(access);
+  // The other tabs keep their badges here: each asked for on its own, as the Approvals tabs do when the backend sends no counts.
+  const total = { internal: useApprovals("internal", { limit: 1 }, segments.includes("internal")), events: useApprovals("events", { limit: 1 }, segments.includes("marketing")) };
+  const count = (key: "internal" | "events") => countBadge(total[key].data?.total, (n) => `${n} waiting for approval`, total[key].isPending);
   return (
     <EaPage collapsedSearch title="Approvals" subtitle="Allocations on your budget lines wait for the approval of any one owner. The travel request is created once every required budget approval is given.">
       <ListCard>
-        <ApprovalTabs segments={segments} budgetTab={access.budgetApprovals} />
+        <ApprovalTabs segments={segments} count={count} budgetTab={access.budgetApprovals} />
         <BudgetApprovalsList />
       </ListCard>
     </EaPage>

@@ -157,7 +157,7 @@ export interface AllocationInput {
   readonly trimDefaultAllocations?: boolean;
 }
 
-const ALLOCATION_AFFECTS: readonly Parts[] = [["budgets"], ["engagements"], ["allocations"], ["team-allocations"], ["travel-requests"], ["dashboard"], ["me"]];
+export const ALLOCATION_AFFECTS: readonly Parts[] = [["budgets"], ["engagements"], ["allocations"], ["team-allocations"], ["travel-requests"], ["dashboard"], ["me"]];
 
 export const useCreateAllocation = () =>
   useEngagementMutation(
