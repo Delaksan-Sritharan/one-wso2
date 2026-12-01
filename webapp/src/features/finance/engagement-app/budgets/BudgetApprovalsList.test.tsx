@@ -258,6 +258,15 @@ describe("BudgetApprovalsList, pending", () => {
     expect(cell.closest("div[class*='MuiBox-root']")).not.toBeNull();
   });
 
+  it("does not promise the travel request when the figures are missing, because leadership may be next", () => {
+    state.items = [alloc({ breakdown: undefined })];
+    draw();
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("Approving records your decision. The travel request is created once every required budget approval is given.");
+    expect(dialog).not.toHaveTextContent("Approving creates the travel request.");
+  });
+
   it("clears the missing-reason error once a reason is typed", () => {
     draw();
     rowAction("Tess Traveller", "Reject");

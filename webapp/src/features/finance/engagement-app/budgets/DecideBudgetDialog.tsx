@@ -145,9 +145,13 @@ export default function DecideBudgetDialog({
         <Typography variant="body2">
           {reject
             ? "A rejection is final. No travel request is created, and only a super admin of both apps can set another budget line."
-            : !leadership && (b?.overBudget || b?.incompleteFigures)
-              ? "Approving asks leadership next. The travel request is created after they approve."
-              : "Approving creates the travel request. The Travel Team is told."}
+            : leadership
+              ? "Approving creates the travel request. The Travel Team is told."
+              : !b
+                ? "Approving records your decision. The travel request is created once every required budget approval is given."
+                : b.overBudget || b.incompleteFigures
+                  ? "Approving asks leadership next. The travel request is created after they approve."
+                  : "Approving creates the travel request. The Travel Team is told."}
         </Typography>
         {reject ? (
           <TextField autoFocus size="small" fullWidth required multiline minRows={2} label="Reason" value={reason} onChange={(e) => {
