@@ -151,7 +151,7 @@ export const engagementRoutes = (
     <Route path="visas-documents/documents" element={gated("visasDocuments", <DocumentsPage own={false} tab="documents" />)} />
 
     <Route path="settings" element={gated("settings", <SettingsIndex />)} />
-    {(["allocation-roles", "travel-roles", "allocation-types", "budget-lines", "leadership-approvers"] as const).map((tab) => (
+    {(["allocation-roles", "travel-roles", "allocation-types", "travel-budgets"] as const).map((tab) => (
       <Route key={tab} path={`settings/${tab}`} element={gated("settings", <SettingsPage tab={tab} />)} />
     ))}
 

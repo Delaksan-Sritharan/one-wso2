@@ -25,7 +25,7 @@ import { GoLiveReadiness, ServerGoLiveHint } from "./GoLive";
 import EaPage from "../components/EaPage";
 import { Failed, ListCard } from "../components/ListCard";
 import { engagementPaths } from "../engagementPaths";
-import { HowLineIsChosen } from "./BudgetHelp";
+import { BudgetGuideLink, HowLineIsChosen } from "./BudgetHelp";
 import BudgetSummaryTable from "./BudgetSummaryTable";
 
 export function TravelBudgetsIndex(): JSX.Element {
@@ -48,7 +48,7 @@ export default function TravelBudgetsPage(): JSX.Element {
       title="Travel Budgets"
       subtitle={
         <>
-          Travel spend against each budget line for the year. <HowLineIsChosen startsOn={before ? fmtDate(budgetsInfo?.effectiveFrom) : undefined} />
+          Travel spend against each budget line for the year. <HowLineIsChosen startsOn={before ? fmtDate(budgetsInfo?.effectiveFrom) : undefined} docsUrl={budgetsInfo?.docsUrl} /> <BudgetGuideLink docsUrl={budgetsInfo?.docsUrl} />
         </>
       }
       actions={

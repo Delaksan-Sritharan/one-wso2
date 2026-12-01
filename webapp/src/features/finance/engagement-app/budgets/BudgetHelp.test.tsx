@@ -31,13 +31,26 @@ describe("InfoTip", () => {
 });
 
 describe("HowLineIsChosen", () => {
-  it("explains that the allocation type decides the line, who can change it, and the conversion note", async () => {
+  it("is not underlined, and links to the budget guide only when an https address is set", async () => {
+    const { rerender } = render(<HowLineIsChosen docsUrl="https://docs.example/budgets" />);
+    const button = screen.getByRole("button", { name: "How is the line chosen?" });
+    expect(button).not.toHaveStyle({ textDecoration: "underline" });
+    await userEvent.click(button);
+    const link = await screen.findByRole("link", { name: "Read the budget guide" });
+    expect(link).toHaveAttribute("href", "https://docs.example/budgets");
+    expect(link).toHaveAttribute("target", "_blank");
+    rerender(<HowLineIsChosen docsUrl="javascript:alert(1)" />);
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  });
+
+  it("explains the process in plain steps, with the conversion note", async () => {
     render(<HowLineIsChosen />);
     await userEvent.click(screen.getByRole("button", { name: "How is the line chosen?" }));
     const dialog = await screen.findByRole("dialog");
-    expect(dialog.querySelectorAll("li")).toHaveLength(5);
-    expect(dialog).toHaveTextContent("The allocation type decides the budget line. Nobody picks one for a single allocation.");
-    expect(dialog).toHaveTextContent("Only a super admin of both apps can set another line.");
+    expect(dialog.querySelectorAll("li")).toHaveLength(4);
+    expect(dialog).toHaveTextContent("Every allocation type is linked to a budget line.");
+    expect(dialog).toHaveTextContent("If the line's budget is already used up, leadership must approve as well.");
+    expect(dialog).not.toHaveTextContent(/super admin/i);
     expect(dialog).toHaveTextContent("Costs are converted to USD at NetSuite's rate on the day the trip is allocated.");
   });
 });

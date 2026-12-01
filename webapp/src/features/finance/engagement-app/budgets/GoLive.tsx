@@ -41,10 +41,10 @@ export function ServerGoLiveHint(): JSX.Element | null {
 }
 
 const FIX: Readonly<Record<string, { to: string; label: string }>> = {
-  budget_year: { to: engagementPaths.settings("budget-lines"), label: "Budget Lines" },
+  budget_year: { to: engagementPaths.settings("travel-budgets"), label: "Budget Lines" },
   types_without_line: { to: `${engagementPaths.settings("allocation-types")}?budgetLine=NONE`, label: "Allocation Types" },
-  lines_without_owner: { to: engagementPaths.settings("budget-lines"), label: "Budget Lines" },
-  leadership_empty: { to: engagementPaths.settings("leadership-approvers"), label: "Leadership Approvers" },
+  lines_without_owner: { to: engagementPaths.settings("travel-budgets"), label: "Budget Lines" },
+  leadership_empty: { to: engagementPaths.settings("travel-budgets"), label: "Leadership Approvers" },
 };
 
 function Gap({ check }: { readonly check: ReadinessCheck }): JSX.Element {

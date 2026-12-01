@@ -71,15 +71,14 @@ const LABEL: Record<SettingsTab, string> = {
   "allocation-roles": "Allocation Roles",
   "travel-roles": "Travel Roles",
   "allocation-types": "Allocation Types",
-  "budget-lines": "Budget Lines",
-  "leadership-approvers": "Leadership Approvers",
+  "travel-budgets": "Travel Budgets",
 };
 
 const tabsOf = (a: EngagementAccess): SettingsTab[] => [
   ...(a.allocationTypes || a.budgetAdmin ? (["allocation-types"] as const) : []),
+  ...(a.budgetAdmin ? (["travel-budgets"] as const) : []),
   ...(a.allocationRoles ? (["allocation-roles"] as const) : []),
   ...(a.travelRoles ? (["travel-roles"] as const) : []),
-  ...(a.budgetAdmin ? (["budget-lines", "leadership-approvers"] as const) : []),
 ];
 
 export function SettingsIndex(): JSX.Element {
@@ -100,14 +99,13 @@ export default function SettingsPage({ tab }: { tab: SettingsTab }): JSX.Element
           <RoleSettings key="allocations" app="allocations" />
         ) : tab === "travel-roles" ? (
           <RoleSettings key="travel" app="travel" />
-        ) : tab === "budget-lines" ? (
+        ) : tab === "travel-budgets" ? (
           <>
             <ServerGoLiveHint />
+            <Typography component="h2" sx={{ fontSize: 15, fontWeight: 600, mb: 1 }}>
+              Budget Lines
+            </Typography>
             <BudgetLinesSettings />
-          </>
-        ) : tab === "leadership-approvers" ? (
-          <>
-            <ServerGoLiveHint />
             <LeadershipApproversSettings />
           </>
         ) : (
@@ -300,7 +298,7 @@ function AllocationTypes(): JSX.Element {
   const budgetsLoading = budgetsOn && (rules.isPending || budgetLines.isPending);
   const budgetsFailed = budgetsOn && (rules.isError || budgetLines.isError);
   // The server refuses a new type from anyone but a super admin of both apps while budgets are on, and the line must be readable to be chosen.
-  const addBlocked = budgetsOn && !budgetAdmin ? "Only a super admin of both apps can add an allocation type while travel budgets are on." : budgetsFailed ? "The budget lines could not be loaded." : budgetsLoading ? "The budget lines are loading." : undefined;
+  const addBlocked = budgetsOn && !budgetAdmin ? "You do not have permission to add an allocation type while travel budgets are on." : budgetsFailed ? "The budget lines could not be loaded." : budgetsLoading ? "The budget lines are loading." : undefined;
   const typeFilter = list.filters.engagementType ?? "";
   const budgetFilter = budgetsOn ? (list.filters.budgetLine ?? "") : "";
   const ruleKindOf = (id: string): RuleKind => rules.data?.find((r) => r.allocationTypeId === id)?.ruleKind ?? "NONE";
@@ -493,7 +491,7 @@ export function AllocationTypeDialog({
       onConfirm={() => {
         // A line-only edit sends the stored values, so what the disabled fields hold is not checked here.
         if (!lineOnly && (!f.engagementTypeId || !f.name.trim() || !f.code.trim())) return setError("Engagement Type, Allocation Type and Default Engagement Code are required.");
-        if (budget && !budgetAdmin && !type) return setError("Only a super admin of both apps can add an allocation type while travel budgets are on.");
+        if (budget && !budgetAdmin && !type) return setError("You do not have permission to add an allocation type while travel budgets are on.");
         if (budget && budgetAdmin && !line) return setError("Choose the travel budget line of the allocation type.");
         setError(undefined);
         save.mutate(
@@ -574,7 +572,7 @@ export function AllocationTypeDialog({
             value={line}
             disabled={!budgetAdmin}
             onChange={(e) => setLine(e.target.value)}
-            helperText={budgetAdmin ? "Every allocation of this type uses this line." : "Only a super admin of both apps can set the budget line."}
+            helperText={budgetAdmin ? "Every allocation of this type uses this line." : "You do not have permission to set the budget line."}
           >
             {line && !budget.lines.some((l) => l.status === "Active" && l.code === line) ? (
               <MenuItem value={line}>{ruleText(budget.rule, budget.lines)} (Retired)</MenuItem>

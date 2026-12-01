@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 
 import { useState, type JSX } from "react";
-import { Box, Button, IconButton, Popover, Tooltip, Typography } from "@wso2/oxygen-ui";
+import { Box, Button, IconButton, Link, Popover, Tooltip, Typography } from "@wso2/oxygen-ui";
 import { InfoIcon } from "@wso2/oxygen-ui-icons-react";
 import { FIGURE_HELP, FIGURE_NAME, type FigureHelp } from "./figureHelp";
 
@@ -33,20 +33,29 @@ const steps = (from?: string): readonly string[] => {
   const when = from ? `From ${from}, ` : "";
   const cap = (t: string) => (from ? t : t.charAt(0).toUpperCase() + t.slice(1));
   return [
-    "The allocation type decides the budget line. Nobody picks one for a single allocation.",
-    `${when}${cap("if the line needs approval, its owners decide first. The travel request is created only after they approve.")}`,
-    `${when}${cap("if the line has nothing left, leadership approves too.")}`,
-    `${when}${cap("if the budget is rejected, the allocation stays without a travel request. Only a super admin of both apps can set another line.")}`,
-    `${when}${cap("if the allocation type has no line yet, the allocation waits for one.")}`,
+    "Every allocation type is linked to a budget line. The cost of the trip counts against that line.",
+    `${when}${cap("if the line needs approval, its budget owners approve the trip first.")}`,
+    `${when}${cap("if the line's budget is already used up, leadership must approve as well.")}`,
+    `${when}${cap("the travel request is created once the budget is approved. If it is rejected, no travel request is created.")}`,
   ];
 };
 
-/** A quiet link that explains where the budget line comes from. Before budget approval starts, `startsOn` (a date) makes the steps say they begin then. */
-export function HowLineIsChosen({ startsOn }: { readonly startsOn?: string }): JSX.Element {
+/** The budget guide link, shown only for an https address. */
+export function BudgetGuideLink({ docsUrl, label = "Budget guide" }: { readonly docsUrl?: string; readonly label?: string }): JSX.Element | null {
+  if (!docsUrl?.startsWith("https://")) return null;
+  return (
+    <Link href={docsUrl} target="_blank" rel="noopener noreferrer" underline="none" sx={{ fontSize: 12.5 }}>
+      {label}
+    </Link>
+  );
+}
+
+/** A quiet link that explains where the budget line comes from. Before budget approval starts, `startsOn` (a date) makes the steps say they begin then. `docsUrl` adds a link to the full guide. */
+export function HowLineIsChosen({ startsOn, docsUrl }: { readonly startsOn?: string; readonly docsUrl?: string }): JSX.Element {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   return (
     <>
-      <Button size="small" variant="text" onClick={(e) => setAnchor(e.currentTarget)} aria-haspopup="dialog" sx={{ textTransform: "none", fontSize: 12.5, p: 0, minWidth: 0, textDecoration: "underline" }}>
+      <Button size="small" variant="text" onClick={(e) => setAnchor(e.currentTarget)} aria-haspopup="dialog" sx={{ textTransform: "none", fontSize: 12.5, p: 0, minWidth: 0 }}>
         How is the line chosen?
       </Button>
       <Popover open={Boolean(anchor)} anchorEl={anchor} onClose={() => setAnchor(null)} anchorOrigin={{ vertical: "bottom", horizontal: "left" }} slotProps={{ paper: { role: "dialog", "aria-label": "How the budget line is chosen", sx: { maxWidth: 380, p: 2 } } }}>
@@ -57,6 +66,9 @@ export function HowLineIsChosen({ startsOn }: { readonly startsOn?: string }): J
           ))}
         </Box>
         <Typography sx={{ fontSize: 12, color: "text.secondary", mt: 1 }}>Costs are converted to USD at NetSuite&apos;s rate on the day the trip is allocated.</Typography>
+        <Box sx={{ mt: 1 }}>
+          <BudgetGuideLink docsUrl={docsUrl} label="Read the budget guide" />
+        </Box>
       </Popover>
     </>
   );

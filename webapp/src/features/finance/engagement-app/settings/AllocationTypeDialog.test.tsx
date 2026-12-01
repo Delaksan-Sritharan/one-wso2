@@ -125,7 +125,7 @@ describe("AllocationTypeDialog budget line", () => {
     state.admin = false;
     draw({ rule: withLine });
     expect(screen.getByRole("combobox", { name: /Budget Line/ })).toHaveAttribute("aria-disabled", "true");
-    expect(screen.getByText("Only a super admin of both apps can set the budget line.")).toBeInTheDocument();
+    expect(screen.getByText("You do not have permission to set the budget line.")).toBeInTheDocument();
     confirm();
     expect(state.saveType.mock.calls[0][0].budgetLineCode).toBeUndefined();
   });
@@ -137,7 +137,7 @@ describe("AllocationTypeDialog budget line", () => {
     fireEvent.change(screen.getByLabelText(/Default Engagement Code/), { target: { value: "WS" } });
     confirm(true);
     expect(state.saveType).not.toHaveBeenCalled();
-    expect(screen.getByText("Only a super admin of both apps can add an allocation type while travel budgets are on.")).toBeInTheDocument();
+    expect(screen.getByText("You do not have permission to add an allocation type while travel budgets are on.")).toBeInTheDocument();
   });
 
   it("lets a budget admin without the allocation types privilege change only the line, with the other fields sent unchanged", () => {

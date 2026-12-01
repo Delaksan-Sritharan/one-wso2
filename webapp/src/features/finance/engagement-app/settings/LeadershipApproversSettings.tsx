@@ -15,7 +15,7 @@
 // under the License.
 
 import { useState, type JSX } from "react";
-import { Button, Typography } from "@wso2/oxygen-ui";
+import { Box, Button, Typography } from "@wso2/oxygen-ui";
 import { PlusIcon } from "@wso2/oxygen-ui-icons-react";
 import { useNotifications } from "@context/notifications/NotificationsContext";
 import { useLeadershipApprovers, useSaveLeadershipApprovers } from "../api/budgetApi";
@@ -24,7 +24,6 @@ import { usePeopleFaces } from "../api/usePeopleFaces";
 import EaDialog, { ConfirmDialog } from "../components/EaDialog";
 import EaTable, { type Column, tableState } from "../components/EaTable";
 import { Empty, Failed } from "../components/ListCard";
-import ListToolbar from "../components/ListToolbar";
 import { PersonTwo } from "../components/PersonChip";
 import PersonPicker from "../components/PersonPicker";
 
@@ -49,16 +48,17 @@ export default function LeadershipApproversSettings(): JSX.Element {
   ];
   return (
     <>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-        When an allocation would take a travel budget line over budget, its owner approves first and then any one of these people approves. Without a leadership approver, such an allocation cannot be approved.
+      <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 2, mt: 3 }}>
+        <Typography component="h2" sx={{ fontSize: 15, fontWeight: 600 }}>
+          Leadership Approvers
+        </Typography>
+        <Button variant="contained" size="small" startIcon={<PlusIcon size={14} />} disabled={!approvers.data || full || save.isPending} title={full ? `The list holds up to ${MAX_APPROVERS} people.` : save.isPending ? "Saving the list." : undefined} onClick={() => setAdding(true)}>
+          Add Leadership Approver
+        </Button>
+      </Box>
+      <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, mb: 1.5 }}>
+        When a trip would take a budget line over its budget, the line owner approves first, then any one of these people. Without a leadership approver, such a trip cannot be approved.
       </Typography>
-      <ListToolbar
-        right={
-          <Button variant="contained" size="small" startIcon={<PlusIcon size={14} />} disabled={!approvers.data || full || save.isPending} title={full ? `The list holds up to ${MAX_APPROVERS} people.` : save.isPending ? "Saving the list." : undefined} onClick={() => setAdding(true)}>
-            Add Leadership Approver
-          </Button>
-        }
-      />
       {approvers.isError ? (
         <Failed what="the leadership approvers" error={approvers.error} onRetry={() => void approvers.refetch()} retrying={approvers.isFetching} />
       ) : (

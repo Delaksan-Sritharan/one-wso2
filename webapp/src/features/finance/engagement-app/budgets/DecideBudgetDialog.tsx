@@ -144,7 +144,7 @@ export default function DecideBudgetDialog({
         )}
         <Typography variant="body2">
           {reject
-            ? "A rejection is final. No travel request is created, and only a super admin of both apps can set another budget line."
+            ? "A rejection is final. No travel request is created."
             : leadership
               ? "Approving creates the travel request. The Travel Team is told."
               : !b

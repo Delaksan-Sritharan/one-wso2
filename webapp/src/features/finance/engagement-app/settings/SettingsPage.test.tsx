@@ -72,13 +72,11 @@ describe("Settings tabs", () => {
     state.access = access({ allocationTypes: false, budgetAdmin: true });
     const { unmount } = draw();
     expect(screen.getByRole("tab", { name: "Allocation Types" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Budget Lines" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Leadership Approvers" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Travel Budgets" })).toBeInTheDocument();
     unmount();
     state.access = access({ allocationTypes: true, budgetAdmin: false });
     draw();
-    expect(screen.queryByRole("tab", { name: "Budget Lines" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("tab", { name: "Leadership Approvers" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Travel Budgets" })).not.toBeInTheDocument();
   });
 });
 
@@ -96,7 +94,7 @@ describe("Allocation types, budget line", () => {
     state.access = access({ allocationTypes: true, budgetAdmin: false });
     draw();
     expect(screen.getByRole("button", { name: "Add Allocation Type" })).toBeDisabled();
-    expect(screen.getByLabelText("Only a super admin of both apps can add an allocation type while travel budgets are on.")).toBeInTheDocument();
+    expect(screen.getByLabelText("You do not have permission to add an allocation type while travel budgets are on.")).toBeInTheDocument();
   });
 
   it("hides Add Allocation Type for a line-only budget admin, and shows no budget column when the server sends no budgets", () => {

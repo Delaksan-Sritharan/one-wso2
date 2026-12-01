@@ -18,6 +18,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({ q: {} as Record<string, unknown> }));
 vi.mock("../api/budgetApi", () => ({ useBudgetPreview: () => state.q }));
+vi.mock("../api/useEngagementUserInfo", () => ({ useEngagementAccess: () => ({}) }));
 
 import { render, screen } from "@testing-library/react";
 import type { BudgetPreview } from "../api/budgetApi";

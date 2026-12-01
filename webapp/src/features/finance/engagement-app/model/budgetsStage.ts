@@ -27,6 +27,8 @@ export interface BudgetsInfo {
   readonly enforcing: boolean;
   /** RFC 3339: when budget approval starts. */
   readonly effectiveFrom?: string;
+  /** The budget guide to link to, when the backend has one set. */
+  readonly docsUrl?: string;
 }
 
 /** absent -> off, enabled and not enforcing -> preview, enforcing -> enforcing. */

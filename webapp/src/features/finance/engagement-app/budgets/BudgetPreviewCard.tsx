@@ -18,6 +18,7 @@ import { type JSX } from "react";
 import { Alert, Box, Skeleton, Typography } from "@wso2/oxygen-ui";
 import { useDebouncedValue } from "@hooks/useDebouncedValue";
 import { useBudgetPreview, type BudgetPreview } from "../api/budgetApi";
+import { useEngagementAccess } from "../api/useEngagementUserInfo";
 import { utcStamp } from "../dashboard/travelCosts/costFormat";
 import { DelayedSkeleton } from "../components/EaSkeletons";
 import BudgetMeter, { BudgetLegend } from "./BudgetMeter";
@@ -97,6 +98,7 @@ export default function BudgetPreviewCard({
 }
 
 function Body({ p, asOf, still, creates }: { p: BudgetPreview; asOf?: number; still: string; creates: boolean }): JSX.Element {
+  const docsUrl = useEngagementAccess().budgetsInfo?.docsUrl;
   // Before go-live the figures are information only: nothing is held and no owner is asked.
   const before = beforeGoLive(p.goLive);
   const typical = p.typicalCost;
@@ -120,7 +122,7 @@ function Body({ p, asOf, still, creates }: { p: BudgetPreview; asOf?: number; st
             ? "Budget line to be decided. The allocation type has no budget line yet. The allocation is saved without a travel request, and the travel request is created once a budget line is set."
             : "The allocation type has no budget line yet. When the allocation is confirmed, it waits for one before a travel request is created."}
         </Alert>
-        <Box><HowLineIsChosen /></Box>
+        <Box><HowLineIsChosen docsUrl={docsUrl} /></Box>
       </Box>
     );
   return (
@@ -133,7 +135,7 @@ function Body({ p, asOf, still, creates }: { p: BudgetPreview; asOf?: number; st
       <BudgetMeter label={fig.name} budget={fig.budgetUsd} spent={fig.spentUsd} committed={fig.committedUsd} trip={tripUsd} />
       <BudgetLegend spent={fig.spentUsd} committed={fig.committedUsd} trip={tripUsd} caption={basis} />
       {asOf ? <Typography sx={{ fontSize: 11.5, color: "text.secondary" }}>As of {utcStamp(new Date(asOf).toISOString())}</Typography> : null}
-      <Box><HowLineIsChosen /></Box>
+      <Box><HowLineIsChosen docsUrl={docsUrl} /></Box>
       {!creates ? (
         <Alert severity="info">The budget is decided when the allocation is confirmed.</Alert>
       ) : p.approvalRequired && !before ? (

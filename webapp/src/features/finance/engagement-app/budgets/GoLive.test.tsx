@@ -73,7 +73,7 @@ describe("GoLiveReadiness", () => {
     expect(screen.getByText("Go-Live Readiness")).toBeInTheDocument();
     expect(screen.getByText(/Allocation types without a budget line \(3\): Pre-Sale, Workshop, Event/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open Allocation Types" })).toHaveAttribute("href", "/finance/engagement-app/settings/allocation-types?budgetLine=NONE");
-    expect(screen.getByRole("link", { name: "Open Leadership Approvers" })).toHaveAttribute("href", "/finance/engagement-app/settings/leadership-approvers");
+    expect(screen.getByRole("link", { name: "Open Leadership Approvers" })).toHaveAttribute("href", "/finance/engagement-app/settings/travel-budgets");
     expect(screen.getAllByRole("link")).toHaveLength(2);
   });
 
