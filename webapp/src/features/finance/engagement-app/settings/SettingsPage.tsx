@@ -37,7 +37,7 @@ import {
   TextField,
   Typography,
 } from "@wso2/oxygen-ui";
-import { PlusIcon } from "@wso2/oxygen-ui-icons-react";
+import { PlusIcon, PencilIcon, Trash2Icon } from "@wso2/oxygen-ui-icons-react";
 import RoutedTabs from "@components/routed-tabs/RoutedTabs";
 import { useNotifications } from "@context/notifications/NotificationsContext";
 import type { AllocationTypeDef, EngagementTypeId } from "../api/engagementTypes";
@@ -415,9 +415,11 @@ function AllocationTypes(): JSX.Element {
           pagination={list.pager(rows.length)}
           rowKey={(x) => x.id}
           {...tableState(types)}
+          iconActions
+          onRowClick={budgetsLoading ? undefined : (x) => setEditing(x)}
           actions={(x) => [
-            { label: "Edit", disabled: budgetsLoading, onClick: () => setEditing(x) },
-            ...(lineOnly ? [] : [{ label: "Delete", danger: true, onClick: () => setDeleting(x) }]),
+            { label: "Edit", icon: <PencilIcon size={16} />, disabled: budgetsLoading, onClick: () => setEditing(x) },
+            ...(lineOnly ? [] : [{ label: "Delete", icon: <Trash2Icon size={16} />, danger: true, onClick: () => setDeleting(x) }]),
           ]}
           empty={q || typeFilter || budgetFilter ? <Empty title="No Allocation Types Match" body="Change the search or the filter to see more." /> : <Empty title="No Allocation Types Yet" body="Add an allocation type to offer it on the engagement forms." />}
         />
