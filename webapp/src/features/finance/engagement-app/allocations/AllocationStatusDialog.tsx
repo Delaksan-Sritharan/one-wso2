@@ -94,7 +94,7 @@ export default function AllocationStatusDialog({ allocation, onClose }: { alloca
           ))}
         </TextField>
         {trip ? (
-          <Box sx={{ display: "grid" }}>
+          <Box sx={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)" }}>
             <BudgetPreviewCard engagementId={a.engagement.id} travellerEmail={a.consultant.email} startDate={a.start} endDate={a.end} action="confirm" />
           </Box>
         ) : null}

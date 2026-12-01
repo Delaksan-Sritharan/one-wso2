@@ -146,7 +146,7 @@ export default function AllocationDialog({
             .join(", ")}). They will be shortened or split around it. Do you want to continue?`}
         </Alert>
       ) : null}
-      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 2, pt: 1 }}>
+      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "minmax(0, 1fr) minmax(0, 1fr)" }, gap: 2, pt: 1 }}>
         <TextField size="small" label="Email" value={consultant.email} slotProps={{ input: { readOnly: true } }} sx={{ gridColumn: "1 / -1" }} />
         <TextField size="small" label="Allocation Type" value={e.allocationType} slotProps={{ input: { readOnly: true } }} />
         <TextField size="small" label="Engagement Code" value={e.code} slotProps={{ input: { readOnly: true } }} />

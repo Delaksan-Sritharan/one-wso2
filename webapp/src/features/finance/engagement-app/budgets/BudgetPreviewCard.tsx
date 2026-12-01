@@ -60,7 +60,7 @@ export default function BudgetPreviewCard({
   const data = preview.data;
   const settling = dates !== `${startDate}|${endDate}`;
   return (
-    <Box sx={{ gridColumn: "1 / -1", border: 1, borderColor: "divider", borderRadius: 1.5, p: 2 }}>
+    <Box sx={{ gridColumn: "1 / -1", minWidth: 0, maxWidth: "100%", boxSizing: "border-box", overflowWrap: "anywhere", border: 1, borderColor: "divider", borderRadius: 1.5, p: 2 }}>
       <Typography component="h3" sx={{ fontSize: 14, fontWeight: 600, mb: 1.25 }}>
         Travel Budget
       </Typography>
@@ -112,7 +112,7 @@ function Body({ p, asOf, still, creates }: { p: BudgetPreview; asOf?: number; st
   const basis = typical ? typicalBasis(typical, country) : undefined;
   if (p.noLine || !fig)
     return (
-      <Box sx={{ display: "grid", gap: 1.5 }}>
+      <Box sx={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 1.5 }}>
         <Alert severity="info">
           {before
             ? "The allocation type has no budget line yet. Set one before budget approval starts."
@@ -124,7 +124,7 @@ function Body({ p, asOf, still, creates }: { p: BudgetPreview; asOf?: number; st
       </Box>
     );
   return (
-    <Box sx={{ display: "grid", gap: 1.5 }}>
+    <Box sx={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 1.5 }}>
       <Box sx={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "baseline", columnGap: 2 }}>
         <Typography variant="body2" sx={{ fontWeight: 600 }}>{fig.name}</Typography>
         <Typography variant="body2" sx={{ fontVariantNumeric: "tabular-nums" }}>{headline ?? ""}</Typography>

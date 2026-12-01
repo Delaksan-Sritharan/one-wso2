@@ -103,7 +103,7 @@ export function BudgetLegend({ spent, committed, trip, caption }: { readonly spe
   ];
   return (
     <Box>
-      <Typography component="div" sx={{ fontSize: 12, color: "text.secondary", display: items.length ? undefined : "none" }}>
+      <Typography component="div" sx={{ fontSize: 12, color: "text.secondary", minWidth: 0, overflowWrap: "anywhere", display: items.length ? undefined : "none" }}>
         {items.map(([t, part, help], i) => (
           <Box key={t} component="span" sx={{ whiteSpace: "nowrap" }}>
             {i > 0 ? <span aria-hidden> · </span> : null}

@@ -248,6 +248,20 @@ describe("BudgetApprovalsList, pending", () => {
     expect(screen.getByLabelText(/Reason/)).toHaveFocus();
   });
 
+  it("words the owner section for an owner and for a super admin who owns no line", () => {
+    state.leadership = true;
+    draw();
+    expect(screen.getByText("Allocations waiting for a budget owner's approval.")).toBeInTheDocument();
+    expect(screen.queryByText(/lines you own/)).not.toBeInTheDocument();
+  });
+
+  it("pins the Actions column inside each table's own scroll area", () => {
+    draw();
+    const cell = screen.getByRole("columnheader", { name: "Actions" });
+    expect(getComputedStyle(cell).position).toBe("sticky");
+    expect(cell.closest("div[class*='MuiBox-root']")).not.toBeNull();
+  });
+
   it("shows the go-live hint before go-live only", () => {
     state.goLive = { effectiveFrom: "2999-01-01T00:00:00Z", enforcing: false };
     const { unmount } = draw();

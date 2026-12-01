@@ -94,7 +94,7 @@ const COLUMNS: readonly Column<BudgetApprovalItem>[] = [
 
 function Section({ title, note, children }: { readonly title: string; readonly note?: string; readonly children: React.ReactNode }): JSX.Element {
   return (
-    <Box sx={{ mt: 2 }}>
+    <Box sx={{ mt: 2, minWidth: 0, maxWidth: "100%" }}>
       <Typography component="h3" sx={{ fontSize: 14, fontWeight: 600 }}>
         {title}
       </Typography>
@@ -165,6 +165,7 @@ export default function BudgetApprovalsList(): JSX.Element {
       {...tableState(query)}
       pagination={paged ? list.pager(page?.total ?? 0, query.isPlaceholderData) : undefined}
       actions={actions}
+      stickyActions
       empty={empty}
     />
   );
@@ -191,7 +192,7 @@ export default function BudgetApprovalsList(): JSX.Element {
         table("Decided budget approvals", rows, <Empty title="No Decisions Yet" body="Budgets you approved or rejected in the last 90 days appear here." />, true)
       ) : sections ? (
         <>
-          <Section title="Budget Owner Approval" note="Allocations on lines you own.">
+          <Section title="Budget Owner Approval" note="Allocations waiting for a budget owner's approval.">
             {table("Allocations waiting for budget owner approval", owner, nothing, false)}
           </Section>
           <Section title="Leadership Approval" note="The owner approved and the line has nothing left. Any one leadership approver decides.">
@@ -206,7 +207,7 @@ export default function BudgetApprovalsList(): JSX.Element {
       )}
       {!decided && !page?.notActive && legacy.length > 0 ? (
         <Section title="Earlier travel requests" note="These travel requests were created before budgets moved to allocations and still wait for a decision. They show on the first page only.">
-          <EaTable ariaLabel="Earlier travel requests waiting for budget approval" columns={COLUMNS} rows={legacy} rowKey={approvalKey} actions={actions} empty={null} />
+          <EaTable ariaLabel="Earlier travel requests waiting for budget approval" columns={COLUMNS} rows={legacy} rowKey={approvalKey} actions={actions} stickyActions empty={null} />
         </Section>
       ) : null}
       {setting?.jobNumber ? (
