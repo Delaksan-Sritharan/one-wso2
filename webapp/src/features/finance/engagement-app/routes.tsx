@@ -137,8 +137,7 @@ export const engagementRoutes = (
     ))}
 
     <Route path="travel-budgets" element={gated("travelBudgets", <TravelBudgetsIndex />)} />
-    <Route path="travel-budgets/overview" element={gated("travelBudgets", <TravelBudgetsPage tab="overview" />)} />
-    <Route path="travel-budgets/needs-a-line" element={gated("budgetFull", <TravelBudgetsPage tab="needs-a-line" />)} />
+    <Route path="travel-budgets/overview" element={gated("travelBudgets", <TravelBudgetsPage />)} />
 
     <Route path="search" element={gated("anyFinance", <SearchPage />)} />
 
@@ -152,7 +151,7 @@ export const engagementRoutes = (
     <Route path="visas-documents/documents" element={gated("visasDocuments", <DocumentsPage own={false} tab="documents" />)} />
 
     <Route path="settings" element={gated("settings", <SettingsIndex />)} />
-    {(["allocation-roles", "travel-roles", "allocation-types", "budget-lines"] as const).map((tab) => (
+    {(["allocation-roles", "travel-roles", "allocation-types", "budget-lines", "leadership-approvers"] as const).map((tab) => (
       <Route key={tab} path={`settings/${tab}`} element={gated("settings", <SettingsPage tab={tab} />)} />
     ))}
 

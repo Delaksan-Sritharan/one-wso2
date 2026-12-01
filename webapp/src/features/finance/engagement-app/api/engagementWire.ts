@@ -49,6 +49,8 @@ export interface WUserInfo {
   /** Where to ask for access (ACCESS_REQUEST_EMAIL); absent when not set. */
   accessRequestEmail?: string;
   budgetOwner?: boolean;
+  /** A leadership approver of travel budgets (sent only while travel budgets are on). */
+  budgetLeadership?: boolean;
 }
 
 export interface WPage<T> {
@@ -338,7 +340,9 @@ export interface WAllocation {
   travelRequired?: boolean;
   clearanceStatus?: ClearanceStatus;
   comment?: string | null;
-  travelRequest?: { jobNumber: string; canOpen?: boolean; budgetApproval?: "Pending" | "Approved" | "Rejected"; canChooseBudgetLine?: boolean } | null;
+  travelRequest?: { jobNumber: string; canOpen?: boolean; budgetApproval?: "Pending" | "Approved" | "Rejected" } | null;
+  /** While the trip does not exist yet: where its budget decision stands. */
+  budget?: WAllocationBudget | null;
   actions?: { changeStatus?: boolean };
 }
 
@@ -428,15 +432,28 @@ export interface WTravelRequestActions {
   pushInvoices?: boolean;
 }
 
+export type WBudgetState = "NotRequired" | "NoLine" | "PendingApproval" | "PendingLeadership" | "Approved" | "Rejected" | "Withdrawn";
+
+/** The budget of an allocation, as the create and status calls answer it. */
+export interface WAllocationBudget {
+  allocationId?: string;
+  state: WBudgetState;
+  message?: string | null;
+  jobNumber?: string | null;
+  line?: { lineId: number; name: string } | null;
+  approval?: { status: string; reason?: string | null } | null;
+}
+
+/** What creating an allocation or changing its status answers. */
+export interface WAllocationCreated {
+  travelRequest?: string | null;
+  budget?: WAllocationBudget | null;
+}
+
 export interface WTripBudget {
   jobNumber: string;
   year?: number | null;
   line?: { lineId: number; name: string } | null;
-  suggested?: { lineId: number; name: string } | null;
-  source?: "ENGAGEMENT" | "ALLOCATION_TYPE" | "REGION" | "TEAM" | "NONE";
-  chosenBy?: "USER" | "SYSTEM" | null;
-  needsLine: boolean;
-  canEdit: boolean;
   /** The owners' approval; null when the trip needs none. */
   approval?: { status: "Pending" | "Approved" | "Rejected"; reason?: string | null; decidedBy?: string | null; decidedAt?: string | null } | null;
 }

@@ -21,12 +21,12 @@ const line = { lineId: 1, name: "Sales: EU" };
 
 describe("assignHold", () => {
   it("holds a trip with no budget line, in a budget year", () => {
-    expect(assignHold({ line: undefined })).toBe("Set the budget line first");
-    expect(assignHold({ line: undefined, approval: { status: "Approved" } })).toBe("Set the budget line first");
+    expect(assignHold({ line: undefined })).toBe("This trip has no budget line yet");
+    expect(assignHold({ line: undefined, approval: { status: "Approved" } })).toBe("This trip has no budget line yet");
   });
   it("holds a Pending or Rejected trip with the reason", () => {
     expect(assignHold({ line, approval: { status: "Pending" } })).toBe("Waiting for budget approval");
-    expect(assignHold({ line, approval: { status: "Rejected" } })).toBe("Budget rejected. Choose another line first.");
+    expect(assignHold({ line, approval: { status: "Rejected" } })).toBe("Budget rejected");
   });
   it("lets a trip with a line that is approved or needs no approval through", () => {
     expect(assignHold({ line, approval: { status: "Approved" } })).toBeUndefined();

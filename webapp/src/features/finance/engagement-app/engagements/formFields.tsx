@@ -32,20 +32,14 @@ import {
   Tooltip,
   Typography,
   FormLabel,
-  Skeleton,
 } from "@wso2/oxygen-ui";
 import { LockIcon, PlusIcon, XIcon } from "@wso2/oxygen-ui-icons-react";
 import { useDebouncedValue } from "@hooks/useDebouncedValue";
 import type { Campaign, ReferenceData, SalesforceAccount } from "../api/engagementTypes";
-import { useAllocationTypeRules, useBudgetLines, useBudgetSummary, useRegionRules } from "../api/budgetApi";
 import { useAccounts, useCampaigns } from "../api/useEngagementApi";
-import BudgetLinePicker from "../budgets/BudgetLinePicker";
-import BudgetMeter, { BudgetLegend } from "../budgets/BudgetMeter";
-import { usd } from "../budgets/budgetFormat";
 import { TABLE_HEAD_SX } from "../components/eaStyles";
 import SearchSelect from "../components/SearchSelect";
 import { emptyFunding, type FundingRow } from "../model/engagementForm";
-import { regionLineCode } from "../model/regionLine";
 
 /** A lock beside a label: the value came from Salesforce, or cannot change after creation. */
 export function Locked({ title = "Filled from Salesforce" }: { title?: string }): JSX.Element {
@@ -248,82 +242,6 @@ export function CampaignField({
         />
       )}
     />
-  );
-}
-
-const RULE_HELP: Readonly<Record<string, string>> = {
-  REGION: "Each trip uses the Sales line of the customer's region unless you choose one",
-  TEAM: "Each trip uses the traveller's team line unless you choose one",
-  ENGAGEMENT: "Choose the line every trip on this engagement uses",
-  NONE: "Choose the line every trip on this engagement uses",
-};
-
-/**
- * The travel budget line every trip on the engagement uses (internal, marketing event and customer engagements). Optional.
- * `value` is only a deliberate choice (the stored line, or one the user picked), "" otherwise. A single-line rule is
- * shown as a suggestion but never saved, so trips keep following the allocation type. On a customer engagement
- * (`region` given, "" when unknown) a region rule suggests the Sales line of the customer's region the same way.
- * The budget reads load in the background and never block the form.
- */
-export function BudgetLineField({
-  value,
-  savedCode,
-  allocationTypeId,
-  region,
-  subRegion = "",
-  onChange,
-}: {
-  value: string;
-  savedCode: string;
-  allocationTypeId?: string;
-  region?: string;
-  subRegion?: string;
-  onChange: (code: string) => void;
-}): JSX.Element {
-  const rules = useAllocationTypeRules();
-  const regionRules = useRegionRules(region !== undefined);
-  const lines = useBudgetLines();
-  const summary = useBudgetSummary();
-  // Emptying the field must not bring the suggestion back. The parent keys this component by allocation type, so a new type suggests again.
-  const [cleared, setCleared] = useState(false);
-  const active = (lines.data ?? []).filter((l) => l.status === "Active");
-  const rule = allocationTypeId ? rules.data?.find((r) => r.allocationTypeId === allocationTypeId) : undefined;
-  const byRegion = region !== undefined && rule?.ruleKind === "REGION";
-  const suggestedCode = rule?.ruleKind === "LINE" ? (rule.lineCode ?? "") : byRegion ? regionLineCode(regionRules.data ?? [], region, subRegion) : "";
-  // A retired or unknown line is no suggestion.
-  const suggested = active.some((l) => l.code === suggestedCode) ? suggestedCode : "";
-  const shown = value || (cleared ? "" : suggested);
-  const line = active.find((l) => l.code === shown);
-  const figures = line ? summary.data?.lines.find((l) => l.lineId === line.id) : undefined;
-  const failed = rules.isError || lines.isError || summary.isError || (byRegion && regionRules.isError);
-  const loading = !failed && (rules.isPending || lines.isPending || summary.isPending || (byRegion && regionRules.isPending));
-  const helper = value ? (value === savedCode ? "Set on this engagement" : undefined) : shown ? (byRegion ? "From the customer's region" : "From the allocation type") : rule ? RULE_HELP[rule.ruleKind] : undefined;
-  return (
-    <Box sx={{ display: "grid", gap: 1 }}>
-      <BudgetLinePicker
-        label="Travel Budget Line"
-        value={line?.id ?? null}
-        disabled={lines.isPending}
-        lines={active.map((l) => ({ id: l.id, name: l.name }))}
-        onChange={(id) => {
-          const code = active.find((l) => l.id === id)?.code ?? "";
-          setCleared(code === "");
-          onChange(code === suggested ? "" : code);
-        }}
-        helperText={helper}
-      />
-      {loading ? <Skeleton variant="rounded" height={44} aria-label="Loading the budget" /> : null}
-      {failed ? <Typography sx={{ fontSize: 12.5, color: "text.secondary" }}>Budget lines could not be loaded</Typography> : null}
-      {figures ? (
-        <Box sx={{ display: "grid", gap: 0.75 }}>
-          <Typography variant="body2" sx={{ fontVariantNumeric: "tabular-nums" }}>
-            {figures.leftUsd >= 0 ? `${usd(figures.leftUsd)} left of ${figures.budgetUsd.toLocaleString("en-US")}` : `${usd(-figures.leftUsd)} over ${figures.budgetUsd.toLocaleString("en-US")}`}
-          </Typography>
-          <BudgetMeter label={line!.name} budget={figures.budgetUsd} spent={figures.spentUsd} committed={figures.committedUsd} />
-          <BudgetLegend spent={figures.spentUsd} committed={figures.committedUsd} />
-        </Box>
-      ) : null}
-    </Box>
   );
 }
 

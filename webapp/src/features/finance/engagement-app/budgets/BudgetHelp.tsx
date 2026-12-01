@@ -19,16 +19,17 @@ import { InfoIcon } from "@wso2/oxygen-ui-icons-react";
 
 /** What each figure means, shown in the (i) tooltips. */
 export const FIGURE_HELP = {
-  spent: "Costs already recorded on this line's trips: travel invoices, per diem payments, card expenses and expense claims. Pending items count too.",
-  upcoming: "An estimate for trips on this line that have no costs yet, based on the typical cost of a trip to their country.",
+  spent: "Costs already processed on this line: invoices and per diem payments pushed to NetSuite, card expenses submitted to NetSuite, and expense claims approved by Finance. Cancelled and on-hold trips are left out.",
+  upcoming: "Approved trips that are not fully processed, at the typical cost of a trip to their country. What is already processed is taken off.",
+  awaiting: "Allocations waiting for a budget approval, at their typical cost. They are shown here but not taken off Left.",
   trip: "The typical cost of a trip to this country over the last 24 months. With few past trips, all countries are used.",
-  left: "Budget minus spent minus upcoming trips.",
+  left: "Budget minus spent minus upcoming trips. Trips awaiting approval are not taken off.",
   budget: "The FY budget for this line, set by Finance.",
   used: "Spent plus upcoming trips, as a share of the budget.",
 } as const;
 export type FigureHelp = keyof typeof FIGURE_HELP;
 
-const NAME: Readonly<Record<FigureHelp, string>> = { spent: "Spent", upcoming: "Upcoming trips", trip: "This trip", left: "Left", budget: "Budget", used: "Used" };
+const NAME: Readonly<Record<FigureHelp, string>> = { spent: "Spent", upcoming: "Upcoming trips", awaiting: "Awaiting approval", trip: "This trip", left: "Left", budget: "Budget", used: "Used" };
 
 /** A small (i) button that explains one figure. It takes focus, opens on hover, focus and tap. */
 export function InfoTip({ figure }: { readonly figure: FigureHelp }): JSX.Element {
@@ -42,14 +43,14 @@ export function InfoTip({ figure }: { readonly figure: FigureHelp }): JSX.Elemen
 }
 
 const STEPS = [
-  "A line set on the engagement is used for every trip on it.",
-  "Otherwise the allocation type's line is used.",
-  "For some sales types, the Sales line of the customer's region is used.",
-  "For some types, the traveller's team decides the line.",
-  "If none of these gives a line, you can choose one. If you leave it empty, the travel budget owner is asked to choose.",
+  "The allocation type decides the budget line. Nobody picks one for a single allocation.",
+  "If the line needs approval, its owners decide first. The travel request is created only after they approve.",
+  "If the line has nothing left, leadership approves too.",
+  "If the budget is rejected, the allocation stays without a travel request. Only a super admin of both apps can set another line.",
+  "If the allocation type has no line yet, the allocation waits for one.",
 ];
 
-/** A quiet link that opens the five steps by which a trip gets its budget line. */
+/** A quiet link that explains where the budget line comes from. */
 export function HowLineIsChosen(): JSX.Element {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   return (

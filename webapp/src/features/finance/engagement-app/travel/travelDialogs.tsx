@@ -28,7 +28,6 @@ import EaDialog, { ConfirmDialog } from "../components/EaDialog";
 import { FactsGrid } from "../components/Facts";
 import { Failed } from "../components/ListCard";
 import { assignHold } from "../budgets/assignHold";
-import ChooseBudgetLineAction from "../budgets/ChooseBudgetLineAction";
 import { TRAVEL } from "../model/engagementAccess";
 import { fmtRange, MONTH_NAMES, money, place } from "../model/format";
 import { perDiemDays, perDiemTotal } from "../model/perDiem";
@@ -150,7 +149,6 @@ export function AssignDialog({ trip, onClose }: { trip: TravelRequestSummary; on
             if (v) setStatus("In Progress");
           }}
         />
-        {hold ? <Box sx={{ mt: -1 }}><ChooseBudgetLineAction jobNumber={trip.jobNumber} budget={detail.data?.budget} /></Box> : null}
         <Select label="Travel Status" required value={status} error={errs.status} options={hold ? ["On Hold", "Cancelled"] : ["In Progress", "On Hold", "Cancelled"]} onChange={(v) => setStatus(v as TravelStatus)} />
         {options.isPending ? (
           <Skeleton variant="rounded" height={40} />
@@ -236,7 +234,6 @@ export function UpdateTravelDialog({ trip, onClose }: { trip: TravelRequest; onC
             onChange={setAgent}
           />
         )}
-        {hold && !isAgent ? <Box sx={{ mt: -1 }}><ChooseBudgetLineAction jobNumber={trip.jobNumber} budget={trip.budget} /></Box> : null}
         {canVisa && editable ? (
           <Select label="Visa" value={shownVisa} error={errs.visa} options={(options.data ?? []).map((o) => [o.id, o.label] as const)} onChange={setVisa} />
         ) : (

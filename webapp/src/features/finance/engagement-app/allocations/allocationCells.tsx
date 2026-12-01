@@ -16,9 +16,10 @@
 
 import { useState, type JSX } from "react";
 import { Button, Stack, Typography } from "@wso2/oxygen-ui";
-import ApprovalChip from "../budgets/ApprovalChip";
-import ChooseAnotherLineDialog from "../budgets/ChooseAnotherLineDialog";
+import ApprovalChip, { BudgetStateChip } from "../budgets/ApprovalChip";
+import SetAnotherLineDialog from "../budgets/SetAnotherLineDialog";
 import type { Allocation } from "../api/engagementTypes";
+import { useEngagementAccess } from "../api/useEngagementUserInfo";
 import { engagementPaths } from "../engagementPaths";
 import JobLink from "../invoices/JobLink";
 
@@ -28,32 +29,47 @@ export function HourlyLabel({ allocation }: { allocation: Allocation }): JSX.Ele
   return h ? <>{`${h.from} – ${h.to} (${h.timeZone})`}</> : null;
 }
 
-/** The Travel column: the travel request it created (a link when the viewer may open it), Not Raised while it has not been, or Not Required. */
+/**
+ * The Travel column: the travel request it created (a link when the viewer may open it), Not Raised while it has not been, or Not Required. While the budget
+ * decision holds the trip back, the state shows instead (a chip and the server's message, the line that comes from the allocation type, and why a rejection
+ * happened when it is known). No job number appears until the trip exists.
+ */
 export function TravelCell({ allocation, travelBase = engagementPaths.travelRequest }: { allocation: Allocation; travelBase?: (job: string) => string }): JSX.Element {
   const a = allocation;
+  const { budgetAdmin } = useEngagementAccess();
   if (a.travelRequired !== "Yes") return <Muted>Not Required</Muted>;
-  const job = a.travelRequest ? <JobLink job={a.travelRequest} to={travelBase} /> : a.travelRaised ? <>Yes</> : <Muted>Not Raised</Muted>;
-  if (!a.budget?.approval) return job;
+  const held = a.budget;
+  const job = a.travelRequest ? <JobLink job={a.travelRequest} to={travelBase} /> : held ? null : a.travelRaised ? <>Yes</> : <Muted>Not Raised</Muted>;
+  if (!a.tripApproval && !held) return <>{job}</>;
   return (
     <Stack spacing={0.5} sx={{ alignItems: "flex-start" }}>
       {job}
-      <ApprovalChip status={a.budget.approval} />
-      {a.budget.canChooseLine ? <ChooseAnotherLine allocation={a} jobNumber={a.budget.jobNumber} /> : null}
+      {a.tripApproval ? <ApprovalChip status={a.tripApproval} /> : null}
+      {held ? <BudgetStateChip state={held.state} /> : null}
+      {held?.message ? (
+        <Typography component="span" sx={{ fontSize: 12, color: "text.secondary" }}>
+          {held.reason ? `${held.message}: ${held.reason}` : held.message}
+        </Typography>
+      ) : null}
+      {held?.line ? (
+        <Typography component="span" sx={{ fontSize: 12, color: "text.secondary" }}>
+          {`Line from the allocation type: ${held.line.name}`}
+        </Typography>
+      ) : null}
+      {held?.state === "Rejected" && budgetAdmin ? <SetAnotherLine allocation={a} /> : null}
     </Stack>
   );
 }
 
-/** The action on a Budget Rejected allocation: pick another budget line for its trip. */
-function ChooseAnotherLine({ allocation: a, jobNumber }: { allocation: Allocation; jobNumber: string }): JSX.Element {
+/** The one way to change a budget line: a super admin of both apps, on a Rejected allocation. */
+function SetAnotherLine({ allocation: a }: { allocation: Allocation }): JSX.Element {
   const [open, setOpen] = useState(false);
   return (
     <>
       <Button size="small" onClick={() => setOpen(true)} sx={{ p: 0, minWidth: 0 }}>
-        Choose Another Budget Line
+        Set Another Budget Line
       </Button>
-      {open ? (
-        <ChooseAnotherLineDialog jobNumber={jobNumber} engagementId={a.engagement.id} travellerEmail={a.consultant.email} startDate={a.start} endDate={a.end} onClose={() => setOpen(false)} />
-      ) : null}
+      {open ? <SetAnotherLineDialog allocation={a} onClose={() => setOpen(false)} /> : null}
     </>
   );
 }

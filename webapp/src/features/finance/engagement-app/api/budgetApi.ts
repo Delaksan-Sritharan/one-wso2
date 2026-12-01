@@ -19,16 +19,14 @@
 import { authedDelete, authedPost, authedPut } from "@api/http";
 import { engagementServiceUrls as urls, type EngagementQueryParams } from "@config/apiConfig";
 import { isPreviewEnabled } from "@config/previewFeatures";
-import { tripBudget } from "./engagementMappers";
-import type { WTripBudget } from "./engagementWire";
-import type { BudgetApproval, TripBudget } from "./engagementTypes";
 import { useEngagementGet } from "./useEngagementApi";
 import { useEngagementMutation } from "./useEngagementMutations";
 
 const MINUTE = 60 * 1000;
 
-export type SuggestionSource = "ENGAGEMENT" | "ALLOCATION_TYPE" | "REGION" | "TEAM" | "NONE";
-export type RuleKind = "LINE" | "REGION" | "TEAM" | "ENGAGEMENT" | "NONE";
+/** The allocation type decides the line, so a preview has a line from it or none. */
+export type SuggestionSource = "ALLOCATION_TYPE" | "NONE";
+export type RuleKind = "LINE" | "NONE";
 
 // ---------------------------------------------------------------- wire
 
@@ -41,7 +39,9 @@ interface WLineRef {
 interface WFigures {
   budgetUsd: number;
   spentUsd: number;
-  committedUsd: number;
+  /** Upcoming trips. The older name of the same figure. */
+  committedUsd?: number;
+  upcomingUsd?: number;
   leftUsd: number;
   usedPercent: number;
 }
@@ -67,11 +67,20 @@ export interface WBudgetPreview {
   country?: string;
   suggested?: (WLineRef & { code: string }) | null;
   source?: SuggestionSource;
+  /** The allocation type's line needs its owners' approval before the travel request exists. */
+  approvalRequired?: boolean;
+  /** The allocation type has no line yet. */
+  noLine?: boolean;
   line?: (WFigures & { lineId: number; name: string; holderEmails?: string[] | null }) | null;
-  alternatives?: (Partial<WFigures> & { lineId: number; code: string; name: string; leftUsd: number })[];
   typicalCost?: { usd?: number | null; basis: "country" | "global" | "none"; sampleSize: number } | null;
   warning?: boolean;
   ratesPending?: boolean;
+}
+
+interface WAwaiting {
+  /** Allocations waiting for an approval, at their typical cost. Shown beside the figures, not subtracted from Left. */
+  awaitingApprovalUsd?: number;
+  awaitingApprovalCount?: number;
 }
 
 export interface WBudgetSummary {
@@ -83,7 +92,7 @@ export interface WBudgetSummary {
   years?: number[];
   ratesPending: boolean;
   expenseAvailable: boolean;
-  lines: (WFigures & {
+  lines: (WAwaiting & WFigures & {
     lineId: number;
     code: string;
     functionName: string;
@@ -94,35 +103,14 @@ export interface WBudgetSummary {
     trips: number;
     openTripsWithoutCost: number;
   })[];
-  totals: WFigures;
+  totals: WAwaiting & WFigures;
   unassigned: { spentUsd: number; tripsWithoutLine: number; noTripSpendUsd: number };
-  needsLineCount: number;
   unconverted: { count: number; currencies: string[] };
-}
-
-interface WNeedsLineItem {
-  jobNumber: string;
-  travellerEmail: string;
-  travellerName?: string | null;
-  country?: string | null;
-  startDate: string;
-  endDate: string;
-  status: string;
-  engagementId?: string | null;
-  engagementType?: string | null;
-  customerName?: string | null;
-  suggested?: { lineId: number; name: string } | null;
 }
 
 interface WRule {
   allocationTypeId: number;
   ruleKind: RuleKind;
-  lineCode?: string | null;
-}
-
-interface WRegionRule {
-  region: string;
-  subRegion?: string | null;
   lineCode?: string | null;
 }
 
@@ -148,6 +136,7 @@ export interface BudgetLine {
 export interface LineFigures {
   readonly budgetUsd: number;
   readonly spentUsd: number;
+  /** Upcoming trips: approved trips that are not fully processed. */
   readonly committedUsd: number;
   readonly leftUsd: number;
   readonly usedPercent: number;
@@ -159,14 +148,22 @@ export interface BudgetPreview {
   readonly suggested?: { readonly lineId: number; readonly code: string; readonly name: string };
   readonly source: SuggestionSource;
   readonly line?: LineFigures & { readonly lineId: number; readonly name: string; readonly holderEmails: readonly string[] };
-  /** Every active line, each with its figures so the card can show the meter for whichever one is picked. */
-  readonly alternatives: readonly (LineFigures & { readonly lineId: number; readonly code: string; readonly name: string })[];
+  /** The travel request is created only after the line's owners approve. */
+  readonly approvalRequired: boolean;
+  /** The allocation type has no line yet, so the allocation waits for one. */
+  readonly noLine: boolean;
   readonly typicalCost?: { readonly usd?: number; readonly basis: "country" | "global" | "none"; readonly sampleSize: number };
   readonly warning: boolean;
   readonly ratesPending: boolean;
 }
 
-export interface SummaryLine extends LineFigures {
+/** Allocations waiting for an approval: a count and their typical cost. Not subtracted from Left. */
+export interface AwaitingFigures {
+  readonly awaitingApprovalUsd: number;
+  readonly awaitingApprovalCount: number;
+}
+
+export interface SummaryLine extends LineFigures, AwaitingFigures {
   readonly lineId: number;
   readonly functionName: string;
   /** The sub function ("EU"): the Budget Line column. */
@@ -184,24 +181,10 @@ export interface BudgetSummary {
   readonly ratesPending: boolean;
   readonly expenseAvailable: boolean;
   readonly lines: readonly SummaryLine[];
-  readonly totals: LineFigures;
+  readonly totals: LineFigures & AwaitingFigures;
   readonly unassigned: { readonly spentUsd: number; readonly tripsWithoutLine: number; readonly noTripSpendUsd: number };
-  readonly needsLineCount: number;
   /** Rows left out because they have no exchange rate. */
   readonly unconverted: { readonly count: number; readonly currencies: readonly string[] };
-}
-
-export interface NeedsLineItem {
-  readonly jobNumber: string;
-  readonly travellerEmail: string;
-  readonly travellerName: string;
-  readonly country: string;
-  readonly startDate: string;
-  readonly endDate: string;
-  readonly engagementId?: string;
-  readonly engagementType?: string;
-  readonly customerName?: string;
-  readonly suggested?: { readonly lineId: number; readonly name: string };
 }
 
 export interface AllocationTypeRule {
@@ -234,24 +217,17 @@ export const budgetLine = (l: WBudgetLine): BudgetLine => ({
   sortOrder: l.sortOrder,
 });
 
-const figures = (f: WFigures): LineFigures => ({ budgetUsd: f.budgetUsd, spentUsd: f.spentUsd, committedUsd: f.committedUsd, leftUsd: f.leftUsd, usedPercent: f.usedPercent });
+const figures = (f: WFigures): LineFigures => ({ budgetUsd: f.budgetUsd, spentUsd: f.spentUsd, committedUsd: f.upcomingUsd ?? f.committedUsd ?? 0, leftUsd: f.leftUsd, usedPercent: f.usedPercent });
+const awaiting = (f: WAwaiting): AwaitingFigures => ({ awaitingApprovalUsd: f.awaitingApprovalUsd ?? 0, awaitingApprovalCount: f.awaitingApprovalCount ?? 0 });
 
 export const budgetPreview = (p: WBudgetPreview): BudgetPreview => ({
   inScope: p.inScope,
   country: opt(p.country),
   suggested: p.suggested ? { lineId: p.suggested.lineId, code: p.suggested.code, name: p.suggested.name } : undefined,
   source: p.source ?? "NONE",
+  approvalRequired: Boolean(p.approvalRequired),
+  noLine: Boolean(p.noLine),
   line: p.line ? { ...figures(p.line), lineId: p.line.lineId, name: p.line.name, holderEmails: p.line.holderEmails ?? [] } : undefined,
-  alternatives: (p.alternatives ?? []).map((a) => ({
-    lineId: a.lineId,
-    code: a.code,
-    name: a.name,
-    leftUsd: a.leftUsd,
-    budgetUsd: a.budgetUsd ?? a.leftUsd,
-    spentUsd: a.spentUsd ?? 0,
-    committedUsd: a.committedUsd ?? 0,
-    usedPercent: a.usedPercent ?? 0,
-  })),
   typicalCost: p.typicalCost ? { usd: p.typicalCost.usd ?? undefined, basis: p.typicalCost.basis, sampleSize: p.typicalCost.sampleSize } : undefined,
   warning: Boolean(p.warning),
   ratesPending: Boolean(p.ratesPending),
@@ -262,24 +238,10 @@ export const budgetSummary = (s: WBudgetSummary): BudgetSummary => ({
   years: s.years ?? [],
   ratesPending: s.ratesPending,
   expenseAvailable: s.expenseAvailable,
-  lines: s.lines.map((l) => ({ ...figures(l), lineId: l.lineId, functionName: l.functionName, name: l.name, holderEmails: l.holderEmails ?? [], approvalRequired: Boolean(l.approvalRequired), status: l.status, trips: l.trips, openTripsWithoutCost: l.openTripsWithoutCost })),
-  totals: figures(s.totals),
+  lines: s.lines.map((l) => ({ ...figures(l), ...awaiting(l), lineId: l.lineId, functionName: l.functionName, name: l.name, holderEmails: l.holderEmails ?? [], approvalRequired: Boolean(l.approvalRequired), status: l.status, trips: l.trips, openTripsWithoutCost: l.openTripsWithoutCost })),
+  totals: { ...figures(s.totals), ...awaiting(s.totals) },
   unassigned: s.unassigned,
-  needsLineCount: s.needsLineCount,
   unconverted: { count: s.unconverted?.count ?? 0, currencies: s.unconverted?.currencies ?? [] },
-});
-
-const needsLineItem = (i: WNeedsLineItem): NeedsLineItem => ({
-  jobNumber: i.jobNumber,
-  travellerEmail: i.travellerEmail,
-  travellerName: i.travellerName || i.travellerEmail,
-  country: i.country ?? "",
-  startDate: i.startDate,
-  endDate: i.endDate,
-  engagementId: opt(i.engagementId),
-  engagementType: opt(i.engagementType),
-  customerName: opt(i.customerName),
-  suggested: i.suggested ?? undefined,
 });
 
 const rule = (r: WRule): AllocationTypeRule => ({ allocationTypeId: String(r.allocationTypeId), ruleKind: r.ruleKind, lineCode: opt(r.lineCode) });
@@ -311,33 +273,39 @@ export const useBudgetLines = (year?: number, includeRetired = false, enabled = 
 export const useAllocationTypeRules = (enabled = true) =>
   useEngagementGet(["budgets", "rules"], urls.budgetRules, (w: { rules: WRule[] }) => w.rules.map(rule), { enabled: on(enabled), staleTime: 5 * MINUTE });
 
-/** The funding region to Sales line rules, for the customer engagement form's suggestion. */
-export interface RegionRule {
-  readonly region: string;
-  readonly subRegion?: string;
-  readonly lineCode?: string;
-}
-
-export const useRegionRules = (enabled = true) =>
-  useEngagementGet(
-    ["budgets", "region-rules"],
-    urls.budgetRegionRules,
-    (w: { rules: WRegionRule[] }): RegionRule[] => w.rules.map((r) => ({ region: r.region, subRegion: opt(r.subRegion), lineCode: opt(r.lineCode) })),
-    { enabled: on(enabled), staleTime: 5 * MINUTE },
-  );
-
-export const useNeedsBudgetLine = (params: EngagementQueryParams, enabled = true) =>
-  useEngagementGet(
-    ["budgets", "needs-line", params],
-    urls.budgetNeedsLine(params),
-    (w: { items: WNeedsLineItem[]; total: number }) => ({ items: w.items.map(needsLineItem), total: w.total }),
-    { enabled: on(enabled), keepPrevious: true },
-  );
-
 // ---------------------------------------------------------------- approvals
 
+/** What the approver sees and the server recorded with the decision. Over budget means nothing was left before this trip. */
+export interface Breakdown {
+  readonly lineBudgetUsd: number;
+  readonly spentUsd: number;
+  readonly upcomingUsd: number;
+  readonly awaitingApprovalUsd: number;
+  readonly leftUsd: number;
+  /** This trip's typical cost: shown, never counted. */
+  readonly typicalCostUsd?: number;
+  readonly overBudget: boolean;
+  readonly overByUsd: number;
+}
+
+export type ApprovalStage = "OWNER" | "LEADERSHIP";
+export type ApprovalState = "Pending" | "PendingLeadership" | "Approved" | "Rejected" | "Withdrawn";
+
+interface WBreakdown {
+  lineBudgetUsd: number;
+  spentUsd: number;
+  upcomingUsd: number;
+  awaitingApprovalUsd: number;
+  leftUsd: number;
+  typicalCostUsd?: number | null;
+  overBudget: boolean;
+  overByUsd: number;
+}
+
 interface WApprovalItem {
-  jobNumber: string;
+  allocationId?: string | null;
+  stage?: ApprovalStage | null;
+  jobNumber?: string | null;
   travellerEmail?: string | null;
   travellerName?: string | null;
   country?: string | null;
@@ -350,13 +318,18 @@ interface WApprovalItem {
   typicalCostUsd?: number | null;
   allocatorEmail?: string | null;
   allocatorName?: string | null;
-  approval: { status: "Pending" | "Approved" | "Rejected"; reason?: string | null; decidedBy?: string | null; decidedAt?: string | null };
+  breakdown?: WBreakdown | null;
+  approval: { status: ApprovalState; reason?: string | null; decidedBy?: string | null; decidedAt?: string | null };
   canDecide: boolean;
 }
 
-/** A trip in the Budget Approvals list. */
+/** An allocation in the Travel Budgets approvals (or, for `allocationId` "", a trip of the first version that still waits on its own record). */
 export interface BudgetApprovalItem {
-  readonly jobNumber: string;
+  /** Empty for a trip of the first version. */
+  readonly allocationId: string;
+  readonly stage: ApprovalStage;
+  /** Absent until the trip exists. */
+  readonly jobNumber?: string;
   readonly travellerEmail: string;
   readonly travellerName: string;
   readonly country: string;
@@ -367,15 +340,28 @@ export interface BudgetApprovalItem {
   readonly lineName: string;
   readonly leftUsd?: number;
   readonly typicalCostUsd?: number;
-  readonly allocatorEmail?: string;
   readonly allocatorName?: string;
-  readonly approval: BudgetApproval;
-  /** The caller owns the line and the trip is still waiting. */
+  readonly breakdown?: Breakdown;
+  readonly approval: { readonly status: ApprovalState; readonly reason?: string; readonly decidedBy?: string; readonly decidedAt?: string };
+  /** The caller may decide this stage now. */
   readonly canDecide: boolean;
 }
 
-const approvalItem = (i: WApprovalItem): BudgetApprovalItem => ({
-  jobNumber: i.jobNumber,
+const breakdown = (b: WBreakdown): Breakdown => ({
+  lineBudgetUsd: b.lineBudgetUsd,
+  spentUsd: b.spentUsd,
+  upcomingUsd: b.upcomingUsd,
+  awaitingApprovalUsd: b.awaitingApprovalUsd,
+  leftUsd: b.leftUsd,
+  typicalCostUsd: b.typicalCostUsd ?? undefined,
+  overBudget: b.overBudget,
+  overByUsd: b.overByUsd,
+});
+
+export const approvalItem = (i: WApprovalItem): BudgetApprovalItem => ({
+  allocationId: i.allocationId ?? "",
+  stage: i.stage ?? "OWNER",
+  jobNumber: opt(i.jobNumber),
   travellerEmail: i.travellerEmail ?? "",
   travellerName: i.travellerName || i.travellerEmail || "",
   country: i.country ?? "",
@@ -386,23 +372,52 @@ const approvalItem = (i: WApprovalItem): BudgetApprovalItem => ({
   lineName: i.line?.name ?? "",
   leftUsd: i.leftUsd ?? undefined,
   typicalCostUsd: i.typicalCostUsd ?? undefined,
-  allocatorEmail: opt(i.allocatorEmail),
   allocatorName: opt(i.allocatorName) ?? opt(i.allocatorEmail),
+  breakdown: i.breakdown ? breakdown(i.breakdown) : undefined,
   approval: { status: i.approval.status, reason: opt(i.approval.reason), decidedBy: opt(i.approval.decidedBy), decidedAt: opt(i.approval.decidedAt) },
   canDecide: i.canDecide,
 });
 
+/** The row's identity: the allocation, or the job number of a trip of the first version. */
+export const approvalKey = (i: Pick<BudgetApprovalItem, "allocationId" | "jobNumber">): string => i.allocationId || i.jobNumber || "";
+
+export interface BudgetApprovalPage {
+  readonly items: readonly BudgetApprovalItem[];
+  readonly total: number;
+  /** An owner of a line, or a super admin of both apps. */
+  readonly approver: boolean;
+  /** A leadership approver: the Leadership section is shown. */
+  readonly leadership: boolean;
+  /** Trips of the first version still waiting on their own record. First page of the pending list only. */
+  readonly legacyTrips: readonly BudgetApprovalItem[];
+}
+
 /**
- * The trips waiting for the signed-in owner's approval (`status` "pending", the default) or decided in the last 90 days ("decided").
- * `approver` is false for a person who owns no line, so the tab stays hidden.
+ * The allocations waiting for the signed-in person's budget decision (`status` "pending", the default) or decided in the last 90 days ("decided").
+ * `approver` is false for a person who owns no line and is not a leadership approver, so the tab stays hidden.
  */
 export const useBudgetApprovals = (params: EngagementQueryParams, enabled = true) =>
   useEngagementGet(
     ["budgets", "approvals", params],
     urls.budgetApprovals(params),
-    (w: { items: WApprovalItem[]; total: number; approver?: boolean }) => ({ items: w.items.map(approvalItem), total: w.total, approver: Boolean(w.approver) }),
+    (w: { items: WApprovalItem[]; total: number; approver?: boolean; leadership?: boolean; legacyTrips?: WApprovalItem[] }): BudgetApprovalPage => ({
+      items: w.items.map(approvalItem),
+      total: w.total,
+      approver: Boolean(w.approver),
+      leadership: Boolean(w.leadership),
+      legacyTrips: (w.legacyTrips ?? []).map(approvalItem),
+    }),
     { enabled: on(enabled), keepPrevious: true, staleTime: MINUTE },
   );
+
+// ---------------------------------------------------------------- leadership approvers
+
+/** The people who approve an allocation whose line has nothing left, after its owners. */
+export const useLeadershipApprovers = (enabled = true) =>
+  useEngagementGet(["budgets", "leadership-approvers"], urls.budgetLeadershipApprovers, (w: { emails: string[] }): readonly string[] => w.emails ?? [], {
+    enabled: on(enabled),
+    staleTime: MINUTE,
+  });
 
 // ---------------------------------------------------------------- writes
 
@@ -444,31 +459,33 @@ export const useSaveBudgetLine = () =>
 
 export const useRetireBudgetLine = () => useEngagementMutation(({ id }: { id: number }, token) => authedDelete(urls.budgetLine(id), token), () => BUDGETS, true);
 
-export const useSaveAllocationTypeRule = () =>
+/** Replaces the whole set of leadership approvers (a super admin of both apps). */
+export const useSaveLeadershipApprovers = () =>
   useEngagementMutation(
-    ({ allocationTypeId, ruleKind, lineCode }: { allocationTypeId: string; ruleKind: RuleKind; lineCode?: string }, token) =>
-      authedPut<unknown>(urls.budgetRule(allocationTypeId), token, { ruleKind, lineCode }),
+    ({ emails }: { emails: readonly string[] }, token) => authedPut<{ emails: string[] }>(urls.budgetLeadershipApprovers, token, { emails }),
     () => BUDGETS,
     true,
   );
 
-export const useSetTripBudgetLine = () =>
+/** Sets another budget line on a Rejected allocation. Only a super admin of both apps may, and only while it is Rejected. */
+export const useSetAllocationBudgetLine = () =>
   useEngagementMutation(
-    async ({ jobNumber, budgetLineId }: { jobNumber: string; budgetLineId: number | null }, token) => {
-      const res = await authedPut<WTripBudget>(urls.tripBudgetLine(jobNumber), token, { budgetLineId });
-      return res ? tripBudget(res) : null;
-    },
-    () => [...BUDGETS, ["travel-requests"]],
+    ({ allocationId, budgetLineId }: { allocationId: string; budgetLineId: number }, token) => authedPut<unknown>(urls.allocationBudgetLine(allocationId), token, { budgetLineId }),
+    () => [...BUDGETS, ["allocations"], ["team-allocations"], ["engagements"], ["travel-requests"], ["me"]],
     true,
   );
 
-/** An owner approves or rejects (with an optional reason) a trip waiting on a line they own. Any one owner decides, once. */
+/**
+ * An approver approves or rejects (a rejection needs a reason in the screen) what is waiting at their stage. The server picks the stage and works out the
+ * figures, so none are sent. An item of the first version has no allocation and is decided by its job number.
+ */
 export const useDecideBudgetApproval = () =>
   useEngagementMutation(
-    async ({ jobNumber, decision, reason }: { jobNumber: string; decision: "Approved" | "Rejected"; reason?: string }, token): Promise<TripBudget | null> => {
-      const res = await authedPost<WTripBudget>(urls.tripBudgetApproval(jobNumber), token, { decision, reason: reason?.trim() || undefined });
-      return res ? tripBudget(res) : null;
-    },
-    () => [...BUDGETS, ["travel-requests"]],
+    ({ item, decision, reason }: { item: Pick<BudgetApprovalItem, "allocationId" | "jobNumber">; decision: "Approved" | "Rejected"; reason?: string }, token) =>
+      authedPost<unknown>(item.allocationId ? urls.allocationBudgetApproval(item.allocationId) : urls.tripBudgetApproval(item.jobNumber ?? ""), token, {
+        decision,
+        reason: reason?.trim() || undefined,
+      }),
+    () => [...BUDGETS, ["allocations"], ["team-allocations"], ["engagements"], ["travel-requests"], ["dashboard"], ["me"]],
     true,
   );

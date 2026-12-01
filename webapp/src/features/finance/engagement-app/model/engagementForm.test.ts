@@ -21,28 +21,14 @@ import type { Engagement } from "../api/engagementTypes";
 const internal = { ...newForm(1), title: "Offsite", allocationType: "Team Event", nature: "On-site", address: "Colombo", start: "2027-02-01", end: "2027-02-02", businessUnit: "CORPORATE" };
 
 describe("the travel budget line on an engagement form", () => {
-  it("sends the code on create for an internal engagement, and nothing when none is chosen", () => {
-    expect(inputOf({ ...internal, budgetLineCode: "GA_BOARD" }, 3).budgetLineCode).toBe("GA_BOARD");
-    expect(inputOf(internal, 3).budgetLineCode).toBeUndefined();
+  it("is never sent: the allocation type decides the line", () => {
+    expect(inputOf(internal, 3)).not.toHaveProperty("budgetLineCode");
+    expect(inputOf(newForm(3), 3)).not.toHaveProperty("budgetLineCode");
+    expect(changesOf(internal, { ...internal, title: "Offsite 2" })).toEqual({ title: "Offsite 2" });
   });
 
-  it("sends it for a customer engagement too, and nothing when none is chosen", () => {
-    expect(inputOf({ ...newForm(3), budgetLineCode: "SALES_EU" }, 3).budgetLineCode).toBe("SALES_EU");
-    expect(inputOf(newForm(3), 3).budgetLineCode).toBeUndefined();
-    const base = { ...newForm(6), budgetLineCode: "SALES_EU" };
-    expect(changesOf(base, { ...base, budgetLineCode: "" })).toEqual({ budgetLineCode: "" });
-  });
-
-  it("sends a change on edit, and an empty string to clear the line", () => {
-    const base = { ...internal, budgetLineCode: "GA_BOARD" };
-    expect(changesOf(base, { ...base, budgetLineCode: "GA_SENIOR" })).toEqual({ budgetLineCode: "GA_SENIOR" });
-    expect(changesOf(base, { ...base, budgetLineCode: "" })).toEqual({ budgetLineCode: "" });
-    expect(changesOf(base, base)).toEqual({});
-  });
-
-  it("opens an edit with the engagement's line", () => {
+  it("opens an edit without a line field", () => {
     const e = { typeId: 1, account: "", title: "Offsite", allocationType: "Team Event", nature: "On-site", country: "Sri Lanka", start: "2027-02-01", end: "2027-02-02", budgetLine: { code: "GA_BOARD", name: "G&A: Board meeting travel" } } as unknown as Engagement;
-    expect(formOf(e).budgetLineCode).toBe("GA_BOARD");
-    expect(formOf({ ...e, budgetLine: undefined }).budgetLineCode).toBe("");
+    expect(formOf(e)).not.toHaveProperty("budgetLineCode");
   });
 });

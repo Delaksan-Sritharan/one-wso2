@@ -21,11 +21,11 @@ import { useBudgetApprovals } from "../api/budgetApi";
 import { useEngagementAccess } from "../api/useEngagementUserInfo";
 import { engagementPaths } from "../engagementPaths";
 
-/** The Dashboard shortcut for an owner of a budget line: how many travel requests wait for their approval, and a way to them. */
+/** The Dashboard shortcut for an owner of a budget line: how many allocations wait for their budget decision, and a way to them. */
 export default function BudgetApprovalNotice(): JSX.Element | null {
   const { budgetApprovals } = useEngagementAccess();
   const waiting = useBudgetApprovals({ limit: 1 }, budgetApprovals);
-  const n = waiting.data?.total ?? 0;
+  const n = (waiting.data?.total ?? 0) + (waiting.data?.legacyTrips.length ?? 0);
   if (!budgetApprovals || n === 0) return null;
   return (
     <Alert
@@ -37,7 +37,7 @@ export default function BudgetApprovalNotice(): JSX.Element | null {
         </Button>
       }
     >
-      {`${n} ${n === 1 ? "trip is" : "trips are"} waiting for your budget approval.`}
+      {`${n} ${n === 1 ? "allocation is" : "allocations are"} waiting for your budget approval.`}
     </Alert>
   );
 }

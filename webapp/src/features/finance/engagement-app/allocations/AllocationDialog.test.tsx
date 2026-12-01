@@ -22,12 +22,12 @@ vi.mock("../api/useEngagementMutations", () => ({
   useIdempotencyKey: () => ({ key: "k", renew: vi.fn() }),
 }));
 vi.mock("../api/useEngagementUserInfo", () => ({ useEngagementAccess: () => ({ budgetPreview: true }) }));
-vi.mock("@context/notifications/NotificationsContext", () => ({ useNotifications: () => ({ showSuccess: vi.fn() }) }));
+const showSuccess = vi.fn();
+vi.mock("@context/notifications/NotificationsContext", () => ({ useNotifications: () => ({ showSuccess }) }));
 const prefetch = vi.fn();
 vi.mock("../api/budgetApi", () => ({ useBudgetPreview: (...args: unknown[]) => prefetch(...args) }));
 vi.mock("../budgets/BudgetPreviewCard", () => ({
-  default: ({ onChange, readOnly }: { onChange: (id: number | null) => void; readOnly?: boolean }) =>
-    readOnly ? <p>Read-only budget</p> : <button type="button" onClick={() => onChange(7)}>Pick line 7</button>,
+  default: ({ creates }: { creates?: boolean }) => <p>{creates ? "Budget card, trip created" : "Budget card, no trip yet"}</p>,
 }));
 
 import { fireEvent, render, screen, within } from "@testing-library/react";
@@ -43,40 +43,47 @@ const chooseTravel = (value: string) => {
   fireEvent.click(within(screen.getByRole("listbox")).getByText(value));
 };
 
-beforeEach(() => state.mutate.mockClear());
+beforeEach(() => {
+  state.mutate.mockReset();
+  showSuccess.mockClear();
+});
 
 describe("AllocationDialog travel budget", () => {
-  it("shows the card and sends the chosen line when a travel request will be raised", () => {
+  it("shows the read-only card when a travel request will be raised, and sends no budget line", () => {
     draw();
     chooseTravel("Yes");
-    fireEvent.click(screen.getByText("Pick line 7"));
+    expect(screen.getByText("Budget card, trip created")).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: /Budget Line/ })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Add Allocation" }));
-    expect(state.mutate.mock.calls[0][0].body.budgetLineId).toBe(7);
+    expect(state.mutate.mock.calls[0][0].body).not.toHaveProperty("budgetLineId");
   });
 
-  it("sends no line and shows no card when travel is not required", () => {
+  it("shows no card when travel is not required", () => {
     draw();
     chooseTravel("No");
-    expect(screen.queryByText("Pick line 7")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Add Allocation" }));
-    expect(state.mutate.mock.calls[0][0].body.budgetLineId).toBeUndefined();
+    expect(screen.queryByText(/Budget card/)).not.toBeInTheDocument();
   });
 
   it("loads the budget before travel is chosen but shows it only for travel", () => {
     draw();
-    expect(screen.queryByText("Read-only budget")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Budget card/)).not.toBeInTheDocument();
     expect(prefetch).toHaveBeenLastCalledWith(expect.objectContaining({ engagementId: "1" }), true);
     chooseTravel("No");
     expect(prefetch).toHaveBeenLastCalledWith(expect.anything(), false);
   });
 
-  it("shows a read-only budget for a tentative allocation, and sends no line", () => {
+  it("tells the card that a tentative allocation creates no trip", () => {
     draw();
     chooseTravel("Yes");
-    fireEvent.click(screen.getByText("Pick line 7"));
     fireEvent.click(screen.getByRole("checkbox", { name: "Tentative Allocation" }));
-    expect(screen.getByText("Read-only budget")).toBeInTheDocument();
+    expect(screen.getByText("Budget card, no trip yet")).toBeInTheDocument();
+  });
+
+  it("adds where the budget decision stands to the success message when the trip is held back", () => {
+    state.mutate.mockImplementation((_v, o: { onSuccess: (b: unknown) => void }) => o.onSuccess({ state: "PendingApproval", message: "Waiting for budget approval" }));
+    draw();
+    chooseTravel("Yes");
     fireEvent.click(screen.getByRole("button", { name: "Add Allocation" }));
-    expect(state.mutate.mock.calls[0][0].body.budgetLineId).toBeUndefined();
+    expect(showSuccess).toHaveBeenCalledWith("Allocation added successfully. Waiting for budget approval");
   });
 });

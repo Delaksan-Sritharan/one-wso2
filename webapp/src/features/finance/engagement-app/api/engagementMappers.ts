@@ -223,10 +223,8 @@ export function allocation(a: W.WAllocationWithEngagement, parent?: V.Engagement
     travelRequired: a.travelRequired ? "Yes" : "No",
     travelRequest: a.travelRequest?.canOpen ? a.travelRequest.jobNumber : undefined,
     travelRaised: Boolean(a.travelRequest && !a.travelRequest.canOpen),
-    budget:
-      a.travelRequest && (a.travelRequest.budgetApproval || a.travelRequest.canChooseBudgetLine)
-        ? { jobNumber: a.travelRequest.jobNumber, approval: a.travelRequest.budgetApproval, canChooseLine: Boolean(a.travelRequest.canChooseBudgetLine) }
-        : undefined,
+    tripApproval: a.travelRequest?.budgetApproval,
+    budget: allocationBudget(a.budget),
     status: canon(a.clearanceStatus ?? "Tentative", ALLOCATION_STATUSES),
     comment: opt(a.comment),
     canChangeStatus: a.actions?.changeStatus,
@@ -339,14 +337,18 @@ export function travelSummary(t: W.WTravelRequestSummary): V.TravelRequestSummar
   };
 }
 
+const HELD: ReadonlySet<string> = new Set<V.BudgetState>(["NoLine", "PendingApproval", "PendingLeadership", "Rejected"]);
+
+/** The budget decision of an allocation that has no trip yet, undefined for any other state (the trip carries its own budget). */
+export const allocationBudget = (b: W.WAllocationBudget | null | undefined): V.AllocationBudget | undefined =>
+  b && HELD.has(b.state)
+    ? { state: b.state as V.BudgetState, message: b.message || "", line: b.line ?? undefined, reason: b.approval?.reason || undefined }
+    : undefined;
+
 export const tripBudget = (t: W.WTripBudget): V.TripBudget => ({
   jobNumber: t.jobNumber,
   year: t.year ?? undefined,
   line: t.line ?? undefined,
-  suggested: t.suggested ?? undefined,
-  source: t.source ?? "NONE",
-  needsLine: t.needsLine,
-  canEdit: t.canEdit,
   approval: t.approval
     ? { status: t.approval.status, reason: t.approval.reason || undefined, decidedBy: t.approval.decidedBy || undefined, decidedAt: t.approval.decidedAt || undefined }
     : undefined,

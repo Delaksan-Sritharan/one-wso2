@@ -25,6 +25,7 @@ import { FactsGrid } from "../components/Facts";
 import { statusCreatesTrip } from "../model/allocationForm";
 import { fmtDate } from "../model/format";
 import BudgetPreviewCard from "../budgets/BudgetPreviewCard";
+import { withBudgetNote } from "../budgets/budgetFormat";
 import { nextAllocationStatuses } from "../model/statuses";
 
 /** The legacy Update Allocation Status popup: the allocation's facts, the Allocation Status choices the legacy list offered from its current status (no pre-selection), and the comment (255). */
@@ -36,7 +37,6 @@ export default function AllocationStatusDialog({ allocation, onClose }: { alloca
   const save = useSetAllocationStatus();
   const notify = useNotifications();
   const { budgetPreview } = useEngagementAccess();
-  const [budgetLine, setBudgetLine] = useState<number | null>(null);
   const a = allocation;
   const trip = budgetPreview && status !== "" && statusCreatesTrip(a, status);
   return (
@@ -53,10 +53,10 @@ export default function AllocationStatusDialog({ allocation, onClose }: { alloca
         if (!status) return;
         setError(undefined);
         save.mutate(
-          { id: a.id, status, comment, budgetLineId: trip && budgetLine !== null ? budgetLine : undefined },
+          { id: a.id, status, comment },
           {
-            onSuccess: () => {
-              notify.showSuccess("Allocation status updated successfully");
+            onSuccess: (budget) => {
+              notify.showSuccess(withBudgetNote("Allocation status updated successfully", budget));
               onClose();
             },
             onError: setError,
@@ -95,7 +95,7 @@ export default function AllocationStatusDialog({ allocation, onClose }: { alloca
         </TextField>
         {trip ? (
           <Box sx={{ display: "grid" }}>
-            <BudgetPreviewCard engagementId={a.engagement.id} travellerEmail={a.consultant.email} startDate={a.start} endDate={a.end} value={budgetLine} onChange={setBudgetLine} action="confirm" />
+            <BudgetPreviewCard engagementId={a.engagement.id} travellerEmail={a.consultant.email} startDate={a.start} endDate={a.end} action="confirm" />
           </Box>
         ) : null}
         <TextField

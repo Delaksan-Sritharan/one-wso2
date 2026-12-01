@@ -16,22 +16,47 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const state = vi.hoisted(() => ({ decide: vi.fn(), calls: [] as object[], items: [] as object[] }));
-vi.mock("../api/budgetApi", () => ({
+const state = vi.hoisted(() => ({
+  decide: vi.fn(),
+  invalidate: vi.fn(),
+  calls: [] as object[],
+  items: [] as object[],
+  legacy: [] as object[],
+  leadership: false,
+  error: false,
+  pending: false,
+}));
+vi.mock("../api/budgetApi", async (orig) => ({
+  ...(await orig<typeof import("../api/budgetApi")>()),
   useBudgetApprovals: (params: object) => {
     state.calls.push(params);
-    return { data: { items: state.items, total: state.items.length, approver: true }, isPending: false, isPlaceholderData: false, isError: false };
+    return {
+      data: state.pending || state.error ? undefined : { items: state.items, total: state.items.length, approver: true, leadership: state.leadership, legacyTrips: state.legacy },
+      isPending: state.pending,
+      isPlaceholderData: false,
+      isError: state.error,
+      isFetching: false,
+      error: new Error("Server said no"),
+      refetch: vi.fn(),
+    };
   },
   useDecideBudgetApproval: () => ({ mutate: state.decide, isPending: false }),
 }));
+vi.mock("@tanstack/react-query", async (orig) => ({ ...(await orig<typeof import("@tanstack/react-query")>()), useQueryClient: () => ({ invalidateQueries: state.invalidate }) }));
+vi.mock("../api/engagementBasis", () => ({ useEngagementBasis: () => ({ key: (...p: unknown[]) => ["engagement-app", ...p] }) }));
 vi.mock("@context/notifications/NotificationsContext", () => ({ useNotifications: () => ({ showSuccess: vi.fn(), showError: vi.fn() }) }));
 
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
+import { HttpError } from "@api/http";
 import BudgetApprovalsList from "./BudgetApprovalsList";
 
-const trip = (over: object = {}) => ({
-  jobNumber: "TRV-2027-01-0042",
+const breakdown = { lineBudgetUsd: 10000, spentUsd: 6000, upcomingUsd: 3000, awaitingApprovalUsd: 1500, leftUsd: 1950, typicalCostUsd: 2800, overBudget: false, overByUsd: 0 };
+
+const alloc = (over: object = {}) => ({
+  allocationId: "1234",
+  stage: "OWNER",
+  jobNumber: undefined,
   travellerEmail: "a@example.com",
   travellerName: "Tess Traveller",
   country: "Germany",
@@ -43,6 +68,7 @@ const trip = (over: object = {}) => ({
   leftUsd: 1950,
   typicalCostUsd: 2800,
   allocatorName: "Alex Allocator",
+  breakdown,
   approval: { status: "Pending" },
   canDecide: true,
   ...over,
@@ -55,43 +81,150 @@ const draw = (url = "/approvals/travel-budgets") =>
     </MemoryRouter>,
   );
 
-const rowAction = (label: string) => {
-  const tr = screen.getByText("Tess Traveller").closest("tr") as HTMLElement;
+const rowAction = (name: string, label: string) => {
+  const tr = screen.getByText(name).closest("tr") as HTMLElement;
   fireEvent.click(within(tr).getByRole("button", { name: /actions|more/i }));
   fireEvent.click(screen.getByRole("menuitem", { name: label }));
 };
 
 beforeEach(() => {
   state.decide.mockReset();
+  state.invalidate.mockReset();
   state.calls.length = 0;
-  state.items = [trip()];
+  state.items = [alloc()];
+  state.legacy = [];
+  state.leadership = false;
+  state.error = false;
+  state.pending = false;
 });
 
-describe("BudgetApprovalsList", () => {
-  it("lists what an owner needs to decide: traveller, trip, line, allocator, typical cost and what is left", () => {
+describe("BudgetApprovalsList, pending", () => {
+  it("lists what an approver needs to decide, with no job number until the trip exists", () => {
     draw();
-    for (const text of ["TRV-2027-01-0042", "Tess Traveller", "Germany", "Sales: EU", "Pre-Sale Engagement", "Acme", "Alex Allocator", "USD 2,800", "USD 1,950", "Awaiting Budget Approval"])
+    for (const text of ["#1234", "Not created yet", "Tess Traveller", "Germany", "Sales: EU", "Pre-Sale Engagement", "Acme", "Alex Allocator", "USD 2,800", "USD 1,950", "Awaiting Budget Approval"])
       expect(screen.getByText(text)).toBeInTheDocument();
     expect(state.calls[0]).toMatchObject({ status: "pending" });
   });
 
-  it("approves after one click on Approve and confirmation", () => {
+  it("shows the breakdown, then approves after one click on the row and one in the dialog, sending no figures", () => {
     draw();
     fireEvent.click(screen.getByRole("button", { name: "Approve" })); // the primary action sits on the row
-    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Approve" }));
-    expect(state.decide.mock.calls[0][0]).toEqual({ jobNumber: "TRV-2027-01-0042", decision: "Approved", reason: undefined });
+    const dialog = screen.getByRole("dialog");
+    for (const text of ["USD 10,000", "USD 6,000", "USD 3,000", "USD 1,500", "USD 1,950", "USD 2,800"]) expect(within(dialog).getByText(text)).toBeInTheDocument();
+    for (const label of ["Line Budget", "Spent", "Upcoming Trips", "Awaiting Approval", "Left", "This Trip, Typically"]) expect(within(dialog).getByText(label)).toBeInTheDocument();
+    expect(within(dialog).queryByText(/nothing left/)).not.toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Approve" }));
+    expect(state.decide.mock.calls[0][0]).toEqual({ item: expect.objectContaining({ allocationId: "1234" }), decision: "Approved", reason: undefined });
   });
 
-  it("rejects with an optional reason", () => {
+  it("says leadership approval will be needed when the line has nothing left", () => {
+    state.items = [alloc({ breakdown: { ...breakdown, leftUsd: 0, overBudget: true } })];
     draw();
-    rowAction("Reject");
-    fireEvent.change(screen.getByLabelText(/Reason/), { target: { value: "Over budget" } });
-    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Reject" }));
-    expect(state.decide.mock.calls[0][0]).toEqual({ jobNumber: "TRV-2027-01-0042", decision: "Rejected", reason: "Over budget" });
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("This line has nothing left. If you approve, leadership approves too before the travel request is created.");
   });
 
-  it("offers no action on a trip the person cannot decide, and shows the reason of a rejection", () => {
-    state.items = [trip({ canDecide: false, approval: { status: "Rejected", reason: "Over budget" } })];
+  it("will not reject without a reason, then rejects with it", () => {
+    draw();
+    rowAction("Tess Traveller", "Reject");
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Reject" }));
+    expect(state.decide).not.toHaveBeenCalled();
+    expect(dialog).toHaveTextContent("Add a reason.");
+    fireEvent.change(screen.getByLabelText(/Reason/), { target: { value: "Over budget" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Reject" }));
+    expect(state.decide.mock.calls[0][0]).toMatchObject({ decision: "Rejected", reason: "Over budget" });
+  });
+
+  it("offers no action on what the person cannot decide", () => {
+    state.items = [alloc({ canDecide: false })];
+    draw();
+    expect(screen.queryByRole("button", { name: /actions|more|Approve/i })).not.toBeInTheDocument();
+  });
+
+  it("opens the decision of the allocation in ?allocation= (the link in the email), with Reject beside Approve", () => {
+    draw("/approvals/travel-budgets?allocation=1234");
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("Approve Budget");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Reject" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("Reject Budget");
+    expect(screen.getByLabelText(/Reason/)).toBeInTheDocument();
+  });
+
+  it("says when the linked allocation is not waiting any more", () => {
+    draw("/approvals/travel-budgets?allocation=999");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByText("Allocation 999 is not waiting for your decision on this page. It may be decided already.")).toBeInTheDocument();
+  });
+
+  it("shows the server's message on a 409 and refreshes the list, and sends nothing more", () => {
+    state.decide.mockImplementation((_v, o: { onError: (e: unknown) => void }) => o.onError(new HttpError("/x", 409, JSON.stringify({ message: "This allocation was decided already." }))));
+    draw();
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Approve" }));
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("This allocation was decided already.");
+    expect(state.invalidate).toHaveBeenCalledWith({ queryKey: ["engagement-app", "budgets", "approvals"] });
+    expect(within(dialog).getByRole("button", { name: "Approve" })).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "Close" })).toBeInTheDocument();
+  });
+
+  it("shows a loading state, a failed state with a retry, and an empty state", () => {
+    state.pending = true;
+    const { unmount } = draw();
+    expect(screen.queryByText("Nothing Waiting for Budget Approval")).not.toBeInTheDocument();
+    unmount();
+    state.pending = false;
+    state.error = true;
+    const second = draw();
+    expect(screen.getByText(/the budget approvals/i)).toBeInTheDocument();
+    second.unmount();
+    state.error = false;
+    state.items = [];
+    draw();
+    expect(screen.getByText("Nothing Waiting for Budget Approval")).toBeInTheDocument();
+  });
+});
+
+describe("BudgetApprovalsList, leadership and earlier trips", () => {
+  it("shows a leadership section only to a leadership approver", () => {
+    state.items = [alloc(), alloc({ allocationId: "5678", stage: "LEADERSHIP", travellerName: "Lena Leader", approval: { status: "PendingLeadership" } })];
+    const { unmount } = draw();
+    expect(screen.queryByText("Leadership approval")).not.toBeInTheDocument();
+    unmount();
+    state.leadership = true;
+    draw();
+    expect(screen.getByText("Budget owner approval")).toBeInTheDocument();
+    expect(screen.getByText("Leadership approval")).toBeInTheDocument();
+    const leadership = screen.getByRole("table", { name: "Allocations waiting for leadership approval" });
+    expect(within(leadership).getByText("Lena Leader")).toBeInTheDocument();
+    expect(within(leadership).getByText("Awaiting Leadership Approval")).toBeInTheDocument();
+    expect(within(screen.getByRole("table", { name: "Allocations waiting for budget owner approval" })).queryByText("Lena Leader")).not.toBeInTheDocument();
+  });
+
+  it("decides a leadership item at its own stage, with the owner's approval stated", () => {
+    state.leadership = true;
+    state.items = [alloc({ allocationId: "5678", stage: "LEADERSHIP", breakdown: { ...breakdown, leftUsd: 0, overBudget: true }, approval: { status: "PendingLeadership" } })];
+    draw();
+    fireEvent.click(within(screen.getByRole("table", { name: "Allocations waiting for leadership approval" })).getByRole("button", { name: "Approve" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("leadership approval is needed. The budget owner has approved.");
+  });
+
+  it("lists pre-existing trips under their own heading and decides them by job number", () => {
+    state.items = [];
+    state.legacy = [alloc({ allocationId: "", jobNumber: "TRV-2027-01-0042", breakdown: undefined })];
+    draw();
+    expect(screen.getByText("Earlier travel requests")).toBeInTheDocument();
+    expect(screen.getByText("TRV-2027-01-0042")).toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole("table", { name: "Earlier travel requests waiting for budget approval" })).getByRole("button", { name: "Approve" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Approve" }));
+    expect(state.decide.mock.calls[0][0].item).toMatchObject({ allocationId: "", jobNumber: "TRV-2027-01-0042" });
+  });
+});
+
+describe("BudgetApprovalsList, decided", () => {
+  it("shows the decided ones with their reason, and no actions", () => {
+    state.items = [alloc({ canDecide: false, approval: { status: "Rejected", reason: "Over budget" } })];
     draw("/approvals/travel-budgets?status=decided");
     expect(state.calls[0]).toMatchObject({ status: "decided" });
     expect(screen.getByText("Budget Rejected")).toBeInTheDocument();
@@ -99,14 +232,9 @@ describe("BudgetApprovalsList", () => {
     expect(screen.queryByRole("button", { name: /actions|more/i })).not.toBeInTheDocument();
   });
 
-  it("opens the decision of the trip in ?job= (the link in the email)", () => {
-    draw("/approvals/travel-budgets?job=TRV-2027-01-0042");
-    expect(screen.getByRole("dialog")).toHaveTextContent("Approve Travel Request");
-  });
-
-  it("says when nothing waits", () => {
+  it("says when nothing was decided", () => {
     state.items = [];
-    draw();
-    expect(screen.getByText("Nothing Waiting for Budget Approval")).toBeInTheDocument();
+    draw("/approvals/travel-budgets?status=decided");
+    expect(screen.getByText("No Decisions Yet")).toBeInTheDocument();
   });
 });

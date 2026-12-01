@@ -220,7 +220,7 @@ function BudgetLineDialog({ line, year: shown, lines, onClose }: { line?: Budget
             label="Approval required"
           />
           <FormHelperText>
-            {holders.length === 0 ? "Add an owner to turn approval on." : "Trips on this line wait until any one owner approves. The Travel Team is told once it is approved."}
+            {holders.length === 0 ? "Add an owner to turn approval on." : "Allocations on this line wait until any one owner approves. The travel request is created after that."}
           </FormHelperText>
         </Box>
       </Box>

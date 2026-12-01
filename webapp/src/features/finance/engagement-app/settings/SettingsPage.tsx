@@ -15,8 +15,9 @@
 // under the License.
 
 import { useState, type JSX } from "react";
-import { Navigate } from "react-router";
+import { Navigate, useSearchParams } from "react-router";
 import {
+  Alert,
   Autocomplete,
   Box,
   Button,
@@ -40,8 +41,8 @@ import RoutedTabs from "@components/routed-tabs/RoutedTabs";
 import { useNotifications } from "@context/notifications/NotificationsContext";
 import type { AllocationTypeDef, EngagementTypeId } from "../api/engagementTypes";
 import { isPreviewEnabled } from "@config/previewFeatures";
-import { useAllocationTypeRules, useBudgetLines, useSaveAllocationTypeRule, type AllocationTypeRule, type BudgetLine, type RuleKind } from "../api/budgetApi";
-import { useAllocationTypes, useEngagementTypes, useRoleSettings } from "../api/useEngagementApi";
+import { useAllocationTypeRules, useBudgetLines, type AllocationTypeRule, type BudgetLine, type RuleKind } from "../api/budgetApi";
+import { useAllocations, useAllocationTypes, useEngagementTypes, useRoleSettings } from "../api/useEngagementApi";
 import { useDeleteAllocationType, useIdempotencyKey, useSaveAllocationType, useSaveRolePrivileges } from "../api/useEngagementMutations";
 import { useEngagementAccess } from "../api/useEngagementUserInfo";
 import EaDialog, { ConfirmDialog } from "../components/EaDialog";
@@ -49,8 +50,9 @@ import EaPage from "../components/EaPage";
 import EaTable, { type Column, tableState } from "../components/EaTable";
 import { Empty, Failed, ListCard, SectionTitle } from "../components/ListCard";
 import ListToolbar from "../components/ListToolbar";
-import { RULE_KINDS, ruleText, ruleValue } from "../budgets/budgetFormat";
+import { ruleText } from "../budgets/budgetFormat";
 import BudgetLinesSettings from "./BudgetLinesSettings";
+import LeadershipApproversSettings from "./LeadershipApproversSettings";
 import { Two, Mono } from "../components/StatusChips";
 import { engagementPaths, type SettingsTab } from "../engagementPaths";
 import type { EngagementAccess } from "../model/engagementAccess";
@@ -63,13 +65,14 @@ const LABEL: Record<SettingsTab, string> = {
   "travel-roles": "Travel Roles",
   "allocation-types": "Allocation Types",
   "budget-lines": "Budget Lines",
+  "leadership-approvers": "Leadership Approvers",
 };
 
 const tabsOf = (a: EngagementAccess): SettingsTab[] => [
   ...(a.allocationTypes ? (["allocation-types"] as const) : []),
   ...(a.allocationRoles ? (["allocation-roles"] as const) : []),
   ...(a.travelRoles ? (["travel-roles"] as const) : []),
-  ...(a.budgetAdmin ? (["budget-lines"] as const) : []),
+  ...(a.budgetAdmin ? (["budget-lines", "leadership-approvers"] as const) : []),
 ];
 
 export function SettingsIndex(): JSX.Element {
@@ -92,6 +95,8 @@ export default function SettingsPage({ tab }: { tab: SettingsTab }): JSX.Element
           <RoleSettings key="travel" app="travel" />
         ) : tab === "budget-lines" ? (
           <BudgetLinesSettings />
+        ) : tab === "leadership-approvers" ? (
+          <LeadershipApproversSettings />
         ) : (
           <AllocationTypes />
         )}
@@ -264,6 +269,7 @@ function AllocationTypes(): JSX.Element {
   const types = useAllocationTypes();
   const engagementTypes = useEngagementTypes();
   const budgetsOn = isPreviewEnabled("travelBudgets");
+  const { budgetAdmin } = useEngagementAccess();
   const rules = useAllocationTypeRules(budgetsOn);
   const budgetLines = useBudgetLines(undefined, false, budgetsOn);
   const remove = useDeleteAllocationType();
@@ -271,6 +277,11 @@ function AllocationTypes(): JSX.Element {
   const list = useListView("allocation-types");
   const [editing, setEditing] = useState<AllocationTypeDef | "new" | null>(null);
   const [deleting, setDeleting] = useState<AllocationTypeDef | null>(null);
+  // The email about an allocation that waits for a line links here with `?allocation=`: it names the type to set the line of.
+  const [params] = useSearchParams();
+  const waitingId = budgetsOn ? params.get("allocation") : null;
+  const waiting = useAllocations({ search: waitingId ?? undefined, limit: 5 }, Boolean(waitingId)).data?.items.find((a) => a.id === waitingId);
+  const waitingType = waiting ? (types.data ?? []).find((t) => t.name === waiting.engagement.allocationType && t.engagementTypeId === waiting.engagement.typeId) : undefined;
   const typeFilter = list.filters.engagementType ?? "";
   const budgetFilter = budgetsOn ? (list.filters.budgetLine ?? "") : "";
   const ruleKindOf = (id: string): RuleKind => rules.data?.find((r) => r.allocationTypeId === id)?.ruleKind ?? "NONE";
@@ -319,6 +330,23 @@ function AllocationTypes(): JSX.Element {
           Department, except for Marketing Events. For Marketing Events, the notifications are sent only to the lead of the engagement creator / updater. If Notify To
           Allocations is Yes or not selected, the notifications are sent to the Allocations group email.
       </Typography>
+      {waitingId ? (
+        <Alert
+          severity="info"
+          sx={{ mb: 1.5 }}
+          action={
+            waitingType && budgetAdmin ? (
+              <Button size="small" color="inherit" disabled={rules.isPending || budgetLines.isPending} onClick={() => setEditing(waitingType)}>
+                Set Budget Line
+              </Button>
+            ) : undefined
+          }
+        >
+          {waitingType
+            ? `Allocation ${waitingId} waits for a budget line. Set the budget line of its allocation type, ${waitingType.name}.`
+            : `Allocation ${waitingId} waits for a budget line. Set the budget line of its allocation type below.`}
+        </Alert>
+      ) : null}
       <ListToolbar
         search={list.search}
         placeholder="Search allocation types"
@@ -326,7 +354,7 @@ function AllocationTypes(): JSX.Element {
         filters={[
           { key: "engagementType", label: "Engagement Type", type: "select", options: (engagementTypes.data ?? []).map((t) => [String(t.id), t.name] as const) },
           ...(budgetsOn
-            ? [{ key: "budgetLine", label: "Budget Line", type: "select" as const, options: [["NONE", "Not set"], ["LINE", "A line"], ...RULE_KINDS.filter(([k]) => k !== "NONE")] as (readonly [string, string])[] }]
+            ? [{ key: "budgetLine", label: "Budget Line", type: "select" as const, options: [["NONE", "Not set"], ["LINE", "A line"]] as (readonly [string, string])[] }]
             : []),
         ]}
         applied={list.filters}
@@ -391,16 +419,14 @@ export function AllocationTypeDialog({
   type?: AllocationTypeDef;
   defaultTypeId: EngagementTypeId;
   departments: readonly string[];
-  /** The budget line rule of the type and the lines to pick from, with the feature on. */
+  /** The budget line of the type and the lines to pick from, with the feature on. */
   budget?: { rule?: AllocationTypeRule; lines: readonly BudgetLine[] };
   onClose: () => void;
 }): JSX.Element {
   const engagementTypes = useEngagementTypes();
   const { budgetAdmin } = useEngagementAccess();
-  const saveRule = useSaveAllocationTypeRule();
-  const [rule, setRule] = useState(ruleValue(budget?.rule));
-  // The rule is sent only when the person changed it, so a rule that was not loaded is never overwritten.
-  const [ruleChanged, setRuleChanged] = useState(false);
+  // The type's line, a budget line code. The server requires one while budgets are on, and only a super admin of both apps may set it.
+  const [line, setLine] = useState(budget?.rule?.ruleKind === "LINE" ? (budget.rule.lineCode ?? "") : "");
   const save = useSaveAllocationType();
   const idem = useIdempotencyKey();
   const notify = useNotifications();
@@ -419,11 +445,13 @@ export function AllocationTypeDialog({
     <EaDialog
       title={type ? "Edit Allocation Type" : "Add Allocation Type"}
       confirmLabel={type ? "Save Changes" : "Add Allocation Type"}
-      busy={save.isPending || saveRule.isPending}
+      busy={save.isPending}
       error={error}
       onClose={onClose}
       onConfirm={() => {
         if (!f.engagementTypeId || !f.name.trim() || !f.code.trim()) return setError("Engagement Type, Allocation Type and Default Engagement Code are required.");
+        if (budget && !budgetAdmin && !type) return setError("Only a super admin of both apps can add an allocation type while travel budgets are on.");
+        if (budget && budgetAdmin && !line) return setError("Choose the travel budget line of the allocation type.");
         setError(undefined);
         save.mutate(
           {
@@ -436,17 +464,12 @@ export function AllocationTypeDialog({
             department: f.department.trim().toUpperCase() || undefined,
             notifyToAllocations: (f.notifyToAllocations || undefined) as AllocationTypeDef["notifyToAllocations"],
             color: f.color,
+            budgetLineCode: budget && budgetAdmin ? line : undefined,
           },
           {
-            onSuccess: (saved) => {
-              const done = () => {
-                notify.showSuccess(`Allocation type ${type ? "updated" : "added"} successfully`);
-                onClose();
-              };
-              const id = type?.id ?? String((saved as { id?: number | string } | null)?.id ?? "");
-              if (!budget || !budgetAdmin || !id || !ruleChanged) return done();
-              const line = rule.startsWith("LINE:");
-              saveRule.mutate({ allocationTypeId: id, ruleKind: line ? "LINE" : (rule as RuleKind), lineCode: line ? rule.slice(5) : undefined }, { onSuccess: done, onError: setError });
+            onSuccess: () => {
+              notify.showSuccess(`Allocation type ${type ? "updated" : "added"} successfully`);
+              onClose();
             },
             onError: setError,
           },
@@ -491,28 +514,21 @@ export function AllocationTypeDialog({
         {budget ? (
           <TextField
             select
+            required
             size="small"
             label="Budget Line"
-            value={rule}
+            value={line}
             disabled={!budgetAdmin}
-            onChange={(e) => {
-              setRule(e.target.value);
-              setRuleChanged(true);
-            }}
-            helperText={budgetAdmin ? undefined : "Only a super admin of both apps can change this."}
+            onChange={(e) => setLine(e.target.value)}
+            helperText={budgetAdmin ? "Every allocation of this type uses this line." : "Only a super admin of both apps can set the budget line."}
           >
-            {RULE_KINDS.map(([kind, label]) => (
-              <MenuItem key={kind} value={kind}>
-                {label}
-              </MenuItem>
-            ))}
-            {rule.startsWith("LINE:") && !budget.lines.some((l) => l.status === "Active" && `LINE:${l.code}` === rule) ? (
-              <MenuItem value={rule}>{ruleText(budget.rule, budget.lines)} (Retired)</MenuItem>
+            {line && !budget.lines.some((l) => l.status === "Active" && l.code === line) ? (
+              <MenuItem value={line}>{ruleText(budget.rule, budget.lines)} (Retired)</MenuItem>
             ) : null}
             {budget.lines
               .filter((l) => l.status === "Active")
               .map((l) => (
-                <MenuItem key={l.code} value={`LINE:${l.code}`}>
+                <MenuItem key={l.code} value={l.code}>
                   {l.name}
                 </MenuItem>
               ))}

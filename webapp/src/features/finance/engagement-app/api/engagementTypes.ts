@@ -68,6 +68,8 @@ export interface UserInfo {
   readonly accessRequestEmail?: string;
   /** The person owns an Active travel budget line (sent only while travel budgets are on). */
   readonly budgetOwner?: boolean;
+  /** The person is a leadership approver of travel budgets (sent only while travel budgets are on). */
+  readonly budgetLeadership?: boolean;
 }
 
 /** A list page, the total it was cut from, and the per-tab counts. */
@@ -199,8 +201,10 @@ export interface Allocation {
   readonly travelRequest?: string;
   /** True when a travel request exists that the caller may not open. */
   readonly travelRaised?: boolean;
-  /** The trip's budget approval and whether the caller may choose another line for a Rejected one (Allocate rule). Only with travel budgets on. */
-  readonly budget?: { readonly jobNumber: string; readonly approval?: BudgetApprovalStatus; readonly canChooseLine: boolean };
+  /** The approval of a trip of the first version that still waits on its own record. Only with travel budgets on. */
+  readonly tripApproval?: BudgetApprovalStatus;
+  /** Where the budget decision stands while the trip does not exist yet. Only with travel budgets on. */
+  readonly budget?: AllocationBudget;
   readonly status: AllocationStatus;
   readonly comment?: string;
   readonly canChangeStatus?: boolean;
@@ -285,14 +289,23 @@ export interface TravelRequestSummary {
   readonly actions?: TravelActions;
 }
 
+/** Where an allocation's budget decision stands. The trip is created only after it is approved. */
+export type BudgetState = "NoLine" | "PendingApproval" | "PendingLeadership" | "Rejected";
+
+export interface AllocationBudget {
+  readonly state: BudgetState;
+  /** The server's sentence, such as "Waiting for budget approval". */
+  readonly message: string;
+  /** The line that comes from the allocation type, absent for NoLine. */
+  readonly line?: { readonly lineId: number; readonly name: string };
+  /** Why it was rejected, when the answer carries it. */
+  readonly reason?: string;
+}
+
 export interface TripBudget {
   readonly jobNumber: string;
   readonly year?: number;
   readonly line?: { readonly lineId: number; readonly name: string };
-  readonly suggested?: { readonly lineId: number; readonly name: string };
-  readonly source: "ENGAGEMENT" | "ALLOCATION_TYPE" | "REGION" | "TEAM" | "NONE";
-  readonly needsLine: boolean;
-  readonly canEdit: boolean;
   /** The owners' approval of the trip; absent when the line needs none. */
   readonly approval?: BudgetApproval;
 }

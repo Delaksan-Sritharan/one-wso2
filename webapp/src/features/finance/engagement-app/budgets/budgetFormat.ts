@@ -16,7 +16,8 @@
 
 // How the travel budget screens word money, percentages and where a suggestion came from.
 
-import type { AllocationTypeRule, BudgetLine, RuleKind, SuggestionSource } from "../api/budgetApi";
+import type { AllocationTypeRule, BudgetLine } from "../api/budgetApi";
+import type { AllocationBudget } from "../api/engagementTypes";
 
 /** The Budget filter of the Travel Requests and Allocations lists: [value, label]. */
 export const BUDGET_FILTER: readonly (readonly [string, string])[] = [
@@ -36,31 +37,11 @@ export function usd(amount: number): string {
 /** "39.7%". */
 export const percent = (n: number): string => `${n.toFixed(1)}%`;
 
-const SOURCE: Readonly<Record<SuggestionSource, string>> = {
-  ENGAGEMENT: "Set on the engagement",
-  ALLOCATION_TYPE: "From the allocation type",
-  REGION: "From the customer's region",
-  TEAM: "From the traveller's team",
-  NONE: "",
-};
-
-/** Where the line came from. Unless `short`, it adds that the person can pick another line. */
-export const sourceText = (source: SuggestionSource, short = false): string =>
-  short || source === "NONE" ? SOURCE[source] : `${SOURCE[source]}. You can choose a different line${source === "ENGAGEMENT" ? " for this trip" : ""}.`;
-
-/** The ways an allocation type can pick a budget line, besides one fixed line. */
-export const RULE_KINDS: readonly (readonly [Exclude<RuleKind, "LINE">, string])[] = [
-  ["REGION", "By engagement region"],
-  ["TEAM", "By traveller's team"],
-  ["ENGAGEMENT", "Set on the engagement"],
-  ["NONE", "None"],
-];
-
-/** What an allocation type's rule says: the line name, or how the line is found. */
+/** What an allocation type's rule says: the name of its line, or Not set. */
 export function ruleText(rule: AllocationTypeRule | undefined, lines: readonly BudgetLine[] | undefined): string {
-  if (rule?.ruleKind === "LINE") return lines?.find((l) => l.code === rule.lineCode)?.name ?? rule.lineCode ?? "None";
-  return RULE_KINDS.find(([k]) => k === rule?.ruleKind)?.[1] ?? "None";
+  if (rule?.ruleKind !== "LINE") return "Not set";
+  return lines?.find((l) => l.code === rule.lineCode)?.name ?? rule.lineCode ?? "Not set";
 }
 
-/** A rule as one select value: its kind, or `LINE:<code>`. */
-export const ruleValue = (rule: AllocationTypeRule | undefined): string => (rule?.ruleKind === "LINE" ? `LINE:${rule.lineCode ?? ""}` : (rule?.ruleKind ?? "NONE"));
+/** A success message with where the budget decision stands, when the allocation's travel request is held back ("Allocation added successfully. Waiting for budget approval"). */
+export const withBudgetNote = (message: string, budget?: Pick<AllocationBudget, "message">): string => (budget?.message ? `${message}. ${budget.message}` : message);

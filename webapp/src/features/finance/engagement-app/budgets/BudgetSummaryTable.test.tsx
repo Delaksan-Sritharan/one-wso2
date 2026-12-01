@@ -23,7 +23,7 @@ import { render, screen } from "@testing-library/react";
 import type { BudgetSummary } from "../api/budgetApi";
 import BudgetSummaryTable from "./BudgetSummaryTable";
 
-const fig = { budgetUsd: 1000, spentUsd: 400, committedUsd: 800, leftUsd: -200, usedPercent: 120 };
+const fig = { budgetUsd: 1000, spentUsd: 400, committedUsd: 800, leftUsd: -200, usedPercent: 120, awaitingApprovalUsd: 0, awaitingApprovalCount: 0 };
 const summary: BudgetSummary = {
   year: 2027,
   years: [],
@@ -32,7 +32,6 @@ const summary: BudgetSummary = {
   lines: [{ ...fig, lineId: 7, functionName: "Sales", name: "EU", holderEmails: ["r@example.com"], approvalRequired: true, status: "Active", trips: 3, openTripsWithoutCost: 1 }],
   totals: { ...fig, budgetUsd: 3200000, leftUsd: 5 },
   unassigned: { spentUsd: 4120.55, tripsWithoutLine: 1, noTripSpendUsd: 0 },
-  needsLineCount: 1,
   unconverted: { count: 0, currencies: [] },
 };
 
@@ -45,6 +44,17 @@ describe("BudgetSummaryTable", () => {
     expect(screen.getByText("1 travel request")).toBeInTheDocument();
     expect(screen.getByText("Total")).toBeInTheDocument();
     expect(screen.getByText("3,200,000.00")).toBeInTheDocument();
+  });
+
+  it("shows what awaits approval, as an amount and a count, beside Left", () => {
+    const s = { ...summary, lines: [{ ...summary.lines[0], awaitingApprovalUsd: 2500, awaitingApprovalCount: 2 }], totals: { ...summary.totals, awaitingApprovalUsd: 2500, awaitingApprovalCount: 2 } };
+    render(<BudgetSummaryTable summary={s} />);
+    expect(screen.getByText("Awaiting Approval (USD)")).toBeInTheDocument();
+    expect(screen.getAllByText("2,500.00")).toHaveLength(2);
+    expect(screen.getAllByText("2 allocations").length).toBeGreaterThan(0);
+    expect(screen.getByText("Awaiting approval")).toBeInTheDocument();
+    expect(screen.getByText("USD 2,500 (2 allocations)")).toBeInTheDocument();
+    expect(screen.getByText(/Awaiting approval is not taken off\./)).toBeInTheDocument();
   });
 
   it("shows the summary strip, the Sub Function and Used columns, and sorts by used percent", () => {

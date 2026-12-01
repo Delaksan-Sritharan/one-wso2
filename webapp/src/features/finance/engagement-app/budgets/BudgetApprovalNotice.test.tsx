@@ -17,7 +17,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({ owner: true, total: 3 as number | undefined }));
-vi.mock("../api/budgetApi", () => ({ useBudgetApprovals: () => ({ data: state.total === undefined ? undefined : { total: state.total } }) }));
+vi.mock("../api/budgetApi", () => ({ useBudgetApprovals: () => ({ data: state.total === undefined ? undefined : { total: state.total, legacyTrips: [] } }) }));
 vi.mock("../api/useEngagementUserInfo", () => ({ useEngagementAccess: () => ({ budgetApprovals: state.owner }) }));
 
 import { render, screen } from "@testing-library/react";
@@ -32,18 +32,18 @@ const draw = () =>
   );
 
 describe("BudgetApprovalNotice", () => {
-  it("tells an owner how many trips wait and links to them", () => {
+  it("tells an approver how many allocations wait and links to them", () => {
     state.owner = true;
     state.total = 3;
     draw();
-    expect(screen.getByText("3 trips are waiting for your budget approval.")).toBeInTheDocument();
+    expect(screen.getByText("3 allocations are waiting for your budget approval.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Review" })).toHaveAttribute("href", "/finance/engagement-app/approvals/travel-budgets");
   });
 
-  it("says trip in the singular, and shows nothing for none or for a person who owns no line", () => {
+  it("says allocation in the singular, and shows nothing for none or for a person who owns no line", () => {
     state.total = 1;
     const { unmount } = draw();
-    expect(screen.getByText("1 trip is waiting for your budget approval.")).toBeInTheDocument();
+    expect(screen.getByText("1 allocation is waiting for your budget approval.")).toBeInTheDocument();
     unmount();
     state.total = 0;
     expect(draw().container).toBeEmptyDOMElement();

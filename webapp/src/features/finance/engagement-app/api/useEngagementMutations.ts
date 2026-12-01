@@ -95,8 +95,6 @@ export interface EngagementInput {
   readonly engagementScope?: string;
   readonly comments?: string;
   readonly tentativeDates?: boolean;
-  /** Internal engagements and marketing events: the travel budget line code, or "" to clear it. */
-  readonly budgetLineCode?: string;
 }
 
 const ENGAGEMENT_AFFECTS: readonly Parts[] = [["engagements"], ["approvals"], ["dashboard"]];
@@ -157,23 +155,21 @@ export interface AllocationInput {
   readonly postEngagementEnd?: string;
   /** Confirms trimming or splitting the default allocations a 409 named. */
   readonly trimDefaultAllocations?: boolean;
-  /** The travel budget line chosen in the preview card. Sent only when the allocation creates a travel request. */
-  readonly budgetLineId?: number;
 }
 
 const ALLOCATION_AFFECTS: readonly Parts[] = [["budgets"], ["engagements"], ["allocations"], ["team-allocations"], ["travel-requests"], ["dashboard"], ["me"]];
 
 export const useCreateAllocation = () =>
   useEngagementMutation(
-    ({ engagementId, body, idempotencyKey }: { engagementId: string; body: AllocationInput; idempotencyKey: string }, token) =>
-      authedPost<unknown>(urls.engagementAllocations(engagementId), token, body, idem(idempotencyKey)),
+    async ({ engagementId, body, idempotencyKey }: { engagementId: string; body: AllocationInput; idempotencyKey: string }, token) =>
+      M.allocationBudget((await authedPost<W.WAllocationCreated>(urls.engagementAllocations(engagementId), token, body, idem(idempotencyKey)))?.budget),
     () => ALLOCATION_AFFECTS,
   );
 
 export const useSetAllocationStatus = () =>
   useEngagementMutation(
-    ({ id, status, comment, budgetLineId }: { id: string; status: ClearanceStatus; comment?: string; budgetLineId?: number }, token) =>
-      authedPatch<unknown>(urls.allocationStatus(id), token, { clearanceStatus: status, comment, budgetLineId }),
+    async ({ id, status, comment }: { id: string; status: ClearanceStatus; comment?: string }, token) =>
+      M.allocationBudget((await authedPatch<W.WAllocationCreated>(urls.allocationStatus(id), token, { clearanceStatus: status, comment }))?.budget),
     () => ALLOCATION_AFFECTS,
   );
 
@@ -353,7 +349,7 @@ export const useSaveTravelDocument = (own: boolean) =>
 
 export const useSaveAllocationType = () =>
   useEngagementMutation(
-    ({ id, idempotencyKey, ...t }: Omit<AllocationTypeDef, "id"> & { id?: string; idempotencyKey?: string }, token) => {
+    ({ id, idempotencyKey, budgetLineCode, ...t }: Omit<AllocationTypeDef, "id"> & { id?: string; idempotencyKey?: string; budgetLineCode?: string }, token) => {
       const body = {
         engagementTypeId: t.engagementTypeId,
         allocationTypeName: t.name,
@@ -362,6 +358,7 @@ export const useSaveAllocationType = () =>
         department: t.department,
         emailToAllocations: t.notifyToAllocations,
         color: t.color,
+        budgetLineCode,
       };
       return id ? authedPut<unknown>(urls.allocationType(id), token, body) : authedPost<unknown>(urls.allocationTypes(), token, body, idem(idempotencyKey));
     },

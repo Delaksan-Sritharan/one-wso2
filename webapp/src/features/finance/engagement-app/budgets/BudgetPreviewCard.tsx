@@ -14,66 +14,49 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useEffect, useMemo, useRef, type JSX } from "react";
+import { type JSX } from "react";
 import { Alert, Box, Skeleton, Typography } from "@wso2/oxygen-ui";
 import { useDebouncedValue } from "@hooks/useDebouncedValue";
 import { useBudgetPreview, type BudgetPreview } from "../api/budgetApi";
 import { utcStamp } from "../dashboard/travelCosts/costFormat";
 import { DelayedSkeleton } from "../components/EaSkeletons";
-import BudgetLinePicker from "./BudgetLinePicker";
 import BudgetMeter, { BudgetLegend } from "./BudgetMeter";
 import { HowLineIsChosen } from "./BudgetHelp";
-import { sourceText, usd } from "./budgetFormat";
+import { usd } from "./budgetFormat";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 const typicalBasis = (t: NonNullable<BudgetPreview["typicalCost"]>, country: string): string =>
   t.basis === "country" ? `Based on ${t.sampleSize} past trips` : t.basis === "global" ? `Based on all countries, few past trips to ${country}` : "No past trips to compare";
 
-/** The travel budget under "Travel Required?": the suggested line, what it has left, a typical trip cost and a picker to change the line. `value` is the chosen line id, null when none or when the budget could not be read. */
+/**
+ * The travel budget under "Travel Required?": the line that comes from the allocation type, what it has left and a typical trip cost. Nothing here can be
+ * changed, because the allocation type decides the line. `creates` is whether saving now creates a travel request (a confirmed allocation), which is when the
+ * budget is decided.
+ */
 export default function BudgetPreviewCard({
   engagementId,
   travellerEmail,
   startDate,
   endDate,
-  value,
-  onChange,
   action = "add",
-  readOnly = false,
-  lineFilter,
-  note,
+  creates = true,
 }: {
   readonly engagementId: string;
   readonly travellerEmail: string;
   readonly startDate: string;
   readonly endDate: string;
-  readonly value: number | null;
-  readonly onChange: (id: number | null) => void;
   /** What the person can still do, as the dialog words it: add the allocation, or confirm it (a status change). */
   readonly action?: "add" | "confirm";
-  /** A tentative allocation: shows the suggested line and its figures, nothing to pick yet. */
-  readonly readOnly?: boolean;
-  /** Offers only the lines it accepts (an allocator after a rejection). */
-  readonly lineFilter?: (lineId: number) => boolean;
-  /** Shown under the picker. */
-  readonly note?: string;
+  /** False for a tentative allocation: no travel request, so no budget decision yet. */
+  readonly creates?: boolean;
 }): JSX.Element {
   const still = action === "confirm" ? "You can still confirm it." : "You can still add the allocation.";
   const dates = useDebouncedValue(`${startDate}|${endDate}`, 300);
   const [start, end] = dates.split("|");
   const ok = (a: string, b: string) => DATE.test(a) && DATE.test(b) && b >= a;
   const preview = useBudgetPreview({ engagementId, travellerEmail, startDate: start, endDate: end }, ok(start, end));
-  const picked = useRef(false);
-  const raw = preview.data;
-  const data = useMemo(() => (raw && lineFilter ? { ...raw, alternatives: raw.alternatives.filter((a) => lineFilter(a.lineId)), suggested: raw.suggested && lineFilter(raw.suggested.lineId) ? raw.suggested : undefined, line: raw.line && lineFilter(raw.line.lineId) ? raw.line : undefined } : raw), [raw, lineFilter]);
-  // A new answer preselects its suggestion until the person picks a line themselves.
-  useEffect(() => {
-    if (readOnly) return;
-    if (preview.isError || !ok(startDate, endDate) || (data && !data.inScope)) onChange(null);
-    else if (data && !picked.current) onChange(data.suggested?.lineId ?? null);
-    else if (data && value !== null && !data.alternatives.some((a) => a.lineId === value)) onChange(null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, preview.isError, startDate, endDate, readOnly]);
+  const data = preview.data;
   const settling = dates !== `${startDate}|${endDate}`;
   return (
     <Box sx={{ gridColumn: "1 / -1", border: 1, borderColor: "divider", borderRadius: 1.5, p: 2 }}>
@@ -99,30 +82,16 @@ export default function BudgetPreviewCard({
           No travel budget applies to trips starting on this date.
         </Typography>
       ) : (
-        <Body
-          p={data}
-          value={readOnly ? (data.suggested?.lineId ?? null) : value}
-          asOf={preview.dataUpdatedAt}
-          still={still}
-          readOnly={readOnly}
-          note={note}
-          onPick={(id) => {
-            picked.current = true;
-            onChange(id);
-          }}
-        />
+        <Body p={data} asOf={preview.dataUpdatedAt} still={still} creates={creates} />
       )}
     </Box>
   );
 }
 
-function Body({ p, value, asOf, still, readOnly, note, onPick }: { p: BudgetPreview; value: number | null; asOf?: number; still: string; readOnly: boolean; note?: string; onPick: (id: number | null) => void }): JSX.Element {
-  const alt = p.alternatives.find((a) => a.lineId === value);
+function Body({ p, asOf, still, creates }: { p: BudgetPreview; asOf?: number; still: string; creates: boolean }): JSX.Element {
   const typical = p.typicalCost;
   const country = p.country || "this country";
-  const name = alt?.name ?? (value !== null && value === p.suggested?.lineId ? p.suggested?.name : undefined);
-  // The suggested line's own figures win, every other line has the same figures on its alternative.
-  const fig = value !== null && value === p.line?.lineId ? p.line : alt;
+  const fig = p.line;
   const tripUsd = typical?.usd;
   const short = fig !== undefined && tripUsd !== undefined && tripUsd > fig.leftUsd;
   const headline = fig
@@ -131,35 +100,34 @@ function Body({ p, value, asOf, still, readOnly, note, onPick }: { p: BudgetPrev
       : `${usd(-fig.leftUsd)} over ${fig.budgetUsd.toLocaleString("en-US")}`
     : undefined;
   const basis = typical ? typicalBasis(typical, country) : undefined;
+  if (p.noLine || !fig)
+    return (
+      <Box sx={{ display: "grid", gap: 1.5 }}>
+        <Alert severity="info">
+          {creates
+            ? "Budget line to be decided. The allocation type has no budget line yet. The allocation is saved without a travel request, and the travel request is created once a budget line is set."
+            : "The allocation type has no budget line yet. When the allocation is confirmed, it waits for one before a travel request is created."}
+        </Alert>
+        <Box><HowLineIsChosen /></Box>
+      </Box>
+    );
   return (
     <Box sx={{ display: "grid", gap: 1.5 }}>
-      {name ? (
-        <Box sx={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "baseline", columnGap: 2 }}>
-          <Typography variant="body2" sx={{ fontWeight: 600 }}>{name}</Typography>
-          <Typography variant="body2" sx={{ fontVariantNumeric: "tabular-nums" }}>{headline ?? ""}</Typography>
-          {readOnly && p.suggested ? <Typography variant="caption" color="text.secondary" sx={{ flexBasis: "100%" }}>{`${sourceText(p.source, true)}. The line is set when the allocation is confirmed.`}</Typography> : null}
-        </Box>
-      ) : null}
-      {readOnly ? (
-        p.suggested ? null : <Alert severity="info">No budget line could be suggested. The line is chosen when the allocation is confirmed.</Alert>
-      ) : (
-        <BudgetLinePicker
-          value={value}
-          lines={p.alternatives.map((a) => ({ id: a.lineId, name: a.name, leftUsd: a.leftUsd }))}
-          onChange={onPick}
-          helperText={note ?? (value !== null && value === p.suggested?.lineId ? sourceText(p.source) : undefined)}
-        />
-      )}
-      {!p.suggested && !readOnly ? (
-        <Alert severity="info">No budget line could be suggested. Choose one, or leave it empty and the travel budget owner will be asked to choose.</Alert>
-      ) : null}
-      {fig ? <BudgetMeter label={name ?? "Travel budget"} budget={fig.budgetUsd} spent={fig.spentUsd} committed={fig.committedUsd} trip={tripUsd} /> : null}
-      {fig || tripUsd !== undefined || basis ? <BudgetLegend spent={fig?.spentUsd} committed={fig?.committedUsd} trip={tripUsd} caption={basis} /> : null}
+      <Box sx={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "baseline", columnGap: 2 }}>
+        <Typography variant="body2" sx={{ fontWeight: 600 }}>{fig.name}</Typography>
+        <Typography variant="body2" sx={{ fontVariantNumeric: "tabular-nums" }}>{headline ?? ""}</Typography>
+        <Typography variant="caption" color="text.secondary" sx={{ flexBasis: "100%" }}>From the allocation type</Typography>
+      </Box>
+      <BudgetMeter label={fig.name} budget={fig.budgetUsd} spent={fig.spentUsd} committed={fig.committedUsd} trip={tripUsd} />
+      <BudgetLegend spent={fig.spentUsd} committed={fig.committedUsd} trip={tripUsd} caption={basis} />
       {asOf ? <Typography sx={{ fontSize: 11.5, color: "text.secondary" }}>As of {utcStamp(new Date(asOf).toISOString())}</Typography> : null}
       <Box><HowLineIsChosen /></Box>
-      {short ? (
-        <Alert severity="warning">{`This line may not cover a typical trip to ${country}. ${still}`}</Alert>
+      {!creates ? (
+        <Alert severity="info">The budget is decided when the allocation is confirmed.</Alert>
+      ) : p.approvalRequired ? (
+        <Alert severity="info">The budget owner approves this trip first. The travel request is created after that.</Alert>
       ) : null}
+      {creates && short ? <Alert severity="warning">{`This line may not cover a typical trip to ${country}. ${still}`}</Alert> : null}
     </Box>
   );
 }

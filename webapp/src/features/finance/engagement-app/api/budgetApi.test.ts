@@ -21,7 +21,7 @@ const get = vi.hoisted(() => vi.fn<(...args: unknown[]) => object>(() => ({})));
 vi.mock("./useEngagementApi", () => ({ useEngagementGet: get }));
 vi.mock("./useEngagementMutations", () => ({ useEngagementMutation: vi.fn() }));
 
-import { budgetLine, budgetLineName, budgetPreview, budgetSummary, useBudgetLines, useBudgetPreview, useBudgetSummary, useNeedsBudgetLine, useAllocationTypeRules } from "./budgetApi";
+import { approvalItem, approvalKey, budgetLine, budgetLineName, budgetPreview, budgetSummary, useAllocationTypeRules, useBudgetApprovals, useBudgetLines, useBudgetPreview, useBudgetSummary, useLeadershipApprovers } from "./budgetApi";
 
 const original = window.config;
 afterEach(() => {
@@ -55,24 +55,81 @@ describe("approval", () => {
 
 describe("mappers", () => {
   it("maps a preview and treats a missing source as none", () => {
-    expect(budgetPreview({ inScope: false })).toEqual({ inScope: false, source: "NONE", alternatives: [], warning: false, ratesPending: false, country: undefined, suggested: undefined, line: undefined, typicalCost: undefined });
+    expect(budgetPreview({ inScope: false })).toEqual({ inScope: false, source: "NONE", approvalRequired: false, noLine: false, warning: false, ratesPending: false, country: undefined, suggested: undefined, line: undefined, typicalCost: undefined });
     const p = budgetPreview({
       inScope: true,
       country: "Germany",
-      source: "REGION",
+      source: "ALLOCATION_TYPE",
+      approvalRequired: true,
       suggested: { lineId: 7, code: "SALES_EU", name: "Sales: EU" },
-      line: { lineId: 7, name: "Sales: EU", holderEmails: ["r@example.com"], budgetUsd: 75000, spentUsd: 21350.1, committedUsd: 8400, leftUsd: 45249.9, usedPercent: 39.7 },
+      line: { lineId: 7, name: "Sales: EU", holderEmails: ["r@example.com"], budgetUsd: 75000, spentUsd: 21350.1, committedUsd: 8400, upcomingUsd: 8000, leftUsd: 45649.9, usedPercent: 39.7 },
       typicalCost: { usd: null, basis: "none", sampleSize: 0 },
       warning: false,
     });
-    expect(p.line?.leftUsd).toBe(45249.9);
+    expect(p.line?.leftUsd).toBe(45649.9);
+    expect(p.line?.committedUsd).toBe(8000);
+    expect(p.approvalRequired).toBe(true);
     expect(p.typicalCost).toEqual({ usd: undefined, basis: "none", sampleSize: 0 });
   });
 
+  it("reads the allocation type with no line as noLine", () => {
+    expect(budgetPreview({ inScope: true, source: "NONE", noLine: true, line: null }).noLine).toBe(true);
+  });
+
   it("keeps the years a summary offers, and none when the backend sends none", () => {
-    const base = { year: 2027, startDate: "2027-01-01", endDate: "2027-12-31", asOf: "", ratesPending: false, expenseAvailable: true, lines: [], totals: { budgetUsd: 0, spentUsd: 0, committedUsd: 0, leftUsd: 0, usedPercent: 0 }, unassigned: { spentUsd: 0, tripsWithoutLine: 0, noTripSpendUsd: 0 }, needsLineCount: 0, unconverted: { count: 0, currencies: [] } };
+    const base = { year: 2027, startDate: "2027-01-01", endDate: "2027-12-31", asOf: "", ratesPending: false, expenseAvailable: true, lines: [], totals: { budgetUsd: 0, spentUsd: 0, committedUsd: 0, leftUsd: 0, usedPercent: 0 }, unassigned: { spentUsd: 0, tripsWithoutLine: 0, noTripSpendUsd: 0 }, unconverted: { count: 0, currencies: [] } };
     expect(budgetSummary(base).years).toEqual([]);
     expect(budgetSummary({ ...base, years: [2026, 2027] }).years).toEqual([2026, 2027]);
+  });
+
+  it("reads Upcoming from upcomingUsd (or the older committedUsd) and Awaiting Approval with its count", () => {
+    const fig = { budgetUsd: 1000, spentUsd: 100, leftUsd: 700, usedPercent: 30 };
+    const line = { lineId: 1, code: "A", functionName: "Sales", name: "EU", status: "Active", trips: 1, openTripsWithoutCost: 0 };
+    const s = budgetSummary({
+      year: 2027,
+      startDate: "",
+      endDate: "",
+      asOf: "",
+      ratesPending: false,
+      expenseAvailable: true,
+      lines: [{ ...fig, ...line, upcomingUsd: 200, committedUsd: 200, awaitingApprovalUsd: 300, awaitingApprovalCount: 2 }, { ...fig, ...line, lineId: 2, committedUsd: 150 }],
+      totals: { ...fig, upcomingUsd: 350, awaitingApprovalUsd: 300, awaitingApprovalCount: 2 },
+      unassigned: { spentUsd: 0, tripsWithoutLine: 0, noTripSpendUsd: 0 },
+      unconverted: { count: 0, currencies: [] },
+    });
+    expect(s.lines[0]).toMatchObject({ committedUsd: 200, awaitingApprovalUsd: 300, awaitingApprovalCount: 2, leftUsd: 700 });
+    expect(s.lines[1]).toMatchObject({ committedUsd: 150, awaitingApprovalUsd: 0, awaitingApprovalCount: 0 });
+    expect(s.totals).toMatchObject({ committedUsd: 350, awaitingApprovalUsd: 300, awaitingApprovalCount: 2 });
+  });
+});
+
+describe("approval items", () => {
+  const wire = {
+    allocationId: "1234",
+    stage: "LEADERSHIP" as const,
+    jobNumber: null,
+    travellerEmail: "t@example.com",
+    travellerName: null,
+    country: "Germany",
+    startDate: "2027-02-01",
+    endDate: "2027-02-05",
+    line: { lineId: 7, name: "Sales: EU" },
+    breakdown: { lineBudgetUsd: 1000, spentUsd: 600, upcomingUsd: 400, awaitingApprovalUsd: 250, leftUsd: 0, typicalCostUsd: null, overBudget: true, overByUsd: 0 },
+    approval: { status: "PendingLeadership" as const },
+    canDecide: true,
+  };
+
+  it("maps an allocation keyed item with its breakdown and no job number yet", () => {
+    const i = approvalItem(wire);
+    expect(i).toMatchObject({ allocationId: "1234", stage: "LEADERSHIP", jobNumber: undefined, travellerName: "t@example.com", lineName: "Sales: EU", canDecide: true });
+    expect(i.breakdown).toEqual({ lineBudgetUsd: 1000, spentUsd: 600, upcomingUsd: 400, awaitingApprovalUsd: 250, leftUsd: 0, typicalCostUsd: undefined, overBudget: true, overByUsd: 0 });
+    expect(approvalKey(i)).toBe("1234");
+  });
+
+  it("keys a trip of the first version by its job number", () => {
+    const i = approvalItem({ ...wire, allocationId: "", stage: undefined, jobNumber: "TRV-1", breakdown: null, leftUsd: 500 });
+    expect(i).toMatchObject({ allocationId: "", stage: "OWNER", jobNumber: "TRV-1", breakdown: undefined, leftUsd: 500 });
+    expect(approvalKey(i)).toBe("TRV-1");
   });
 });
 
@@ -84,10 +141,11 @@ describe("with the preview feature off", () => {
       useBudgetSummary(2027);
       useBudgetLines(2027, true);
       useAllocationTypeRules();
-      useNeedsBudgetLine({ year: 2027 });
+      useBudgetApprovals({ limit: 1 });
+      useLeadershipApprovers();
     });
-    expect(get.mock.calls).toHaveLength(5);
-    expect(get.mock.calls.map((c) => (c[3] as { enabled?: boolean } | undefined)?.enabled)).toEqual([false, false, false, false, false]);
+    expect(get.mock.calls).toHaveLength(6);
+    expect(get.mock.calls.map((c) => (c[3] as { enabled?: boolean } | undefined)?.enabled)).toEqual([false, false, false, false, false, false]);
   });
 
   it("asks once the feature is on", () => {

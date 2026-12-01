@@ -15,7 +15,7 @@
 // under the License.
 
 import type { JSX } from "react";
-import type { BudgetApprovalStatus } from "../api/engagementTypes";
+import type { BudgetApprovalStatus, BudgetState } from "../api/engagementTypes";
 import { Status } from "../components/StatusChips";
 
 const LABEL: Readonly<Record<BudgetApprovalStatus, string>> = { Pending: "Awaiting Budget Approval", Approved: "Budget Approved", Rejected: "Budget Rejected" };
@@ -23,4 +23,16 @@ const LABEL: Readonly<Record<BudgetApprovalStatus, string>> = { Pending: "Awaiti
 /** The owners' approval of a trip, in the words the screens use. */
 export default function ApprovalChip({ status }: { readonly status: BudgetApprovalStatus }): JSX.Element {
   return <Status label={LABEL[status]} tone={status === "Pending" ? "warning" : status === "Approved" ? "success" : "error"} />;
+}
+
+const STATE_LABEL: Readonly<Record<BudgetState, string>> = {
+  NoLine: "Budget Line To Be Decided",
+  PendingApproval: "Awaiting Budget Approval",
+  PendingLeadership: "Awaiting Leadership Approval",
+  Rejected: "Budget Rejected",
+};
+
+/** Where an allocation's budget decision stands while it has no travel request. */
+export function BudgetStateChip({ state }: { readonly state: BudgetState }): JSX.Element {
+  return <Status label={STATE_LABEL[state]} tone={state === "Rejected" ? "error" : state === "NoLine" ? "info" : "warning"} />;
 }

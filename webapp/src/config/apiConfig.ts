@@ -2540,11 +2540,10 @@ export const engagementServiceUrls = {
   budgetLines: (year?: number, includeRetired?: boolean): string => ea("/budgets/lines", { year, includeRetired: includeRetired || undefined }),
   budgetLine: (id: number): string => ea(`/budgets/lines/${id}`),
   budgetRules: ea("/budgets/allocation-type-rules"),
-  budgetRegionRules: ea("/budgets/region-rules"),
-  budgetRule: (allocationTypeId: string): string => ea(`/budgets/allocation-type-rules/${encodeSegment(allocationTypeId)}`),
-  budgetNeedsLine: (params: EngagementQueryParams): string => ea("/budgets/needs-line", params),
-  tripBudgetLine: (job: string): string => ea(`/travel-requests/${encodeSegment(job)}/budget-line`),
   budgetApprovals: (params: EngagementQueryParams): string => ea("/budgets/approvals", params),
+  allocationBudgetApproval: (allocationId: string): string => ea(`/budgets/allocations/${encodeSegment(allocationId)}/approval`),
+  allocationBudgetLine: (allocationId: string): string => ea(`/budgets/allocations/${encodeSegment(allocationId)}/line`),
+  budgetLeadershipApprovers: ea("/budgets/leadership-approvers"),
   tripBudgetApproval: (job: string): string => ea(`/budgets/trips/${encodeSegment(job)}/approval`),
 } as const;
 

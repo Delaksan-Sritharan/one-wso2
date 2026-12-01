@@ -142,7 +142,7 @@ function ApprovalTabs({ segments, count, budgetTab }: { segments: ApprovalSegmen
       tabs={[
         ...(segments.includes("internal") ? [{ segment: "internal", label: "Internal Engagements", ...count?.("internal") }] : []),
         ...(segments.includes("marketing") ? [{ segment: "marketing", label: "Marketing Events", ...count?.("events") }] : []),
-        ...(budgetTab ? [{ segment: "travel-budgets", label: "Travel Budgets", ...countBadge(waiting.data?.total, (n) => `${n} waiting for your budget approval`, waiting.isPending) }] : []),
+        ...(budgetTab ? [{ segment: "travel-budgets", label: "Travel Budgets", ...countBadge(waiting.data ? waiting.data.total + waiting.data.legacyTrips.length : undefined, (n) => `${n} waiting for your budget approval`, waiting.isPending) }] : []),
       ]}
     />
   );
@@ -153,7 +153,7 @@ export function BudgetApprovalsPage(): JSX.Element {
   const access = useEngagementAccess();
   const segments = segmentsOf(access);
   return (
-    <EaPage collapsedSearch title="Approvals" subtitle="Travel requests on your budget lines wait for the approval of any one owner. Travel booking starts once one of you approves.">
+    <EaPage collapsedSearch title="Approvals" subtitle="Allocations on your budget lines wait for the approval of any one owner. The travel request is created once one of you approves.">
       <ListCard>
         <ApprovalTabs segments={segments} budgetTab={access.budgetApprovals} />
         <BudgetApprovalsList />

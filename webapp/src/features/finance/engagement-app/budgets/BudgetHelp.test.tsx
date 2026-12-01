@@ -30,12 +30,13 @@ describe("InfoTip", () => {
 });
 
 describe("HowLineIsChosen", () => {
-  it("opens the five steps and the conversion note", async () => {
+  it("explains that the allocation type decides the line, who can change it, and the conversion note", async () => {
     render(<HowLineIsChosen />);
     await userEvent.click(screen.getByRole("button", { name: "How is the line chosen?" }));
     const dialog = await screen.findByRole("dialog");
     expect(dialog.querySelectorAll("li")).toHaveLength(5);
-    expect(dialog).toHaveTextContent("A line set on the engagement is used for every trip on it.");
+    expect(dialog).toHaveTextContent("The allocation type decides the budget line. Nobody picks one for a single allocation.");
+    expect(dialog).toHaveTextContent("Only a super admin of both apps can set another line.");
     expect(dialog).toHaveTextContent("Costs are converted to USD at NetSuite's rate on the day the trip is allocated.");
   });
 });

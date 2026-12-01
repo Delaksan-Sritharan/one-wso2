@@ -17,7 +17,7 @@
 import type { TripBudget } from "../api/engagementTypes";
 
 /** The helper under a disabled Assign / Change Travel Agent action while the trip has no budget line. */
-export const NO_LINE_HOLD = "Set the budget line first";
+export const NO_LINE_HOLD = "This trip has no budget line yet";
 
 /**
  * Why a Travel Agent cannot be assigned to a trip yet, or undefined when it can: no budget line (the trip is in a budget year), or its budget
@@ -27,6 +27,6 @@ export function assignHold(budget?: Pick<TripBudget, "line" | "approval">): stri
   if (!budget) return undefined;
   if (!budget.line) return NO_LINE_HOLD;
   if (budget.approval?.status === "Pending") return "Waiting for budget approval";
-  if (budget.approval?.status === "Rejected") return "Budget rejected. Choose another line first.";
+  if (budget.approval?.status === "Rejected") return "Budget rejected";
   return undefined;
 }

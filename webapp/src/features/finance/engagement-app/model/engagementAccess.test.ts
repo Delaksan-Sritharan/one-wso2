@@ -180,7 +180,7 @@ describe("travel budgets", () => {
   });
   const flags = (info: UserInfo) => {
     const a = engagementAccess(info);
-    return [a.budgetAdmin, a.travelBudgets, a.setBudgetLine, a.budgetPreview];
+    return [a.budgetAdmin, a.travelBudgets, a.budgetPreview];
   };
   const superAdmin = (allocations: number[], travel: number[]): UserInfo => ({
     email: "jane@example.com",
@@ -190,7 +190,7 @@ describe("travel budgets", () => {
 
   it("is off for everyone while the preview feature is off", () => {
     flag(undefined);
-    expect(flags(superAdmin([6, 16, 23], [1, 4, 5, 6, 29, 35]))).toEqual([false, false, false, false]);
+    expect(flags(superAdmin([6, 16, 23], [1, 4, 5, 6, 29, 35]))).toEqual([false, false, false]);
   });
 
   it("lets a super admin of both apps with both privileges manage budgets", () => {
@@ -200,12 +200,19 @@ describe("travel budgets", () => {
     expect(engagementAccess({ ...superAdmin([23], [29]), travel: { privileges: [29], roles: [] } }).budgetAdmin).toBe(false);
   });
 
-  it("lets the Travel Team and Finance view, and only some of them choose a line", () => {
+  it("lets the Travel Team and Finance view, and nobody but a super admin of both apps manage", () => {
     flag(true);
-    expect(flags(user([], [35]))).toEqual([false, true, false, false]);
-    expect(flags(user([], [5]))).toEqual([false, true, true, false]);
-    expect(flags(user([], [4, 6]))).toEqual([false, false, false, false]);
-    expect(flags(user([], [29]))).toEqual([false, true, true, false]);
+    expect(flags(user([], [35]))).toEqual([false, true, false]);
+    expect(flags(user([], [5]))).toEqual([false, true, false]);
+    expect(flags(user([], [4, 6]))).toEqual([false, false, false]);
+    expect(flags(user([], [29]))).toEqual([false, true, false]);
+  });
+
+  it("shows nothing to a Travel Agent, even one who owns a line or is a super admin", () => {
+    flag(true);
+    const agent: UserInfo = { ...superAdmin([23], [29]), budgetOwner: true, budgetLeadership: true, travel: { privileges: [29, 49], roles: ["app-travel-admin-super"], agency: { id: 1, name: "Agency" } } as UserInfo["travel"] };
+    const a = engagementAccess(agent);
+    expect([a.isAgent, a.budgetAdmin, a.travelBudgets, a.budgetApprovals, a.budgetPreview]).toEqual([true, false, false, false, false]);
   });
 
   it("shows the budget preview to those who allocate or change an allocation status", () => {
@@ -241,6 +248,13 @@ describe("budget owners", () => {
     expect(engagementAccess({ ...employee, budgetOwner: false }).budgetApprovals).toBe(false);
     const admin: UserInfo = { ...employee, budgetOwner: false, allocations: { privileges: [1], roles: ["app-allocations-admin-super"] }, travel: { privileges: [49], roles: ["app-travel-admin-super"] } };
     expect(engagementAccess(admin).budgetApprovals).toBe(true);
+  });
+
+  it("lets a leadership approver reach the approvals without being an owner", () => {
+    on(true);
+    const a = engagementAccess({ ...employee, budgetOwner: false, budgetLeadership: true });
+    expect(a.budgetApprovals).toBe(true);
+    expect(a.travelBudgets).toBe(false);
   });
 
   it("is off with the preview feature off", () => {

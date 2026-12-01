@@ -15,56 +15,146 @@
 // under the License.
 
 import { useState, type JSX } from "react";
-import { TextField, Typography } from "@wso2/oxygen-ui";
+import { Alert, Button, Stack, TextField, Typography } from "@wso2/oxygen-ui";
+import { useQueryClient } from "@tanstack/react-query";
+import { HttpError } from "@api/http";
 import { useNotifications } from "@context/notifications/NotificationsContext";
 import { useDecideBudgetApproval, type BudgetApprovalItem } from "../api/budgetApi";
+import { useEngagementBasis } from "../api/engagementBasis";
 import EaDialog from "../components/EaDialog";
+import { FactsGrid } from "../components/Facts";
+import { fmtRange } from "../model/format";
+import { usd } from "./budgetFormat";
 
-/** Approve or Reject a trip on a line the person owns. Any one owner decides, once. A rejection can say why. */
+/**
+ * Approve or Reject what waits for the person: the trip, the line's figures at this moment and, when the line has nothing left, that leadership approves too.
+ * Any one owner (or leadership approver) decides, once, and a rejection is final, so it needs a reason. With `review` (a link from an email) the dialog opens
+ * on Approve and offers Reject beside it. The server works out the figures when it records the decision. A 409 (decided already, or the allocation changed)
+ * shows the server's message and refreshes the list.
+ */
 export default function DecideBudgetDialog({
   item,
-  decision,
+  decision: initial,
+  review = false,
   onClose,
 }: {
   readonly item: BudgetApprovalItem;
   readonly decision: "Approved" | "Rejected";
+  readonly review?: boolean;
   readonly onClose: () => void;
 }): JSX.Element {
   const decide = useDecideBudgetApproval();
   const notify = useNotifications();
+  const queryClient = useQueryClient();
+  const { key } = useEngagementBasis();
+  const [decision, setDecision] = useState(initial);
   const [reason, setReason] = useState("");
   const [error, setError] = useState<unknown>();
+  // The server said it was decided already or changed: nothing more can be sent for this row.
+  const [stale, setStale] = useState(false);
   const reject = decision === "Rejected";
+  const leadership = item.stage === "LEADERSHIP";
+  // A trip of the first version: it exists already and has no allocation.
+  const legacy = item.allocationId === "";
+  const b = item.breakdown;
+  const trip = item.jobNumber ? `${item.jobNumber}, ` : "";
   return (
     <EaDialog
-      title={reject ? "Reject Travel Request" : "Approve Travel Request"}
-      subtitle={`${item.jobNumber}, ${item.travellerName} to ${item.country || "the destination"}`}
+      title={reject ? "Reject Budget" : "Approve Budget"}
+      subtitle={`${trip}${item.travellerName} to ${item.country || "the destination"}, ${fmtRange(item.startDate, item.endDate)}`}
       confirmLabel={reject ? "Reject" : "Approve"}
       confirmColor={reject ? "error" : "primary"}
+      confirmDisabled={stale}
+      cancelLabel={stale ? "Close" : "Cancel"}
       busy={decide.isPending}
       error={error}
       onClose={onClose}
-      onConfirm={() =>
+      extraActions={
+        review && !stale ? (
+          <Button color={reject ? "inherit" : "error"} onClick={() => setDecision(reject ? "Approved" : "Rejected")}>
+            {reject ? "Back to Approve" : "Reject"}
+          </Button>
+        ) : undefined
+      }
+      onConfirm={() => {
+        if (reject && !reason.trim()) return setError("Add a reason. The allocator and the Travel Team are told why.");
+        setError(undefined);
         decide.mutate(
-          { jobNumber: item.jobNumber, decision, reason: reject ? reason : undefined },
+          { item, decision, reason: reject ? reason : undefined },
           {
             onSuccess: () => {
-              notify.showSuccess(reject ? "Travel request rejected" : "Travel request approved");
+              notify.showSuccess(reject ? "Budget rejected" : leadership || !b?.overBudget ? "Budget approved" : "Budget approved. Leadership approval is next");
               onClose();
             },
-            onError: setError,
+            onError: (e) => {
+              setError(e);
+              if (e instanceof HttpError && e.status === 409) {
+                setStale(true);
+                void queryClient.invalidateQueries({ queryKey: key("budgets", "approvals") });
+              }
+            },
           },
-        )
-      }
+        );
+      }}
     >
-      <Typography variant="body2" sx={{ mb: reject ? 2 : 0 }}>
-        {reject
-          ? `The owners of ${item.lineName}, the allocator and the Travel Team are told. The travel request stays, and the allocator can choose another budget line.`
-          : `This counts the trip against ${item.lineName}. The Travel Team can then arrange travel.`}
-      </Typography>
-      {reject ? (
-        <TextField size="small" fullWidth multiline minRows={2} label="Reason (optional)" value={reason} onChange={(e) => setReason(e.target.value)} slotProps={{ htmlInput: { maxLength: 500 } }} />
-      ) : null}
+      <Stack spacing={2}>
+        <FactsGrid
+          columns={3}
+          facts={[
+            { label: "Budget Line", value: item.lineName },
+            { label: "Allocation Type", value: item.allocationType },
+            { label: "Customer", value: item.customerName },
+            { label: "Allocated By", value: item.allocatorName },
+            { label: "Stage", value: leadership ? "Leadership approval" : "Budget owner approval" },
+          ]}
+        />
+        {b ? (
+          <>
+            <FactsGrid
+              columns={3}
+              facts={[
+                { label: "Line Budget", value: usd(b.lineBudgetUsd) },
+                { label: "Spent", value: usd(b.spentUsd) },
+                { label: "Upcoming Trips", value: usd(b.upcomingUsd) },
+                { label: "Awaiting Approval", value: usd(b.awaitingApprovalUsd) },
+                { label: "Left", value: usd(b.leftUsd) },
+                { label: "This Trip, Typically", value: b.typicalCostUsd === undefined ? "No past trips to compare" : usd(b.typicalCostUsd) },
+              ]}
+            />
+            {b.overBudget ? (
+              <Alert severity="warning">
+                {leadership
+                  ? "This line has nothing left, so leadership approval is needed. The budget owner has approved."
+                  : "This line has nothing left. If you approve, leadership approves too before the travel request is created."}
+              </Alert>
+            ) : null}
+          </>
+        ) : legacy && item.leftUsd !== undefined ? (
+          <FactsGrid
+            columns={3}
+            facts={[
+              { label: "Line Left", value: usd(item.leftUsd) },
+              { label: "This Trip, Typically", value: item.typicalCostUsd === undefined ? "No past trips to compare" : usd(item.typicalCostUsd) },
+            ]}
+          />
+        ) : (
+          <Alert severity="info">The line&apos;s figures could not be loaded. You can still decide.</Alert>
+        )}
+        <Typography variant="body2">
+          {legacy
+            ? reject
+              ? "A rejection is final. The travel request stays, and the allocator and the Travel Team are told."
+              : "Approving counts the trip against the line. The Travel Team can then arrange travel."
+            : reject
+              ? "A rejection is final. No travel request is created, and only a super admin of both apps can set another budget line."
+              : !leadership && b?.overBudget
+                ? "Approving asks leadership next. The travel request is created after they approve."
+                : "Approving creates the travel request. The Travel Team is told."}
+        </Typography>
+        {reject ? (
+          <TextField size="small" fullWidth required multiline minRows={2} label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} slotProps={{ htmlInput: { maxLength: 500 } }} />
+        ) : null}
+      </Stack>
     </EaDialog>
   );
 }

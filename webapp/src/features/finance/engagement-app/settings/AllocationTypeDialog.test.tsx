@@ -15,7 +15,7 @@
 // under the License.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const state = vi.hoisted(() => ({ saveType: vi.fn(), saveRule: vi.fn() }));
+const state = vi.hoisted(() => ({ saveType: vi.fn(), admin: true }));
 vi.mock("../api/useEngagementApi", () => ({
   useEngagementTypes: () => ({
     data: [{ id: 3, name: "Customer", kind: "Customer", active: true }],
@@ -25,20 +25,15 @@ vi.mock("../api/useEngagementMutations", () => ({
   useSaveAllocationType: () => ({ mutate: state.saveType, isPending: false }),
   useIdempotencyKey: () => ({ key: "k", renew: vi.fn() }),
 }));
-vi.mock("../api/budgetApi", () => ({
-  useSaveAllocationTypeRule: () => ({
-    mutate: state.saveRule,
-    isPending: false,
-  }),
-}));
 vi.mock("../api/useEngagementUserInfo", () => ({
-  useEngagementAccess: () => ({ budgetAdmin: true }),
+  useEngagementAccess: () => ({ budgetAdmin: state.admin }),
 }));
 vi.mock("@context/notifications/NotificationsContext", () => ({
   useNotifications: () => ({ showSuccess: vi.fn() }),
 }));
 
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import { HttpError } from "@api/http";
 import type { AllocationTypeDef } from "../api/engagementTypes";
 import { AllocationTypeDialog } from "./SettingsPage";
 
@@ -63,62 +58,91 @@ const lines = [
     sortOrder: 1,
   },
 ];
+const withLine = { allocationTypeId: "11", ruleKind: "LINE" as const, lineCode: "SALES_EU" };
 
-const draw = (rule?: {
-  allocationTypeId: string;
-  ruleKind: "LINE" | "REGION" | "NONE";
-  lineCode?: string;
-}) =>
+const draw = (opts: { rule?: { allocationTypeId: string; ruleKind: "LINE" | "NONE"; lineCode?: string }; budgets?: boolean; create?: boolean } = {}) =>
   render(
     <AllocationTypeDialog
-      type={type}
+      type={opts.create ? undefined : type}
       defaultTypeId={3}
       departments={[]}
-      budget={{ rule, lines }}
+      budget={opts.budgets === false ? undefined : { rule: opts.rule, lines }}
       onClose={vi.fn()}
     />,
   );
 
+const confirm = (create = false) => fireEvent.click(screen.getByRole("button", { name: create ? "Add Allocation Type" : "Save Changes" }));
+
+const pickLine = () => {
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: /Budget Line/ }));
+  fireEvent.click(within(screen.getByRole("listbox")).getByText("Sales: EU"));
+};
+
 beforeEach(() => {
-  state.saveType
-    .mockReset()
-    .mockImplementation((_v, o: { onSuccess: (r: unknown) => void }) =>
-      o.onSuccess(null),
-    );
-  state.saveRule.mockReset();
+  state.admin = true;
+  state.saveType.mockReset().mockImplementation((_v, o: { onSuccess: (r: unknown) => void }) => o.onSuccess(null));
 });
 
-describe("AllocationTypeDialog budget rule", () => {
-  it("does not send the rule when it was not changed, so a stored rule is never overwritten", () => {
-    draw({ allocationTypeId: "11", ruleKind: "LINE", lineCode: "SALES_EU" });
-    fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
-    expect(state.saveType).toHaveBeenCalled();
-    expect(state.saveRule).not.toHaveBeenCalled();
+describe("AllocationTypeDialog budget line", () => {
+  it("shows the line the type has, and sends it with the save", () => {
+    draw({ rule: withLine });
+    expect(screen.getByRole("combobox", { name: /Budget Line/ })).toHaveTextContent("Sales: EU");
+    confirm();
+    expect(state.saveType.mock.calls[0][0]).toMatchObject({ id: "11", budgetLineCode: "SALES_EU" });
   });
 
-  it("does not send a rule for a type that has none when it was left alone", () => {
-    draw(undefined);
-    fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
-    expect(state.saveRule).not.toHaveBeenCalled();
+  it("needs a line for a type that has none, and saves nothing until one is chosen", () => {
+    draw({ rule: { allocationTypeId: "11", ruleKind: "NONE" } });
+    confirm();
+    expect(state.saveType).not.toHaveBeenCalled();
+    expect(screen.getByText("Choose the travel budget line of the allocation type.")).toBeInTheDocument();
+    pickLine();
+    confirm();
+    expect(state.saveType.mock.calls[0][0]).toMatchObject({ budgetLineCode: "SALES_EU" });
   });
 
-  it("sends the rule when the person changed it", () => {
-    draw({ allocationTypeId: "11", ruleKind: "NONE" });
-    fireEvent.mouseDown(screen.getByRole("combobox", { name: "Budget Line" }));
-    fireEvent.click(within(screen.getByRole("listbox")).getByText("Sales: EU"));
-    fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
-    expect(state.saveRule.mock.calls[0][0]).toEqual({
-      allocationTypeId: "11",
-      ruleKind: "LINE",
-      lineCode: "SALES_EU",
-    });
+  it("needs a line on create too, and sends the code with the new type", () => {
+    draw({ create: true });
+    fireEvent.change(screen.getByLabelText(/^Allocation Type/), { target: { value: "Workshop" } });
+    fireEvent.change(screen.getByLabelText(/Default Engagement Code/), { target: { value: "WS" } });
+    confirm(true);
+    expect(state.saveType).not.toHaveBeenCalled();
+    expect(screen.getByText("Choose the travel budget line of the allocation type.")).toBeInTheDocument();
+    pickLine();
+    confirm(true);
+    expect(state.saveType.mock.calls[0][0]).toMatchObject({ name: "Workshop", budgetLineCode: "SALES_EU" });
   });
 
-  it("can set the rule back to None on purpose", () => {
-    draw({ allocationTypeId: "11", ruleKind: "REGION" });
-    fireEvent.mouseDown(screen.getByRole("combobox", { name: "Budget Line" }));
-    fireEvent.click(within(screen.getByRole("listbox")).getByText("None"));
-    fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
-    expect(state.saveRule.mock.calls[0][0]).toMatchObject({ ruleKind: "NONE" });
+  it("shows the server's message when it refuses the line", () => {
+    state.saveType.mockImplementation((_v, o: { onError: (e: unknown) => void }) => o.onError(new HttpError("/x", 400, JSON.stringify({ message: "Choose a valid travel budget line." }))));
+    draw({ rule: withLine });
+    confirm();
+    expect(screen.getByText("Choose a valid travel budget line.")).toBeInTheDocument();
+  });
+
+  it("is disabled for anyone but a super admin of both apps, says why, and sends no line on edit", () => {
+    state.admin = false;
+    draw({ rule: withLine });
+    expect(screen.getByRole("combobox", { name: /Budget Line/ })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByText("Only a super admin of both apps can set the budget line.")).toBeInTheDocument();
+    confirm();
+    expect(state.saveType.mock.calls[0][0].budgetLineCode).toBeUndefined();
+  });
+
+  it("will not add a type for anyone but a super admin of both apps while budgets are on", () => {
+    state.admin = false;
+    draw({ create: true, rule: undefined });
+    fireEvent.change(screen.getByLabelText(/^Allocation Type/), { target: { value: "Workshop" } });
+    fireEvent.change(screen.getByLabelText(/Default Engagement Code/), { target: { value: "WS" } });
+    confirm(true);
+    expect(state.saveType).not.toHaveBeenCalled();
+    expect(screen.getByText("Only a super admin of both apps can add an allocation type while travel budgets are on.")).toBeInTheDocument();
+  });
+
+  it("asks for no line and sends none while budgets are off", () => {
+    draw({ budgets: false });
+    expect(screen.queryByRole("combobox", { name: /Budget Line/ })).not.toBeInTheDocument();
+    confirm();
+    expect(state.saveType.mock.calls[0][0].budgetLineCode).toBeUndefined();
   });
 });

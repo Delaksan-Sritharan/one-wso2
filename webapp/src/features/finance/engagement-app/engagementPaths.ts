@@ -35,8 +35,8 @@ export type InvoicesTab =
   | "all-payments";
 export type ReportsTab = "consultant-allocations" | "invoices" | "per-diem-payments";
 export type DocumentsTab = "visas" | "documents";
-export type BudgetsTab = "overview" | "needs-a-line";
-export type SettingsTab = "allocation-roles" | "travel-roles" | "allocation-types" | "budget-lines";
+export type BudgetsTab = "overview";
+export type SettingsTab = "allocation-roles" | "travel-roles" | "allocation-types" | "budget-lines" | "leadership-approvers";
 
 const withQuery = (path: string, query?: Record<string, string | undefined>): string => {
   if (!query) return path;
