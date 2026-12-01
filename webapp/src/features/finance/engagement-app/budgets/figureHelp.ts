@@ -16,12 +16,12 @@
 
 /** What each figure means, shown in the (i) tooltips. */
 export const FIGURE_HELP = {
-  spent: "Costs already processed on this line: invoices and per diem payments pushed to NetSuite, card expenses submitted to NetSuite, and expense claims approved by Finance. Cancelled and on-hold trips are left out.",
+  spent: "Costs already processed on this line: invoices and per diem payments pushed to NetSuite, card expenses submitted to NetSuite, and expense claims that are fully approved. Cancelled and on-hold trips are left out.",
   upcoming: "Approved trips that are not fully processed, at the typical cost of a trip to their country. What is already processed is taken off.",
   awaiting: "Allocations waiting for a budget approval, at their typical cost. They are shown here but not taken off Left.",
   trip: "The typical cost of a trip to this country over the last 24 months. With few past trips, all countries are used.",
   left: "Budget minus spent minus upcoming trips. Trips awaiting approval are not taken off.",
-  budget: "The FY budget for this line, set by Finance.",
+  budget: "The travel budget for the year.",
   used: "Spent plus upcoming trips, as a share of the budget.",
 } as const;
 export type FigureHelp = keyof typeof FIGURE_HELP;
