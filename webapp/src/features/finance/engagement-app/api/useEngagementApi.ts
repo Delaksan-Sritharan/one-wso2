@@ -41,7 +41,7 @@ const FRESH_TIME = MINUTE / 2;
 const PREPARING_POLL_MS = 5000;
 
 /** One GET against the Engagement App Backend, keyed by `parts`, mapped by `select`. */
-function useEngagementGet<TWire, TView>(
+export function useEngagementGet<TWire, TView>(
   parts: readonly unknown[],
   url: string,
   select: (wire: TWire) => TView,

@@ -16,6 +16,8 @@
 
 import type { JSX } from "react";
 import { Navigate, useNavigate } from "react-router";
+import { useBudgetApprovals } from "../api/budgetApi";
+import BudgetApprovalsList from "../budgets/BudgetApprovalsList";
 import RoutedTabs from "@components/routed-tabs/RoutedTabs";
 import type { EngagementSummary } from "../api/engagementTypes";
 import { useApprovals } from "../api/useEngagementApi";
@@ -40,7 +42,7 @@ const segmentsOf = (access: EngagementAccess): ApprovalSegment[] => [
 /** `/approvals`: the first tab this person may open. */
 export function ApprovalsIndex(): JSX.Element {
   const access = useEngagementAccess();
-  return <Navigate to={engagementPaths.approvals(segmentsOf(access)[0] ?? "internal")} replace />;
+  return <Navigate to={engagementPaths.approvals(segmentsOf(access)[0] ?? (access.budgetApprovals ? "travel-budgets" : "internal"))} replace />;
 }
 
 /** The legacy Approve page with its two tabs: the internal engagements and marketing events still in Pending Approval, oldest first. */
@@ -59,7 +61,8 @@ export default function ApprovalsPage({ segment }: { segment: ApprovalSegment })
   const own = (key: "internal" | "events") => key === (mkt ? "events" : "internal") && !list.search;
   const tabTotal = { internal: useApprovals("internal", { limit: 1 }, needCounts && !own("internal")), events: useApprovals("events", { limit: 1 }, needCounts && !own("events")) };
 
-  if (!segments.includes(segment)) return <Navigate to={engagementPaths.approvals(segments[0])} replace />;
+  const budgetTab = access.budgetApprovals;
+  if (!segments.includes(segment)) return <Navigate to={engagementPaths.approvals(segments[0] ?? (budgetTab ? "travel-budgets" : undefined))} replace />;
 
   // The backend searches, pages and keeps the legacy oldest-first order.
   const rows = query.data?.items ?? [];
@@ -96,17 +99,7 @@ export default function ApprovalsPage({ segment }: { segment: ApprovalSegment })
   return (
     <EaPage collapsedSearch title="Approvals" subtitle={`${what} waiting for approval. People can be allocated once they are approved.`}>
       <ListCard>
-        {segments.length > 1 ? (
-          <RoutedTabs
-            basePath={engagementPaths.approvals()}
-            ariaLabel="Approval kinds"
-            keepSearchParams={["q", "sort"]}
-            tabs={[
-              { segment: "internal", label: "Internal Engagements", ...count("internal") },
-              { segment: "marketing", label: "Marketing Events", ...count("events") },
-            ]}
-          />
-        ) : null}
+        {segments.length > 1 || budgetTab ? <ApprovalTabs segments={segments} count={count} budgetTab={budgetTab} /> : null}
         <ListToolbar search={list.search} placeholder={mkt ? "Search events" : "Search engagements"} onSearch={list.setSearch} />
         {query.isError ? (
           <Failed what="the approvals" error={query.error} onRetry={() => void query.refetch()} retrying={query.isFetching} />
@@ -132,6 +125,39 @@ export default function ApprovalsPage({ segment }: { segment: ApprovalSegment })
         )}
       </ListCard>
       {dialogs}
+    </EaPage>
+  );
+}
+
+type TabBadge = ReturnType<typeof countBadge>;
+
+/** The Approvals tabs: the internal engagements and marketing events a person may approve, and Travel Budgets for an owner of a budget line. */
+function ApprovalTabs({ segments, count, budgetTab }: { segments: ApprovalSegment[]; count?: (key: "internal" | "events") => TabBadge; budgetTab: boolean }): JSX.Element {
+  const waiting = useBudgetApprovals({ limit: 1 }, budgetTab);
+  return (
+    <RoutedTabs
+      basePath={engagementPaths.approvals()}
+      ariaLabel="Approval kinds"
+      keepSearchParams={["q", "sort"]}
+      tabs={[
+        ...(segments.includes("internal") ? [{ segment: "internal", label: "Internal Engagements", ...count?.("internal") }] : []),
+        ...(segments.includes("marketing") ? [{ segment: "marketing", label: "Marketing Events", ...count?.("events") }] : []),
+        ...(budgetTab ? [{ segment: "travel-budgets", label: "Travel Budgets", ...countBadge(waiting.data?.total, (n) => `${n} waiting for your budget approval`, waiting.isPending) }] : []),
+      ]}
+    />
+  );
+}
+
+/** `/approvals/travel-budgets`: the trips on the budget lines the person owns, waiting for their approval. */
+export function BudgetApprovalsPage(): JSX.Element {
+  const access = useEngagementAccess();
+  const segments = segmentsOf(access);
+  return (
+    <EaPage collapsedSearch title="Approvals" subtitle="Travel requests on your budget lines wait for the approval of any one owner. Travel booking starts once one of you approves.">
+      <ListCard>
+        <ApprovalTabs segments={segments} budgetTab={access.budgetApprovals} />
+        <BudgetApprovalsList />
+      </ListCard>
     </EaPage>
   );
 }

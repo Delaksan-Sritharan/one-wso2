@@ -17,6 +17,7 @@
 // The travel request's dialogs, field for field as the Travel app's forms: Assign (the Travel Operations card), Update Travel Details, Add Per Diem, Add Invoice, Add Travel Card and Add / Edit Per Diem Payment.
 
 import { useState, type JSX } from "react";
+import { isPreviewEnabled } from "@config/previewFeatures";
 import { Box, MenuItem, Skeleton, TextField, Typography } from "@wso2/oxygen-ui";
 import { useNotifications } from "@context/notifications/NotificationsContext";
 import type { PaymentSummary, PerDiem, PerDiemPayment, TravelRequest, TravelRequestSummary, TravelStatus } from "../api/engagementTypes";
@@ -26,6 +27,8 @@ import { useEngagementAccess } from "../api/useEngagementUserInfo";
 import EaDialog, { ConfirmDialog } from "../components/EaDialog";
 import { FactsGrid } from "../components/Facts";
 import { Failed } from "../components/ListCard";
+import { assignHold } from "../budgets/assignHold";
+import ChooseBudgetLineAction from "../budgets/ChooseBudgetLineAction";
 import { TRAVEL } from "../model/engagementAccess";
 import { fmtRange, MONTH_NAMES, money, place } from "../model/format";
 import { perDiemDays, perDiemTotal } from "../model/perDiem";
@@ -81,6 +84,9 @@ export function AssignDialog({ trip, onClose }: { trip: TravelRequestSummary; on
   const [errs, setErrs] = useState<FieldErrors>({});
   const [confirm, setConfirm] = useState(false);
   const [wentBack, setWentBack] = useState(false);
+  // The list row has no budget data: the trip's own read says whether the budget approval holds the assignment.
+  const detail = useTravelRequest(isPreviewEnabled("travelBudgets") ? trip.jobNumber : undefined);
+  const hold = assignHold(detail.data?.budget);
   // The confirm step replaces the form for a moment: No (or a failed save) goes back to it with everything still filled in.
   if (confirm) {
     const step = ASSIGN_STEP[status === "In Progress" || status === "On Hold" ? status : "Cancelled"];
@@ -136,13 +142,16 @@ export function AssignDialog({ trip, onClose }: { trip: TravelRequestSummary; on
           label="Travel Agent"
           value={agent}
           error={errs.agent}
+          disabled={Boolean(hold)}
+          hint={hold}
           options={ref.data?.travelAgents ?? []}
           onChange={(v) => {
             setAgent(v);
             if (v) setStatus("In Progress");
           }}
         />
-        <Select label="Travel Status" required value={status} error={errs.status} options={["In Progress", "On Hold", "Cancelled"]} onChange={(v) => setStatus(v as TravelStatus)} />
+        {hold ? <Box sx={{ mt: -1 }}><ChooseBudgetLineAction jobNumber={trip.jobNumber} budget={detail.data?.budget} /></Box> : null}
+        <Select label="Travel Status" required value={status} error={errs.status} options={hold ? ["On Hold", "Cancelled"] : ["In Progress", "On Hold", "Cancelled"]} onChange={(v) => setStatus(v as TravelStatus)} />
         {options.isPending ? (
           <Skeleton variant="rounded" height={40} />
         ) : options.isError ? (
@@ -169,7 +178,8 @@ export function UpdateTravelDialog({ trip, onClose }: { trip: TravelRequest; onC
   const editable = isOpenTrip(status);
   const a = trip.actions;
   const canStatus = a ? Boolean(a.editStatus) : p.t.has(TRAVEL.EDIT_STATUS);
-  const canAgent = a ? Boolean(a.editAgency) : p.t.has(TRAVEL.EDIT_AGENT);
+  const hold = isPreviewEnabled("travelBudgets") && !isAgent ? assignHold(trip.budget) : undefined;
+  const canAgent = (a ? Boolean(a.editAgency) : p.t.has(TRAVEL.EDIT_AGENT)) && !hold;
   const canVisa = a ? Boolean(a.editVisa) : p.t.has(TRAVEL.EDIT_VISA);
   const options = useVisaOptions(trip.jobNumber, canVisa);
   // An agent's own trips are its agency's, though the API leaves the agency out for agents.
@@ -222,10 +232,11 @@ export function UpdateTravelDialog({ trip, onClose }: { trip: TravelRequest; onC
             options={ref.data?.travelAgents ?? []}
             disabled={!canAgent || !editable}
             error={errs.agent}
-            hint={editable ? undefined : "The travel agent and visa can be changed while the request is In Progress or Extended."}
+            hint={hold ?? (editable ? undefined : "The travel agent and visa can be changed while the request is In Progress or Extended.")}
             onChange={setAgent}
           />
         )}
+        {hold && !isAgent ? <Box sx={{ mt: -1 }}><ChooseBudgetLineAction jobNumber={trip.jobNumber} budget={trip.budget} /></Box> : null}
         {canVisa && editable ? (
           <Select label="Visa" value={shownVisa} error={errs.visa} options={(options.data ?? []).map((o) => [o.id, o.label] as const)} onChange={setVisa} />
         ) : (

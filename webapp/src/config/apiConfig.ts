@@ -1511,7 +1511,7 @@ export const emailSignatureTemplateUrl: string = window.config?.ONE_WSO2_EMAIL_S
 
 // For one person whose signature address isn't their work email's username:
 // their work email, and the username their signature's email should use
-// (e.g. jdoe2@wso2.com and jdoe). Read from .env at build time, unlike the keys
+// (e.g. jdoe2@example.com and jdoe). Read from .env at build time, unlike the keys
 // above, so the values stay out of this public repo. Vite copies them into the
 // bundle, so they are still readable in the browser. Both empty means no override.
 export const emailSignatureOverrideWorkEmail: string =
@@ -2535,6 +2535,17 @@ export const engagementServiceUrls = {
     ea(`/role-settings/${encodeSegment(app)}/roles/${encodeSegment(roleId)}/privileges`),
   allocationTypes: (params?: EngagementQueryParams): string => ea("/settings/allocation-types", params),
   allocationType: (id: string): string => ea(`/settings/allocation-types/${encodeSegment(id)}`),
+  budgetPreview: (params: EngagementQueryParams): string => ea("/budgets/preview", params),
+  budgetSummary: (year?: number): string => ea("/budgets/summary", { year }),
+  budgetLines: (year?: number, includeRetired?: boolean): string => ea("/budgets/lines", { year, includeRetired: includeRetired || undefined }),
+  budgetLine: (id: number): string => ea(`/budgets/lines/${id}`),
+  budgetRules: ea("/budgets/allocation-type-rules"),
+  budgetRegionRules: ea("/budgets/region-rules"),
+  budgetRule: (allocationTypeId: string): string => ea(`/budgets/allocation-type-rules/${encodeSegment(allocationTypeId)}`),
+  budgetNeedsLine: (params: EngagementQueryParams): string => ea("/budgets/needs-line", params),
+  tripBudgetLine: (job: string): string => ea(`/travel-requests/${encodeSegment(job)}/budget-line`),
+  budgetApprovals: (params: EngagementQueryParams): string => ea("/budgets/approvals", params),
+  tripBudgetApproval: (job: string): string => ea(`/budgets/trips/${encodeSegment(job)}/approval`),
 } as const;
 
 export const salesBackendUrl: string = window.config?.ONE_WSO2_REVOPS_BACKEND_URL ?? "";

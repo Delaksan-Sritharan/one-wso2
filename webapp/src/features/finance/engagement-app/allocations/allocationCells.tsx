@@ -14,8 +14,10 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import type { JSX } from "react";
-import { Typography } from "@wso2/oxygen-ui";
+import { useState, type JSX } from "react";
+import { Button, Stack, Typography } from "@wso2/oxygen-ui";
+import ApprovalChip from "../budgets/ApprovalChip";
+import ChooseAnotherLineDialog from "../budgets/ChooseAnotherLineDialog";
 import type { Allocation } from "../api/engagementTypes";
 import { engagementPaths } from "../engagementPaths";
 import JobLink from "../invoices/JobLink";
@@ -30,12 +32,30 @@ export function HourlyLabel({ allocation }: { allocation: Allocation }): JSX.Ele
 export function TravelCell({ allocation, travelBase = engagementPaths.travelRequest }: { allocation: Allocation; travelBase?: (job: string) => string }): JSX.Element {
   const a = allocation;
   if (a.travelRequired !== "Yes") return <Muted>Not Required</Muted>;
-  if (a.travelRequest) {
-    return (
-      <JobLink job={a.travelRequest} to={travelBase} />
-    );
-  }
-  return a.travelRaised ? <>Yes</> : <Muted>Not Raised</Muted>;
+  const job = a.travelRequest ? <JobLink job={a.travelRequest} to={travelBase} /> : a.travelRaised ? <>Yes</> : <Muted>Not Raised</Muted>;
+  if (!a.budget?.approval) return job;
+  return (
+    <Stack spacing={0.5} sx={{ alignItems: "flex-start" }}>
+      {job}
+      <ApprovalChip status={a.budget.approval} />
+      {a.budget.canChooseLine ? <ChooseAnotherLine allocation={a} jobNumber={a.budget.jobNumber} /> : null}
+    </Stack>
+  );
+}
+
+/** The action on a Budget Rejected allocation: pick another budget line for its trip. */
+function ChooseAnotherLine({ allocation: a, jobNumber }: { allocation: Allocation; jobNumber: string }): JSX.Element {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button size="small" onClick={() => setOpen(true)} sx={{ p: 0, minWidth: 0 }}>
+        Choose Another Budget Line
+      </Button>
+      {open ? (
+        <ChooseAnotherLineDialog jobNumber={jobNumber} engagementId={a.engagement.id} travellerEmail={a.consultant.email} startDate={a.start} endDate={a.end} onClose={() => setOpen(false)} />
+      ) : null}
+    </>
+  );
 }
 
 function Muted({ children }: { children: React.ReactNode }) {

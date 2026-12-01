@@ -38,6 +38,8 @@ import { useAfterDelay } from "./useAfterDelay";
 export interface Column<T> {
   readonly key: string;
   readonly label: string;
+  /** Sits after the label, such as an (i) button. */
+  readonly labelAdornment?: ReactNode;
   readonly align?: "left" | "right";
   readonly width?: string | number;
   readonly render: (row: T) => ReactNode;
@@ -170,6 +172,7 @@ export default function EaTable<T>({
                     ) : (
                       c.label
                     )}
+                    {c.labelAdornment}
                   </TableCell>
                 );
               })}

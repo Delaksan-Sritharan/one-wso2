@@ -223,6 +223,10 @@ export function allocation(a: W.WAllocationWithEngagement, parent?: V.Engagement
     travelRequired: a.travelRequired ? "Yes" : "No",
     travelRequest: a.travelRequest?.canOpen ? a.travelRequest.jobNumber : undefined,
     travelRaised: Boolean(a.travelRequest && !a.travelRequest.canOpen),
+    budget:
+      a.travelRequest && (a.travelRequest.budgetApproval || a.travelRequest.canChooseBudgetLine)
+        ? { jobNumber: a.travelRequest.jobNumber, approval: a.travelRequest.budgetApproval, canChooseLine: Boolean(a.travelRequest.canChooseBudgetLine) }
+        : undefined,
     status: canon(a.clearanceStatus ?? "Tentative", ALLOCATION_STATUSES),
     comment: opt(a.comment),
     canChangeStatus: a.actions?.changeStatus,
@@ -235,6 +239,7 @@ export function engagementDetail(e: W.WEngagementDetail): V.Engagement {
     ...summary,
     access: e.scope,
     tentativeDates: e.tentativeDates,
+    budgetLine: e.budgetLine ?? undefined,
     accountId: opt(e.accountId),
     opportunityId: opt(e.opportunityId),
     lineItemId: opt(e.opportunityLineItemId),
@@ -334,6 +339,19 @@ export function travelSummary(t: W.WTravelRequestSummary): V.TravelRequestSummar
   };
 }
 
+export const tripBudget = (t: W.WTripBudget): V.TripBudget => ({
+  jobNumber: t.jobNumber,
+  year: t.year ?? undefined,
+  line: t.line ?? undefined,
+  suggested: t.suggested ?? undefined,
+  source: t.source ?? "NONE",
+  needsLine: t.needsLine,
+  canEdit: t.canEdit,
+  approval: t.approval
+    ? { status: t.approval.status, reason: t.approval.reason || undefined, decidedBy: t.approval.decidedBy || undefined, decidedAt: t.approval.decidedAt || undefined }
+    : undefined,
+});
+
 export function travelDetail(t: W.WTravelRequestDetail): V.TravelRequest {
   return {
     ...travelSummary(t),
@@ -351,6 +369,8 @@ export function travelDetail(t: W.WTravelRequestDetail): V.TravelRequest {
       expenses: Boolean(t.tabs.expenses),
     },
     counts: t.counts ?? undefined,
+    budget: t.budget ? tripBudget(t.budget) : undefined,
+    budgetHold: t.budgetHold ?? undefined,
   };
 }
 

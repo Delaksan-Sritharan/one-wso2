@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import type { UserInfo } from "../api/engagementTypes";
 import {
   ALLOC,
@@ -29,7 +29,7 @@ import {
 } from "./engagementAccess";
 
 const user = (allocations: number[], travel: number[] = []): UserInfo => ({
-  email: "jane@wso2.com",
+  email: "jane@example.com",
   allocations: { privileges: allocations },
   travel: { privileges: travel },
 });
@@ -99,7 +99,7 @@ describe("who sees what", () => {
 
   it("the role tabs need both super admin groups", () => {
     const both: UserInfo = {
-      email: "jane@wso2.com",
+      email: "jane@example.com",
       allocations: { privileges: [ALLOC.ROLE_SETTINGS], roles: ["app-allocations-admin-super-stg"] },
       travel: { privileges: [TRAVEL.ROLE_SETTINGS], roles: ["app-travel-admin-super-stg"] },
     };
@@ -167,5 +167,91 @@ describe("Invoices & Payments without workQueues", () => {
     expect(invoiceSteps(a.p).po).toBe(true);
     expect(a.invoices).toBe(true);
     expect(a.anyFinance).toBe(true);
+  });
+});
+
+describe("travel budgets", () => {
+  const original = window.config;
+  const flag = (on: boolean | undefined) => {
+    window.config = { ...(original ?? {}), ONE_WSO2_PREVIEW_FEATURES: { travelBudgets: on } } as Window["config"];
+  };
+  afterEach(() => {
+    window.config = original;
+  });
+  const flags = (info: UserInfo) => {
+    const a = engagementAccess(info);
+    return [a.budgetAdmin, a.travelBudgets, a.setBudgetLine, a.budgetPreview];
+  };
+  const superAdmin = (allocations: number[], travel: number[]): UserInfo => ({
+    email: "jane@example.com",
+    allocations: { privileges: allocations, roles: ["app-allocations-admin-super"] },
+    travel: { privileges: travel, roles: ["app-travel-admin-super"] },
+  });
+
+  it("is off for everyone while the preview feature is off", () => {
+    flag(undefined);
+    expect(flags(superAdmin([6, 16, 23], [1, 4, 5, 6, 29, 35]))).toEqual([false, false, false, false]);
+  });
+
+  it("lets a super admin of both apps with both privileges manage budgets", () => {
+    flag(true);
+    expect(engagementAccess(superAdmin([23], [29])).budgetAdmin).toBe(true);
+    expect(engagementAccess(superAdmin([23], [])).budgetAdmin).toBe(false);
+    expect(engagementAccess({ ...superAdmin([23], [29]), travel: { privileges: [29], roles: [] } }).budgetAdmin).toBe(false);
+  });
+
+  it("lets the Travel Team and Finance view, and only some of them choose a line", () => {
+    flag(true);
+    expect(flags(user([], [35]))).toEqual([false, true, false, false]);
+    expect(flags(user([], [5]))).toEqual([false, true, true, false]);
+    expect(flags(user([], [4, 6]))).toEqual([false, false, false, false]);
+    expect(flags(user([], [29]))).toEqual([false, true, true, false]);
+  });
+
+  it("shows the budget preview to those who allocate or change an allocation status", () => {
+    flag(true);
+    for (const id of [6, 16, 20, 21, 32, 33]) expect(engagementAccess(user([id])).budgetPreview).toBe(true);
+    expect(engagementAccess(user([1, 3])).budgetPreview).toBe(false);
+  });
+});
+
+describe("budget owners", () => {
+  const original = window.config;
+  afterEach(() => {
+    window.config = original;
+  });
+  const on = (v: boolean) => {
+    window.config = { ...(original ?? {}), ONE_WSO2_PREVIEW_FEATURES: { travelBudgets: v } } as Window["config"];
+  };
+  const employee: UserInfo = { email: "o@example.com", allocations: { privileges: [1], roles: [] }, travel: { privileges: [49], roles: [] }, budgetOwner: true };
+
+  it("lets an owner of a line approve and read their own lines without any role", () => {
+    on(true);
+    const a = engagementAccess(employee);
+    expect(a.budgetApprovals).toBe(true);
+    expect(a.travelBudgets).toBe(true);
+    // Not the Needs a Budget Line list, nor every line, nor the Approvals of engagements.
+    expect(a.budgetFull).toBe(false);
+    expect(a.approvals).toBe(false);
+    expect(a.anyFinance).toBe(true);
+  });
+
+  it("gives a plain employee nothing, and a super admin of both apps the approvals", () => {
+    on(true);
+    expect(engagementAccess({ ...employee, budgetOwner: false }).budgetApprovals).toBe(false);
+    const admin: UserInfo = { ...employee, budgetOwner: false, allocations: { privileges: [1], roles: ["app-allocations-admin-super"] }, travel: { privileges: [49], roles: ["app-travel-admin-super"] } };
+    expect(engagementAccess(admin).budgetApprovals).toBe(true);
+  });
+
+  it("is off with the preview feature off", () => {
+    on(false);
+    const a = engagementAccess(employee);
+    expect([a.budgetApprovals, a.travelBudgets, a.budgetFull]).toEqual([false, false, false]);
+  });
+
+  it("gives the Travel Team every line and the Budget filter", () => {
+    on(true);
+    const team: UserInfo = { email: "t@example.com", allocations: { privileges: [1], roles: [] }, travel: { privileges: [1, 5], roles: [] } };
+    expect(engagementAccess(team).budgetFull).toBe(true);
   });
 });

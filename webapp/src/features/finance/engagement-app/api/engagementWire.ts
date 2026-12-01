@@ -48,6 +48,7 @@ export interface WUserInfo {
   };
   /** Where to ask for access (ACCESS_REQUEST_EMAIL); absent when not set. */
   accessRequestEmail?: string;
+  budgetOwner?: boolean;
 }
 
 export interface WPage<T> {
@@ -337,7 +338,7 @@ export interface WAllocation {
   travelRequired?: boolean;
   clearanceStatus?: ClearanceStatus;
   comment?: string | null;
-  travelRequest?: { jobNumber: string; canOpen?: boolean } | null;
+  travelRequest?: { jobNumber: string; canOpen?: boolean; budgetApproval?: "Pending" | "Approved" | "Rejected"; canChooseBudgetLine?: boolean } | null;
   actions?: { changeStatus?: boolean };
 }
 
@@ -376,6 +377,8 @@ export interface WEngagementDetail extends WEngagementSummary {
   allocations?: WAllocation[];
   cascadePreview?: { activeAllocations?: number; openTravelRequests?: number };
   tentativeDates?: boolean;
+  /** Internal engagements and marketing events, with the travel budgets feature on. */
+  budgetLine?: { code: string; name: string } | null;
 }
 
 export interface WTimelineItem {
@@ -425,6 +428,19 @@ export interface WTravelRequestActions {
   pushInvoices?: boolean;
 }
 
+export interface WTripBudget {
+  jobNumber: string;
+  year?: number | null;
+  line?: { lineId: number; name: string } | null;
+  suggested?: { lineId: number; name: string } | null;
+  source?: "ENGAGEMENT" | "ALLOCATION_TYPE" | "REGION" | "TEAM" | "NONE";
+  chosenBy?: "USER" | "SYSTEM" | null;
+  needsLine: boolean;
+  canEdit: boolean;
+  /** The owners' approval; null when the trip needs none. */
+  approval?: { status: "Pending" | "Approved" | "Rejected"; reason?: string | null; decidedBy?: string | null; decidedAt?: string | null } | null;
+}
+
 export interface WTravelRequestSummary {
   jobNumber: string;
   status: TravelStatus;
@@ -452,6 +468,9 @@ export interface WTravelRequestDetail extends WTravelRequestSummary {
   fundingSources?: WFundingSource[] | null;
   tabs: { perDiems?: boolean; invoices?: boolean; travelCards?: boolean; payments?: boolean; expenses?: boolean };
   counts?: { perDiems?: number; invoices?: number; payments?: number; cardExpenses?: number; expenseClaims?: number } | null;
+  /** With the travel budgets feature on. */
+  budget?: WTripBudget | null;
+  budgetHold?: "Pending" | "Rejected" | "NoLine" | null;
 }
 
 export interface WPerDiem {

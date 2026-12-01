@@ -20,6 +20,7 @@ import { Alert, Box, Button, Card, Stack, Table, TableBody, TableCell, TableHead
 import { PlusIcon } from "@wso2/oxygen-ui-icons-react";
 import RoutedTabs, { type RoutedTabDef } from "@components/routed-tabs/RoutedTabs";
 import { HttpError } from "@api/http";
+import { isPreviewEnabled } from "@config/previewFeatures";
 import { useNotifications } from "@context/notifications/NotificationsContext";
 import type { CardExpense, ExpenseClaim, Invoice, PerDiem, PerDiemPayment, TravelRequest, TripExpenses, TripPayments } from "../api/engagementTypes";
 import { useJobCostSummary, useTravelRequest, useTripExpenses, useTripInvoices, useTripPayments, useTripPerDiems } from "../api/useEngagementApi";
@@ -36,6 +37,10 @@ import { Empty, Failed, ListCard, SectionTitle } from "../components/ListCard";
 import { PersonTwo } from "../components/PersonChip";
 import { ExpenseStatusChip, TravelStatusChip, Two, Mono } from "../components/StatusChips";
 import { engagementPaths, myEngagementPaths, type TravelTab } from "../engagementPaths";
+import ApprovalChip from "../budgets/ApprovalChip";
+import { assignHold } from "../budgets/assignHold";
+import ChooseBudgetLineAction from "../budgets/ChooseBudgetLineAction";
+import SetBudgetLineDialog from "../budgets/SetBudgetLineDialog";
 import { TRAVEL } from "../model/engagementAccess";
 import { useSortedRows } from "../model/useSortedRows";
 import { engagementName, fmtDate, fmtDateTime, fmtRange, money, place } from "../model/format";
@@ -167,12 +172,20 @@ function TravelRequestView({ t, cost, tab, area, back }: { t: TravelRequest; cos
   if (!tabs.some((x) => x.segment === tab)) return <Navigate to={pathOf(t.jobNumber)} replace />;
   const basePath = pathOf(t.jobNumber, "info").replace(/\/info$/, "");
 
+  const hold = isPreviewEnabled("travelBudgets") ? assignHold(t.budget) : undefined;
   const actions =
     area === "finance" ? (
       t.status === "New" && canAssign ? (
-        <Button variant="contained" onClick={() => setDialog("assign")}>
-          Assign Travel Agent
-        </Button>
+        <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
+          <ChooseBudgetLineAction jobNumber={t.jobNumber} budget={hold ? t.budget : undefined} />
+          <Tooltip title={hold ?? ""}>
+            <span>
+              <Button variant="contained" disabled={Boolean(hold)} onClick={() => setDialog("assign")}>
+                Assign Travel Agent
+              </Button>
+            </span>
+          </Tooltip>
+        </Stack>
       ) : canEdit && t.status !== "New" ? (
         <Button variant="contained" onClick={() => setDialog("update")}>
           Update Travel Details
@@ -275,8 +288,20 @@ function SectionLoading({ tab }: { tab: TravelTab }): JSX.Element {
 }
 
 function InfoTab({ t }: { t: TravelRequest }): JSX.Element {
+  const [choosing, setChoosing] = useState(false);
+  const { budgetFull } = useEngagementAccess();
+  const budget = isPreviewEnabled("travelBudgets") ? t.budget : undefined;
   return (
     <Box sx={{ pt: 1 }}>
+      {t.budgetHold ? (
+        <Alert severity="warning" sx={{ mb: 2 }}>
+          {t.budgetHold === "NoLine"
+            ? "This travel request has no budget line yet. It cannot be updated until the Travel Team sets one."
+            : t.budgetHold === "Rejected"
+              ? "The budget for this travel request was rejected. It cannot be updated unless another budget line is chosen and approved."
+              : "This travel request is waiting for budget approval. It cannot be updated until an owner of the budget line approves it."}
+        </Alert>
+      ) : null}
       <FactsGrid
         columns={3}
         facts={[
@@ -285,6 +310,21 @@ function InfoTab({ t }: { t: TravelRequest }): JSX.Element {
           t.engagement && { label: "Customer", value: t.engagement.kind === "customer" ? t.engagement.account : "—" },
           { label: "Country", value: t.country },
           { label: "Travel Location", value: t.travelLocation || t.city || "—" },
+          budget && {
+            label: "Budget Line",
+            value: (
+              <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
+                <span>{budget.line?.name ?? "Not chosen yet"}</span>
+                {budget.approval ? <ApprovalChip status={budget.approval.status} /> : null}
+                {budget.approval?.status === "Rejected" && budget.approval.reason ? <span>{`Reason: ${budget.approval.reason}`}</span> : null}
+                {budget.canEdit ? (
+                  <Button size="small" onClick={() => setChoosing(true)}>
+                    {budget.approval?.status === "Rejected" ? "Choose Another Budget Line" : budget.line ? "Change" : "Choose"}
+                  </Button>
+                ) : null}
+              </Stack>
+            ),
+          },
           t.funding?.length
             ? {
                 label: "Funding Sources",
@@ -319,6 +359,7 @@ function InfoTab({ t }: { t: TravelRequest }): JSX.Element {
             : null,
         ]}
       />
+      {choosing && budget ? <SetBudgetLineDialog jobNumber={t.jobNumber} year={budget.year} initial={budget.line?.lineId ?? budget.suggested?.lineId} approvalOnly={!budgetFull && budget.approval?.status === "Rejected"} excludeLineId={budget.approval?.status === "Rejected" ? budget.line?.lineId : undefined} onClose={() => setChoosing(false)} /> : null}
     </Box>
   );
 }
