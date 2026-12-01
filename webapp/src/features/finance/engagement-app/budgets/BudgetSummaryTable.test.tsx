@@ -32,7 +32,7 @@ const summary: BudgetSummary = {
   truncated: false,
   goLive: { enforcing: true },
   lines: [{ ...fig, lineId: 7, functionName: "Sales", name: "EU", holderEmails: ["r@example.com"], approvalRequired: true, status: "Active", trips: 3, openTripsWithoutCost: 1, unconvertedCount: 0, ratesPending: false }],
-  totals: { ...fig, budgetUsd: 3200000, leftUsd: 5 },
+  totals: { ...fig, budgetUsd: 1000000, leftUsd: 5 },
   unassigned: { spentUsd: 4120.55, tripsWithoutLine: 1, noTripSpendUsd: 0 },
   unconverted: { count: 0, currencies: [] },
 };
@@ -45,7 +45,7 @@ describe("BudgetSummaryTable", () => {
     expect(screen.getByText("4,120.55")).toBeInTheDocument();
     expect(screen.getByText("1 travel request")).toBeInTheDocument();
     expect(screen.getByText("Total")).toBeInTheDocument();
-    expect(screen.getByText("3,200,000.00")).toBeInTheDocument();
+    expect(screen.getByText("1,000,000.00")).toBeInTheDocument();
   });
 
   it("shows what awaits approval, as an amount and a count, beside Left", () => {
