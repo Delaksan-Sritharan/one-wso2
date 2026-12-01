@@ -83,6 +83,7 @@ import type {
   RequirementType,
 } from "@features/security/grc/modules/audit/types/audit";
 import { auditDisplayName } from "@features/security/grc/modules/audit/utils/format";
+import { parseControlCsv } from "@features/security/grc/modules/audit/utils/createAuditCsv";
 import type { AuditUser } from "@features/security/grc/modules/audit/types/user";
 import { todayUtcDateOnlyString } from "@features/security/grc/utils/dateTime";
 import { auditPaths } from "@features/security/grc/modules/audit/paths";
@@ -245,128 +246,34 @@ function draftToRequest(d: DraftControl): AddControlRequest {
 }
 
 // ── CSV parsing ───────────────────────────────────────────────────────────────
-
-// Required CSV columns. Optional: requirement_type, control_type, scope, due_date.
+// Parsing/validation lives in utils/controlCsv.ts (unit tested); this only
+// turns each parsed row into an editable draft.
 // A blank due_date / population_due_date is left "" here and defaulted to the
 // audit period end by the import handler (which has that date in scope).
 // Columns for auditor_poc, process_owner, team are not supported via CSV
 // because they require database IDs — set them manually after upload.
-const CSV_REQUIRED_COLS = ["control_number", "description", "evidence_requirement"];
-
-/**
- * RFC 4180 tokenizer: handles quoted fields containing commas, newlines and
- * escaped quotes (""), CRLF/LF line endings and a leading UTF-8 BOM.
- * Fully blank records are dropped.
- */
-function tokenizeCSV(input: string): string[][] {
-  const text = input.replace(/^\uFEFF/, "");
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let cell = "";
-  let inQuotes = false;
-  const endCell = () => { row.push(cell); cell = ""; };
-  const endRow = () => {
-    endCell();
-    if (row.some((c) => c.trim() !== "")) rows.push(row);
-    row = [];
-  };
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (inQuotes) {
-      if (ch === '"') {
-        if (text[i + 1] === '"') { cell += '"'; i++; } else inQuotes = false;
-      } else cell += ch;
-    } else if (ch === '"') inQuotes = true;
-    else if (ch === ",") endCell();
-    else if (ch === "\n") endRow();
-    else if (ch === "\r") { if (text[i + 1] === "\n") i++; endRow(); }
-    else cell += ch;
-  }
-  if (cell !== "" || row.length > 0) endRow();
-  return rows;
-}
-
-// "requirement_type (DESIGN/OE)" -> "requirement_type"; "Control Number" -> "control_number";
-// "control_type," -> "control_type"
-function normalizeHeader(h: string): string {
-  return h
-    .replace(/\([^)]*\)/g, "")
-    .trim()
-    .toLowerCase()
-    .replace(/[\s-]+/g, "_")
-    .replace(/[^a-z0-9_]/g, ""); // stray punctuation, e.g. a header typed as "control_type,"
-}
-
-// Accept "Design", "NON-CONFIG", "non config", etc.
-const normalizeEnum = (v: string) => v.trim().toUpperCase().replace(/[\s-]+/g, "_");
 
 function parseCSV(text: string): DraftControl[] | string {
-  const records = tokenizeCSV(text);
-  if (records.length < 2) return "CSV must have a header row and at least one data row.";
-  const headers = records[0].map(normalizeHeader);
-  const missing = CSV_REQUIRED_COLS.filter((c) => !headers.includes(c));
-  if (missing.length > 0) return `Missing required columns: ${missing.join(", ")}`;
-
-  const idx = (name: string) => headers.indexOf(name);
-  const has = (name: string) => idx(name) >= 0;
-  const validReq = (v: string): v is RequirementType => v === "DESIGN" || v === "OE";
-  const validCtl = (v: string): v is ControlType => v === "CONFIG" || v === "NON_CONFIG";
-
-  const drafts: DraftControl[] = [];
-  for (let i = 1; i < records.length; i++) {
-    const cells = records[i].map((c) => c.trim());
-
-    const cn   = cells[idx("control_number")] ?? "";
-    const desc = cells[idx("description")] ?? "";
-    if (!cn || !desc) continue;
-
-    // Optional columns — validate only when the column is present; fall back to defaults.
-    // A blank cell falls back to the default, same as an omitted column.
-    const cell = (name: string) => (has(name) ? (cells[idx(name)] ?? "") : "");
-    const rawReq = normalizeEnum(cell("requirement_type")) || "DESIGN";
-    const rawCtl = normalizeEnum(cell("control_type")) || "NON_CONFIG";
-    // Scope is COMMON or PRODUCT_SPECIFIC; a product name (e.g. "Asgardeo")
-    // means the control is specific to that product.
-    const scopeCell = normalizeEnum(cell("scope"));
-    const rawScope: ControlScope = scopeCell === "" || scopeCell === "COMMON" ? "COMMON" : "PRODUCT_SPECIFIC";
-
-    if (!validReq(rawReq))
-      return `Row ${i + 1}: requirement_type must be DESIGN or OE, got "${cell("requirement_type")}"`;
-    if (!validCtl(rawCtl))
-      return `Row ${i + 1}: control_type must be CONFIG or NON_CONFIG, got "${cell("control_type")}"`;
-
-    const pop: PopulationDraft | null = rawReq === "OE"
-      ? {
-          description: has("population_description") ? (cells[idx("population_description")] ?? "") : "",
-          dueDate:     has("population_due_date")     ? (cells[idx("population_due_date")]    ?? "") : "",
-          comments:    has("population_comments")     ? (cells[idx("population_comments")]    ?? "") : "",
-          ownerId:     null,
-          teamId:      null,
-        }
-      : null;
-
-    drafts.push({
-      localId: nextLocalId(),
-      controlSource: "CSV",
-      controlNumber: cn,
-      description: desc,
-      requirementType: rawReq,
-      controlType: rawCtl,
-      scope: rawScope,
-      evidenceRequirement: cells[idx("evidence_requirement")] ?? "",
-      dueDate: has("due_date") ? (cells[idx("due_date")] ?? "") : "",
-      // Auditor POC / Process Owner / Team require database IDs — not supported via CSV.
-      ownerId: null,
-      teamId: null,
-      auditorId: null,
-      population: pop,
-      // Caller (handleFileChange) overwrites this based on whether the
-      // target framework's catalog is currently empty.
-      pushToFramework: false,
-    });
-  }
-  if (drafts.length === 0) return "No valid rows found in CSV.";
-  return drafts;
+  const rows = parseControlCsv(text);
+  if (typeof rows === "string") return rows;
+  return rows.map((r) => ({
+    localId: nextLocalId(),
+    controlSource: "CSV" as const,
+    controlNumber: r.controlNumber,
+    description: r.description,
+    requirementType: r.requirementType,
+    controlType: r.controlType,
+    scope: r.scope,
+    evidenceRequirement: r.evidenceRequirement,
+    dueDate: r.dueDate,
+    ownerId: null,
+    teamId: null,
+    auditorId: null,
+    population: r.population ? { ...r.population, ownerId: null, teamId: null } : null,
+    // Caller (handleFileChange) overwrites this based on whether the
+    // target framework's catalog is currently empty.
+    pushToFramework: false,
+  }));
 }
 
 // ── Population details dialog ─────────────────────────────────────────────────
