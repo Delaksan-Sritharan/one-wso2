@@ -62,7 +62,7 @@ describe("mappers", () => {
       inScope: true,
       country: "Germany",
       approvalRequired: true,
-      line: { lineId: 7, name: "Sales: EU", holderEmails: ["r@example.com"], budgetUsd: 75000, spentUsd: 21350.1, committedUsd: 8400, upcomingUsd: 8000, leftUsd: 45649.9, usedPercent: 39.7 },
+      line: { lineId: 7, name: "Sales: EU", holderEmails: ["r@example.com"], budgetUsd: 75000, spentUsd: 21350.1, upcomingUsd: 8000, leftUsd: 45649.9, usedPercent: 39.7 },
       typicalCost: { usd: null, basis: "none", sampleSize: 0 },
       warning: false,
     });
@@ -82,12 +82,12 @@ describe("mappers", () => {
   });
 
   it("keeps the years a summary offers, and none when the backend sends none", () => {
-    const base = { year: 2027, startDate: "2027-01-01", endDate: "2027-12-31", asOf: "", ratesPending: false, expenseAvailable: true, lines: [], totals: { budgetUsd: 0, spentUsd: 0, committedUsd: 0, leftUsd: 0, usedPercent: 0 }, unassigned: { spentUsd: 0, tripsWithoutLine: 0, noTripSpendUsd: 0 }, unconverted: { count: 0, currencies: [] } };
+    const base = { year: 2027, startDate: "2027-01-01", endDate: "2027-12-31", asOf: "", ratesPending: false, expenseAvailable: true, lines: [], totals: { budgetUsd: 0, spentUsd: 0, upcomingUsd: 0, leftUsd: 0, usedPercent: 0 }, unassigned: { spentUsd: 0, tripsWithoutLine: 0, noTripSpendUsd: 0 }, unconverted: { count: 0, currencies: [] } };
     expect(budgetSummary(base).years).toEqual([]);
     expect(budgetSummary({ ...base, years: [2026, 2027] }).years).toEqual([2026, 2027]);
   });
 
-  it("reads Upcoming from upcomingUsd (or the older committedUsd) and Awaiting Approval with its count", () => {
+  it("reads Upcoming from upcomingUsd and Awaiting Approval with its count", () => {
     const fig = { budgetUsd: 1000, spentUsd: 100, leftUsd: 700, usedPercent: 30 };
     const line = { lineId: 1, code: "A", functionName: "Sales", name: "EU", status: "Active", trips: 1, openTripsWithoutCost: 0 };
     const s = budgetSummary({
@@ -97,7 +97,7 @@ describe("mappers", () => {
       asOf: "",
       ratesPending: false,
       expenseAvailable: true,
-      lines: [{ ...fig, ...line, upcomingUsd: 200, committedUsd: 200, awaitingApprovalUsd: 300, awaitingApprovalCount: 2 }, { ...fig, ...line, lineId: 2, committedUsd: 150 }],
+      lines: [{ ...fig, ...line, upcomingUsd: 200, awaitingApprovalUsd: 300, awaitingApprovalCount: 2 }, { ...fig, ...line, lineId: 2, upcomingUsd: 150 }],
       totals: { ...fig, upcomingUsd: 350, awaitingApprovalUsd: 300, awaitingApprovalCount: 2 },
       unassigned: { spentUsd: 0, tripsWithoutLine: 0, noTripSpendUsd: 0 },
       unconverted: { count: 0, currencies: [] },
@@ -122,20 +122,13 @@ describe("approval items", () => {
     breakdown: { lineBudgetUsd: 1000, spentUsd: 600, upcomingUsd: 400, awaitingApprovalUsd: 250, leftUsd: 0, typicalCostUsd: null, overBudget: true, incompleteFigures: true, note: "Some costs could not be converted." },
     approval: { status: "PendingLeadership" as const },
     canDecide: false,
-    cannotDecideReason: "This allocation cannot be decided right now.",
   };
 
   it("maps an allocation keyed item with its breakdown and no job number yet", () => {
     const i = approvalItem(wire);
-    expect(i).toMatchObject({ allocationId: "1234", stage: "LEADERSHIP", jobNumber: undefined, travellerName: "t@example.com", lineName: "Sales: EU", canDecide: false, cannotDecideReason: "This allocation cannot be decided right now." });
+    expect(i).toMatchObject({ allocationId: "1234", stage: "LEADERSHIP", jobNumber: undefined, travellerName: "t@example.com", lineName: "Sales: EU", canDecide: false });
     expect(i.breakdown).toEqual({ lineBudgetUsd: 1000, spentUsd: 600, upcomingUsd: 400, awaitingApprovalUsd: 250, leftUsd: 0, typicalCostUsd: undefined, overBudget: true, incompleteFigures: true, note: "Some costs could not be converted." });
     expect(approvalKey(i)).toBe("1234");
-  });
-
-  it("keys a trip of the first version by its job number", () => {
-    const i = approvalItem({ ...wire, allocationId: "", stage: undefined, jobNumber: "TRV-1", breakdown: null, leftUsd: 500 });
-    expect(i).toMatchObject({ kind: "trip", stage: "OWNER", jobNumber: "TRV-1", breakdown: undefined, leftUsd: 500 });
-    expect(approvalKey(i)).toBe("TRV-1");
   });
 });
 

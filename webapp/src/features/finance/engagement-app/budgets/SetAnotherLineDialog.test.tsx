@@ -16,7 +16,7 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const state = vi.hoisted(() => ({ save: vi.fn(), saveTrip: vi.fn(), success: vi.fn(), year: undefined as number | undefined }));
+const state = vi.hoisted(() => ({ save: vi.fn(), success: vi.fn(), year: undefined as number | undefined }));
 vi.mock("../api/budgetApi", () => ({
   useBudgetLines: (y?: number) => {
     state.year = y;
@@ -32,7 +32,6 @@ vi.mock("../api/budgetApi", () => ({
   },
   useBudgetSummary: () => ({ data: { lines: [{ lineId: 3, leftUsd: 51200 }] } }),
   useSetAllocationBudgetLine: () => ({ mutate: state.save, isPending: false }),
-  useSetTripBudgetLine: () => ({ mutate: state.saveTrip, isPending: false }),
 }));
 const refresh = vi.hoisted(() => vi.fn());
 vi.mock("@tanstack/react-query", async (orig) => ({ ...(await orig<typeof import("@tanstack/react-query")>()), useQueryClient: () => ({ invalidateQueries: refresh }) }));
@@ -47,7 +46,6 @@ const target = {allocationId:"A1",label:"A1, Tess Traveller",rejected:{ lineId: 
 
 beforeEach(() => {
   state.save.mockReset();
-  state.saveTrip.mockReset();
   refresh.mockReset();
 });
 
@@ -64,15 +62,6 @@ describe("SetAnotherLineDialog", () => {
   it("lists the lines of the decision's year", () => {
     render(<SetAnotherLineDialog target={target} onClose={vi.fn()} />);
     expect(state.year).toBe(2026);
-  });
-
-  it("sets the line of a pre-existing Rejected trip by its job number", () => {
-    render(<SetAnotherLineDialog target={{ jobNumber: "TRV-1", label: "TRV-1" }} onClose={vi.fn()} />);
-    fireEvent.mouseDown(screen.getByRole("combobox", { name: /Budget Line/ }));
-    fireEvent.click(within(screen.getByRole("listbox")).getByText(/Sales: APAC/));
-    fireEvent.click(screen.getByRole("button", { name: "Set Budget Line" }));
-    expect(state.saveTrip.mock.calls[0][0]).toEqual({ jobNumber: "TRV-1", budgetLineId: 3 });
-    expect(state.save).not.toHaveBeenCalled();
   });
 
   it("needs a line, then sends it for the allocation", () => {

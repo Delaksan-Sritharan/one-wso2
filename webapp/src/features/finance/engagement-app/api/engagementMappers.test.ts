@@ -137,11 +137,10 @@ describe("travel budget fields are mapped as the server sends them", () => {
     expect(allocationBudget(null)).toBeUndefined();
   });
 
-  it("maps the trip's budget and hold when sent, and leaves them out when not", () => {
-    const trip = { jobNumber: "TRV-1", budget: { jobNumber: "TRV-1", line: { lineId: 1, name: "Sales: EU" } }, budgetHold: "Pending", tabs: {} } as never;
-    expect(travelDetail(trip)).toMatchObject({ budget: { line: { name: "Sales: EU" } }, budgetHold: "Pending" });
+  it("maps the trip's budget when sent, and leaves it out when not", () => {
+    const trip = { jobNumber: "TRV-1", budget: { jobNumber: "TRV-1", line: { lineId: 1, name: "Sales: EU" } }, tabs: {} } as never;
+    expect(travelDetail(trip)).toMatchObject({ budget: { line: { name: "Sales: EU" } } });
     const bare = { jobNumber: "TRV-1", tabs: {} } as never;
     expect(travelDetail(bare).budget).toBeUndefined();
-    expect(travelDetail(bare).budgetHold).toBeUndefined();
   });
 });

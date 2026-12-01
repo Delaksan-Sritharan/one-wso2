@@ -17,7 +17,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({ owner: true, total: 3 as number | undefined }));
-vi.mock("../api/budgetApi", () => ({ useBudgetApprovals: () => ({ data: state.total === undefined ? undefined : { total: state.total, legacyTrips: [] } }) }));
+vi.mock("../api/budgetApi", () => ({ useBudgetApprovals: () => ({ data: state.total === undefined ? undefined : { total: state.total } }) }));
 vi.mock("../api/useEngagementUserInfo", () => ({ useEngagementAccess: () => ({ budgetApprovals: state.owner }) }));
 
 import { render, screen } from "@testing-library/react";

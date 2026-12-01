@@ -18,7 +18,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({ access: {} as Record<string, unknown>, total: 3 as number | undefined }));
 vi.mock("../api/useEngagementUserInfo", () => ({ useEngagementAccess: () => state.access }));
-vi.mock("../api/budgetApi", () => ({ useBudgetApprovals: () => ({ data: state.total === undefined ? undefined : { total: state.total, legacyTrips: [{}, {}] }, isPending: false }) }));
+vi.mock("../api/budgetApi", () => ({ useBudgetApprovals: () => ({ data: state.total === undefined ? undefined : { total: state.total }, isPending: false }) }));
 vi.mock("../budgets/BudgetApprovalsList", () => ({ default: () => <p>Budget approvals list</p> }));
 vi.mock("../components/EaPage", () => ({ default: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
 

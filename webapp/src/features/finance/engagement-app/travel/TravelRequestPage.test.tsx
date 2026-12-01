@@ -45,27 +45,19 @@ describe("Travel request info tab, budget block", () => {
 
   it("shows no budget fact before go-live", () => {
     state.access = { onlyAgent: false, budgetsEnforcing: false };
-    render(<InfoTab t={trip({ budgetHold: "Pending" })} />);
+    render(<InfoTab t={trip()} />);
     expect(screen.queryByText(/Budget Line/)).not.toBeInTheDocument();
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("tells the Travel Team why the budget holds the request, in budget words", () => {
-    render(<InfoTab t={trip({ budgetHold: "NoLine" })} />);
-    expect(screen.getByRole("alert")).toHaveTextContent("has no budget line yet");
-  });
-
-  it("gives an only-agent no budget fact but, when the budget holds the request, the neutral alert with no budget terms", () => {
-    state.access = { onlyAgent: true, budgetsEnforcing: false };
-    const { container } = render(<InfoTab t={trip({ budgetHold: "Rejected" })} />);
+  it("shows an only-agent nothing about the budget", () => {
+    state.access = { onlyAgent: true, budgetsEnforcing: true };
+    const { container } = render(<InfoTab t={trip()} />);
     expect(screen.queryByText(/Budget Line/)).not.toBeInTheDocument();
     expect(screen.queryByText("Sales: EU")).not.toBeInTheDocument();
-    expect(screen.getByRole("alert")).toHaveTextContent("This travel request cannot be updated yet. The Travel Team will let you know when it can.");
-    expect(container.textContent).not.toMatch(/budget|rejected|approv/i);
+    expect(container.textContent).not.toMatch(/budget/i);
   });
 
-  it("shows an only-agent nothing about the budget when nothing holds the request", () => {
-    state.access = { onlyAgent: true, budgetsEnforcing: false };
+  it("shows no hold alert: a travel request exists only after its budget is approved", () => {
     render(<InfoTab t={trip()} />);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });

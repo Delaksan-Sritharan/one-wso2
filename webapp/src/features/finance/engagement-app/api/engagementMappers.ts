@@ -375,7 +375,6 @@ export function travelDetail(t: W.WTravelRequestDetail): V.TravelRequest {
     },
     counts: t.counts ?? undefined,
     budget: t.budget ? tripBudget(t.budget) : undefined,
-    budgetHold: t.budgetHold ?? undefined,
   };
 }
 

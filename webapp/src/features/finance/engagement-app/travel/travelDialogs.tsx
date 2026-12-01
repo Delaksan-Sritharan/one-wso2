@@ -26,7 +26,6 @@ import { useEngagementAccess } from "../api/useEngagementUserInfo";
 import EaDialog, { ConfirmDialog } from "../components/EaDialog";
 import { FactsGrid } from "../components/Facts";
 import { Failed } from "../components/ListCard";
-import { assignHold } from "../budgets/assignHold";
 import { TRAVEL } from "../model/engagementAccess";
 import { fmtRange, MONTH_NAMES, money, place } from "../model/format";
 import { perDiemDays, perDiemTotal } from "../model/perDiem";
@@ -72,7 +71,6 @@ const sub = (t: TravelRequestSummary) => `${t.jobNumber} for ${t.traveller.name}
 
 /** Assign a new travel request: Travel Agent, Travel Status and Select Visa. */
 export function AssignDialog({ trip, onClose }: { trip: TravelRequestSummary; onClose: () => void }): JSX.Element {
-  const { budgetsEnforcing } = useEngagementAccess();
   const ref = useReferenceData();
   const options = useVisaOptions(trip.jobNumber);
   const save = useUpdateTravelRequest();
@@ -83,16 +81,9 @@ export function AssignDialog({ trip, onClose }: { trip: TravelRequestSummary; on
   const [errs, setErrs] = useState<FieldErrors>({});
   const [confirm, setConfirm] = useState(false);
   const [wentBack, setWentBack] = useState(false);
-  // The list row has no budget data: the trip's own read says whether the budget approval holds the assignment.
-  const detail = useTravelRequest(budgetsEnforcing ? trip.jobNumber : undefined);
-  // A failed read must not look like "nothing holds it": the assignment waits until the check can be read.
-  const hold = !budgetsEnforcing ? undefined : detail.isError ? "The budget check could not be read. Close this and try again." : assignHold(detail.data?.budget);
-  // A hold that arrives after the agent or In Progress was chosen overrides them, so they are never submitted behind the disabled field.
-  const agentValue = hold ? "" : agent;
-  const statusValue: TravelStatus | "" = hold && status === "In Progress" ? "" : status;
   // The confirm step replaces the form for a moment: No (or a failed save) goes back to it with everything still filled in.
   if (confirm) {
-    const step = ASSIGN_STEP[statusValue === "In Progress" || statusValue === "On Hold" ? statusValue : "Cancelled"];
+    const step = ASSIGN_STEP[status === "In Progress" || status === "On Hold" ? status : "Cancelled"];
     return (
       <ConfirmDialog
         title={step.title}
@@ -101,7 +92,7 @@ export function AssignDialog({ trip, onClose }: { trip: TravelRequestSummary; on
         busyLabel={step.busy}
         cancelLabel="Go Back"
         danger={step.danger}
-        run={() => save.mutateAsync({ jobNumber: trip.jobNumber, status: statusValue as TravelStatus, agency: agentValue || undefined, visa: visa || undefined })}
+        run={() => save.mutateAsync({ jobNumber: trip.jobNumber, status: status as TravelStatus, agency: agent || undefined, visa: visa || undefined })}
         onDone={() => {
           notify.showSuccess("Travel request updated successfully");
           onClose();
@@ -122,9 +113,9 @@ export function AssignDialog({ trip, onClose }: { trip: TravelRequestSummary; on
       onClose={onClose}
       onConfirm={() => {
         const next: Record<string, string> = {};
-        if (!statusValue) next.status = "Select the travel status";
-        else if (needsAgentAndVisa(statusValue)) {
-          if (!agentValue) next.agent = "Select a travel agent to put the request in progress";
+        if (!status) next.status = "Select the travel status";
+        else if (needsAgentAndVisa(status)) {
+          if (!agent) next.agent = "Select a travel agent to put the request in progress";
           if (!visa) next.visa = "Select a visa to put the request in progress";
         }
         setErrs(next);
@@ -143,17 +134,15 @@ export function AssignDialog({ trip, onClose }: { trip: TravelRequestSummary; on
         />
         <Select
           label="Travel Agent"
-          value={agentValue}
+          value={agent}
           error={errs.agent}
-          disabled={Boolean(hold)}
-          hint={hold}
           options={ref.data?.travelAgents ?? []}
           onChange={(v) => {
             setAgent(v);
             if (v) setStatus("In Progress");
           }}
         />
-        <Select label="Travel Status" required value={statusValue} error={errs.status} options={hold ? ["On Hold", "Cancelled"] : ["In Progress", "On Hold", "Cancelled"]} onChange={(v) => setStatus(v as TravelStatus)} />
+        <Select label="Travel Status" required value={status} error={errs.status} options={["In Progress", "On Hold", "Cancelled"]} onChange={(v) => setStatus(v as TravelStatus)} />
         {options.isPending ? (
           <Skeleton variant="rounded" height={40} />
         ) : options.isError ? (
@@ -168,7 +157,7 @@ export function AssignDialog({ trip, onClose }: { trip: TravelRequestSummary; on
 
 /** Update Travel Details: the legacy Travel Information edit. */
 export function UpdateTravelDialog({ trip, onClose }: { trip: TravelRequest; onClose: () => void }): JSX.Element {
-  const { p, isAgent, agencyScope, agencyName, budgetsEnforcing } = useEngagementAccess();
+  const { p, isAgent, agencyScope, agencyName } = useEngagementAccess();
   const ref = useReferenceData();
   const save = useUpdateTravelRequest();
   const notify = useNotifications();
@@ -180,8 +169,7 @@ export function UpdateTravelDialog({ trip, onClose }: { trip: TravelRequest; onC
   const editable = isOpenTrip(status);
   const a = trip.actions;
   const canStatus = a ? Boolean(a.editStatus) : p.t.has(TRAVEL.EDIT_STATUS);
-  const hold = budgetsEnforcing && !isAgent ? assignHold(trip.budget) : undefined;
-  const canAgent = (a ? Boolean(a.editAgency) : p.t.has(TRAVEL.EDIT_AGENT)) && !hold;
+  const canAgent = a ? Boolean(a.editAgency) : p.t.has(TRAVEL.EDIT_AGENT);
   const canVisa = a ? Boolean(a.editVisa) : p.t.has(TRAVEL.EDIT_VISA);
   const options = useVisaOptions(trip.jobNumber, canVisa);
   // An agent's own trips are its agency's, though the API leaves the agency out for agents.
@@ -234,7 +222,7 @@ export function UpdateTravelDialog({ trip, onClose }: { trip: TravelRequest; onC
             options={ref.data?.travelAgents ?? []}
             disabled={!canAgent || !editable}
             error={errs.agent}
-            hint={hold ?? (editable ? undefined : "The travel agent and visa can be changed while the request is In Progress or Extended.")}
+            hint={editable ? undefined : "The travel agent and visa can be changed while the request is In Progress or Extended."}
             onChange={setAgent}
           />
         )}

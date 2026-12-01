@@ -340,8 +340,6 @@ export interface TravelRequest extends TravelRequestSummary {
   readonly counts?: { readonly perDiems?: number; readonly invoices?: number; readonly payments?: number; readonly cardExpenses?: number; readonly expenseClaims?: number };
   /** The travel budget line of the trip, when the caller may see it. */
   readonly budget?: TripBudget;
-  /** An agent is held while the trip waits for budget approval or was rejected (no actions, the server refuses updates). */
-  readonly budgetHold?: "Pending" | "Rejected" | "NoLine";
 }
 
 export interface PerDiem {

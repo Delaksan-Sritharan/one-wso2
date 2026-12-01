@@ -17,7 +17,6 @@
 import { useState, type JSX } from "react";
 import { useSearchParams } from "react-router";
 import { Alert, Box, TablePagination, Typography } from "@wso2/oxygen-ui";
-import { useEngagementAccess } from "../api/useEngagementUserInfo";
 import { approvalKey, useBudgetApprovals, type BudgetApprovalItem } from "../api/budgetApi";
 import EaTable, { type Column, tableState } from "../components/EaTable";
 import { Empty, Failed } from "../components/ListCard";
@@ -27,7 +26,6 @@ import JobLink from "../invoices/JobLink";
 import { fmtRange } from "../model/format";
 import { useListView } from "../model/useListView";
 import DecideBudgetDialog from "./DecideBudgetDialog";
-import SetAnotherLineDialog from "./SetAnotherLineDialog";
 import { GoLiveHint } from "./GoLive";
 import { usd } from "./budgetFormat";
 
@@ -53,7 +51,7 @@ const STATUS_LABEL = {
 const STATUS_TONE = { Pending: "warning", PendingLeadership: "warning", Approved: "success", Rejected: "error", Withdrawn: "default" } as const;
 
 const COLUMNS: readonly Column<BudgetApprovalItem>[] = [
-  { key: "alloc", label: "Allocation", render: (t) => (t.kind === "allocation" ? `#${t.allocationId}` : "—") },
+  { key: "alloc", label: "Allocation", render: (t) => `#${t.allocationId}` },
   { key: "job", label: "Job Number", render: (t) => (t.jobNumber ? <JobLink job={t.jobNumber} /> : "Not created yet") },
   { key: "who", label: "Traveller", render: (t) => <Two main={t.travellerName} sub={t.travellerEmail} /> },
   { key: "dest", label: "Destination", render: (t) => t.country || "—" },
@@ -86,7 +84,7 @@ const COLUMNS: readonly Column<BudgetApprovalItem>[] = [
     render: (t) => (
       <Two
         main={<Status label={STATUS_LABEL[t.approval.status]} tone={STATUS_TONE[t.approval.status]} />}
-        sub={t.cannotDecideReason ?? (t.approval.status === "Rejected" ? t.approval.reason : t.approval.decidedBy)}
+        sub={t.approval.status === "Rejected" ? t.approval.reason : t.approval.decidedBy}
       />
     ),
   },
@@ -110,7 +108,7 @@ function Section({ title, note, children }: { readonly title: string; readonly n
 
 /**
  * The allocations waiting for the signed-in person's budget decision, or decided in the last 90 days: the budget owner's, a leadership section for a leadership
- * approver, and trips of the first version that still wait on their own record. `?allocation=` (from an email) opens that allocation's decision.
+ * approver. `?allocation=` (from an email) opens that allocation's decision.
  */
 export default function BudgetApprovalsList(): JSX.Element {
   const list = useListView("budget-approvals");
@@ -119,15 +117,14 @@ export default function BudgetApprovalsList(): JSX.Element {
   const query = useBudgetApprovals({ status: decided ? "decided" : "pending", limit: list.pageSize, offset: list.page * list.pageSize });
   const page = query.data;
   const rows = page?.items ?? [];
-  const legacy = page?.legacyTrips ?? [];
   const owner = rows.filter((t) => t.stage !== "LEADERSHIP");
   const leadership = rows.filter((t) => t.stage === "LEADERSHIP");
   const sections = !decided && Boolean(page?.leadership);
   const [deciding, setDeciding] = useState<{ item: BudgetApprovalItem; decision: "Approved" | "Rejected"; review?: boolean } | null>(null);
   // A link from an email opens the decision for its allocation once the list has it.
   const linkedId = params.get("allocation");
-  const linkedRow = linkedId && !decided ? [...rows, ...legacy].find((t) => t.kind === "allocation" && t.allocationId === linkedId) : undefined;
-  const linked = linkedRow?.canDecide && !linkedRow.cannotDecideReason ? linkedRow : undefined;
+  const linkedRow = linkedId && !decided ? rows.find((t) => t.allocationId === linkedId) : undefined;
+  const linked = linkedRow?.canDecide ? linkedRow : undefined;
   const open = deciding ?? (linked ? { item: linked, decision: "Approved" as const, review: true } : null);
   const close = () => {
     setDeciding(null);
@@ -141,15 +138,8 @@ export default function BudgetApprovalsList(): JSX.Element {
         { replace: true },
       );
   };
-  const { budgetAdmin } = useEngagementAccess();
-  const [setting, setSetting] = useState<BudgetApprovalItem | null>(null);
   const actions = (t: BudgetApprovalItem) =>
-    // A pre-existing Rejected trip has one way out: a super admin of both apps sets another line. Nothing else gets that action.
-    t.kind === "trip" && t.approval.status === "Rejected"
-      ? budgetAdmin
-        ? [{ label: "Set Another Budget Line", primary: true, onClick: () => setSetting(t) }]
-        : []
-      : t.canDecide && !t.cannotDecideReason
+    t.canDecide
       ? [
           { label: "Approve", primary: true, onClick: () => setDeciding({ item: t, decision: "Approved" }) },
           { label: "Reject", danger: true, onClick: () => setDeciding({ item: t, decision: "Rejected" }) },
@@ -182,7 +172,7 @@ export default function BudgetApprovalsList(): JSX.Element {
       {linkedId && page && !decided && !linked ? (
         <Alert severity="info" sx={{ mb: 1.5 }}>
           {linkedRow
-            ? (linkedRow.cannotDecideReason ?? "You cannot decide this allocation right now.")
+            ? "You cannot decide this allocation right now."
             : (page?.total ?? 0) > rows.length
               ? "This allocation is not on this page. Use the page controls to look for it. It may also be decided already."
               : "This allocation is not in your list of approvals."}
@@ -209,14 +199,6 @@ export default function BudgetApprovalsList(): JSX.Element {
       ) : (
         table("Allocations waiting for budget approval", rows, nothing, true)
       )}
-      {!decided && !page?.notActive && legacy.length > 0 ? (
-        <Section title="Earlier travel requests" note="These travel requests were created before budgets moved to allocations and still wait for a decision. They show on the first page only.">
-          <EaTable ariaLabel="Earlier travel requests waiting for budget approval" columns={COLUMNS} rows={legacy} rowKey={approvalKey} actions={actions} stickyActions empty={null} />
-        </Section>
-      ) : null}
-      {setting?.jobNumber ? (
-        <SetAnotherLineDialog target={{ jobNumber: setting.jobNumber, label: `${setting.jobNumber}, ${setting.travellerName}`, rejected: setting.lineId === undefined ? undefined : { lineId: setting.lineId, name: setting.lineName } }} onClose={() => setSetting(null)} />
-      ) : null}
       {open ? <DecideBudgetDialog item={open.item} decision={open.decision} review={open.review} onClose={close} /> : null}
     </>
   );

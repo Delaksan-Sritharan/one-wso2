@@ -54,8 +54,6 @@ export default function DecideBudgetDialog({
   const [stale, setStale] = useState(false);
   const reject = decision === "Rejected";
   const leadership = item.stage === "LEADERSHIP";
-  // A trip of the first version: it exists already and has no allocation.
-  const legacy = item.kind === "trip";
   const b = item.breakdown;
   const trip = item.jobNumber ? `${item.jobNumber}, ` : "";
   return (
@@ -141,27 +139,15 @@ export default function DecideBudgetDialog({
               </Alert>
             ) : null}
           </>
-        ) : legacy && item.leftUsd !== undefined ? (
-          <FactsGrid
-            columns={3}
-            facts={[
-              { label: "Line Left", value: usd(item.leftUsd) },
-              { label: "This Trip, Typically", value: item.typicalCostUsd === undefined ? "No past trips to compare" : usd(item.typicalCostUsd) },
-            ]}
-          />
         ) : (
           <Alert severity="info">The line&apos;s figures could not be loaded. You can still decide.</Alert>
         )}
         <Typography variant="body2">
-          {legacy
-            ? reject
-              ? "A rejection is final. The travel request stays, and the allocator and the Travel Team are told."
-              : "Approving counts the trip against the line. The Travel Team can then arrange travel."
-            : reject
-              ? "A rejection is final. No travel request is created, and only a super admin of both apps can set another budget line."
-              : !leadership && (b?.overBudget || b?.incompleteFigures)
-                ? "Approving asks leadership next. The travel request is created after they approve."
-                : "Approving creates the travel request. The Travel Team is told."}
+          {reject
+            ? "A rejection is final. No travel request is created, and only a super admin of both apps can set another budget line."
+            : !leadership && (b?.overBudget || b?.incompleteFigures)
+              ? "Approving asks leadership next. The travel request is created after they approve."
+              : "Approving creates the travel request. The Travel Team is told."}
         </Typography>
         {reject ? (
           <TextField autoFocus size="small" fullWidth required multiline minRows={2} label="Reason" value={reason} onChange={(e) => {

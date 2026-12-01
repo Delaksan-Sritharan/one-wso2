@@ -24,7 +24,6 @@ import { useNotifications } from "@context/notifications/NotificationsContext";
 import type { CardExpense, ExpenseClaim, Invoice, PerDiem, PerDiemPayment, TravelRequest, TripExpenses, TripPayments } from "../api/engagementTypes";
 import { useJobCostSummary, useTravelRequest, useTripExpenses, useTripInvoices, useTripPayments, useTripPerDiems } from "../api/useEngagementApi";
 import { useDeletePerDiem } from "../api/useEngagementMutations";
-import { AssignAgentButton, BudgetHoldAlert } from "../budgets/BudgetHold";
 import { useEngagementAccess } from "../api/useEngagementUserInfo";
 import { ConfirmDialog } from "../components/EaDialog";
 import { countBadge } from "../components/tabBadge";
@@ -38,7 +37,6 @@ import { PersonTwo } from "../components/PersonChip";
 import { ExpenseStatusChip, TravelStatusChip, Two, Mono } from "../components/StatusChips";
 import { engagementPaths, myEngagementPaths, type TravelTab } from "../engagementPaths";
 import ApprovalChip from "../budgets/ApprovalChip";
-import { assignHold } from "../budgets/assignHold";
 import { TRAVEL } from "../model/engagementAccess";
 import { useSortedRows } from "../model/useSortedRows";
 import { engagementName, fmtDate, fmtDateTime, fmtRange, money, place } from "../model/format";
@@ -140,7 +138,7 @@ interface TripSections {
 }
 
 function TravelRequestView({ t, cost, tab, area, back }: { t: TravelRequest; cost: ReturnType<typeof useJobCostSummary>; tab: TravelTab; area: "finance" | "me"; back: { to: string; label: string } }): JSX.Element {
-  const { p, newTravelRequests, agencyScope, agencyName, budgetsEnforcing } = useEngagementAccess();
+  const { p, newTravelRequests, agencyScope, agencyName } = useEngagementAccess();
   const [dialog, setDialog] = useState<"assign" | "update" | null>(null);
   const perDiems = useTripPerDiems(t.jobNumber, t.tabs.perDiems);
   const invoices = useTripInvoices(t.jobNumber, t.tabs.invoices);
@@ -170,11 +168,12 @@ function TravelRequestView({ t, cost, tab, area, back }: { t: TravelRequest; cos
   if (!tabs.some((x) => x.segment === tab)) return <Navigate to={pathOf(t.jobNumber)} replace />;
   const basePath = pathOf(t.jobNumber, "info").replace(/\/info$/, "");
 
-  const hold = budgetsEnforcing ? assignHold(t.budget) : undefined;
   const actions =
     area === "finance" ? (
       t.status === "New" && canAssign ? (
-        <AssignAgentButton hold={hold} onAssign={() => setDialog("assign")} />
+        <Button variant="contained" onClick={() => setDialog("assign")}>
+          Assign Travel Agent
+        </Button>
       ) : canEdit && t.status !== "New" ? (
         <Button variant="contained" onClick={() => setDialog("update")}>
           Update Travel Details
@@ -278,14 +277,10 @@ function SectionLoading({ tab }: { tab: TravelTab }): JSX.Element {
 
 export function InfoTab({ t }: { t: TravelRequest }): JSX.Element {
   const { onlyAgent, budgetsEnforcing } = useEngagementAccess();
-  // Nothing budget-related for someone who is only a Travel Agent, nor before budget approval starts. An agent still hears, in neutral words, that the
-  // request cannot be updated yet, because the server refuses their updates while the budget holds it.
+  // Nothing budget-related for someone who is only a Travel Agent, nor before budget approval starts.
   const budget = onlyAgent || !budgetsEnforcing ? undefined : t.budget;
   return (
     <Box sx={{ pt: 1 }}>
-      {t.budgetHold && (budgetsEnforcing || onlyAgent) ? (
-        <BudgetHoldAlert hold={t.budgetHold} onlyAgent={onlyAgent} />
-      ) : null}
       <FactsGrid
         columns={3}
         facts={[

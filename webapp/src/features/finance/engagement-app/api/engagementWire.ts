@@ -492,7 +492,6 @@ export interface WTravelRequestDetail extends WTravelRequestSummary {
   counts?: { perDiems?: number; invoices?: number; payments?: number; cardExpenses?: number; expenseClaims?: number } | null;
   /** With the travel budgets feature on. */
   budget?: WTripBudget | null;
-  budgetHold?: "Pending" | "Rejected" | "NoLine" | null;
 }
 
 export interface WPerDiem {
