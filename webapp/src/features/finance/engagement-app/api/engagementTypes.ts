@@ -508,7 +508,7 @@ export interface AllocationTypeDef {
   readonly code?: string;
   readonly suffix?: string;
   readonly color?: string;
-  readonly notifyToAllocations?: "Yes" | "No";
+  readonly notifyToAllocations?: "Yes" | "No" | "";
 }
 
 export interface EngagementTypeDef {

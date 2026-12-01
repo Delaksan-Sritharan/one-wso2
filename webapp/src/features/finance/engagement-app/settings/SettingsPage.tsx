@@ -51,6 +51,7 @@ import EaTable, { type Column, tableState } from "../components/EaTable";
 import { Empty, Failed, ListCard, SectionTitle } from "../components/ListCard";
 import ListToolbar from "../components/ListToolbar";
 import { ruleText } from "../budgets/budgetFormat";
+import { notifyChoiceOf, notifyLabel, notifyOptions, notifyToStore, type NotifyChoice } from "../model/notifyChoice";
 import { ServerGoLiveHint } from "../budgets/GoLive";
 import BudgetLinesSettings from "./BudgetLinesSettings";
 import LeadershipApproversSettings from "./LeadershipApproversSettings";
@@ -328,7 +329,13 @@ function AllocationTypes(): JSX.Element {
         ),
     },
     { key: "code", label: "Engagement Code", sortKey: "code", sortValue: (x) => x.code, render: (x) => <Two main={<Mono>{x.code || "—"}</Mono>} sub={x.suffix ? `Suffix ${x.suffix}` : undefined} /> },
-    { key: "notify", label: "Notify To Allocations", sortKey: "notify", sortValue: (x) => x.notifyToAllocations, render: (x) => x.notifyToAllocations ?? "—" },
+    {
+      key: "notify",
+      label: "Who Is Notified",
+      sortKey: "notify",
+      sortValue: (x) => notifyLabel(notifyChoiceOf(x.notifyToAllocations, x.engagementTypeId)),
+      render: (x) => notifyLabel(notifyChoiceOf(x.notifyToAllocations, x.engagementTypeId)),
+    },
     ...(budgetsOn
       ? [
           {
@@ -343,9 +350,7 @@ function AllocationTypes(): JSX.Element {
   return (
     <>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-          If Notify To Allocations is set to No and a Department is available for the Allocation Type, the engagement email notifications are sent to the leads of that
-          Department, except for Marketing Events. For Marketing Events, the notifications are sent only to the lead of the engagement creator / updater. If Notify To
-          Allocations is Yes or not selected, the notifications are sent to the Allocations group email.
+          Engagement emails go to the Allocations group, to the reporting lead of the person who raised the engagement, or to no one, as chosen for each allocation type.
       </Typography>
       {budgetsOn ? <ServerGoLiveHint /> : null}
       {waitingId ? (
@@ -478,11 +483,15 @@ export function AllocationTypeDialog({
     code: type?.code ?? "",
     suffix: type?.suffix ?? "",
     department: type?.department ?? "",
-    notifyToAllocations: type?.notifyToAllocations ?? "",
+    // What the stored value means for this type, or nothing yet on Add.
+    notify: (type ? notifyChoiceOf(type.notifyToAllocations, type.engagementTypeId) : "") as NotifyChoice | "",
     color: type?.color ?? "#00aabb",
   });
   const [error, setError] = useState<unknown>();
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }));
+  // Switching the engagement type clears a choice the new type does not offer, so it is picked again.
+  const setTypeId = (e: { target: { value: string } }) =>
+    setF((x) => ({ ...x, engagementTypeId: e.target.value, notify: x.notify && notifyOptions(Number(e.target.value)).includes(x.notify) ? x.notify : "" }));
   return (
     <EaDialog
       title={type ? "Edit Allocation Type" : "Add Allocation Type"}
@@ -494,6 +503,7 @@ export function AllocationTypeDialog({
         // A line-only edit sends the stored values, so what the disabled fields hold is not checked here.
         if (!lineOnly && (!f.engagementTypeId || !f.name.trim() || !f.code.trim())) return setError("Engagement Type, Allocation Type and Default Engagement Code are required.");
         if (budget && !budgetAdmin && !type) return setError("You do not have permission to add an allocation type while travel budgets are on.");
+        if (!lineOnly && !f.notify) return setError("Choose who is notified.");
         if (budget && budgetAdmin && !line) return setError("Choose the travel budget line of the allocation type.");
         setError(undefined);
         save.mutate(
@@ -509,7 +519,7 @@ export function AllocationTypeDialog({
                   code: f.code.trim(),
                   suffix: f.suffix.trim() || undefined,
                   department: f.department.trim().toUpperCase() || undefined,
-                  notifyToAllocations: (f.notifyToAllocations || undefined) as AllocationTypeDef["notifyToAllocations"],
+                  notifyToAllocations: f.notify ? notifyToStore(f.notify, type?.notifyToAllocations, Number(f.engagementTypeId)) : undefined,
                   color: f.color,
                 }),
             budgetLineCode: budget && budgetAdmin ? line : undefined,
@@ -525,7 +535,7 @@ export function AllocationTypeDialog({
       }}
     >
       <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 2, pt: 1 }}>
-        <TextField disabled={lineOnly} select size="small" required label="Engagement Type" value={f.engagementTypeId} onChange={set("engagementTypeId")}>
+        <TextField disabled={lineOnly} select size="small" required label="Engagement Type" value={f.engagementTypeId} onChange={setTypeId}>
           {(engagementTypes.data ?? []).map((t) => (
             <MenuItem key={t.id} value={String(t.id)}>
               {t.name}
@@ -545,19 +555,21 @@ export function AllocationTypeDialog({
           onInputChange={(_, v) => setF((x) => ({ ...x, department: v }))}
           renderInput={(params) => <TextField {...params} label="Department" />}
         />
-        <TextField disabled={lineOnly}
+        <TextField
           select
+          required
+          disabled={lineOnly}
           size="small"
-          label="Notify To Allocations"
-          value={f.notifyToAllocations}
-          onChange={set("notifyToAllocations")}
-          helperText="Yes: the Allocations group is copied. No: the requester's reporting lead is copied instead."
+          label="Who Is Notified"
+          value={f.notify}
+          onChange={set("notify")}
+          helperText="Who gets the emails about engagements of this type."
         >
-          <MenuItem value="">
-            <em>Select</em>
-          </MenuItem>
-          <MenuItem value="No">No</MenuItem>
-          <MenuItem value="Yes">Yes</MenuItem>
+          {notifyOptions(Number(f.engagementTypeId)).map((c) => (
+            <MenuItem key={c} value={c}>
+              {notifyLabel(c)}
+            </MenuItem>
+          ))}
         </TextField>
         <TextField disabled={lineOnly} size="small" type="color" label="Color" value={f.color} onChange={set("color")} sx={{ "& input": { height: 28, p: 0.5 } }} />
         {lineOnly ? (

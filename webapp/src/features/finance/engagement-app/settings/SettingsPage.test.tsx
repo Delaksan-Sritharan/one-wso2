@@ -80,6 +80,28 @@ describe("Settings tabs", () => {
   });
 });
 
+describe("Allocation types, who is notified", () => {
+  it("shows who is notified in the table for each stored value and kind of type, and not Yes or No", () => {
+    state.types = [
+      { id: "1", engagementTypeId: 3, name: "Customer Yes", code: "A", notifyToAllocations: "Yes" },
+      { id: "2", engagementTypeId: 3, name: "Customer No", code: "B", notifyToAllocations: "No" },
+      { id: "3", engagementTypeId: 3, name: "Customer Empty", code: "C" },
+      { id: "4", engagementTypeId: 1, name: "Internal Empty", code: "D" },
+      { id: "5", engagementTypeId: 5, name: "Marketing Yes", code: "E", notifyToAllocations: "Yes" },
+    ];
+    draw();
+    const cell = (name: string) => (screen.getByText(name).closest("tr") as HTMLElement).textContent ?? "";
+    expect(screen.getByText("Who Is Notified")).toBeInTheDocument();
+    expect(cell("Customer Yes")).toContain("Allocations group");
+    expect(cell("Customer No")).toContain("Reporting lead");
+    expect(cell("Customer Empty")).toContain("Allocations group");
+    expect(cell("Internal Empty")).toContain("No one");
+    expect(cell("Marketing Yes")).toContain("Allocations group");
+    expect(screen.getByText(/Engagement emails go to the Allocations group, to the reporting lead of the person who raised the engagement, or to no one/)).toBeInTheDocument();
+    state.types = [{ id: "11", engagementTypeId: 3, name: "Pre-Sale", code: "PS" }];
+  });
+});
+
 describe("Allocation types, budget line", () => {
   it("shows the failed state with a retry, not 'Not set', when the rules or lines cannot be read, and opens no dialog", () => {
     state.rules = { data: undefined, isPending: false, isError: true, error: new Error("no"), isFetching: false, refetch: vi.fn() };

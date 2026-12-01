@@ -18,7 +18,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => ({ saveType: vi.fn(), admin: true, types: true }));
 vi.mock("../api/useEngagementApi", () => ({
   useEngagementTypes: () => ({
-    data: [{ id: 3, name: "Customer", kind: "Customer", active: true }],
+    data: [
+      { id: 1, name: "Internal Engagement", kind: "Internal", active: true },
+      { id: 3, name: "Customer", kind: "Customer", active: true },
+      { id: 5, name: "Marketing Event", kind: "Internal", active: true },
+    ],
   }),
 }));
 vi.mock("../api/useEngagementMutations", () => ({
@@ -60,10 +64,15 @@ const lines = [
 ];
 const withLine = { allocationTypeId: "11", ruleKind: "LINE" as const, lineCode: "SALES_EU" };
 
-const draw = (opts: { rule?: { allocationTypeId: string; ruleKind: "LINE" | "NONE"; lineCode?: string }; budgets?: boolean; create?: boolean } = {}) =>
+const pickNotify = (label: string) => {
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: /Who Is Notified/ }));
+  fireEvent.click(within(screen.getByRole("listbox")).getByText(label));
+};
+
+const draw = (opts: { typeDef?: AllocationTypeDef; rule?: { allocationTypeId: string; ruleKind: "LINE" | "NONE"; lineCode?: string }; budgets?: boolean; create?: boolean } = {}) =>
   render(
     <AllocationTypeDialog
-      type={opts.create ? undefined : type}
+      type={opts.create ? undefined : (opts.typeDef ?? type)}
       defaultTypeId={3}
       departments={[]}
       budget={opts.budgets === false ? undefined : { rule: opts.rule, lines }}
@@ -106,6 +115,7 @@ describe("AllocationTypeDialog budget line", () => {
     draw({ create: true });
     fireEvent.change(screen.getByLabelText(/^Allocation Type/), { target: { value: "Workshop" } });
     fireEvent.change(screen.getByLabelText(/Default Engagement Code/), { target: { value: "WS" } });
+    pickNotify("Allocations group");
     confirm(true);
     expect(state.saveType).not.toHaveBeenCalled();
     expect(screen.getByText("Choose the travel budget line of the allocation type.")).toBeInTheDocument();
@@ -178,5 +188,61 @@ describe("AllocationTypeDialog budget line", () => {
     expect(screen.queryByRole("combobox", { name: /Budget Line/ })).not.toBeInTheDocument();
     confirm();
     expect(state.saveType.mock.calls[0][0].budgetLineCode).toBeUndefined();
+  });
+
+  it("preselects who is notified from the stored value for each kind of type", () => {
+    const { unmount } = draw({ typeDef: { ...type, engagementTypeId: 3 }, rule: withLine });
+    expect(screen.getByRole("combobox", { name: /Who Is Notified/ })).toHaveTextContent("Allocations group");
+    unmount();
+    draw({ typeDef: { ...type, engagementTypeId: 1 }, rule: withLine });
+    expect(screen.getByRole("combobox", { name: /Who Is Notified/ })).toHaveTextContent("No one");
+  });
+
+  it("offers all three choices for an internal type and two for a customer type, with no blank", () => {
+    const { unmount } = draw({ typeDef: { ...type, engagementTypeId: 1 }, rule: withLine });
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: /Who Is Notified/ }));
+    expect(within(screen.getByRole("listbox")).getAllByRole("option").map((o) => o.textContent)).toEqual(["Allocations group", "Reporting lead", "No one"]);
+    unmount();
+    draw({ rule: withLine });
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: /Who Is Notified/ }));
+    expect(within(screen.getByRole("listbox")).getAllByRole("option").map((o) => o.textContent)).toEqual(["Allocations group", "Reporting lead"]);
+  });
+
+  it("sends the original stored value when the choice is unchanged, including an empty one", () => {
+    draw({ typeDef: { ...type, engagementTypeId: 1, notifyToAllocations: "" }, rule: withLine });
+    confirm();
+    expect(state.saveType.mock.calls[0][0].notifyToAllocations).toBe("");
+  });
+
+  it("sends the new value only when a different choice is picked", () => {
+    draw({ typeDef: { ...type, engagementTypeId: 1, notifyToAllocations: "" }, rule: withLine });
+    pickNotify("Reporting lead");
+    confirm();
+    expect(state.saveType.mock.calls[0][0].notifyToAllocations).toBe("No");
+  });
+
+  it("leaves who is notified exactly as stored when only the budget line is set", () => {
+    state.types = false;
+    draw({ typeDef: { ...type, engagementTypeId: 1, notifyToAllocations: "" }, rule: { allocationTypeId: "11", ruleKind: "NONE" } });
+    pickLine();
+    confirm();
+    expect(state.saveType.mock.calls[0][0].notifyToAllocations).toBe("");
+  });
+
+  it("needs a choice on Add, and clears one the new engagement type does not offer", () => {
+    draw({ create: true, rule: withLine });
+    fireEvent.change(screen.getByLabelText(/^Allocation Type/), { target: { value: "Workshop" } });
+    fireEvent.change(screen.getByLabelText(/Default Engagement Code/), { target: { value: "WS" } });
+    confirm(true);
+    expect(state.saveType).not.toHaveBeenCalled();
+    expect(screen.getByText("Choose who is notified.")).toBeInTheDocument();
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: /Engagement Type/ }));
+    fireEvent.click(within(screen.getByRole("listbox")).getByText("Internal Engagement"));
+    pickNotify("No one");
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: /Engagement Type/ }));
+    fireEvent.click(within(screen.getByRole("listbox")).getByText("Customer"));
+    expect(screen.getByRole("combobox", { name: /Who Is Notified/ })).not.toHaveTextContent("No one");
+    confirm(true);
+    expect(state.saveType).not.toHaveBeenCalled();
   });
 });
