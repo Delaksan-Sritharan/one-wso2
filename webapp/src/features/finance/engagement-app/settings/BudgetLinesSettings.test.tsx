@@ -49,6 +49,7 @@ vi.mock("../components/PersonPicker", () => ({
 
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
+import { HttpError } from "@api/http";
 import BudgetLinesSettings from "./BudgetLinesSettings";
 
 const eu = {
@@ -217,6 +218,24 @@ describe("BudgetLinesSettings", () => {
     await vi.waitFor(() =>
       expect(state.retire).toHaveBeenCalledWith({ id: 7 }),
     );
+  });
+
+  it("shows the server's message in the confirmation when a line cannot be retired", async () => {
+    state.retire.mockRejectedValue(new HttpError("/x", 409, JSON.stringify({ message: "This line cannot be retired: 2 requests are waiting for a decision on it. Decide them first." })));
+    draw();
+    rowAction("Olive Owner", "Edit");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Retire" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Retire" }));
+    expect(await screen.findByText(/This line cannot be retired: 2 requests are waiting/)).toBeInTheDocument();
+  });
+
+  it("shows the server's message in the edit dialog when saving the line as Retired is refused", () => {
+    state.save.mockImplementation((_v, o: { onError: (e: unknown) => void }) => o.onError(new HttpError("/x", 409, JSON.stringify({ message: "This line cannot be retired: 1 request is waiting for a decision on it. Decide them first." }))));
+    draw();
+    rowAction("Olive Owner", "Edit");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Edit" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Save Changes" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("This line cannot be retired: 1 request is waiting");
   });
 
   it("reactivates a retired line and offers no Retire for it", () => {

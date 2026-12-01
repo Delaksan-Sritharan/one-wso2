@@ -78,6 +78,7 @@ const alloc = (over: Record<string, unknown> = {}) => withKind({
   breakdown,
   approval: { status: "Pending" },
   canDecide: true,
+  stateKey: "Pending#3",
   ...over,
 });
 
@@ -265,6 +266,24 @@ describe("BudgetApprovalsList, pending", () => {
     const dialog = screen.getByRole("dialog");
     expect(dialog).toHaveTextContent("Approving records your decision. The travel request is created once every required budget approval is given.");
     expect(dialog).not.toHaveTextContent("Approving creates the travel request.");
+  });
+
+  it("opens the dialog with the item's stateKey, which is what gets sent", () => {
+    draw();
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Approve" }));
+    expect(state.decide.mock.calls[0][0].item).toMatchObject({ allocationId: "1234", stateKey: "Pending#3" });
+  });
+
+  it("shows the server's message when the row changed after the approver saw it, refreshes the list and blocks a second click", () => {
+    state.decide.mockImplementation((_v: unknown, o?: { onError: (e: unknown) => void }) => o?.onError(new HttpError("/x", 409, JSON.stringify({ message: "This allocation changed. Review it again." }))));
+    draw();
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Approve" }));
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("This allocation changed. Review it again.");
+    expect(state.invalidate).toHaveBeenCalledWith({ queryKey: ["engagement-app", "budgets", "approvals"] });
+    expect(within(dialog).getByRole("button", { name: "Approve" })).toBeDisabled();
   });
 
   it("clears the missing-reason error once a reason is typed", () => {

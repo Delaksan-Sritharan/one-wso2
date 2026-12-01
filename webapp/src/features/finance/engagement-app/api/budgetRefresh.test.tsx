@@ -96,3 +96,18 @@ describe("a saved budget line is in the list when the save settles", () => {
     await vi.waitFor(() => expect(settled).toBe(true));
   });
 });
+
+describe("a decision is bound to what the approver saw", () => {
+  it("sends the stateKey of the item the dialog was opened with", async () => {
+    const { wrapper } = setup();
+    const { useDecideBudgetApproval } = await import("./budgetApi");
+    const { authedPost } = await import("@api/http");
+    vi.mocked(authedPost).mockClear();
+    vi.mocked(authedPost).mockResolvedValue({ state: "Approved" });
+    const { result } = renderHook(useDecideBudgetApproval, { wrapper });
+    await act(async () => {
+      await result.current.mutateAsync({ item: { allocationId: "1234", stateKey: "Pending#3" } as never, decision: "Approved" });
+    });
+    expect(vi.mocked(authedPost).mock.calls[0][2]).toMatchObject({ decision: "Approved", stateKey: "Pending#3" });
+  });
+});

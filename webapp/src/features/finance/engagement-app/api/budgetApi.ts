@@ -346,6 +346,7 @@ interface WApprovalItem {
   breakdown?: WBreakdown | null;
   approval: { status: ApprovalState; reason?: string | null; decidedBy?: string | null; decidedAt?: string | null };
   canDecide: boolean;
+  stateKey?: string | null;
 }
 
 /** An allocation in the Travel Budgets approvals. Its job number is absent until the trip exists. */
@@ -369,6 +370,8 @@ export interface BudgetApprovalItem {
   readonly approval: { readonly status: ApprovalState; readonly reason?: string; readonly decidedBy?: string; readonly decidedAt?: string };
   /** The caller may decide this stage now. */
   readonly canDecide: boolean;
+  /** The state of the row as shown. Sent back with the decision, so it applies only to what the approver saw. */
+  readonly stateKey?: string;
 }
 
 const breakdown = (b: WBreakdown): Breakdown => ({
@@ -402,6 +405,7 @@ export const approvalItem = (i: WApprovalItem): BudgetApprovalItem => ({
   breakdown: i.breakdown ? breakdown(i.breakdown) : undefined,
   approval: { status: i.approval.status, reason: opt(i.approval.reason), decidedBy: opt(i.approval.decidedBy), decidedAt: opt(i.approval.decidedAt) },
   canDecide: i.canDecide,
+  stateKey: opt(i.stateKey),
 });
 
 /** The row's identity: its allocation. */
@@ -514,6 +518,8 @@ export const useDecideBudgetApproval = () =>
       const res = await authedPost<{ state?: string } | null>(urls.allocationBudgetApproval(item.allocationId), token, {
         decision,
         reason: reason?.trim() || undefined,
+        // From the item the dialog was opened with, not read again at click time: a changed row answers 409.
+        stateKey: item.stateKey,
       });
       return res?.state === "PendingLeadership" ? "PendingLeadership" : res?.state === "Rejected" ? "Rejected" : decision === "Rejected" ? "Rejected" : "Approved";
     },
