@@ -286,13 +286,15 @@ function tokenizeCSV(input: string): string[][] {
   return rows;
 }
 
-// "requirement_type (DESIGN/OE)" -> "requirement_type"; "Control Number" -> "control_number"
+// "requirement_type (DESIGN/OE)" -> "requirement_type"; "Control Number" -> "control_number";
+// "control_type," -> "control_type"
 function normalizeHeader(h: string): string {
   return h
     .replace(/\([^)]*\)/g, "")
     .trim()
     .toLowerCase()
-    .replace(/[\s-]+/g, "_");
+    .replace(/[\s-]+/g, "_")
+    .replace(/[^a-z0-9_]/g, ""); // stray punctuation, e.g. a header typed as "control_type,"
 }
 
 // Accept "Design", "NON-CONFIG", "non config", etc.
