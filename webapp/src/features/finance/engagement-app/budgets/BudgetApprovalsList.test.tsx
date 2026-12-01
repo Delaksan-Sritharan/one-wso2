@@ -30,11 +30,14 @@ const state = vi.hoisted(() => ({
   success: vi.fn(),
   /** What the allocationId filter answers, per status. */
   linked: { pending: [] as object[], decided: [] as object[] },
+  linkedError: false,
 }));
 vi.mock("../api/budgetApi", async (orig) => ({
   ...(await orig<typeof import("../api/budgetApi")>()),
   useBudgetApprovals: (params: { status?: string; allocationId?: string }, enabled = true) => {
     state.calls.push({ ...params, enabled });
+    if (params.allocationId && state.linkedError)
+      return { data: undefined, isPending: false, isSuccess: false, isError: true, isFetching: false, error: new Error("Server said no"), refetch: vi.fn() };
     if (params.allocationId)
       return { data: enabled ? { items: state.linked[params.status === "decided" ? "decided" : "pending"], total: 0, leadership: false, notActive: false, goLive: { enforcing: true } } : undefined, isPending: enabled ? false : true, isSuccess: enabled, isError: false };
     return {
@@ -113,6 +116,7 @@ beforeEach(() => {
   state.total = undefined;
   state.success.mockReset();
   state.linked = { pending: [], decided: [] };
+  state.linkedError = false;
 });
 
 describe("BudgetApprovalsList, pending", () => {
@@ -219,6 +223,13 @@ describe("BudgetApprovalsList, pending", () => {
     expect(state.calls.some((c) => (c as { status?: string; allocationId?: string; enabled?: boolean }).status === "decided" && (c as { enabled?: boolean }).enabled)).toBe(false);
     expect(screen.getByText("You cannot decide this allocation right now.")).toBeInTheDocument();
     expect(within(screen.getByRole("table", { name: "Linked allocation" })).queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("shows the failed state with a retry, not 'not in your list', when the linked lookup fails", () => {
+    state.linkedError = true;
+    draw("/approvals/travel-budgets?allocation=999");
+    expect(screen.getByText(/the linked allocation/i)).toBeInTheDocument();
+    expect(screen.queryByText("This allocation is not in your list of approvals.")).not.toBeInTheDocument();
   });
 
   it("asks for no linked allocation without a link", () => {

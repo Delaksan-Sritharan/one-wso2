@@ -129,7 +129,8 @@ export default function BudgetApprovalsList(): JSX.Element {
   const linkedDecided = useBudgetApprovals({ status: "decided", allocationId: linkedId ?? undefined, limit: 1 }, asked && linkedPending.isSuccess && !pendingItem);
   const decidedItem = linkedDecided.data?.items.find((t) => t.allocationId === linkedId);
   const linkedRow = pendingItem ?? decidedItem;
-  const linkedLoading = asked && (linkedPending.isPending || (!pendingItem && linkedPending.isSuccess && linkedDecided.isPending));
+  const linkedFailed = linkedPending.isError || linkedDecided.isError;
+  const linkedLoading = asked && !linkedFailed && (linkedPending.isPending || (!pendingItem && linkedPending.isSuccess && linkedDecided.isPending));
   const linked = pendingItem?.canDecide ? pendingItem : undefined;
   const open = deciding ?? (linked ? { item: linked, decision: "Approved" as const, review: true } : null);
   const close = () => {
@@ -179,6 +180,13 @@ export default function BudgetApprovalsList(): JSX.Element {
         <Section title="Linked Allocation" note={linkedRow ? (decidedItem ? `Allocation ${linkedId} is already decided.` : "You cannot decide this allocation right now.") : undefined}>
           {linkedRow ? (
             <EaTable ariaLabel="Linked allocation" columns={COLUMNS} rows={[linkedRow]} rowKey={approvalKey} empty={null} />
+          ) : linkedFailed ? (
+            <Failed
+              what="the linked allocation"
+              error={linkedPending.error ?? linkedDecided.error}
+              onRetry={() => void (linkedPending.isError ? linkedPending.refetch() : linkedDecided.refetch())}
+              retrying={linkedPending.isFetching || linkedDecided.isFetching}
+            />
           ) : (
             <Alert severity="info">This allocation is not in your list of approvals.</Alert>
           )}
