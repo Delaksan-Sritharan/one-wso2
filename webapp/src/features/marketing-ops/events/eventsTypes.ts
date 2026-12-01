@@ -214,11 +214,21 @@ export interface PushResult {
   status: "pushing" | "pushed" | "partial" | "failed" | null;
   started_at: string | null;
   finished_at: string | null;
-  /** Counts: leads, leads_created, leads_found, members_added, members_updated, failed,
-   *  merged (a second row for the same email), and owner_found (whether the SDR owner
-   *  is a Salesforce user, so new leads got them as owner). */
+  /** Counts: leads, leads_created, leads_found, contacts_found (added as the contact
+   *  they already are), members_added, members_updated, status_kept (updated, but kept
+   *  a higher status), failed, merged (a second row for the same email), and
+   *  owner_found (whether the SDR owner is a Salesforce user, so new leads got them as
+   *  owner). */
   summary: Partial<Record<
-    "leads" | "leads_created" | "leads_found" | "members_added" | "members_updated" | "failed" | "merged",
+    | "leads"
+    | "leads_created"
+    | "leads_found"
+    | "contacts_found"
+    | "members_added"
+    | "members_updated"
+    | "status_kept"
+    | "failed"
+    | "merged",
     number
   >> & { owner_found?: boolean };
   error: string | null;
