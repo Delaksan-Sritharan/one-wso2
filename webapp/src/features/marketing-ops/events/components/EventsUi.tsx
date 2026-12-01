@@ -33,6 +33,7 @@ import { STATUS_LABEL, type Status } from "../eventsTypes";
 import { useCampaignCheck } from "../../api/useEvents";
 import { campaignLeadTypes, campaignUrlHint, type LeadTypeFit } from "../lib/campaignUrl";
 import { sdrOwnerHint } from "../lib/sdrOwner";
+import { eventDateProblem, localToday } from "../lib/eventDate";
 import { campaignIdFrom } from "../rules/validate";
 import { fieldHint, fieldInput, primaryBtn, quietBtn, STATUS_STYLE } from "./eventsStyles";
 
@@ -179,6 +180,42 @@ function CampaignLeadTypes({ types, warning }: { types: LeadTypeFit[]; warning?:
         </Typography>
       )}
     </Box>
+  );
+}
+
+/** The day the event ran. Required: it is every lead's opt-in timestamp and campaign
+ *  activity date in Salesforce. Today or earlier — a list is uploaded after the event. */
+export function EventDateField({
+  value,
+  onChange,
+  disabled,
+  autoFocus,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  disabled?: boolean;
+  autoFocus?: boolean;
+}) {
+  // Empty is said plainly, not as an error: it is where every new form starts.
+  const problem = value.trim() ? eventDateProblem(value) : null;
+  return (
+    <>
+      <TextField
+        type="date"
+        size="small"
+        fullWidth
+        sx={fieldInput}
+        disabled={disabled}
+        autoFocus={autoFocus}
+        value={value}
+        error={Boolean(problem)}
+        onChange={(e) => onChange(e.target.value)}
+        inputProps={{ "aria-label": "Event date", max: localToday() }}
+      />
+      <Typography sx={{ ...fieldHint, ...(problem ? { color: "error.main" } : {}) }}>
+        {problem ?? "Required. The day the event ran: every lead's opt-in timestamp and campaign activity date."}
+      </Typography>
+    </>
   );
 }
 

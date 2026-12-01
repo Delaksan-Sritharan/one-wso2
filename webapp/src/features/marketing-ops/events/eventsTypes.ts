@@ -255,7 +255,7 @@ export interface PicklistSyncStatus {
 
 /** One step of automatic review. */
 export interface ReviewCheck {
-  key: "rows" | "duplicates" | "sdr" | "titles" | "campaign";
+  key: "rows" | "duplicates" | "event" | "sdr" | "titles" | "campaign" | "statuses";
   label: string;
   status: "passed" | "failed" | "skipped";
   problems: Problem[];

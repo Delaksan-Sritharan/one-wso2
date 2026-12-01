@@ -103,6 +103,7 @@ async function openFile() {
   fireEvent.click(screen.getByRole("option", { name: "Booth" }));
   expect(screen.getByText(/4 columns, 2 required: First Name, Last Name, Email, Company\./)).toBeTruthy();
   fireEvent.change(screen.getByPlaceholderText(/Exito BFSI Summit/), { target: { value: "Apidays Paris" } });
+  fireEvent.change(screen.getByLabelText("Event date"), { target: { value: "2026-10-22" } });
   chooseFile(view.container, "Apidays.xlsx");
   fireEvent.click(screen.getByRole("button", { name: "Next: map columns" }));
   await screen.findByRole("table", { name: "Column mapping" });
@@ -123,6 +124,25 @@ function stat(label: string): string {
 // Each test drives the whole page through three screens: 2–4s alone, over the 5s default
 // when the suite runs in parallel. Same allowance as the other full-page tests.
 describe("Lead import", { timeout: 20000 }, () => {
+  it("won't go on without the event date", () => {
+    const view = render(
+      <MemoryRouter>
+        <LeadImport />
+      </MemoryRouter>,
+    );
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "Lead type" }));
+    fireEvent.click(screen.getByRole("option", { name: "Booth" }));
+    fireEvent.change(screen.getByPlaceholderText(/Exito BFSI Summit/), { target: { value: "Apidays Paris" } });
+    chooseFile(view.container, "Apidays.xlsx");
+    const next = screen.getByRole("button", { name: "Next: map columns" }) as HTMLButtonElement;
+    expect(next.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Event date"), { target: { value: "2999-01-01" } });
+    expect(screen.getByText(/in the future/)).toBeTruthy();
+    expect(next.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Event date"), { target: { value: "2026-10-22" } });
+    expect(next.disabled).toBe(false);
+  });
+
   beforeEach(() => {
     suggest.mockReset();
     saveBlob.mockReset();
@@ -235,7 +255,9 @@ describe("Lead import", { timeout: 20000 }, () => {
     await waitFor(() => expect(stat("Columns mapped")).toBe("3 of 4"));
     fireEvent.click(screen.getByRole("button", { name: "Create submission" }));
     await screen.findByText("Workspace for sub-1", {}, { timeout: 5000 });
-    expect(createSubmission).toHaveBeenCalledWith(expect.objectContaining({ event_name: "Apidays Paris" }));
+    expect(createSubmission).toHaveBeenCalledWith(
+      expect.objectContaining({ event_name: "Apidays Paris", event_date: "2026-10-22" }),
+    );
     expect(saveSubmission).toHaveBeenCalledWith({
       id: "sub-1",
       payload: {

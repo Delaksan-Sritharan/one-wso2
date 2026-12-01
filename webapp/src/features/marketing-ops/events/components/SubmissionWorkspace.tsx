@@ -98,6 +98,7 @@ import TitleDialog from "./TitleDialog";
 import PushPanel from "./PushPanel";
 import {
   CampaignUrlField,
+  EventDateField,
   SdrOwnerField,
   ConfirmDialog,
   EventsLoading,
@@ -110,6 +111,7 @@ import { campaignIdFrom } from "../rules/validate";
 import { campaignUrlHint } from "../lib/campaignUrl";
 import { describeEventsError } from "../lib/serverError";
 import { normaliseSdr, sdrOwnerProblem } from "../lib/sdrOwner";
+import { eventDateProblem } from "../lib/eventDate";
 import { EVENTS_LOADING, LEAVE_MS, primaryBtn, quietBtn, tint, useToneColors } from "./eventsStyles";
 
 // One submission, from the RMM's side.
@@ -268,6 +270,11 @@ function Workspace({
   const [sdrOwner, setSdrOwner] = useState(submission.sdr_owner_email ?? "");
   const [editingSdr, setEditingSdr] = useState(false);
   const sdrProblem = sdrOwnerProblem(sdrOwner);
+  // The event date: required, so asked for here as soon as the list opens. Tracked
+  // locally because fixing it here changes it without a refetch.
+  const [eventDate, setEventDate] = useState(submission.event_date ?? "");
+  const [editingDate, setEditingDate] = useState(false);
+  const dateProblem = eventDateProblem(eventDate);
   const campaignId = campaignIdFrom(campaignUrl);
   const campaignCheck = useCampaignCheck(campaignId);
   const [uploadNote, setUploadNote] = useState<ParsedWorkbook | null>(null);
@@ -660,7 +667,7 @@ function Workspace({
 
       const built = fromPayload(
         { tabs: rowsByTab },
-        { name: submission.event_name, date: submission.event_date ?? "", campaignUrl },
+        { name: submission.event_name, date: eventDate, campaignUrl },
         ref,
         config,
       );
@@ -897,12 +904,12 @@ function Workspace({
   async function saveCampaignUrl(url: string) {
     await updateMeta.mutateAsync({
       id,
-      body: { event_name: submission.event_name, event_date: submission.event_date ?? null, sf_campaign_url: url || null },
+      body: { event_name: submission.event_name, event_date: eventDate || null, sf_campaign_url: url || null },
     });
     setCampaignUrl(url);
     setProblems(null);
     if (model) {
-      const next = rederive(model, { name: submission.event_name, date: submission.event_date ?? "", campaignUrl: url }, ref, config);
+      const next = rederive(model, { name: submission.event_name, date: eventDate, campaignUrl: url }, ref, config);
       setModel(next);
       scheduleSave(next);
     }
@@ -915,13 +922,29 @@ function Workspace({
       id,
       body: {
         event_name: submission.event_name,
-        event_date: submission.event_date ?? null,
+        event_date: eventDate || null,
         sf_campaign_url: campaignUrl.trim() || null,
         sdr_owner_email: value || null,
       },
     });
     setSdrOwner(value);
     setProblems(null);
+  }
+
+  /** Save the event date and re-derive what comes from it on every row: the opt-in
+   *  timestamp, and the year in the opt-in method. */
+  async function saveEventDate(date: string) {
+    await updateMeta.mutateAsync({
+      id,
+      body: { event_name: submission.event_name, event_date: date, sf_campaign_url: campaignUrl.trim() || null },
+    });
+    setEventDate(date);
+    setProblems(null);
+    if (model) {
+      const next = rederive(model, { name: submission.event_name, date, campaignUrl }, ref, config);
+      setModel(next);
+      scheduleSave(next);
+    }
   }
 
   /** Skip automatic review: the list goes to an admin's queue with the note saying why. */
@@ -964,8 +987,8 @@ function Workspace({
       <WorkspaceHead
         title={submission.event_name}
         caption={
-          submission.event_date
-            ? new Date(submission.event_date).toLocaleDateString(undefined, {
+          eventDate && !dateProblem
+            ? new Date(`${eventDate}T00:00:00`).toLocaleDateString(undefined, {
                 day: "numeric",
                 month: "long",
                 year: "numeric",
@@ -1078,6 +1101,36 @@ function Workspace({
               : campaignUrl.trim()
                 ? "The Salesforce campaign URL doesn’t contain a campaign ID. Automatic review won’t pass until it does."
                 : "No Salesforce campaign URL yet. Automatic review needs one to know where these leads go."}
+          </Alert>
+        ))}
+
+      {/* The event date: required, so it is asked for here as soon as the list opens. */}
+      {editable &&
+        (!dateProblem ? (
+          <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1.5, mt: -0.75 }}>
+            <Typography sx={{ fontSize: 12, color: "text.secondary" }}>
+              Event date{" "}
+              <Box component="span" sx={{ color: "text.primary", fontWeight: 600 }}>
+                {eventDate}
+              </Box>
+            </Typography>
+            <Button onClick={() => setEditingDate(true)} sx={{ ...quietBtn, fontSize: 11.5, minWidth: 0 }}>
+              Change
+            </Button>
+          </Box>
+        ) : (
+          <Alert
+            severity="warning"
+            sx={{ mb: 2, fontSize: 13 }}
+            action={
+              <Button size="small" onClick={() => setEditingDate(true)}>
+                {eventDate.trim() ? "Fix" : "Add event date"}
+              </Button>
+            }
+          >
+            {eventDate.trim()
+              ? `${dateProblem} Automatic review won’t pass until it is fixed.`
+              : "No event date yet. Automatic review needs the day the event ran: it becomes every lead’s opt-in timestamp and campaign activity date."}
           </Alert>
         ))}
 
@@ -1480,6 +1533,17 @@ function Workspace({
         />
       )}
 
+      {editingDate && (
+        <EventDateDialog
+          initial={eventDate}
+          onCancel={() => setEditingDate(false)}
+          onSave={async (date) => {
+            await saveEventDate(date);
+            setEditingDate(false);
+          }}
+        />
+      )}
+
       {editingSdr && (
         <SdrOwnerDialog
           initial={sdrOwner}
@@ -1835,6 +1899,7 @@ const REVIEW_STEPS: Omit<ReviewStep, "state">[] = [
   { key: "save", label: "Your latest changes are saved" },
   { key: "rows", label: "Every row has a name, a company, a valid email and confirmed opt-in" },
   { key: "duplicates", label: "No one is listed twice" },
+  { key: "event", label: "The event date is set" },
   { key: "sdr", label: "An SDR owner is set" },
   { key: "titles", label: "Job titles are in English" },
   { key: "campaign", label: "The campaign exists in Salesforce" },
@@ -2161,6 +2226,55 @@ function SdrOwnerDialog({
             setError(null);
             try {
               await onSave(email);
+            } catch (e) {
+              setError(describeError(e));
+              setBusy(false);
+            }
+          }}
+        >
+          {busy ? "Saving…" : "Save"}
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+function EventDateDialog({
+  initial,
+  onCancel,
+  onSave,
+}: {
+  initial: string;
+  onCancel: () => void;
+  onSave: (date: string) => Promise<void>;
+}) {
+  const [date, setDate] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <Dialog open onClose={() => !busy && onCancel()} maxWidth="xs" fullWidth>
+      <DialogTitle sx={{ fontSize: 16, fontWeight: 800 }}>Event date</DialogTitle>
+      <DialogContent>
+        <EventDateField value={date} onChange={setDate} disabled={busy} autoFocus />
+        {error && (
+          <Alert severity="error" sx={{ mt: 1.5, fontSize: 13 }}>
+            {error}
+          </Alert>
+        )}
+      </DialogContent>
+      <DialogActions sx={{ px: 3, pb: 2 }}>
+        <Button onClick={onCancel} disabled={busy} sx={quietBtn}>
+          Cancel
+        </Button>
+        <Button
+          variant="contained"
+          sx={primaryBtn}
+          disabled={busy || Boolean(eventDateProblem(date)) || date === initial}
+          onClick={async () => {
+            setBusy(true);
+            setError(null);
+            try {
+              await onSave(date);
             } catch (e) {
               setError(describeError(e));
               setBusy(false);

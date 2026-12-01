@@ -33,7 +33,8 @@ import type { FieldDef } from "../eventsTypes";
 import { normaliseSdr } from "../lib/sdrOwner";
 import { optInMethod } from "../rules/validate";
 import { checkLeadFile, LeadFileError, MAX_FILE_BYTES, readLeadFile, type RawSheet } from "../lib/leadFile";
-import { CampaignUrlField, EventsLoading, Panel, SdrOwnerField } from "./EventsUi";
+import { CampaignUrlField, EventDateField, EventsLoading, Panel, SdrOwnerField } from "./EventsUi";
+import { eventDateProblem } from "../lib/eventDate";
 import LeadMapping from "./LeadMapping";
 import SubmissionWorkspace from "./SubmissionWorkspace";
 import { fieldHint, fieldInput, fieldLabel, primaryBtn, quietBtn } from "./eventsStyles";
@@ -252,15 +253,7 @@ export default function LeadImport() {
           </Box>
           <Box>
             <Typography sx={fieldLabel}>Event date</Typography>
-            <TextField
-              type="date"
-              size="small"
-              fullWidth
-              sx={fieldInput}
-              disabled={locked}
-              value={eventDate}
-              onChange={(e) => setEventDate(e.target.value)}
-            />
+            <EventDateField value={eventDate} onChange={setEventDate} disabled={locked} />
           </Box>
           <Box>
             <Typography sx={fieldLabel}>Salesforce campaign URL</Typography>
@@ -395,7 +388,7 @@ export default function LeadImport() {
           <Button
             variant="contained"
             sx={primaryBtn}
-            disabled={!file || !status || !eventName.trim() || reading}
+            disabled={!file || !status || !eventName.trim() || Boolean(eventDateProblem(eventDate)) || reading}
             onClick={() => void open()}
             startIcon={reading ? <CircularProgress size={15} color="inherit" /> : undefined}
             endIcon={reading ? undefined : <ArrowRight size={16} />}

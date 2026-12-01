@@ -45,8 +45,10 @@ import {
 } from "../../api/useEvents";
 import type { SubmissionSummary } from "../eventsTypes";
 import { normaliseSdr } from "../lib/sdrOwner";
+import { eventDateProblem } from "../lib/eventDate";
 import {
   CampaignUrlField,
+  EventDateField,
   SdrOwnerField,
   Empty,
   EventsLoading,
@@ -277,14 +279,7 @@ export default function MySubmissions({ onOpen }: { onOpen: (id: string) => void
 
             <Box>
               <Typography sx={fieldLabel}>Event date</Typography>
-              <TextField
-                type="date"
-                size="small"
-                fullWidth
-                sx={fieldInput}
-                value={eventDate}
-                onChange={(e) => setEventDate(e.target.value)}
-              />
+              <EventDateField value={eventDate} onChange={setEventDate} />
             </Box>
 
             <Box sx={{ gridColumn: { sm: "1 / -1" } }}>
@@ -312,7 +307,7 @@ export default function MySubmissions({ onOpen }: { onOpen: (id: string) => void
           </Button>
           <Button
             onClick={() => void submitNew()}
-            disabled={!eventName.trim() || create.isPending}
+            disabled={!eventName.trim() || Boolean(eventDateProblem(eventDate)) || create.isPending}
             variant="contained"
             sx={primaryBtn}
             startIcon={create.isPending ? <CircularProgress size={15} color="inherit" /> : undefined}
