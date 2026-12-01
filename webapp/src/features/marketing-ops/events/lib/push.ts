@@ -38,3 +38,13 @@ export function pushSummary(s: PushResult["summary"]): string {
   }
   return parts.join(" ");
 }
+
+/** Nothing reached Salesforce: every lead failed before a lead or membership was
+ *  written, so the counts would only be zeros. */
+export function nothingWentIn(s: PushResult["summary"]): boolean {
+  return !(s.leads_created || s.leads_found || s.members_added || s.members_updated);
+}
+
+/** How many failed leads the panel lists before "Show all": a campaign missing a
+ *  status fails every lead, and a 300-row list shouldn't bury the page. */
+export const FAILED_SHOWN = 10;

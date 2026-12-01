@@ -85,6 +85,39 @@ describe("PushPanel", () => {
     expect(download).toHaveBeenCalledWith({ id: "s1", filename: "Example Summit - not in Salesforce.csv" });
   });
 
+  it("lists ten failed leads until asked for all of them", () => {
+    const failed = Array.from({ length: 25 }, (_, i) => ({
+      email: `lead${i}@example.com`,
+      tab: "Booth",
+      row_number: i + 1,
+      error: "The campaign has no “Booth Scan” member status.",
+    }));
+    result = { ...base, status: "partial", summary: { failed: 300 }, failed };
+    render(<PushPanel id="s1" approved />);
+    const list = () => screen.getByRole("list", { name: "Leads that failed" });
+    expect(list().children).toHaveLength(10);
+    fireEvent.click(screen.getByRole("button", { name: "Show all 300" }));
+    expect(list().children).toHaveLength(25);
+    // The server sent 25 of 300: the rest are in the download.
+    expect(screen.getByText(/and 275 more\. Download has every one\./)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Show fewer" }));
+    expect(list().children).toHaveLength(10);
+  });
+
+  it("says plainly when nothing went in, without a row of zeros", () => {
+    result = {
+      ...base,
+      status: "partial",
+      summary: { failed: 4, merged: 1 },
+      failed: [{ email: "a@example.com", tab: "Booth", row_number: 1, error: "No status." }],
+    };
+    render(<PushPanel id="s1" approved />);
+    expect(screen.getByText(/None of the 4 leads went into Salesforce\./)).toBeTruthy();
+    expect(screen.queryByText(/0 new leads/)).toBeNull();
+    expect(screen.queryByText(/higher-scoring/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /Show all/ })).toBeNull();
+  });
+
   it("says why a push couldn't run", () => {
     result = { ...base, status: "failed", error: "Couldn't reach Salesforce." };
     render(<PushPanel id="s1" approved />);

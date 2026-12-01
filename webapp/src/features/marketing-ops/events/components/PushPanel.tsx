@@ -22,11 +22,12 @@
 // Retry is safe: what is already in Salesforce is found, not added twice. A list approved
 // before the push existed was never sent: it says so and offers to send it.
 
+import { useState } from "react";
 import { Alert, Box, Button, CircularProgress, Stack, Typography } from "@wso2/oxygen-ui";
 import { Download, RefreshCwIcon } from "@wso2/oxygen-ui-icons-react";
 import { useDownloadFailedLeads, usePushResult, useRetryPush } from "../../api/useEvents";
 import { describeEventsError } from "../lib/serverError";
-import { plural, pushSummary } from "../lib/push";
+import { FAILED_SHOWN, nothingWentIn, plural, pushSummary } from "../lib/push";
 import { quietBtn } from "./eventsStyles";
 
 export default function PushPanel({
@@ -46,6 +47,7 @@ export default function PushPanel({
   const push = usePushResult(id, { admin });
   const retry = useRetryPush(admin);
   const download = useDownloadFailedLeads(admin);
+  const [showAll, setShowAll] = useState(false);
   const r = push.data;
 
   if (push.isError) {
@@ -131,6 +133,7 @@ export default function PushPanel({
     );
   }
 
+  const failedCount = r.summary.failed ?? r.failed.length;
   const ownerNote =
     r.summary.owner_found === false && (r.summary.leads_created ?? 0) > 0
       ? " The SDR owner isn't a Salesforce user, so new leads kept Salesforce's default owner."
@@ -144,13 +147,18 @@ export default function PushPanel({
           {ownerNote}
         </Alert>
       )}
-      {r.status === "partial" && (
-        <Alert severity="warning" sx={{ fontSize: 13 }} action={actions}>
-          <b>{plural(r.summary.failed ?? r.failed.length, "lead")} didn't go into Salesforce.</b>{" "}
-          {pushSummary(r.summary)}
-          {ownerNote}
-        </Alert>
-      )}
+      {r.status === "partial" &&
+        (nothingWentIn(r.summary) ? (
+          <Alert severity="warning" sx={{ fontSize: 13 }} action={actions}>
+            <b>None of the {plural(failedCount, "lead")} went into Salesforce.</b> Nothing was
+            written; the reason for each is below.
+          </Alert>
+        ) : (
+          <Alert severity="warning" sx={{ fontSize: 13 }} action={actions}>
+            <b>{plural(failedCount, "lead")} didn't go into Salesforce.</b> {pushSummary(r.summary)}
+            {ownerNote}
+          </Alert>
+        ))}
       {r.status === "failed" && (
         <Alert severity="error" sx={{ fontSize: 13 }} action={retryButton}>
           <b>The list couldn't be sent to Salesforce.</b> {r.error}
@@ -167,12 +175,30 @@ export default function PushPanel({
         </Alert>
       )}
       {r.failed.length > 0 && (
-        <Box component="ul" aria-label="Leads that failed" sx={{ m: 0, mt: 1, pl: 2.5 }}>
-          {r.failed.map((f) => (
-            <Typography component="li" key={f.email} sx={{ fontSize: 12.5, mb: 0.25 }}>
-              <b>{f.tab}</b> · row {f.row_number} · {f.email} — {f.error}
+        <Box sx={{ mt: 1 }}>
+          <Box component="ul" aria-label="Leads that failed" sx={{ m: 0, pl: 2.5 }}>
+            {(showAll ? r.failed : r.failed.slice(0, FAILED_SHOWN)).map((f) => (
+              <Typography component="li" key={f.email} sx={{ fontSize: 12.5, mb: 0.25 }}>
+                <b>{f.tab}</b> · row {f.row_number} · {f.email} — {f.error}
+              </Typography>
+            ))}
+          </Box>
+          {/* The server sends at most a couple of hundred; Download has every one. */}
+          {showAll && failedCount > r.failed.length && (
+            <Typography sx={{ fontSize: 12.5, color: "text.secondary", pl: 2.5 }}>
+              …and {failedCount - r.failed.length} more. Download has every one.
             </Typography>
-          ))}
+          )}
+          {r.failed.length > FAILED_SHOWN && (
+            <Button
+              size="small"
+              sx={{ ...quietBtn, fontSize: 12, ml: 1.5, mt: 0.25 }}
+              aria-expanded={showAll}
+              onClick={() => setShowAll((v) => !v)}
+            >
+              {showAll ? "Show fewer" : `Show all ${failedCount}`}
+            </Button>
+          )}
         </Box>
       )}
     </Box>
