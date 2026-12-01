@@ -101,3 +101,33 @@ describe("states", () => {
     expect(check("Lombardy")).toEqual(["“Lombardy” isn’t one of Salesforce’s states for Italy."]);
   });
 });
+
+describe("a multi-select pick list", () => {
+  const AREAS = ["APIM", "Integration", "IAM", "Healthcare", "AI"];
+  const multi: EventsConfig = {
+    statuses: [{ name: "Booth", score: 5, enabled: true }],
+    fields: { Booth: [def("Lead Area of Interest", { data_type: "multipicklist", picklist: AREAS })] },
+  };
+  const issues = (value: string) =>
+    validateRows([{ lead_area_of_interest: value }], "Booth", ref, multi)[0].filter(
+      (i) => i.field === "lead_area_of_interest",
+    );
+
+  it.each(["APIM", "APIM;IAM", "IAM;APIM;AI"])("takes %s as it is", (value) => {
+    expect(issues(value)).toEqual([]);
+  });
+
+  it("writes several values Salesforce's way: its spellings, once each, joined with ;", () => {
+    const [i] = issues("apim, iam | APIM");
+    expect(i.suggestion).toBe("APIM;IAM");
+    expect(i.bucket).toBe("fixable");
+    expect(i.message).toBe("Salesforce writes several Lead Area of Interest values as “APIM;IAM”.");
+  });
+
+  it("names the values that aren't allowed, and offers the list", () => {
+    const [i] = issues("APIM;Blockchain;Quantum");
+    expect(i.suggestion).toBeUndefined();
+    expect(i.options).toEqual(AREAS);
+    expect(i.message).toBe("“Blockchain”, “Quantum” aren’t among the allowed values for Lead Area of Interest.");
+  });
+});

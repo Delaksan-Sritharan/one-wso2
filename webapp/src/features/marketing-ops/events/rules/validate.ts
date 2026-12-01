@@ -30,8 +30,8 @@
 // round trip in front of every keystroke bought nothing and cost the feel of the screen.
 
 import {
-  COMPUTED_FIELDS, OPT_IN_IMPORTABLE, OPT_IN_STATUS_VALUES, SPECIAL,
-  defsOf, labelOf, scoreOf, slug,
+  COMPUTED_FIELDS, MULTI_SEPARATOR, OPT_IN_IMPORTABLE, OPT_IN_STATUS_VALUES, SPECIAL,
+  defsOf, labelOf, scoreOf, slug, splitMulti,
   type EventsConfig, type Field, type Tab,
 } from './schema'
 import { baseColumns } from './columns'
@@ -193,6 +193,27 @@ export function validateRow(row: Row, tab: Tab, ref: Reference, config: EventsCo
       if (def.mandatory) {
         issue({ field: f, code: 'required', bucket: 'needs_you', value: '',
                 message: `${def.field_name} is required.` })
+      }
+      continue
+    }
+
+    if (def.data_type === 'multipicklist' && def.picklist.length) {
+      // Several values in one cell, as Salesforce stores them: each must be allowed, and
+      // they are written its way — the canonical spellings, once each, joined with ";".
+      const parts = splitMulti(value)
+      const unknown = parts.filter(p => !lookup(p, def.picklist))
+      if (unknown.length) {
+        issue({ field: f, code: 'not_in_picklist', bucket: 'fixable', value,
+                options: def.picklist,
+                message: `${unknown.map(u => `“${u}”`).join(', ')} ${unknown.length === 1 ? 'isn’t one of' : 'aren’t among'} `
+                  + `the allowed values for ${def.field_name}.` })
+        continue
+      }
+      const canonical = [...new Set(parts.map(p => lookup(p, def.picklist)!))].join(MULTI_SEPARATOR)
+      if (canonical !== value) {
+        issue({ field: f, code: 'not_in_picklist', bucket: 'fixable', value,
+                suggestion: canonical, source: 'reference', options: def.picklist,
+                message: `Salesforce writes several ${def.field_name} values as “${canonical}”.` })
       }
       continue
     }

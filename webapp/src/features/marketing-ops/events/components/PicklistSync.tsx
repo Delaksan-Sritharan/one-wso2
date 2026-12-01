@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-// Settings → Events, bottom: pick list columns whose values are Salesforce's (Industry).
+// Settings → Events, bottom: pick list columns whose values are Salesforce's (Industry, Area of interest).
 //
 // Unlike the countries, nothing refreshes these on its own: Salesforce's list rarely
 // changes, and a sync replaces values an admin may have edited by hand on a status. So

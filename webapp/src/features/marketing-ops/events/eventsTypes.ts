@@ -40,7 +40,8 @@ export interface FieldDef {
   sort_order?: number;
   header_label: string;
   field_name: string;
-  data_type: "text" | "picklist";
+  /** "multipicklist": several allowed values in one cell, joined with ";". */
+  data_type: "text" | "picklist" | "multipicklist";
   /** Optional regular expression, text columns only. */
   pattern?: string | null;
   picklist: string[];
