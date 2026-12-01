@@ -269,7 +269,9 @@ function AllocationTypes(): JSX.Element {
   const types = useAllocationTypes();
   const engagementTypes = useEngagementTypes();
   const budgetsOn = isPreviewEnabled("travelBudgets");
-  const { budgetAdmin } = useEngagementAccess();
+  const { budgetAdmin, allocationTypes } = useEngagementAccess();
+  // A budget admin without the allocation types privilege may only change the line.
+  const lineOnly = budgetsOn && budgetAdmin && !allocationTypes;
   const rules = useAllocationTypeRules(budgetsOn);
   const budgetLines = useBudgetLines(undefined, false, budgetsOn);
   const remove = useDeleteAllocationType();
@@ -361,9 +363,11 @@ function AllocationTypes(): JSX.Element {
         onApply={list.setFilters}
         onRemove={list.removeFilter}
         right={
-          <Button variant="contained" size="small" startIcon={<PlusIcon size={14} />} onClick={() => setEditing("new")}>
-            Add Allocation Type
-          </Button>
+          lineOnly ? undefined : (
+            <Button variant="contained" size="small" startIcon={<PlusIcon size={14} />} onClick={() => setEditing("new")}>
+              Add Allocation Type
+            </Button>
+          )
         }
       />
       {types.isError ? (
@@ -379,7 +383,7 @@ function AllocationTypes(): JSX.Element {
           {...tableState(types)}
           actions={(x) => [
             { label: "Edit", disabled: budgetsOn && (rules.isPending || budgetLines.isPending), onClick: () => setEditing(x) },
-            { label: "Delete", danger: true, onClick: () => setDeleting(x) },
+            ...(lineOnly ? [] : [{ label: "Delete", danger: true, onClick: () => setDeleting(x) }]),
           ]}
           empty={q || typeFilter || budgetFilter ? <Empty title="No Allocation Types Match" body="Change the search or the filter to see more." /> : <Empty title="No Allocation Types Yet" body="Add an allocation type to offer it on the engagement forms." />}
         />
@@ -424,7 +428,9 @@ export function AllocationTypeDialog({
   onClose: () => void;
 }): JSX.Element {
   const engagementTypes = useEngagementTypes();
-  const { budgetAdmin } = useEngagementAccess();
+  const { budgetAdmin, allocationTypes } = useEngagementAccess();
+  // Without the allocation types privilege a budget admin may only change the line: every other field is read-only.
+  const lineOnly = Boolean(budget) && budgetAdmin && !allocationTypes;
   // The type's line, a budget line code. The server requires one while budgets are on, and only a super admin of both apps may set it.
   const [line, setLine] = useState(budget?.rule?.ruleKind === "LINE" ? (budget.rule.lineCode ?? "") : "");
   const save = useSaveAllocationType();
@@ -477,7 +483,7 @@ export function AllocationTypeDialog({
       }}
     >
       <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 2, pt: 1 }}>
-        <TextField select size="small" required label="Engagement Type" value={f.engagementTypeId} onChange={set("engagementTypeId")}>
+        <TextField disabled={lineOnly} select size="small" required label="Engagement Type" value={f.engagementTypeId} onChange={set("engagementTypeId")}>
           {(engagementTypes.data ?? []).map((t) => (
             <MenuItem key={t.id} value={String(t.id)}>
               {t.name}
@@ -485,18 +491,19 @@ export function AllocationTypeDialog({
             </MenuItem>
           ))}
         </TextField>
-        <TextField size="small" required label="Allocation Type" value={f.name} onChange={set("name")} slotProps={{ htmlInput: { maxLength: 90 } }} />
-        <TextField size="small" required label="Default Engagement Code" value={f.code} onChange={set("code")} slotProps={{ htmlInput: { maxLength: 90, style: { fontFamily: "monospace" } } }} />
-        <TextField size="small" label="Engagement Code Suffix" value={f.suffix} onChange={set("suffix")} slotProps={{ htmlInput: { maxLength: 90, style: { fontFamily: "monospace" } } }} />
+        <TextField disabled={lineOnly} size="small" required label="Allocation Type" value={f.name} onChange={set("name")} slotProps={{ htmlInput: { maxLength: 90 } }} />
+        <TextField disabled={lineOnly} size="small" required label="Default Engagement Code" value={f.code} onChange={set("code")} slotProps={{ htmlInput: { maxLength: 90, style: { fontFamily: "monospace" } } }} />
+        <TextField disabled={lineOnly} size="small" label="Engagement Code Suffix" value={f.suffix} onChange={set("suffix")} slotProps={{ htmlInput: { maxLength: 90, style: { fontFamily: "monospace" } } }} />
         <Autocomplete
           freeSolo
+          disabled={lineOnly}
           size="small"
           options={departments}
           value={f.department}
           onInputChange={(_, v) => setF((x) => ({ ...x, department: v }))}
           renderInput={(params) => <TextField {...params} label="Department" />}
         />
-        <TextField
+        <TextField disabled={lineOnly}
           select
           size="small"
           label="Notify To Allocations"
@@ -510,7 +517,12 @@ export function AllocationTypeDialog({
           <MenuItem value="No">No</MenuItem>
           <MenuItem value="Yes">Yes</MenuItem>
         </TextField>
-        <TextField size="small" type="color" label="Color" value={f.color} onChange={set("color")} sx={{ "& input": { height: 28, p: 0.5 } }} />
+        <TextField disabled={lineOnly} size="small" type="color" label="Color" value={f.color} onChange={set("color")} sx={{ "& input": { height: 28, p: 0.5 } }} />
+        {lineOnly ? (
+          <Alert severity="info" sx={{ gridColumn: "1 / -1" }}>
+            Your access lets you change only the budget line. The other fields are read-only.
+          </Alert>
+        ) : null}
         {budget ? (
           <TextField
             select

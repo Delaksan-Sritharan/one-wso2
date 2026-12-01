@@ -71,6 +71,8 @@ export interface WBudgetPreview {
   approvalRequired?: boolean;
   /** The allocation type has no line yet. */
   noLine?: boolean;
+  /** Budgets are on in the app but the entity does not apply them. */
+  notActive?: boolean;
   line?: (WFigures & { lineId: number; name: string; holderEmails?: string[] | null }) | null;
   typicalCost?: { usd?: number | null; basis: "country" | "global" | "none"; sampleSize: number } | null;
   warning?: boolean;
@@ -156,6 +158,8 @@ export interface BudgetPreview {
   readonly approvalRequired: boolean;
   /** The allocation type has no line yet, so the allocation waits for one. */
   readonly noLine: boolean;
+  /** Budgets are not being applied right now. */
+  readonly notActive: boolean;
   readonly typicalCost?: { readonly usd?: number; readonly basis: "country" | "global" | "none"; readonly sampleSize: number };
   readonly warning: boolean;
   readonly ratesPending: boolean;
@@ -236,6 +240,7 @@ export const budgetPreview = (p: WBudgetPreview): BudgetPreview => ({
   source: p.source ?? "NONE",
   approvalRequired: Boolean(p.approvalRequired),
   noLine: Boolean(p.noLine),
+  notActive: Boolean(p.notActive),
   line: p.line ? { ...figures(p.line), lineId: p.line.lineId, name: p.line.name, holderEmails: p.line.holderEmails ?? [] } : undefined,
   typicalCost: p.typicalCost ? { usd: p.typicalCost.usd ?? undefined, basis: p.typicalCost.basis, sampleSize: p.typicalCost.sampleSize } : undefined,
   warning: Boolean(p.warning),
@@ -411,6 +416,8 @@ export interface BudgetApprovalPage {
   readonly leadership: boolean;
   /** Trips of the first version still waiting on their own record. First page of the pending list only. */
   readonly legacyTrips: readonly BudgetApprovalItem[];
+  /** Budgets are not being applied right now: nothing to decide. */
+  readonly notActive: boolean;
 }
 
 /**
@@ -421,12 +428,13 @@ export const useBudgetApprovals = (params: EngagementQueryParams, enabled = true
   useEngagementGet(
     ["budgets", "approvals", params],
     urls.budgetApprovals(params),
-    (w: { items: WApprovalItem[]; total: number; approver?: boolean; leadership?: boolean; legacyTrips?: WApprovalItem[] }): BudgetApprovalPage => ({
+    (w: { items: WApprovalItem[]; total: number; approver?: boolean; leadership?: boolean; legacyTrips?: WApprovalItem[]; notActive?: boolean }): BudgetApprovalPage => ({
       items: w.items.map(approvalItem),
       total: w.total,
       approver: Boolean(w.approver),
       leadership: Boolean(w.leadership),
       legacyTrips: (w.legacyTrips ?? []).map(approvalItem),
+      notActive: Boolean(w.notActive),
     }),
     { enabled: on(enabled), keepPrevious: true, staleTime: MINUTE },
   );

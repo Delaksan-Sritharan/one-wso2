@@ -77,6 +77,10 @@ export default function BudgetPreviewCard({
             <Skeleton key={i} variant="text" height={h} sx={{ transform: "none", mb: i === 1 ? 1.5 : 0.5 }} />
           ))}
         </DelayedSkeleton>
+      ) : data.notActive ? (
+        <Typography variant="body2" color="text.secondary">
+          Travel budgets are not active right now.
+        </Typography>
       ) : !data.inScope ? (
         <Typography variant="body2" color="text.secondary">
           No travel budget applies to trips starting on this date.

@@ -181,6 +181,8 @@ export default function BudgetApprovalsList(): JSX.Element {
       ) : null}
       {query.isError ? (
         <Failed what="the budget approvals" error={query.error} onRetry={() => void query.refetch()} retrying={query.isFetching} />
+      ) : page?.notActive ? (
+        <Alert severity="info">Travel budgets are not active right now.</Alert>
       ) : decided ? (
         table("Decided budget approvals", rows, <Empty title="No Decisions Yet" body="Budgets you approved or rejected in the last 90 days appear here." />, true)
       ) : sections ? (
@@ -195,7 +197,7 @@ export default function BudgetApprovalsList(): JSX.Element {
       ) : (
         table("Allocations waiting for budget approval", rows, nothing, true)
       )}
-      {!decided && legacy.length > 0 ? (
+      {!decided && !page?.notActive && legacy.length > 0 ? (
         <Section title="Earlier travel requests" note="These travel requests were created before budgets moved to allocations and still wait for a decision.">
           <EaTable ariaLabel="Earlier travel requests waiting for budget approval" columns={COLUMNS} rows={legacy} rowKey={approvalKey} actions={actions} empty={null} />
         </Section>

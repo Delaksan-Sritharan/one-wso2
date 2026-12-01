@@ -337,7 +337,7 @@ export function travelSummary(t: W.WTravelRequestSummary): V.TravelRequestSummar
   };
 }
 
-const HELD: ReadonlySet<string> = new Set<V.BudgetState>(["NoLine", "PendingApproval", "PendingLeadership", "Approved", "Rejected"]);
+const HELD: ReadonlySet<string> = new Set<V.BudgetState>(["NoLine", "PendingApproval", "PendingLeadership", "Approved", "Rejected", "Preparing"]);
 
 /** The budget decision of an allocation that has no trip yet, undefined for any other state (the trip carries its own budget). */
 export const allocationBudget = (b: W.WAllocationBudget | null | undefined): V.AllocationBudget | undefined =>

@@ -15,7 +15,7 @@
 // under the License.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const state = vi.hoisted(() => ({ saveType: vi.fn(), admin: true }));
+const state = vi.hoisted(() => ({ saveType: vi.fn(), admin: true, types: true }));
 vi.mock("../api/useEngagementApi", () => ({
   useEngagementTypes: () => ({
     data: [{ id: 3, name: "Customer", kind: "Customer", active: true }],
@@ -26,7 +26,7 @@ vi.mock("../api/useEngagementMutations", () => ({
   useIdempotencyKey: () => ({ key: "k", renew: vi.fn() }),
 }));
 vi.mock("../api/useEngagementUserInfo", () => ({
-  useEngagementAccess: () => ({ budgetAdmin: state.admin }),
+  useEngagementAccess: () => ({ budgetAdmin: state.admin, allocationTypes: state.types }),
 }));
 vi.mock("@context/notifications/NotificationsContext", () => ({
   useNotifications: () => ({ showSuccess: vi.fn() }),
@@ -80,6 +80,7 @@ const pickLine = () => {
 
 beforeEach(() => {
   state.admin = true;
+  state.types = true;
   state.saveType.mockReset().mockImplementation((_v, o: { onSuccess: (r: unknown) => void }) => o.onSuccess(null));
 });
 
@@ -137,6 +138,18 @@ describe("AllocationTypeDialog budget line", () => {
     confirm(true);
     expect(state.saveType).not.toHaveBeenCalled();
     expect(screen.getByText("Only a super admin of both apps can add an allocation type while travel budgets are on.")).toBeInTheDocument();
+  });
+
+  it("lets a budget admin without the allocation types privilege change only the line, with the other fields sent unchanged", () => {
+    state.types = false;
+    draw({ rule: withLine });
+    expect(screen.getByRole("textbox", { name: /^Allocation Type/ })).toBeDisabled();
+    expect(screen.getByRole("textbox", { name: /Default Engagement Code/ })).toBeDisabled();
+    expect(screen.getByText("Your access lets you change only the budget line. The other fields are read-only.")).toBeInTheDocument();
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: /Budget Line/ }));
+    fireEvent.click(within(screen.getByRole("listbox")).getByText("Sales: EU"));
+    confirm();
+    expect(state.saveType.mock.calls[0][0]).toMatchObject({ id: "11", name: "Pre-Sale", code: "PS", budgetLineCode: "SALES_EU" });
   });
 
   it("asks for no line and sends none while budgets are off", () => {

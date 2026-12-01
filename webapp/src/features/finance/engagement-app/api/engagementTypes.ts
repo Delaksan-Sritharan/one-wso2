@@ -290,7 +290,8 @@ export interface TravelRequestSummary {
 }
 
 /** Where an allocation's budget decision stands. The trip is created only after it is approved. */
-export type BudgetState = "NoLine" | "PendingApproval" | "PendingLeadership" | "Approved" | "Rejected";
+/** Preparing: the budget step after the save has not finished yet. */
+export type BudgetState = "NoLine" | "PendingApproval" | "PendingLeadership" | "Approved" | "Rejected" | "Preparing";
 
 export interface AllocationBudget {
   readonly state: BudgetState;

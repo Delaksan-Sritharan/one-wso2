@@ -55,7 +55,7 @@ describe("approval", () => {
 
 describe("mappers", () => {
   it("maps a preview and treats a missing source as none", () => {
-    expect(budgetPreview({ inScope: false })).toEqual({ inScope: false, source: "NONE", approvalRequired: false, noLine: false, warning: false, ratesPending: false, country: undefined, suggested: undefined, line: undefined, typicalCost: undefined });
+    expect(budgetPreview({ inScope: false })).toEqual({ inScope: false, source: "NONE", approvalRequired: false, noLine: false, notActive: false, warning: false, ratesPending: false, country: undefined, suggested: undefined, line: undefined, typicalCost: undefined });
     const p = budgetPreview({
       inScope: true,
       country: "Germany",

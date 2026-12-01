@@ -27,7 +27,7 @@ import { TravelCell } from "./allocationCells";
 
 const held = (state: BudgetState, extra: object = {}): Allocation["budget"] => ({
   state,
-  message: { NoLine: "Budget line to be decided", PendingApproval: "Waiting for budget approval", PendingLeadership: "Waiting for leadership approval", Approved: "", Rejected: "Budget rejected" }[state],
+  message: { NoLine: "Budget line to be decided", PendingApproval: "Waiting for budget approval", PendingLeadership: "Waiting for leadership approval", Approved: "", Preparing: "Travel request is being prepared", Rejected: "Budget rejected" }[state],
   line: state === "NoLine" ? undefined : { lineId: 7, name: "Sales: EU" },
   ...extra,
 });
@@ -101,9 +101,6 @@ describe("TravelCell approved and preparing", () => {
   afterEach(() => {
     window.config = original;
   });
-  const flag = (on: boolean) => {
-    window.config = { ...(window.config ?? {}), ONE_WSO2_PREVIEW_FEATURES: { travelBudgets: on } } as Window["config"];
-  };
 
   it("shows a neutral approved state while there is no job number, and no hold once the trip exists", () => {
     const { unmount } = draw(alloc({ travelRequest: undefined, budget: held("Approved") }));
@@ -120,21 +117,20 @@ describe("TravelCell approved and preparing", () => {
     expect(screen.getByText("Budget rejected: Not this quarter")).toBeInTheDocument();
   });
 
-  it("says the travel request is being prepared for a confirmed allocation with neither a trip nor a budget, only while the flag is on", () => {
-    const a = alloc({ travelRequest: undefined, status: "Confirmed" } as Partial<Allocation>);
-    flag(true);
-    const { unmount } = draw(a);
-    expect(screen.getByText("Travel Request Is Being Prepared")).toBeInTheDocument();
-    expect(screen.queryByText("Not Raised")).not.toBeInTheDocument();
-    unmount();
-    flag(false);
-    draw(a);
-    expect(screen.queryByText("Travel Request Is Being Prepared")).not.toBeInTheDocument();
+  it("shows the Preparing state with the server's message and no job number or line control", () => {
+    access.budgetAdmin = true;
+    draw(alloc({ travelRequest: undefined, budget: held("Preparing") }));
+    expect(screen.getByText("Travel Request Being Prepared")).toBeInTheDocument();
+    expect(screen.getByText("Travel request is being prepared")).toBeInTheDocument();
+    expect(screen.queryByText(/TRV-/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: CHANGE })).not.toBeInTheDocument();
+  });
+
+  it("does not guess: a confirmed allocation with no trip and no budget shows Not Raised, flag on or off", () => {
+    window.config = { ...(window.config ?? {}), ONE_WSO2_PREVIEW_FEATURES: { travelBudgets: true } } as Window["config"];
+    draw(alloc({ travelRequest: undefined, status: "Confirmed" } as Partial<Allocation>));
     expect(screen.getByText("Not Raised")).toBeInTheDocument();
-    flag(true);
-    const t = draw(alloc({ travelRequest: undefined, status: "Tentative" } as Partial<Allocation>));
-    expect(screen.queryByText("Travel Request Is Being Prepared")).not.toBeInTheDocument();
-    t.unmount();
+    expect(screen.queryByText(/Prepared/)).not.toBeInTheDocument();
   });
 });
 

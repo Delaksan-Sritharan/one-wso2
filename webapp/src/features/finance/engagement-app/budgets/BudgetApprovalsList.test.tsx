@@ -26,6 +26,7 @@ const state = vi.hoisted(() => ({
   error: false,
   pending: false,
   admin: false,
+  notActive: false,
   saveTrip: vi.fn(),
 }));
 vi.mock("../api/useEngagementUserInfo", () => ({ useEngagementAccess: () => ({ budgetAdmin: state.admin }) }));
@@ -34,7 +35,7 @@ vi.mock("../api/budgetApi", async (orig) => ({
   useBudgetApprovals: (params: object) => {
     state.calls.push(params);
     return {
-      data: state.pending || state.error ? undefined : { items: state.items, total: state.items.length, approver: true, leadership: state.leadership, legacyTrips: state.legacy },
+      data: state.pending || state.error ? undefined : { items: state.items, total: state.items.length, approver: true, leadership: state.leadership, legacyTrips: state.legacy, notActive: state.notActive },
       isPending: state.pending,
       isPlaceholderData: false,
       isError: state.error,
@@ -104,6 +105,7 @@ beforeEach(() => {
   state.error = false;
   state.pending = false;
   state.admin = false;
+  state.notActive = false;
   state.saveTrip.mockReset();
 });
 
@@ -173,6 +175,24 @@ describe("BudgetApprovalsList, pending", () => {
     draw();
     expect(screen.getByText("You cannot decide your own trip.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /actions|more|Approve/i })).not.toBeInTheDocument();
+  });
+
+  it("shows one calm notice and no rows or actions when budgets are not active", () => {
+    state.notActive = true;
+    state.legacy = [alloc({ allocationId: "", jobNumber: "TRV-1" })];
+    draw();
+    expect(screen.getByText("Travel budgets are not active right now.")).toBeInTheDocument();
+    expect(screen.queryByText("Tess Traveller")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Approve|Reject|actions/i })).not.toBeInTheDocument();
+  });
+
+  it("shows the server's message and refreshes on a 409 from the entity-side checks", () => {
+    state.decide.mockImplementation((_v: unknown, o?: { onError: (e: unknown) => void }) => o?.onError(new HttpError("/x", 409, JSON.stringify({ message: "You cannot decide your own trip." }))));
+    draw();
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Approve" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("You cannot decide your own trip.");
+    expect(state.invalidate).toHaveBeenCalled();
   });
 
   it("offers no action on what the person cannot decide", () => {

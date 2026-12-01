@@ -16,15 +16,12 @@
 
 import { useState, type JSX } from "react";
 import { Button, Stack, Typography } from "@wso2/oxygen-ui";
-import { isPreviewEnabled } from "@config/previewFeatures";
 import ApprovalChip, { BudgetStateChip } from "../budgets/ApprovalChip";
 import SetAnotherLineDialog from "../budgets/SetAnotherLineDialog";
 import type { Allocation } from "../api/engagementTypes";
 import { useEngagementAccess } from "../api/useEngagementUserInfo";
 import { engagementPaths } from "../engagementPaths";
 import JobLink from "../invoices/JobLink";
-import { TRIP_STATUSES } from "../model/allocationForm";
-import { Status } from "../components/StatusChips";
 
 /** "09:00 – 11:00 (Asia/Colombo)" for an hourly allocation, else nothing. */
 export function HourlyLabel({ allocation }: { allocation: Allocation }): JSX.Element | null {
@@ -43,18 +40,15 @@ export function TravelCell({ allocation, travelBase = engagementPaths.travelRequ
   if (a.travelRequired !== "Yes") return <Muted>Not Required</Muted>;
   const hasTrip = Boolean(a.travelRequest || a.travelRaised);
   // An approved budget with its trip is no hold. Approved with no job number yet is a neutral state.
-  const held = a.budget && (a.budget.state !== "Approved" || !hasTrip) ? a.budget : undefined;
-  // Confirmed and travel required, but neither a trip nor a budget decision yet: the budget step runs just after the save and may lag.
-  const preparing = isPreviewEnabled("travelBudgets") && !held && !a.budget && !hasTrip && TRIP_STATUSES.includes(a.status);
-  const message = held?.state === "Approved" ? "Budget approved, travel request being created" : held?.message;
-  const job = a.travelRequest ? <JobLink job={a.travelRequest} to={travelBase} /> : held || preparing ? null : a.travelRaised ? <>Yes</> : <Muted>Not Raised</Muted>;
-  if (!a.tripApproval && !held && !preparing) return <>{job}</>;
+  const held = a.budget && ((a.budget.state !== "Approved" && a.budget.state !== "Preparing") || !hasTrip) ? a.budget : undefined;
+  const message = held?.state === "Approved" ? "Budget approved, travel request being created" : held?.message || (held?.state === "Preparing" ? "Travel request is being prepared" : undefined);
+  const job = a.travelRequest ? <JobLink job={a.travelRequest} to={travelBase} /> : held ? null : a.travelRaised ? <>Yes</> : <Muted>Not Raised</Muted>;
+  if (!a.tripApproval && !held) return <>{job}</>;
   return (
     <Stack spacing={0.5} sx={{ alignItems: "flex-start" }}>
       {job}
       {a.tripApproval ? <ApprovalChip status={a.tripApproval} /> : null}
       {held ? <BudgetStateChip state={held.state} /> : null}
-      {preparing ? <Status label="Travel Request Is Being Prepared" tone="default" /> : null}
       {message ? (
         <Typography component="span" sx={{ fontSize: 12, color: "text.secondary" }}>
           {held?.state === "Rejected" && held.reason ? `${message}: ${held.reason}` : message}

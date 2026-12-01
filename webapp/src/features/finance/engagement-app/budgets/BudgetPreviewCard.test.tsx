@@ -29,6 +29,7 @@ const preview: BudgetPreview = {
   source: "ALLOCATION_TYPE",
   approvalRequired: false,
   noLine: false,
+  notActive: false,
   suggested: { lineId: 7, code: "SALES_EU", name: "Sales: EU" },
   line: { lineId: 7, name: "Sales: EU", holderEmails: [], budgetUsd: 75000, spentUsd: 21350.1, committedUsd: 8400, leftUsd: 1950, usedPercent: 97.4 },
   typicalCost: { usd: 2800, basis: "country", sampleSize: 14 },
@@ -118,8 +119,16 @@ describe("BudgetPreviewCard", () => {
     expect(screen.queryByRole("meter")).not.toBeInTheDocument();
   });
 
+  it("shows one calm notice when budgets are not active, with no figures", () => {
+    state.q = { data: { ...preview, notActive: true }, isPending: false, isError: false };
+    draw();
+    expect(screen.getByText("Travel budgets are not active right now.")).toBeInTheDocument();
+    expect(screen.queryByRole("meter")).not.toBeInTheDocument();
+    expect(screen.queryByText("Sales: EU")).not.toBeInTheDocument();
+  });
+
   it("says no budget applies when the date is outside every year", () => {
-    state.q = { data: { inScope: false, source: "NONE", approvalRequired: false, noLine: false, warning: false, ratesPending: false }, isPending: false, isError: false };
+    state.q = { data: { inScope: false, source: "NONE", approvalRequired: false, noLine: false, notActive: false, warning: false, ratesPending: false }, isPending: false, isError: false };
     draw();
     expect(screen.getByText("No travel budget applies to trips starting on this date.")).toBeInTheDocument();
   });

@@ -432,7 +432,7 @@ export interface WTravelRequestActions {
   pushInvoices?: boolean;
 }
 
-export type WBudgetState = "NotRequired" | "NoLine" | "PendingApproval" | "PendingLeadership" | "Approved" | "Rejected" | "Withdrawn";
+export type WBudgetState = "NotRequired" | "NoLine" | "PendingApproval" | "PendingLeadership" | "Approved" | "Rejected" | "Withdrawn" | "Preparing";
 
 /** The budget of an allocation, as the create and status calls answer it. */
 export interface WAllocationBudget {
