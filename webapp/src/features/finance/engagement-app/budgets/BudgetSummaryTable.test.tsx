@@ -30,7 +30,7 @@ const summary: BudgetSummary = {
   ratesPending: false,
   expenseAvailable: true,
   truncated: false,
-  lines: [{ ...fig, lineId: 7, functionName: "Sales", name: "EU", holderEmails: ["r@example.com"], approvalRequired: true, status: "Active", trips: 3, openTripsWithoutCost: 1, unconvertedCount: 0 }],
+  lines: [{ ...fig, lineId: 7, functionName: "Sales", name: "EU", holderEmails: ["r@example.com"], approvalRequired: true, status: "Active", trips: 3, openTripsWithoutCost: 1, unconvertedCount: 0, ratesPending: false }],
   totals: { ...fig, budgetUsd: 3200000, leftUsd: 5 },
   unassigned: { spentUsd: 4120.55, tripsWithoutLine: 1, noTripSpendUsd: 0 },
   unconverted: { count: 0, currencies: [] },
@@ -85,12 +85,19 @@ describe("BudgetSummaryTable", () => {
     expect(screen.getByText("Card expenses and claims could not be loaded, so spent may be low.")).toBeInTheDocument();
   });
 
-  it("says some costs were left out when a line has unconverted costs or the ledger was cut", () => {
-    const { unmount } = render(<BudgetSummaryTable summary={{ ...summary, lines: [{ ...summary.lines[0], unconvertedCount: 2 }] }} />);
-    expect(screen.getByText("Some costs could not be converted and are left out of these figures.")).toBeInTheDocument();
-    unmount();
-    render(<BudgetSummaryTable summary={{ ...summary, truncated: true }} />);
-    expect(screen.getByText("There are too many costs to read at once, so these figures are incomplete.")).toBeInTheDocument();
+  it("shows one incomplete-figures notice when a line has unconverted costs or rates pending, or the ledger or awaiting list was cut", () => {
+    const notice = /^Some figures are incomplete\./;
+    for (const summ of [
+      { ...summary, lines: [{ ...summary.lines[0], unconvertedCount: 2 }] },
+      { ...summary, lines: [{ ...summary.lines[0], ratesPending: true }] },
+      { ...summary, truncated: true },
+    ]) {
+      const { unmount } = render(<BudgetSummaryTable summary={summ} />);
+      expect(screen.getAllByText(notice)).toHaveLength(1);
+      unmount();
+    }
+    render(<BudgetSummaryTable summary={summary} />);
+    expect(screen.queryByText(notice)).not.toBeInTheDocument();
   });
 
   it("says how many rows without an exchange rate are left out", () => {

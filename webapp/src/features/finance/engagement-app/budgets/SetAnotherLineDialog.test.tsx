@@ -16,9 +16,11 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const state = vi.hoisted(() => ({ save: vi.fn(), success: vi.fn() }));
+const state = vi.hoisted(() => ({ save: vi.fn(), saveTrip: vi.fn(), success: vi.fn(), year: undefined as number | undefined }));
 vi.mock("../api/budgetApi", () => ({
-  useBudgetLines: () => ({
+  useBudgetLines: (y?: number) => {
+    state.year = y;
+    return {
     data: [
       { id: 7, name: "Sales: EU", status: "Active" },
       { id: 3, name: "Sales: APAC", status: "Active" },
@@ -26,24 +28,28 @@ vi.mock("../api/budgetApi", () => ({
     ],
     isPending: false,
     isError: false,
-  }),
+  };
+  },
   useBudgetSummary: () => ({ data: { lines: [{ lineId: 3, leftUsd: 51200 }] } }),
   useSetAllocationBudgetLine: () => ({ mutate: state.save, isPending: false }),
+  useSetTripBudgetLine: () => ({ mutate: state.saveTrip, isPending: false }),
 }));
 vi.mock("@context/notifications/NotificationsContext", () => ({ useNotifications: () => ({ showSuccess: state.success }) }));
 
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { HttpError } from "@api/http";
-import type { Allocation } from "../api/engagementTypes";
 import SetAnotherLineDialog from "./SetAnotherLineDialog";
 
-const allocation = { id: "A1", consultant: { email: "t@example.com", name: "Tess Traveller" }, budget: { state: "Rejected", message: "Budget rejected", line: { lineId: 7, name: "Sales: EU" } } } as unknown as Allocation;
+const target = {allocationId:"A1",label:"A1, Tess Traveller",rejected:{ lineId: 7, name: "Sales: EU" },year:2026};
 
-beforeEach(() => state.save.mockReset());
+beforeEach(() => {
+  state.save.mockReset();
+  state.saveTrip.mockReset();
+});
 
 describe("SetAnotherLineDialog", () => {
   it("offers the other active lines only, with what they have left", () => {
-    render(<SetAnotherLineDialog allocation={allocation} onClose={vi.fn()} />);
+    render(<SetAnotherLineDialog target={target} onClose={vi.fn()} />);
     fireEvent.mouseDown(screen.getByRole("combobox", { name: /Budget Line/ }));
     const list = within(screen.getByRole("listbox"));
     expect(list.getByText("Sales: APAC, USD 51,200 left")).toBeInTheDocument();
@@ -51,8 +57,22 @@ describe("SetAnotherLineDialog", () => {
     expect(list.queryByText(/Old line/)).not.toBeInTheDocument();
   });
 
+  it("lists the lines of the decision's year", () => {
+    render(<SetAnotherLineDialog target={target} onClose={vi.fn()} />);
+    expect(state.year).toBe(2026);
+  });
+
+  it("sets the line of a pre-existing Rejected trip by its job number", () => {
+    render(<SetAnotherLineDialog target={{ jobNumber: "TRV-1", label: "TRV-1" }} onClose={vi.fn()} />);
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: /Budget Line/ }));
+    fireEvent.click(within(screen.getByRole("listbox")).getByText(/Sales: APAC/));
+    fireEvent.click(screen.getByRole("button", { name: "Set Budget Line" }));
+    expect(state.saveTrip.mock.calls[0][0]).toEqual({ jobNumber: "TRV-1", budgetLineId: 3 });
+    expect(state.save).not.toHaveBeenCalled();
+  });
+
   it("needs a line, then sends it for the allocation", () => {
-    render(<SetAnotherLineDialog allocation={allocation} onClose={vi.fn()} />);
+    render(<SetAnotherLineDialog target={target} onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Set Budget Line" }));
     expect(state.save).not.toHaveBeenCalled();
     expect(screen.getByText("Choose a budget line.")).toBeInTheDocument();
@@ -64,7 +84,7 @@ describe("SetAnotherLineDialog", () => {
 
   it("shows the server's message when it refuses", () => {
     state.save.mockImplementation((_v: unknown, o?: { onError: (e: unknown) => void }) => o?.onError(new HttpError("/x", 409, JSON.stringify({ message: "The budget of this allocation was not rejected." }))));
-    render(<SetAnotherLineDialog allocation={allocation} onClose={vi.fn()} />);
+    render(<SetAnotherLineDialog target={target} onClose={vi.fn()} />);
     fireEvent.mouseDown(screen.getByRole("combobox", { name: /Budget Line/ }));
     fireEvent.click(within(screen.getByRole("listbox")).getByText(/Sales: APAC/));
     fireEvent.click(screen.getByRole("button", { name: "Set Budget Line" }));

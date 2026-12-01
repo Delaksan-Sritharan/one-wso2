@@ -36,7 +36,7 @@ export interface AllocationFormState {
 }
 
 /** The Allocation Statuses that raise a travel request. */
-const TRIP_STATUSES: readonly string[] = ["Confirmed", "Confirmed - Visa Pending"];
+export const TRIP_STATUSES: readonly string[] = ["Confirmed", "Confirmed - Visa Pending"];
 
 /** Whether adding this allocation raises a travel request now: travel is required and, for a customer engagement, it is not tentative, for an internal one its status is a confirmed one. */
 export function willCreateTrip(f: Pick<AllocationFormState, "travel" | "tentative" | "status">, cust: boolean): boolean {

@@ -290,7 +290,7 @@ export interface TravelRequestSummary {
 }
 
 /** Where an allocation's budget decision stands. The trip is created only after it is approved. */
-export type BudgetState = "NoLine" | "PendingApproval" | "PendingLeadership" | "Rejected";
+export type BudgetState = "NoLine" | "PendingApproval" | "PendingLeadership" | "Approved" | "Rejected";
 
 export interface AllocationBudget {
   readonly state: BudgetState;
@@ -300,6 +300,8 @@ export interface AllocationBudget {
   readonly line?: { readonly lineId: number; readonly name: string };
   /** Why it was rejected, when the answer carries it. */
   readonly reason?: string;
+  /** The budget year of the decision. */
+  readonly year?: number;
 }
 
 export interface TripBudget {

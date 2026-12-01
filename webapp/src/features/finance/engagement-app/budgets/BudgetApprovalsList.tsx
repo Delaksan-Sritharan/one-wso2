@@ -17,6 +17,7 @@
 import { useState, type JSX } from "react";
 import { useSearchParams } from "react-router";
 import { Alert, Box, Typography } from "@wso2/oxygen-ui";
+import { useEngagementAccess } from "../api/useEngagementUserInfo";
 import { approvalKey, useBudgetApprovals, type BudgetApprovalItem } from "../api/budgetApi";
 import EaTable, { type Column, tableState } from "../components/EaTable";
 import { Empty, Failed } from "../components/ListCard";
@@ -26,6 +27,7 @@ import JobLink from "../invoices/JobLink";
 import { fmtRange } from "../model/format";
 import { useListView } from "../model/useListView";
 import DecideBudgetDialog from "./DecideBudgetDialog";
+import SetAnotherLineDialog from "./SetAnotherLineDialog";
 import { usd } from "./budgetFormat";
 
 const FILTERS: FilterDef[] = [
@@ -83,7 +85,7 @@ const COLUMNS: readonly Column<BudgetApprovalItem>[] = [
     render: (t) => (
       <Two
         main={<Status label={STATUS_LABEL[t.approval.status]} tone={STATUS_TONE[t.approval.status]} />}
-        sub={t.approval.status === "Rejected" ? t.approval.reason : t.approval.decidedBy}
+        sub={t.cannotDecideReason ?? (t.approval.status === "Rejected" ? t.approval.reason : t.approval.decidedBy)}
       />
     ),
   },
@@ -137,8 +139,15 @@ export default function BudgetApprovalsList(): JSX.Element {
         { replace: true },
       );
   };
+  const { budgetAdmin } = useEngagementAccess();
+  const [setting, setSetting] = useState<BudgetApprovalItem | null>(null);
   const actions = (t: BudgetApprovalItem) =>
-    t.canDecide
+    // A pre-existing Rejected trip has one way out: a super admin of both apps sets another line. Nothing else gets that action.
+    t.allocationId === "" && t.approval.status === "Rejected"
+      ? budgetAdmin && t.jobNumber
+        ? [{ label: "Set Another Budget Line", primary: true, onClick: () => setSetting(t) }]
+        : []
+      : t.canDecide && !t.cannotDecideReason
       ? [
           { label: "Approve", primary: true, onClick: () => setDeciding({ item: t, decision: "Approved" }) },
           { label: "Reject", danger: true, onClick: () => setDeciding({ item: t, decision: "Rejected" }) },
@@ -190,6 +199,9 @@ export default function BudgetApprovalsList(): JSX.Element {
         <Section title="Earlier travel requests" note="These travel requests were created before budgets moved to allocations and still wait for a decision.">
           <EaTable ariaLabel="Earlier travel requests waiting for budget approval" columns={COLUMNS} rows={legacy} rowKey={approvalKey} actions={actions} empty={null} />
         </Section>
+      ) : null}
+      {setting?.jobNumber ? (
+        <SetAnotherLineDialog target={{ jobNumber: setting.jobNumber, label: `${setting.jobNumber}, ${setting.travellerName}`, rejected: undefined }} onClose={() => setSetting(null)} />
       ) : null}
       {open ? <DecideBudgetDialog item={open.item} decision={open.decision} review={open.review} onClose={close} /> : null}
     </>

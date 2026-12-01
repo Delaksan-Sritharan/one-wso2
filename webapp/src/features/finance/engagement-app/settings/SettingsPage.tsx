@@ -69,7 +69,7 @@ const LABEL: Record<SettingsTab, string> = {
 };
 
 const tabsOf = (a: EngagementAccess): SettingsTab[] => [
-  ...(a.allocationTypes ? (["allocation-types"] as const) : []),
+  ...(a.allocationTypes || a.budgetAdmin ? (["allocation-types"] as const) : []),
   ...(a.allocationRoles ? (["allocation-roles"] as const) : []),
   ...(a.travelRoles ? (["travel-roles"] as const) : []),
   ...(a.budgetAdmin ? (["budget-lines", "leadership-approvers"] as const) : []),

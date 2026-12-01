@@ -441,6 +441,10 @@ export interface WAllocationBudget {
   message?: string | null;
   jobNumber?: string | null;
   line?: { lineId: number; name: string } | null;
+  /** The budget year of the decision. */
+  year?: number | null;
+  /** The rejection's reason, for people who may see it. */
+  reason?: string | null;
   approval?: { status: string; reason?: string | null } | null;
 }
 

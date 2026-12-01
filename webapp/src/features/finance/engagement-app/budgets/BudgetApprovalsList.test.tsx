@@ -25,7 +25,10 @@ const state = vi.hoisted(() => ({
   leadership: false,
   error: false,
   pending: false,
+  admin: false,
+  saveTrip: vi.fn(),
 }));
+vi.mock("../api/useEngagementUserInfo", () => ({ useEngagementAccess: () => ({ budgetAdmin: state.admin }) }));
 vi.mock("../api/budgetApi", async (orig) => ({
   ...(await orig<typeof import("../api/budgetApi")>()),
   useBudgetApprovals: (params: object) => {
@@ -41,6 +44,10 @@ vi.mock("../api/budgetApi", async (orig) => ({
     };
   },
   useDecideBudgetApproval: () => ({ mutate: state.decide, isPending: false }),
+  useBudgetLines: () => ({ data: [{ id: 3, name: "Sales: APAC", status: "Active" }], isPending: false, isError: false }),
+  useBudgetSummary: () => ({ data: { lines: [] } }),
+  useSetAllocationBudgetLine: () => ({ mutate: vi.fn(), isPending: false }),
+  useSetTripBudgetLine: () => ({ mutate: state.saveTrip, isPending: false }),
 }));
 vi.mock("@tanstack/react-query", async (orig) => ({ ...(await orig<typeof import("@tanstack/react-query")>()), useQueryClient: () => ({ invalidateQueries: state.invalidate }) }));
 vi.mock("../api/engagementBasis", () => ({ useEngagementBasis: () => ({ key: (...p: unknown[]) => ["engagement-app", ...p] }) }));
@@ -96,6 +103,8 @@ beforeEach(() => {
   state.leadership = false;
   state.error = false;
   state.pending = false;
+  state.admin = false;
+  state.saveTrip.mockReset();
 });
 
 describe("BudgetApprovalsList, pending", () => {
@@ -157,6 +166,13 @@ describe("BudgetApprovalsList, pending", () => {
     fireEvent.change(screen.getByLabelText(/Reason/), { target: { value: "Over budget" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Reject" }));
     expect(state.decide.mock.calls[0][0]).toMatchObject({ decision: "Rejected", reason: "Over budget" });
+  });
+
+  it("offers no Approve or Reject on a row with a cannotDecideReason, and shows the reason instead", () => {
+    state.items = [alloc({ cannotDecideReason: "You cannot decide your own trip." })];
+    draw();
+    expect(screen.getByText("You cannot decide your own trip.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /actions|more|Approve/i })).not.toBeInTheDocument();
   });
 
   it("offers no action on what the person cannot decide", () => {
@@ -242,6 +258,31 @@ describe("BudgetApprovalsList, leadership and earlier trips", () => {
     fireEvent.click(within(screen.getByRole("table", { name: "Earlier travel requests waiting for budget approval" })).getByRole("button", { name: "Approve" }));
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Approve" }));
     expect(state.decide.mock.calls[0][0].item).toMatchObject({ allocationId: "", jobNumber: "TRV-2027-01-0042" });
+  });
+});
+
+describe("BudgetApprovalsList, pre-existing Rejected trips", () => {
+  const rejectedTrip = () => alloc({ allocationId: "", jobNumber: "TRV-9", canDecide: false, breakdown: undefined, approval: { status: "Rejected", reason: "No" } });
+
+  it("gives only a super admin of both apps Set Another Budget Line, which sets it by job number", () => {
+    state.items = [rejectedTrip()];
+    const { unmount } = draw("/approvals/travel-budgets?status=decided");
+    expect(screen.queryByRole("button", { name: "Set Another Budget Line" })).not.toBeInTheDocument();
+    unmount();
+    state.admin = true;
+    draw("/approvals/travel-budgets?status=decided");
+    fireEvent.click(screen.getByRole("button", { name: "Set Another Budget Line" }));
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: /Budget Line/ }));
+    fireEvent.click(within(screen.getByRole("listbox")).getByText(/Sales: APAC/));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Set Budget Line" }));
+    expect(state.saveTrip.mock.calls[0][0]).toEqual({ jobNumber: "TRV-9", budgetLineId: 3 });
+  });
+
+  it("gives an allocation keyed Rejected item no such action, even to a super admin", () => {
+    state.admin = true;
+    state.items = [alloc({ canDecide: false, approval: { status: "Rejected" } })];
+    draw("/approvals/travel-budgets?status=decided");
+    expect(screen.queryByRole("button", { name: "Set Another Budget Line" })).not.toBeInTheDocument();
   });
 });
 

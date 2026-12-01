@@ -14,11 +14,11 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const access = vi.hoisted(() => ({ budgetAdmin: false }));
 vi.mock("../api/useEngagementUserInfo", () => ({ useEngagementAccess: () => ({ budgetAdmin: access.budgetAdmin }) }));
-vi.mock("../budgets/SetAnotherLineDialog", () => ({ default: ({ allocation }: { allocation: { id: string } }) => <div>Pick another line for {allocation.id}</div> }));
+vi.mock("../budgets/SetAnotherLineDialog", () => ({ default: ({ target }: { target: { allocationId?: string } }) => <div>Pick another line for {target.allocationId}</div> }));
 
 import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
@@ -27,7 +27,7 @@ import { TravelCell } from "./allocationCells";
 
 const held = (state: BudgetState, extra: object = {}): Allocation["budget"] => ({
   state,
-  message: { NoLine: "Budget line to be decided", PendingApproval: "Waiting for budget approval", PendingLeadership: "Waiting for leadership approval", Rejected: "Budget rejected" }[state],
+  message: { NoLine: "Budget line to be decided", PendingApproval: "Waiting for budget approval", PendingLeadership: "Waiting for leadership approval", Approved: "", Rejected: "Budget rejected" }[state],
   line: state === "NoLine" ? undefined : { lineId: 7, name: "Sales: EU" },
   ...extra,
 });
@@ -93,6 +93,48 @@ describe("TravelCell budget state", () => {
   it("still shows a pre-existing trip's approval chip", () => {
     draw(alloc({ tripApproval: "Pending" }));
     expect(screen.getByText("Awaiting Budget Approval")).toBeInTheDocument();
+  });
+});
+
+describe("TravelCell approved and preparing", () => {
+  const original = window.config;
+  afterEach(() => {
+    window.config = original;
+  });
+  const flag = (on: boolean) => {
+    window.config = { ...(window.config ?? {}), ONE_WSO2_PREVIEW_FEATURES: { travelBudgets: on } } as Window["config"];
+  };
+
+  it("shows a neutral approved state while there is no job number, and no hold once the trip exists", () => {
+    const { unmount } = draw(alloc({ travelRequest: undefined, budget: held("Approved") }));
+    expect(screen.getByText("Budget Approved")).toBeInTheDocument();
+    expect(screen.getByText("Budget approved, travel request being created")).toBeInTheDocument();
+    unmount();
+    draw(alloc({ budget: held("Approved") }));
+    expect(screen.getByText("TRV-1")).toBeInTheDocument();
+    expect(screen.queryByText(/Budget Approved/)).not.toBeInTheDocument();
+  });
+
+  it("shows the reason of a rejection whenever the row has one", () => {
+    draw(alloc({ travelRequest: undefined, budget: held("Rejected", { reason: "Not this quarter" }) }));
+    expect(screen.getByText("Budget rejected: Not this quarter")).toBeInTheDocument();
+  });
+
+  it("says the travel request is being prepared for a confirmed allocation with neither a trip nor a budget, only while the flag is on", () => {
+    const a = alloc({ travelRequest: undefined, status: "Confirmed" } as Partial<Allocation>);
+    flag(true);
+    const { unmount } = draw(a);
+    expect(screen.getByText("Travel Request Is Being Prepared")).toBeInTheDocument();
+    expect(screen.queryByText("Not Raised")).not.toBeInTheDocument();
+    unmount();
+    flag(false);
+    draw(a);
+    expect(screen.queryByText("Travel Request Is Being Prepared")).not.toBeInTheDocument();
+    expect(screen.getByText("Not Raised")).toBeInTheDocument();
+    flag(true);
+    const t = draw(alloc({ travelRequest: undefined, status: "Tentative" } as Partial<Allocation>));
+    expect(screen.queryByText("Travel Request Is Being Prepared")).not.toBeInTheDocument();
+    t.unmount();
   });
 });
 

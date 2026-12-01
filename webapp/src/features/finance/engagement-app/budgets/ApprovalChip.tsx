@@ -29,10 +29,11 @@ const STATE_LABEL: Readonly<Record<BudgetState, string>> = {
   NoLine: "Budget Line To Be Decided",
   PendingApproval: "Awaiting Budget Approval",
   PendingLeadership: "Awaiting Leadership Approval",
+  Approved: "Budget Approved",
   Rejected: "Budget Rejected",
 };
 
 /** Where an allocation's budget decision stands while it has no travel request. */
 export function BudgetStateChip({ state }: { readonly state: BudgetState }): JSX.Element {
-  return <Status label={STATE_LABEL[state]} tone={state === "Rejected" ? "error" : state === "NoLine" ? "info" : "warning"} />;
+  return <Status label={STATE_LABEL[state]} tone={state === "Rejected" ? "error" : state === "Approved" ? "success" : state === "NoLine" ? "info" : "warning"} />;
 }

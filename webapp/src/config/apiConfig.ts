@@ -2542,6 +2542,7 @@ export const engagementServiceUrls = {
   budgetRules: ea("/budgets/allocation-type-rules"),
   budgetApprovals: (params: EngagementQueryParams): string => ea("/budgets/approvals", params),
   allocationBudgetApproval: (allocationId: string): string => ea(`/budgets/allocations/${encodeSegment(allocationId)}/approval`),
+  tripBudgetLine: (job: string): string => ea(`/travel-requests/${encodeSegment(job)}/budget-line`),
   allocationBudgetLine: (allocationId: string): string => ea(`/budgets/allocations/${encodeSegment(allocationId)}/line`),
   budgetLeadershipApprovers: ea("/budgets/leadership-approvers"),
   tripBudgetApproval: (job: string): string => ea(`/budgets/trips/${encodeSegment(job)}/approval`),

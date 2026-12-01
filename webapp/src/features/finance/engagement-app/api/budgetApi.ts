@@ -92,7 +92,7 @@ export interface WBudgetSummary {
   years?: number[];
   ratesPending: boolean;
   expenseAvailable: boolean;
-  /** The cost ledger hit its limit: the figures are incomplete. */
+  /** The cost ledger or the awaiting list hit its limit: the figures are incomplete. */
   truncated?: boolean;
   lines: (WAwaiting & WFigures & {
     lineId: number;
@@ -105,6 +105,7 @@ export interface WBudgetSummary {
     trips: number;
     openTripsWithoutCost: number;
     unconvertedCount?: number;
+    ratesPending?: boolean;
   })[];
   totals: WAwaiting & WFigures;
   unassigned: { spentUsd: number; tripsWithoutLine: number; noTripSpendUsd: number };
@@ -178,6 +179,8 @@ export interface SummaryLine extends LineFigures, AwaitingFigures {
   readonly openTripsWithoutCost: number;
   /** Costs left out of this line for want of an exchange rate. */
   readonly unconvertedCount: number;
+  /** Rates for this line were still loading. */
+  readonly ratesPending: boolean;
 }
 
 export interface BudgetSummary {
@@ -245,7 +248,7 @@ export const budgetSummary = (s: WBudgetSummary): BudgetSummary => ({
   ratesPending: s.ratesPending,
   expenseAvailable: s.expenseAvailable,
   truncated: Boolean(s.truncated),
-  lines: s.lines.map((l) => ({ ...figures(l), ...awaiting(l), lineId: l.lineId, functionName: l.functionName, name: l.name, holderEmails: l.holderEmails ?? [], approvalRequired: Boolean(l.approvalRequired), status: l.status, trips: l.trips, openTripsWithoutCost: l.openTripsWithoutCost, unconvertedCount: l.unconvertedCount ?? 0 })),
+  lines: s.lines.map((l) => ({ ...figures(l), ...awaiting(l), lineId: l.lineId, functionName: l.functionName, name: l.name, holderEmails: l.holderEmails ?? [], approvalRequired: Boolean(l.approvalRequired), status: l.status, trips: l.trips, openTripsWithoutCost: l.openTripsWithoutCost, unconvertedCount: l.unconvertedCount ?? 0, ratesPending: Boolean(l.ratesPending) })),
   totals: { ...figures(s.totals), ...awaiting(s.totals) },
   unassigned: s.unassigned,
   unconverted: { count: s.unconverted?.count ?? 0, currencies: s.unconverted?.currencies ?? [] },
@@ -333,6 +336,7 @@ interface WApprovalItem {
   breakdown?: WBreakdown | null;
   approval: { status: ApprovalState; reason?: string | null; decidedBy?: string | null; decidedAt?: string | null };
   canDecide: boolean;
+  cannotDecideReason?: string | null;
 }
 
 /** An allocation in the Travel Budgets approvals (or, for `allocationId` "", a trip of the first version that still waits on its own record). */
@@ -357,6 +361,8 @@ export interface BudgetApprovalItem {
   readonly approval: { readonly status: ApprovalState; readonly reason?: string; readonly decidedBy?: string; readonly decidedAt?: string };
   /** The caller may decide this stage now. */
   readonly canDecide: boolean;
+  /** Why a person who would otherwise decide may not (their own trip, or the same person at both stages). */
+  readonly cannotDecideReason?: string;
 }
 
 const breakdown = (b: WBreakdown): Breakdown => ({
@@ -390,6 +396,7 @@ export const approvalItem = (i: WApprovalItem): BudgetApprovalItem => ({
   breakdown: i.breakdown ? breakdown(i.breakdown) : undefined,
   approval: { status: i.approval.status, reason: opt(i.approval.reason), decidedBy: opt(i.approval.decidedBy), decidedAt: opt(i.approval.decidedAt) },
   canDecide: i.canDecide,
+  cannotDecideReason: opt(i.cannotDecideReason),
 });
 
 /** The row's identity: the allocation, or the job number of a trip of the first version. */
@@ -486,6 +493,14 @@ export const useSetAllocationBudgetLine = () =>
   useEngagementMutation(
     ({ allocationId, budgetLineId }: { allocationId: string; budgetLineId: number }, token) => authedPut<unknown>(urls.allocationBudgetLine(allocationId), token, { budgetLineId }),
     () => [...BUDGETS, ["allocations"], ["team-allocations"], ["engagements"], ["travel-requests"], ["me"]],
+    true,
+  );
+
+/** Sets another line on a pre-existing Rejected trip. Only a super admin of both apps may (the server checks). */
+export const useSetTripBudgetLine = () =>
+  useEngagementMutation(
+    ({ jobNumber, budgetLineId }: { jobNumber: string; budgetLineId: number }, token) => authedPut<unknown>(urls.tripBudgetLine(jobNumber), token, { budgetLineId }),
+    () => [...BUDGETS, ["travel-requests"], ["dashboard"], ["me"]],
     true,
   );
 

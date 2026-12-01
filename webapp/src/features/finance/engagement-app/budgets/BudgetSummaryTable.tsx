@@ -113,9 +113,9 @@ export default function BudgetSummaryTable({ summary }: { readonly summary?: Bud
           Card expenses and claims could not be loaded, so spent may be low.
         </Alert>
       ) : null}
-      {summary && (summary.truncated || summary.lines.some((l) => l.unconvertedCount > 0)) ? (
+      {summary && (summary.truncated || summary.lines.some((l) => l.unconvertedCount > 0 || l.ratesPending)) ? (
         <Alert severity="warning" sx={{ mb: 1.5 }}>
-          {summary.truncated ? "There are too many costs to read at once, so these figures are incomplete." : "Some costs could not be converted and are left out of these figures."}
+          Some figures are incomplete. Some costs could not be converted or are still being converted, or there are too many to read at once, so they are left out.
         </Alert>
       ) : null}
       {summary && summary.unconverted.count > 0 ? (
