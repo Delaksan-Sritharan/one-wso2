@@ -141,21 +141,37 @@ export function optInMethod(event: EventContext): string {
   return year ? `${name}, ${year}` : name
 }
 
+/** The values in a multi-select cell. ";", ",", "|" always separate. A space or "/"
+ *  separates too, but only inside a part that isn't itself a value and has at least one
+ *  value in it: "APIM IAM" and "APIM/IAM" are two values, while a list value with a space
+ *  or slash ("Open Banking", "AI/ML") stays whole, and "API Management" stays one unknown
+ *  value rather than two. */
+function multiValues(value: string, known: (v: string) => boolean): string[] {
+  return splitMulti(value).flatMap(part => {
+    if (known(part)) return [part]
+    const words = part.split(/[\s/]+/).filter(Boolean)
+    return words.some(known) ? words : [part]
+  })
+}
+
+/** The list's spelling of a value that differs from it only in capitals, if exactly one. */
+function caseMatch(value: string, allowed: readonly string[]): string | undefined {
+  const matches = allowed.filter(a => a.toLowerCase() === value.toLowerCase())
+  return matches.length === 1 ? matches[0] : undefined
+}
+
 /** A multi-select cell whose values are all on the list, written only some other way:
- *  joined with "," or "|", spaced, a value twice, or in other capitals — "APIM, IAM",
- *  "apim | iam": Salesforce's form of it, "APIM;IAM". No value changes meaning, so nobody
- *  is asked to accept it. undefined when the cell is already so, or when a value isn't on
- *  the list ("Blockchain", "API Management") — that is a real question, and validation
- *  asks it. A value that matches two list entries in different capitals is left to ask. */
+ *  joined with ",", "|", "/" or a space, spaced, a value twice, or in other capitals —
+ *  "APIM, IAM", "apim/iam", "APIM IAM": Salesforce's form of it, "APIM;IAM". No value
+ *  changes meaning, so nobody is asked to accept it. undefined when the cell is already
+ *  so, or when a value isn't on the list ("Blockchain", "API Management") — that is a
+ *  real question, and validation asks it. A value that matches two list entries in
+ *  different capitals is left to ask. */
 export function tidyMulti(value: string, allowed: readonly string[]): string | undefined {
-  const parts = splitMulti(value)
-  if (!parts.length) return undefined
-  const canonical: string[] = []
-  for (const p of parts) {
-    const matches = allowed.filter(a => a.toLowerCase() === p.toLowerCase())
-    if (matches.length !== 1) return undefined
-    canonical.push(matches[0])
-  }
+  const values = multiValues(value, v => caseMatch(v, allowed) !== undefined)
+  if (!values.length) return undefined
+  const canonical = values.map(v => caseMatch(v, allowed))
+  if (canonical.some(c => c === undefined)) return undefined
   const tidy = [...new Set(canonical)].join(MULTI_SEPARATOR)
   return tidy !== value ? tidy : undefined
 }
@@ -225,7 +241,7 @@ export function validateRow(row: Row, tab: Tab, ref: Reference, config: EventsCo
     if (def.data_type === 'multipicklist' && def.picklist.length) {
       // Several values in one cell, as Salesforce stores them: each must be allowed, and
       // they are written its way — the canonical spellings, once each, joined with ";".
-      const parts = splitMulti(value)
+      const parts = multiValues(value, p => lookup(p, def.picklist) !== undefined)
       const unknown = parts.filter(p => !lookup(p, def.picklist))
       if (unknown.length) {
         issue({ field: f, code: 'not_in_picklist', bucket: 'fixable', value,

@@ -131,6 +131,13 @@ describe("a multi-select pick list", () => {
     expect(i.options).toEqual(AREAS);
     expect(i.message).toBe("“Blockchain”, “Quantum” aren’t among the allowed values for Lead Area of Interest.");
   });
+
+  it("names the unknown value when a space or slash joins it to a known one", () => {
+    expect(issues("APIM/Blockchain")[0].message).toBe(
+      "“Blockchain” isn’t one of the allowed values for Lead Area of Interest.");
+    expect(issues("API Management")[0].message).toBe(
+      "“API Management” isn’t one of the allowed values for Lead Area of Interest.");
+  });
 });
 
 describe("tidying a multi-select cell", () => {
@@ -144,11 +151,15 @@ describe("tidying a multi-select cell", () => {
     ["apim, iam", "APIM;IAM"],
     ["iam", "IAM"],
     ["Apim;APIM", "APIM"],
+    ["APIM IAM", "APIM;IAM"],
+    ["APIM/IAM", "APIM;IAM"],
+    ["APIM / IAM", "APIM;IAM"],
+    ["apim / iam, Integration", "APIM;IAM;Integration"],
   ])("only the separators, spacing or capitals change: %s -> %s", (from, to) => {
     expect(tidyMulti(from, AREAS)).toBe(to);
   });
 
-  it.each(["APIM;IAM", "APIM, Blockchain", "API-M", "APIM IAM", ""])("leaves %s as it is", (value) => {
+  it.each(["APIM;IAM", "APIM, Blockchain", "APIM/Blockchain", "API-M", "API Management", ""])("leaves %s as it is", (value) => {
     expect(tidyMulti(value, AREAS)).toBeUndefined();
   });
 
@@ -167,6 +178,12 @@ describe("tidying a multi-select cell", () => {
     expect(row.data.lead_area_of_interest).toBe("APIM;IAM");
     expect(row.issues.filter((i) => i.field === "lead_area_of_interest")).toEqual([]);
     expect(changesOf(model).map((c) => [c.from, c.to])).toEqual([["APIM, IAM", "APIM;IAM"]]);
+  });
+
+  it("keeps a list value that has a space or slash in it whole", () => {
+    const list = ["Open Banking", "AI/ML", "IAM"];
+    expect(tidyMulti("open banking, ai/ml", list)).toBe("Open Banking;AI/ML");
+    expect(tidyMulti("Open Banking IAM", list)).toBeUndefined();
   });
 
   it("asks when a value matches two list entries in different capitals", () => {
