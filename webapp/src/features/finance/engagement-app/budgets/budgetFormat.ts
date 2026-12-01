@@ -58,7 +58,7 @@ const SHOWN = 5;
 export function gapText(c: ReadinessCheck): string {
   const one = c.count === 1;
   let text = c.message.replace(/\((e?s)\)/g, (_m, suffix: string) => (one ? "" : suffix));
-  if (c.count > 0 && !new RegExp(`\\b${c.count}\\b`).test(text)) text += ` (${c.count})`;
+  if (c.count > 1 && !new RegExp(`\\b${c.count}\\b`).test(text)) text += ` (${c.count})`;
   const names = c.items.slice(0, SHOWN);
   if (names.length) {
     const more = Math.max(c.count, c.items.length) - names.length;
