@@ -42,6 +42,7 @@ import {
   TableCell,
   TableContainer,
   TableHead,
+  TablePagination,
   TableRow,
   TextField,
   Tooltip,
@@ -430,9 +431,21 @@ interface EditableControlsTableProps {
   allowPastDueDate: boolean;
 }
 
+// Mounting every row at once is expensive (each row has ~14 MUI inputs), and a
+// CSV upload can add hundreds. Only the current page of rows is rendered.
+const EDITABLE_ROWS_PER_PAGE = 25;
+
 function EditableControlsTable({ drafts, onChange, users, auditorCandidates, teams, showPushColumn, allowPastDueDate }: EditableControlsTableProps): JSX.Element {
   const [populationDialogId, setPopulationDialogId] = useState<string | null>(null);
   const dialogDraft = drafts.find((d) => d.localId === populationDialogId);
+  const [page, setPage] = useState(0);
+  // Clamp so removing the last row of the last page does not leave an empty page.
+  const lastPage = Math.max(0, Math.ceil(drafts.length / EDITABLE_ROWS_PER_PAGE) - 1);
+  const currentPage = Math.min(page, lastPage);
+  const visibleDrafts = drafts.slice(
+    currentPage * EDITABLE_ROWS_PER_PAGE,
+    (currentPage + 1) * EDITABLE_ROWS_PER_PAGE,
+  );
 
   function update<K extends keyof DraftControl>(localId: string, key: K, val: DraftControl[K]) {
     onChange(drafts.map((d) => (d.localId === localId ? { ...d, [key]: val } : d)));
@@ -519,7 +532,7 @@ function EditableControlsTable({ drafts, onChange, users, auditorCandidates, tea
               </TableCell>
             </TableRow>
           )}
-          {drafts.map((d) => (
+          {visibleDrafts.map((d) => (
             <TableRow key={d.localId}>
               {/* Control # */}
               <TableCell>
@@ -743,6 +756,16 @@ function EditableControlsTable({ drafts, onChange, users, auditorCandidates, tea
         </TableBody>
       </Table>
     </TableContainer>
+    {drafts.length > EDITABLE_ROWS_PER_PAGE && (
+      <TablePagination
+        component="div"
+        count={drafts.length}
+        page={currentPage}
+        rowsPerPage={EDITABLE_ROWS_PER_PAGE}
+        rowsPerPageOptions={[EDITABLE_ROWS_PER_PAGE]}
+        onPageChange={(_, p) => setPage(p)}
+      />
+    )}
     </Paper>
 
     {/* Population details dialog — rendered outside the table to avoid z-index issues */}
