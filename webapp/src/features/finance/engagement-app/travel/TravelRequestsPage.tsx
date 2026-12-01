@@ -103,7 +103,7 @@ export default function TravelRequestsPage({ segment }: { segment: TravelSegment
         <RoutedTabs
           basePath={engagementPaths.travelRequests()}
           ariaLabel="Travel request status"
-          keepSearchParams={["q", "sort", "country", "agency", "status", "startFrom", "endTo"]}
+          keepSearchParams={["q", "sort", "country", "agency", "status", "budget", "startFrom", "endTo"]}
           tabs={segments.map((s) => ({
             segment: s,
             label: LABEL[s],
