@@ -32,29 +32,39 @@ function ok(text: string): ParsedCsvControl[] {
 
 describe("tokenizeCSV", () => {
   it("splits simple rows and drops fully blank records", () => {
-    expect(tokenizeCSV("a,b\n\n1,2\n")).toEqual([["a", "b"], ["1", "2"]]);
+    expect(tokenizeCSV("a,b\n\n1,2\n").rows).toEqual([["a", "b"], ["1", "2"]]);
   });
 
   it("keeps commas and line breaks inside quoted cells in one record", () => {
-    const rows = tokenizeCSV('a,b\n1,"x, y\nz"\n');
+    const { rows } = tokenizeCSV('a,b\n1,"x, y\nz"\n');
     expect(rows).toHaveLength(2);
     expect(rows[1]).toEqual(["1", "x, y\nz"]);
   });
 
   it("unescapes doubled quotes", () => {
-    expect(tokenizeCSV('a\n"say ""hi"""')[1]).toEqual(['say "hi"']);
+    expect(tokenizeCSV('a\n"say ""hi"""').rows[1]).toEqual(['say "hi"']);
   });
 
   it("handles CRLF line endings and a leading BOM", () => {
-    expect(tokenizeCSV("﻿a,b\r\n1,2\r\n")).toEqual([["a", "b"], ["1", "2"]]);
+    expect(tokenizeCSV("﻿a,b\r\n1,2\r\n").rows).toEqual([["a", "b"], ["1", "2"]]);
   });
 
   it("keeps empty cells so columns stay aligned", () => {
-    expect(tokenizeCSV("a,b,c\n1,,3,\n")[1]).toEqual(["1", "", "3", ""]);
+    expect(tokenizeCSV("a,b,c\n1,,3,\n").rows[1]).toEqual(["1", "", "3", ""]);
+  });
+
+  it("reports a quote left open at EOF with the record it opened in, instead of flushing it as data", () => {
+    const r = tokenizeCSV('a,b\n1,2\n3,"never closed\n4,5');
+    expect(r.unclosedQuoteRow).toBe(3);
+    expect(r.rows).toEqual([["a", "b"], ["1", "2"]]);
+  });
+
+  it("does not flag a properly closed multi-line cell", () => {
+    expect(tokenizeCSV('a,b\n1,"x\ny"\n').unclosedQuoteRow).toBeNull();
   });
 
   it("keeps a final row that has no trailing newline", () => {
-    expect(tokenizeCSV("a,b\n1,2")).toEqual([["a", "b"], ["1", "2"]]);
+    expect(tokenizeCSV("a,b\n1,2").rows).toEqual([["a", "b"], ["1", "2"]]);
   });
 });
 
@@ -66,6 +76,10 @@ describe("normalizeHeader", () => {
     ["control_type,", "control_type"],
     ["Team ", "team"],
     ["Process-Owner", "process_owner"],
+    ["Control Type (CONFIG/NON_CONFIG).", "control_type"],
+    ["Control Number (ID).", "control_number"],
+    ["  requirement_type (DESIGN/OE) ,", "requirement_type"],
+    ["Add to Library?", "add_to_library"],
   ])("%j -> %j", (input, expected) => {
     expect(normalizeHeader(input)).toBe(expected);
   });
@@ -161,6 +175,18 @@ describe("parseControlCsv", () => {
     expect(parseControlCsv(`${HEADER},requirement_type\nA-1,d,e,DESIGN\nA-2,d,e,Software`)).toBe(
       'Row 3: requirement_type must be DESIGN or OE, got "Software"',
     );
+  });
+
+  it("rejects a file whose last quoted cell is never closed instead of importing a merged record", () => {
+    const text = `${HEADER}\nC1,First,Ev1\nC2,Second,"Ev2\nC3,Third,Ev3`;
+    expect(parseControlCsv(text)).toBe(
+      "Row 3: a quoted cell is never closed. Add the missing closing quote and upload again.",
+    );
+  });
+
+  it("picks up control_type from a header with a trailing period after the note", () => {
+    const [row] = ok("control_number,description,evidence_requirement,Control Type (CONFIG/NON_CONFIG).\nX-1,d,e,Config");
+    expect(row.controlType).toBe("CONFIG");
   });
 
   it("returns an error for an unknown control_type", () => {

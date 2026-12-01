@@ -45,12 +45,13 @@ const CSV_REQUIRED_COLS = ["control_number", "description", "evidence_requiremen
  * escaped quotes (""), CRLF/LF line endings and a leading UTF-8 BOM.
  * Fully blank records are dropped.
  */
-export function tokenizeCSV(input: string): string[][] {
+export function tokenizeCSV(input: string): { rows: string[][]; unclosedQuoteRow: number | null } {
   const text = input.replace(/^\uFEFF/, "");
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = "";
   let inQuotes = false;
+  let quoteOpenedAtRow = 0;
   const endCell = () => { row.push(cell); cell = ""; };
   const endRow = () => {
     endCell();
@@ -63,14 +64,16 @@ export function tokenizeCSV(input: string): string[][] {
       if (ch === '"') {
         if (text[i + 1] === '"') { cell += '"'; i++; } else inQuotes = false;
       } else cell += ch;
-    } else if (ch === '"') inQuotes = true;
+    } else if (ch === '"') { inQuotes = true; quoteOpenedAtRow = rows.length + 1; }
     else if (ch === ",") endCell();
     else if (ch === "\n") endRow();
     else if (ch === "\r") { if (text[i + 1] === "\n") i++; endRow(); }
     else cell += ch;
   }
+  // A quote still open at EOF would swallow every following record into one cell.
+  if (inQuotes) return { rows, unclosedQuoteRow: quoteOpenedAtRow };
   if (cell !== "" || row.length > 0) endRow();
-  return rows;
+  return { rows, unclosedQuoteRow: null };
 }
 
 // "requirement_type (DESIGN/OE)" -> "requirement_type"; "Control Number" -> "control_number";
@@ -78,17 +81,21 @@ export function tokenizeCSV(input: string): string[][] {
 export function normalizeHeader(h: string): string {
   return h
     .replace(/\([^)]*\)/g, "")
-    .trim()
     .toLowerCase()
+    // Drop stray punctuation first ("control_type,", "Control Type (..).") so it
+    // cannot leave a dangling separator behind.
+    .replace(/[^a-z0-9_\s-]/g, "")
+    .trim()
     .replace(/[\s-]+/g, "_")
-    .replace(/[^a-z0-9_]/g, ""); // stray punctuation, e.g. a header typed as "control_type,"
 }
 
 // Accept "Design", "NON-CONFIG", "non config", etc.
 const normalizeEnum = (v: string) => v.trim().toUpperCase().replace(/[\s-]+/g, "_");
 
 export function parseControlCsv(text: string): ParsedCsvControl[] | string {
-  const records = tokenizeCSV(text);
+  const { rows: records, unclosedQuoteRow } = tokenizeCSV(text);
+  if (unclosedQuoteRow !== null)
+    return `Row ${unclosedQuoteRow}: a quoted cell is never closed. Add the missing closing quote and upload again.`;
   if (records.length < 2) return "CSV must have a header row and at least one data row.";
   const headers = records[0].map(normalizeHeader);
   const missing = CSV_REQUIRED_COLS.filter((c) => !headers.includes(c));
