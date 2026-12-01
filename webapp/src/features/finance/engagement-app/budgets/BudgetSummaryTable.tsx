@@ -169,7 +169,7 @@ function SummaryStrip({ summary, showAwaiting }: { readonly summary: BudgetSumma
       <Box sx={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 1 }}>
         <BudgetLegend spent={t.spentUsd} committed={t.committedUsd} />
         <Typography sx={{ fontSize: 12, fontWeight: 600, color: "text.secondary" }}>
-          {near === 0 ? "No lines at 80% or more" : `${plural(near, "line")} at 80% or more`}
+          {near === 0 ? "No budget line has used 80% of its budget yet" : near === 1 ? "1 budget line has used 80% or more of its budget" : `${near} budget lines have used 80% or more of their budget`}
         </Typography>
       </Box>
     </Box>

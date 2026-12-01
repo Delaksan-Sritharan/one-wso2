@@ -65,7 +65,7 @@ describe("BudgetSummaryTable", () => {
     render(<BudgetSummaryTable summary={s} />);
     expect(screen.getByText("Total Budget")).toBeInTheDocument();
     expect(screen.getByText("Left for the Year")).toBeInTheDocument();
-    expect(screen.getByText("1 line at 80% or more")).toBeInTheDocument();
+    expect(screen.getByText("1 budget line has used 80% or more of its budget")).toBeInTheDocument();
     expect(screen.getByText("Sub Function")).toBeInTheDocument();
     expect(screen.getByText("Used")).toBeInTheDocument();
     expect(screen.getAllByText("120.0%")).toHaveLength(2);
