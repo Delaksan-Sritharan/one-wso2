@@ -142,6 +142,14 @@ describe("RequestDetailPage", () => {
     expect(screen.getByRole("button", { name: "Edit and resubmit" })).toBeInTheDocument();
   });
 
+  it("tells the requester who is handling the request and how urgent it is, once either is set", () => {
+    renderAt("/me/procurement/requests/1");
+    expect(screen.queryByText(/Handled by|Priority P/)).not.toBeInTheDocument();
+    state.requests = { "1": request("1", { assignee: "buyer@example.com", priority: "P2" }) };
+    renderAt("/me/procurement/requests/1");
+    expect(screen.getByText("Handled by buyer@example.com · Priority P2")).toBeInTheDocument();
+  });
+
   it("says who made the decision, and when it was a Procurement review", () => {
     state.requests = {
       "1": request("1", { teamLeadDecision: { decision: "rejected", notes: "Over budget.", decidedAt: "2026-11-04T08:00:00.000Z", decidedBy: "admin@example.com", isOverride: true } }),
