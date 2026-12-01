@@ -22,7 +22,7 @@ vi.mock("../api/useEngagementUserInfo", () => ({ useEngagementAccess: () => ({ b
 vi.mock("./BudgetSummaryTable", () => ({ default: ({ summary }: { summary?: unknown }) => <p>{summary ? "Summary table" : "Summary loading"}</p> }));
 vi.mock("./GoLive", () => ({
   GoLiveReadiness: () => <p>Readiness panel</p>,
-  GoLiveHint: ({ goLive }: { goLive?: { enforcing: boolean } }) => (goLive && !goLive.enforcing ? <p>Go-live hint</p> : null),
+  ServerGoLiveHint: () => <p>Go-live hint</p>,
 }));
 vi.mock("../components/EaPage", () => ({ default: ({ title, children, actions }: { title: string; children: React.ReactNode; actions?: React.ReactNode }) => <div><h1>{title}</h1>{actions}{children}</div> }));
 
@@ -57,7 +57,6 @@ describe("TravelBudgetsPage", () => {
 
   it("shows the Go-Live Readiness panel to super admins of both apps only, and the hint before go-live", () => {
     state.admin = true;
-    state.q = { data: { year: 2027, years: [2027], goLive: { enforcing: false, effectiveFrom: "2999-01-01T00:00:00Z" } }, isPending: false, isError: false };
     draw();
     expect(screen.getByText("Readiness panel")).toBeInTheDocument();
     expect(screen.getByText("Go-live hint")).toBeInTheDocument();

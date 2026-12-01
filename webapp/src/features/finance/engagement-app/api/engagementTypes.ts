@@ -16,6 +16,7 @@
 
 // The view models the Engagement App screens draw.
 
+import type { BudgetsInfo } from "../model/budgetsStage";
 import type { AccountManagerStats, EngagementManagerStats, MarketingEventStats, TravelTeamStats, TripVisa, WidgetRef } from "./dashboardTypes";
 
 // ---------------------------------------------------------------- vocabularies
@@ -70,6 +71,8 @@ export interface UserInfo {
   readonly budgetOwner?: boolean;
   /** The person is a leadership approver of travel budgets (sent only while travel budgets are on). */
   readonly budgetLeadership?: boolean;
+  /** Present only when budgets are on in the backend and the entity applies them. The one source of truth for showing budgets. */
+  readonly budgets?: BudgetsInfo;
 }
 
 /** A list page, the total it was cut from, and the per-tab counts. */

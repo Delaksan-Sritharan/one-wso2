@@ -80,7 +80,7 @@ function EngagementAllocations(): JSX.Element {
   const types = useEngagementTypes();
   const [statusOf, setStatusOf] = useState<Allocation | null>(null);
   const pair = (v: string): readonly [string, string] => [v, v];
-  const { budgetFull } = useEngagementAccess();
+  const { budgetFilter } = useEngagementAccess();
 
   const filters: FilterDef[] = [
     { key: "kind", label: "Engagement", type: "multi", options: [["customer", "Customer"], ["internal", "Internal"], ["marketing", "Marketing Events"]] },
@@ -93,7 +93,7 @@ function EngagementAllocations(): JSX.Element {
       options: [...new Set((types.data ?? []).flatMap((t) => t.allocationTypes.map((a) => a.name)))].sort().map(pair),
     },
     { key: "travelRequired", label: "Travel Required", type: "select", options: [["true", "Yes"], ["false", "No"]] },
-    ...(budgetFull ? [{ key: "budget", label: "Budget", type: "multi" as const, options: BUDGET_FILTER }] : []),
+    ...(budgetFilter ? [{ key: "budget", label: "Budget", type: "multi" as const, options: BUDGET_FILTER }] : []),
     { key: "startFrom", label: "Start Date From", type: "date" },
     { key: "endTo", label: "End Date To", type: "date" },
   ];

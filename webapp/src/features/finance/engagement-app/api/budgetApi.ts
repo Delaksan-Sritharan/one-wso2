@@ -18,8 +18,8 @@
 
 import { authedDelete, authedPost, authedPut } from "@api/http";
 import { engagementServiceUrls as urls, type EngagementQueryParams } from "@config/apiConfig";
-import { isPreviewEnabled } from "@config/previewFeatures";
 import { useEngagementGet } from "./useEngagementApi";
+import { useEngagementAccess } from "./useEngagementUserInfo";
 import { useEngagementMutation } from "./useEngagementMutations";
 
 const MINUTE = 60 * 1000;
@@ -265,8 +265,14 @@ const rule = (r: WRule): AllocationTypeRule => ({ allocationTypeId: String(r.all
 
 // ---------------------------------------------------------------- reads
 
-/** Every budget read asks only while the preview feature is on. */
-const on = (enabled: boolean): boolean => enabled && isPreviewEnabled("travelBudgets");
+/**
+ * Whether a budget read may ask: only for what the server says is on. `"on"` reads (summary, lines, rules, leadership, readiness) work from the
+ * preview stage, `"enforcing"` reads (preview, approvals) only from go-live. With no `budgets` from the server nothing asks.
+ */
+const useGate = (level: "on" | "enforcing", enabled: boolean): boolean => {
+  const a = useEngagementAccess();
+  return enabled && (level === "enforcing" ? a.budgetsEnforcing : a.budgetsOn);
+};
 
 export interface PreviewParams {
   readonly engagementId: string;
@@ -276,19 +282,19 @@ export interface PreviewParams {
 }
 
 export const useBudgetPreview = (params: PreviewParams, enabled: boolean) =>
-  useEngagementGet(["budgets", "preview", params], urls.budgetPreview({ ...params }), budgetPreview, { enabled: on(enabled), staleTime: MINUTE });
+  useEngagementGet(["budgets", "preview", params], urls.budgetPreview({ ...params }), budgetPreview, { enabled: useGate("enforcing", enabled), staleTime: MINUTE });
 
 export const useBudgetSummary = (year?: number, enabled = true) =>
-  useEngagementGet(["budgets", "summary", year], urls.budgetSummary(year), budgetSummary, { enabled: on(enabled), staleTime: MINUTE });
+  useEngagementGet(["budgets", "summary", year], urls.budgetSummary(year), budgetSummary, { enabled: useGate("on", enabled), staleTime: MINUTE });
 
 export const useBudgetLines = (year?: number, includeRetired = false, enabled = true) =>
   useEngagementGet(["budgets", "lines", year, includeRetired], urls.budgetLines(year, includeRetired), (w: { lines: WBudgetLine[] }) => w.lines.map(budgetLine), {
-    enabled: on(enabled),
+    enabled: useGate("on", enabled),
     staleTime: 5 * MINUTE,
   });
 
 export const useAllocationTypeRules = (enabled = true) =>
-  useEngagementGet(["budgets", "rules"], urls.budgetRules, (w: { rules: WRule[] }) => w.rules.map(rule), { enabled: on(enabled), staleTime: 5 * MINUTE });
+  useEngagementGet(["budgets", "rules"], urls.budgetRules, (w: { rules: WRule[] }) => w.rules.map(rule), { enabled: useGate("on", enabled), staleTime: 5 * MINUTE });
 
 // ---------------------------------------------------------------- approvals
 
@@ -439,7 +445,7 @@ export const useBudgetApprovals = (params: EngagementQueryParams, enabled = true
       notActive: Boolean(w.notActive),
       goLive: goLive(w),
     }),
-    { enabled: on(enabled), keepPrevious: true, staleTime: MINUTE },
+    { enabled: useGate("enforcing", enabled), keepPrevious: true, staleTime: MINUTE },
   );
 
 // ---------------------------------------------------------------- leadership approvers
@@ -447,7 +453,7 @@ export const useBudgetApprovals = (params: EngagementQueryParams, enabled = true
 /** The people who approve an allocation whose line has nothing left, after its owners. */
 export const useLeadershipApprovers = (enabled = true) =>
   useEngagementGet(["budgets", "leadership-approvers"], urls.budgetLeadershipApprovers, (w: { emails: string[] }): readonly string[] => w.emails ?? [], {
-    enabled: on(enabled),
+    enabled: useGate("on", enabled),
     staleTime: MINUTE,
   });
 
@@ -571,5 +577,5 @@ export const useBudgetReadiness = (enabled = true) =>
       ready: Boolean(w.ready),
       checks: (w.checks ?? []).map((c) => ({ code: c.code, ok: c.ok, count: c.count ?? 0, message: c.message ?? "", items: c.items ?? [] })),
     }),
-    { enabled: on(enabled), staleTime: MINUTE },
+    { enabled: useGate("on", enabled), staleTime: MINUTE },
   );

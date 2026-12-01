@@ -234,6 +234,8 @@ export function AllocationRecords({
 }
 
 function DetailsTab({ e }: { e: Engagement }): JSX.Element {
+  // The line of the allocation type shows once budget approval has started.
+  const { budgetsEnforcing } = useEngagementAccess();
   return (
     <Box sx={{ pt: 1 }}>
       <FactsGrid
@@ -243,7 +245,7 @@ function DetailsTab({ e }: { e: Engagement }): JSX.Element {
           e.kind !== "marketing" && { label: "Business Unit", value: e.businessUnit },
           e.kind !== "marketing" && { label: "Product Unit", value: e.productUnit },
           e.kind !== "marketing" && { label: "Sales Sub Region", value: e.subRegion },
-          e.budgetLine && { label: "Travel Budget Line (From Allocation Type)", value: e.budgetLine.name },
+          budgetsEnforcing && e.budgetLine && { label: "Travel Budget Line (From Allocation Type)", value: e.budgetLine.name },
           { label: "Customer Contact", value: e.contact },
           { label: "Business Domain", value: e.domain },
           { label: "Opportunity Owner", value: e.opportunityOwner },

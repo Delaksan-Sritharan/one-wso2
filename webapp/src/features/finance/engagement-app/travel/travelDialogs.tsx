@@ -17,7 +17,6 @@
 // The travel request's dialogs, field for field as the Travel app's forms: Assign (the Travel Operations card), Update Travel Details, Add Per Diem, Add Invoice, Add Travel Card and Add / Edit Per Diem Payment.
 
 import { useState, type JSX } from "react";
-import { isPreviewEnabled } from "@config/previewFeatures";
 import { Box, MenuItem, Skeleton, TextField, Typography } from "@wso2/oxygen-ui";
 import { useNotifications } from "@context/notifications/NotificationsContext";
 import type { PaymentSummary, PerDiem, PerDiemPayment, TravelRequest, TravelRequestSummary, TravelStatus } from "../api/engagementTypes";
@@ -73,6 +72,7 @@ const sub = (t: TravelRequestSummary) => `${t.jobNumber} for ${t.traveller.name}
 
 /** Assign a new travel request: Travel Agent, Travel Status and Select Visa. */
 export function AssignDialog({ trip, onClose }: { trip: TravelRequestSummary; onClose: () => void }): JSX.Element {
+  const { budgetsEnforcing } = useEngagementAccess();
   const ref = useReferenceData();
   const options = useVisaOptions(trip.jobNumber);
   const save = useUpdateTravelRequest();
@@ -84,8 +84,8 @@ export function AssignDialog({ trip, onClose }: { trip: TravelRequestSummary; on
   const [confirm, setConfirm] = useState(false);
   const [wentBack, setWentBack] = useState(false);
   // The list row has no budget data: the trip's own read says whether the budget approval holds the assignment.
-  const detail = useTravelRequest(isPreviewEnabled("travelBudgets") ? trip.jobNumber : undefined);
-  const hold = assignHold(detail.data?.budget);
+  const detail = useTravelRequest(budgetsEnforcing ? trip.jobNumber : undefined);
+  const hold = budgetsEnforcing ? assignHold(detail.data?.budget) : undefined;
   // The confirm step replaces the form for a moment: No (or a failed save) goes back to it with everything still filled in.
   if (confirm) {
     const step = ASSIGN_STEP[status === "In Progress" || status === "On Hold" ? status : "Cancelled"];
@@ -164,7 +164,7 @@ export function AssignDialog({ trip, onClose }: { trip: TravelRequestSummary; on
 
 /** Update Travel Details: the legacy Travel Information edit. */
 export function UpdateTravelDialog({ trip, onClose }: { trip: TravelRequest; onClose: () => void }): JSX.Element {
-  const { p, isAgent, agencyScope, agencyName } = useEngagementAccess();
+  const { p, isAgent, agencyScope, agencyName, budgetsEnforcing } = useEngagementAccess();
   const ref = useReferenceData();
   const save = useUpdateTravelRequest();
   const notify = useNotifications();
@@ -176,7 +176,7 @@ export function UpdateTravelDialog({ trip, onClose }: { trip: TravelRequest; onC
   const editable = isOpenTrip(status);
   const a = trip.actions;
   const canStatus = a ? Boolean(a.editStatus) : p.t.has(TRAVEL.EDIT_STATUS);
-  const hold = isPreviewEnabled("travelBudgets") && !isAgent ? assignHold(trip.budget) : undefined;
+  const hold = budgetsEnforcing && !isAgent ? assignHold(trip.budget) : undefined;
   const canAgent = (a ? Boolean(a.editAgency) : p.t.has(TRAVEL.EDIT_AGENT)) && !hold;
   const canVisa = a ? Boolean(a.editVisa) : p.t.has(TRAVEL.EDIT_VISA);
   const options = useVisaOptions(trip.jobNumber, canVisa);

@@ -14,6 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
+import { useEffect, useState } from "react";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { authedGet } from "@api/http";
 import { httpRetry } from "@api/errors";
@@ -46,7 +47,31 @@ export function useEngagementUserInfo(enabled = true): UseQueryResult<UserInfo, 
     staleTime: 5 * 60 * 1000,
     retry: httpRetry,
   });
+  useBudgetGoLiveRefresh(query.data?.budgets, query.refetch);
   return foldIdentityError(query, subState, retryIdentity);
+}
+
+/** The longest a timer can wait (about 24.8 days); a later go-live is picked up when the answer is asked again. */
+const MAX_TIMER = 2 ** 31 - 1;
+/** How often to ask again once the go-live instant has passed but the server still says not enforcing (it caches its own state for a few minutes). */
+export const GO_LIVE_POLL_MS = 60 * 1000;
+
+/**
+ * Budget approval starts at an instant the server names. A tab that is open across it asks /user-info once at that instant, and every minute after
+ * until the server says it is enforcing, so the screens switch without a reload or a redeploy.
+ */
+export function useBudgetGoLiveRefresh(budgets: { enabled: boolean; enforcing: boolean; effectiveFrom?: string } | undefined, refetch: () => unknown): void {
+  const waiting = Boolean(budgets?.enabled && !budgets.enforcing);
+  const at = budgets?.effectiveFrom ? Date.parse(budgets.effectiveFrom) : NaN;
+  // Asking again re-arms the timer, so a server that still says "not yet" is asked again a minute later.
+  const [asked, setAsked] = useState(0);
+  useEffect(() => {
+    if (!waiting) return undefined;
+    const left = Number.isNaN(at) ? GO_LIVE_POLL_MS : at - Date.now();
+    if (left > MAX_TIMER) return undefined;
+    const timer = setTimeout(() => void Promise.resolve(refetch()).finally(() => setAsked((n) => n + 1)), left > 0 ? left : GO_LIVE_POLL_MS);
+    return () => clearTimeout(timer);
+  }, [waiting, at, refetch, asked]);
 }
 
 /** The caller's access, from the shared /user-info answer. Every page reads it this way. */

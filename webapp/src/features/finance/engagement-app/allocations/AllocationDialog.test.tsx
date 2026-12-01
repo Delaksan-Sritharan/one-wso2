@@ -16,12 +16,12 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const state = vi.hoisted(() => ({ mutate: vi.fn() }));
+const state = vi.hoisted(() => ({ mutate: vi.fn(), access: { budgetPreview: true, budgetsEnforcing: true } }));
 vi.mock("../api/useEngagementMutations", () => ({
   useCreateAllocation: () => ({ mutate: state.mutate, isPending: false }),
   useIdempotencyKey: () => ({ key: "k", renew: vi.fn() }),
 }));
-vi.mock("../api/useEngagementUserInfo", () => ({ useEngagementAccess: () => ({ budgetPreview: true }) }));
+vi.mock("../api/useEngagementUserInfo", () => ({ useEngagementAccess: () => state.access }));
 const showSuccess = vi.fn();
 vi.mock("@context/notifications/NotificationsContext", () => ({ useNotifications: () => ({ showSuccess }) }));
 const prefetch = vi.fn();
@@ -44,6 +44,7 @@ const chooseTravel = (value: string) => {
 };
 
 beforeEach(() => {
+  state.access = { budgetPreview: true, budgetsEnforcing: true };
   state.mutate.mockReset();
   showSuccess.mockClear();
 });
@@ -85,5 +86,15 @@ describe("AllocationDialog travel budget", () => {
     chooseTravel("Yes");
     fireEvent.click(screen.getByRole("button", { name: "Add Allocation" }));
     expect(showSuccess).toHaveBeenCalledWith("Allocation added successfully. Waiting for budget approval");
+  });
+
+  it("before go-live shows no budget card and no budget note, and still loads nothing budget-related", () => {
+    state.access = { budgetPreview: false, budgetsEnforcing: false };
+    state.mutate.mockImplementation((_v, o: { onSuccess: (b: unknown) => void }) => o.onSuccess({ state: "PendingApproval", message: "Waiting for budget approval" }));
+    draw();
+    chooseTravel("Yes");
+    expect(screen.queryByText(/Budget card/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Add Allocation" }));
+    expect(showSuccess).toHaveBeenCalledWith("Allocation added successfully");
   });
 });

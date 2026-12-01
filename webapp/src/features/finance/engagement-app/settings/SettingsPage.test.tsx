@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
   access: {} as Record<string, boolean>,
@@ -40,7 +40,7 @@ vi.mock("../api/budgetApi", () => ({
   useAllocationTypeRules: () => state.rules,
   useBudgetLines: () => state.lines,
 }));
-vi.mock("../budgets/GoLive", () => ({ SettingsGoLiveHint: () => <p>Go-live hint</p> }));
+vi.mock("../budgets/GoLive", () => ({ ServerGoLiveHint: () => <p>Go-live hint</p> }));
 vi.mock("./BudgetLinesSettings", () => ({ default: () => <p>Budget lines tab</p> }));
 vi.mock("./LeadershipApproversSettings", () => ({ default: () => <p>Leadership tab</p> }));
 vi.mock("@context/notifications/NotificationsContext", () => ({ useNotifications: () => ({ showSuccess: vi.fn() }) }));
@@ -50,10 +50,8 @@ import { MemoryRouter } from "react-router";
 import SettingsPage from "./SettingsPage";
 import type { SettingsTab } from "../engagementPaths";
 
-const original = window.config;
-const flag = (on: boolean) => {
-  window.config = { ...(original ?? {}), ONE_WSO2_PREVIEW_FEATURES: { travelBudgets: on } } as Window["config"];
-};
+/** The access the server's `budgets` object gives: on from the preview stage, which is all Settings needs. */
+const access = (a: Record<string, boolean>, budgetsOn = true) => ({ ...a, budgetsOn });
 const ok = (data: unknown) => ({ data, isPending: false, isError: false, isFetching: false, refetch: vi.fn() });
 const draw = (tab: SettingsTab = "allocation-types", url = "/settings/allocation-types") =>
   render(
@@ -63,25 +61,21 @@ const draw = (tab: SettingsTab = "allocation-types", url = "/settings/allocation
   );
 
 beforeEach(() => {
-  flag(true);
-  state.access = { allocationTypes: true, budgetAdmin: true, settings: true };
+  state.access = access({ allocationTypes: true, budgetAdmin: true, settings: true });
   state.rules = ok([{ allocationTypeId: "11", ruleKind: "NONE" }]);
   state.lines = ok([{ id: 7, code: "SALES_EU", name: "Sales: EU", status: "Active", holderEmails: [] }]);
   state.allocations = { data: undefined, isError: false };
 });
-afterEach(() => {
-  window.config = original;
-});
 
 describe("Settings tabs", () => {
   it("shows the budget tabs only to a budget admin, and the Allocation Types tab to a budget admin without the Allocations privilege", () => {
-    state.access = { allocationTypes: false, budgetAdmin: true };
+    state.access = access({ allocationTypes: false, budgetAdmin: true });
     const { unmount } = draw();
     expect(screen.getByRole("tab", { name: "Allocation Types" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Budget Lines" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Leadership Approvers" })).toBeInTheDocument();
     unmount();
-    state.access = { allocationTypes: true, budgetAdmin: false };
+    state.access = access({ allocationTypes: true, budgetAdmin: false });
     draw();
     expect(screen.queryByRole("tab", { name: "Budget Lines" })).not.toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: "Leadership Approvers" })).not.toBeInTheDocument();
@@ -99,19 +93,18 @@ describe("Allocation types, budget line", () => {
   });
 
   it("disables Add Allocation Type with the reason for someone who cannot complete it", () => {
-    state.access = { allocationTypes: true, budgetAdmin: false };
+    state.access = access({ allocationTypes: true, budgetAdmin: false });
     draw();
     expect(screen.getByRole("button", { name: "Add Allocation Type" })).toBeDisabled();
     expect(screen.getByLabelText("Only a super admin of both apps can add an allocation type while travel budgets are on.")).toBeInTheDocument();
   });
 
-  it("hides Add Allocation Type for a line-only budget admin, and shows no budget column with the flag off", () => {
-    state.access = { allocationTypes: false, budgetAdmin: true };
+  it("hides Add Allocation Type for a line-only budget admin, and shows no budget column when the server sends no budgets", () => {
+    state.access = access({ allocationTypes: false, budgetAdmin: true });
     const { unmount } = draw();
     expect(screen.queryByRole("button", { name: "Add Allocation Type" })).not.toBeInTheDocument();
     unmount();
-    flag(false);
-    state.access = { allocationTypes: true, budgetAdmin: false };
+    state.access = access({ allocationTypes: true, budgetAdmin: false }, false);
     draw();
     expect(screen.queryByText("Budget Line")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add Allocation Type" })).toBeEnabled();
@@ -136,7 +129,7 @@ describe("Settings deep link ?allocation=", () => {
     expect(screen.getByRole("table", { name: "Allocation types" })).toBeInTheDocument();
   });
 
-  it("shows no alert without the link, or with the flag off", () => {
+  it("shows no alert without the link, or when the server sends no budgets", () => {
     draw();
     expect(screen.queryByText(/waits for a budget line/)).not.toBeInTheDocument();
   });

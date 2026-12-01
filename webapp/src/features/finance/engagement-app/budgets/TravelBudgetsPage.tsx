@@ -19,7 +19,7 @@ import { Navigate, useSearchParams } from "react-router";
 import { MenuItem, TextField } from "@wso2/oxygen-ui";
 import { useBudgetSummary } from "../api/budgetApi";
 import { useEngagementAccess } from "../api/useEngagementUserInfo";
-import { GoLiveHint, GoLiveReadiness } from "./GoLive";
+import { GoLiveReadiness, ServerGoLiveHint } from "./GoLive";
 import EaPage from "../components/EaPage";
 import { Failed, ListCard } from "../components/ListCard";
 import { engagementPaths } from "../engagementPaths";
@@ -73,7 +73,7 @@ export default function TravelBudgetsPage(): JSX.Element {
     >
       <ListCard>
         {budgetAdmin ? <GoLiveReadiness /> : null}
-        <GoLiveHint goLive={summary.data?.goLive} />
+        <ServerGoLiveHint />
         {summary.isError ? (
           <Failed what="the travel budgets" error={summary.error} onRetry={() => void summary.refetch()} retrying={summary.isFetching} />
         ) : (

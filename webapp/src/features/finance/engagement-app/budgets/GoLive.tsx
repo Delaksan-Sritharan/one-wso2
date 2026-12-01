@@ -17,7 +17,8 @@
 import type { JSX } from "react";
 import { Link as RouterLink } from "react-router";
 import { Alert, Box, Button, Skeleton, Typography } from "@wso2/oxygen-ui";
-import { useBudgetReadiness, useBudgetSummary, type GoLive as GoLiveInfo, type ReadinessCheck } from "../api/budgetApi";
+import { useEngagementAccess } from "../api/useEngagementUserInfo";
+import { useBudgetReadiness, type GoLive as GoLiveInfo, type ReadinessCheck } from "../api/budgetApi";
 import { Failed } from "../components/ListCard";
 import { engagementPaths } from "../engagementPaths";
 import { fmtDate } from "../model/format";
@@ -33,10 +34,10 @@ export function GoLiveHint({ goLive, notActive = false }: { readonly goLive?: Go
   );
 }
 
-/** The hint for the Settings budget sections, which read the summary for it. */
-export function SettingsGoLiveHint(): JSX.Element | null {
-  const summary = useBudgetSummary();
-  return <GoLiveHint goLive={summary.data?.goLive} />;
+/** The hint for the Settings budget sections and the Travel Budgets page: when approval starts, from what /user-info says. */
+export function ServerGoLiveHint(): JSX.Element | null {
+  const { budgetsInfo } = useEngagementAccess();
+  return <GoLiveHint goLive={budgetsInfo ? { effectiveFrom: budgetsInfo.effectiveFrom, enforcing: budgetsInfo.enforcing } : undefined} />;
 }
 
 const FIX: Readonly<Record<string, { to: string; label: string }>> = {

@@ -51,6 +51,7 @@ export interface WUserInfo {
   budgetOwner?: boolean;
   /** A leadership approver of travel budgets (sent only while travel budgets are on). */
   budgetLeadership?: boolean;
+  budgets?: { enabled: boolean; enforcing: boolean; effectiveFrom?: string };
 }
 
 export interface WPage<T> {

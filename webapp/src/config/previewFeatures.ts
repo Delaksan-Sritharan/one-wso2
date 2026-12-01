@@ -121,15 +121,7 @@ export type PreviewFeature =
    * backend calls. Held back while the app is being built: attachments,
    * Marketing & Events and the rest of the team's screens are not in yet.
    */
-  | "procurement"
-  /**
-   * Finance → Engagement App → Travel Budgets: its rail entry, the
-   * `/travel-budgets` routes, the Budget Lines preference, the budget line on
-   * allocations, engagements and travel requests, and every `/budgets` call.
-   * Held back until the budget tables and the backend's budget endpoints are
-   * in production.
-   */
-  | "travelBudgets";
+  | "procurement";
 
 /**
  * Whether a preview feature should be shown.

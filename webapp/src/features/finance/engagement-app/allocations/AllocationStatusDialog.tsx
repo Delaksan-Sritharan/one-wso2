@@ -36,7 +36,7 @@ export default function AllocationStatusDialog({ allocation, onClose }: { alloca
   const [statusError, setStatusError] = useState("");
   const save = useSetAllocationStatus();
   const notify = useNotifications();
-  const { budgetPreview } = useEngagementAccess();
+  const { budgetPreview, budgetsEnforcing } = useEngagementAccess();
   const a = allocation;
   const trip = budgetPreview && status !== "" && statusCreatesTrip(a, status);
   return (
@@ -56,7 +56,7 @@ export default function AllocationStatusDialog({ allocation, onClose }: { alloca
           { id: a.id, status, comment },
           {
             onSuccess: (budget) => {
-              notify.showSuccess(withBudgetNote("Allocation status updated successfully", budget));
+              notify.showSuccess(withBudgetNote("Allocation status updated successfully", budgetsEnforcing ? budget : undefined));
               onClose();
             },
             onError: setError,

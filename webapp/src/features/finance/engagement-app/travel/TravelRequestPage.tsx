@@ -140,7 +140,7 @@ interface TripSections {
 }
 
 function TravelRequestView({ t, cost, tab, area, back }: { t: TravelRequest; cost: ReturnType<typeof useJobCostSummary>; tab: TravelTab; area: "finance" | "me"; back: { to: string; label: string } }): JSX.Element {
-  const { p, newTravelRequests, agencyScope, agencyName } = useEngagementAccess();
+  const { p, newTravelRequests, agencyScope, agencyName, budgetsEnforcing } = useEngagementAccess();
   const [dialog, setDialog] = useState<"assign" | "update" | null>(null);
   const perDiems = useTripPerDiems(t.jobNumber, t.tabs.perDiems);
   const invoices = useTripInvoices(t.jobNumber, t.tabs.invoices);
@@ -170,7 +170,7 @@ function TravelRequestView({ t, cost, tab, area, back }: { t: TravelRequest; cos
   if (!tabs.some((x) => x.segment === tab)) return <Navigate to={pathOf(t.jobNumber)} replace />;
   const basePath = pathOf(t.jobNumber, "info").replace(/\/info$/, "");
 
-  const hold = assignHold(t.budget);
+  const hold = budgetsEnforcing ? assignHold(t.budget) : undefined;
   const actions =
     area === "finance" ? (
       t.status === "New" && canAssign ? (
@@ -279,12 +279,12 @@ function SectionLoading({ tab }: { tab: TravelTab }): JSX.Element {
 }
 
 function InfoTab({ t }: { t: TravelRequest }): JSX.Element {
-  const { onlyAgent } = useEngagementAccess();
-  // Nothing budget-related for someone who is only a Travel Agent.
-  const budget = onlyAgent ? undefined : t.budget;
+  const { onlyAgent, budgetsEnforcing } = useEngagementAccess();
+  // Nothing budget-related for someone who is only a Travel Agent, nor before budget approval starts.
+  const budget = onlyAgent || !budgetsEnforcing ? undefined : t.budget;
   return (
     <Box sx={{ pt: 1 }}>
-      {t.budgetHold ? (
+      {t.budgetHold && budgetsEnforcing ? (
         <BudgetHoldAlert hold={t.budgetHold} onlyAgent={onlyAgent} />
       ) : null}
       <FactsGrid

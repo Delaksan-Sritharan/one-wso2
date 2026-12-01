@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { allocation, allocationBudget, dashboard, myOverview, searchResults, travelDetail, tripExpenses, upcomingAllocation } from "./engagementMappers";
 
 describe("tripExpenses", () => {
@@ -109,14 +109,7 @@ describe("searchResults", () => {
   });
 });
 
-describe("travel budget fields follow the preview flag", () => {
-  const original = window.config;
-  const flag = (on: boolean) => {
-    window.config = { ...(original ?? {}), ONE_WSO2_PREVIEW_FEATURES: { travelBudgets: on } } as Window["config"];
-  };
-  afterEach(() => {
-    window.config = original;
-  });
+describe("travel budget fields are mapped as the server sends them", () => {
   const wireAllocation = {
     id: "1",
     consultant: { email: "t@example.com", name: "T" },
@@ -127,20 +120,16 @@ describe("travel budget fields follow the preview flag", () => {
     budget: { state: "PendingApproval" as const, message: "Waiting for budget approval", year: 2027, reason: null },
   };
 
-  it("maps the budget state, its year and the trip approval with the flag on, and drops them with it off", () => {
-    flag(true);
+  it("maps the budget state, its year and the trip approval, and nothing when the server sends none", () => {
     const a = allocation(wireAllocation as never);
     expect(a.budget).toMatchObject({ state: "PendingApproval", message: "Waiting for budget approval", year: 2027 });
     expect(a.tripApproval).toBe("Pending");
-    flag(false);
-    const off = allocation(wireAllocation as never);
-    expect(off.budget).toBeUndefined();
-    expect(off.tripApproval).toBeUndefined();
-    expect(allocationBudget({ state: "Preparing", message: "x" })).toBeUndefined();
+    const none = allocation({ ...wireAllocation, budget: null, travelRequest: { jobNumber: "TRV-1", canOpen: true } } as never);
+    expect(none.budget).toBeUndefined();
+    expect(none.tripApproval).toBeUndefined();
   });
 
   it("maps Preparing, Approved and Rejected with a reason when on, and ignores a state that holds nothing", () => {
-    flag(true);
     expect(allocationBudget({ state: "Preparing", message: "Travel request is being prepared" })).toMatchObject({ state: "Preparing" });
     expect(allocationBudget({ state: "Rejected", message: "Budget rejected", reason: "No" })).toMatchObject({ state: "Rejected", reason: "No" });
     expect(allocationBudget({ state: "Approved", message: "" })).toMatchObject({ state: "Approved" });
@@ -148,12 +137,11 @@ describe("travel budget fields follow the preview flag", () => {
     expect(allocationBudget(null)).toBeUndefined();
   });
 
-  it("leaves out the engagement's line and the trip's budget and hold with the flag off", () => {
+  it("maps the trip's budget and hold when sent, and leaves them out when not", () => {
     const trip = { jobNumber: "TRV-1", budget: { jobNumber: "TRV-1", line: { lineId: 1, name: "Sales: EU" } }, budgetHold: "Pending", tabs: {} } as never;
-    flag(true);
     expect(travelDetail(trip)).toMatchObject({ budget: { line: { name: "Sales: EU" } }, budgetHold: "Pending" });
-    flag(false);
-    expect(travelDetail(trip).budget).toBeUndefined();
-    expect(travelDetail(trip).budgetHold).toBeUndefined();
+    const bare = { jobNumber: "TRV-1", tabs: {} } as never;
+    expect(travelDetail(bare).budget).toBeUndefined();
+    expect(travelDetail(bare).budgetHold).toBeUndefined();
   });
 });

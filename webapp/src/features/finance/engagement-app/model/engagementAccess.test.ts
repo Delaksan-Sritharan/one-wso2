@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { UserInfo } from "../api/engagementTypes";
 import {
   ALLOC,
@@ -170,16 +170,14 @@ describe("Invoices & Payments without workQueues", () => {
   });
 });
 
+type Stage = "off" | "preview" | "enforcing";
+let stage: Stage = "enforcing";
+/** The access the server's `budgets` object gives: absent, before go-live, or enforcing. */
+const acc = (info: UserInfo) => engagementAccess({ ...info, budgets: stage === "off" ? undefined : { enabled: true, enforcing: stage === "enforcing", effectiveFrom: "2027-01-01T00:00:00Z" } });
+
 describe("travel budgets", () => {
-  const original = window.config;
-  const flag = (on: boolean | undefined) => {
-    window.config = { ...(original ?? {}), ONE_WSO2_PREVIEW_FEATURES: { travelBudgets: on } } as Window["config"];
-  };
-  afterEach(() => {
-    window.config = original;
-  });
   const flags = (info: UserInfo) => {
-    const a = engagementAccess(info);
+    const a = acc(info);
     return [a.budgetAdmin, a.travelBudgets, a.budgetPreview];
   };
   const superAdmin = (allocations: number[], travel: number[]): UserInfo => ({
@@ -188,20 +186,20 @@ describe("travel budgets", () => {
     travel: { privileges: travel, roles: ["app-travel-admin-super"] },
   });
 
-  it("is off for everyone while the preview feature is off", () => {
-    flag(undefined);
+  it("is off for everyone while the server sends no budgets", () => {
+    stage = "off";
     expect(flags(superAdmin([6, 16, 23], [1, 4, 5, 6, 29, 35]))).toEqual([false, false, false]);
   });
 
   it("lets a super admin of both apps with both privileges manage budgets", () => {
-    flag(true);
-    expect(engagementAccess(superAdmin([23], [29])).budgetAdmin).toBe(true);
-    expect(engagementAccess(superAdmin([23], [])).budgetAdmin).toBe(false);
-    expect(engagementAccess({ ...superAdmin([23], [29]), travel: { privileges: [29], roles: [] } }).budgetAdmin).toBe(false);
+    stage = "enforcing";
+    expect(acc(superAdmin([23], [29])).budgetAdmin).toBe(true);
+    expect(acc(superAdmin([23], [])).budgetAdmin).toBe(false);
+    expect(acc({ ...superAdmin([23], [29]), travel: { privileges: [29], roles: [] } }).budgetAdmin).toBe(false);
   });
 
   it("lets the Travel Team and Finance view, and nobody but a super admin of both apps manage", () => {
-    flag(true);
+    stage = "enforcing";
     expect(flags(user([], [35]))).toEqual([false, true, false]);
     expect(flags(user([], [5]))).toEqual([false, true, false]);
     expect(flags(user([], [4, 6]))).toEqual([false, false, false]);
@@ -209,48 +207,41 @@ describe("travel budgets", () => {
   });
 
   it("keeps budget access for a Travel Team member who is also linked to an agency", () => {
-    flag(true);
+    stage = "enforcing";
     for (const id of [1, 5]) {
       const info: UserInfo = { ...user([6], [id]), travel: { privileges: [id], roles: [], agency: { id: 1, name: "Agency" } } };
-      const a = engagementAccess(info);
+      const a = acc(info);
       expect([a.onlyAgent, a.travelBudgets, a.budgetPreview, a.agencyScope]).toEqual([false, true, true, false]);
     }
   });
 
   it("makes agencyScope the same rule as onlyAgent, and keeps an only-agent out of everything budget-related even as an owner", () => {
-    flag(true);
+    stage = "enforcing";
     const agent: UserInfo = { ...user([6], [49]), budgetOwner: true, budgetLeadership: true, travel: { privileges: [49], roles: [], agency: { id: 1, name: "Agency" } } };
-    const a = engagementAccess(agent);
+    const a = acc(agent);
     expect([a.onlyAgent, a.agencyScope, a.travelBudgets, a.budgetApprovals, a.budgetPreview, a.budgetAdmin, a.budgetFull]).toEqual([true, true, false, false, false, false, false]);
   });
 
   it("shows nothing to a Travel Agent, even one who owns a line or is a super admin", () => {
-    flag(true);
+    stage = "enforcing";
     const agent: UserInfo = { ...superAdmin([23], [29]), budgetOwner: true, budgetLeadership: true, travel: { privileges: [29, 49], roles: ["app-travel-admin-super"], agency: { id: 1, name: "Agency" } } as UserInfo["travel"] };
-    const a = engagementAccess(agent);
+    const a = acc(agent);
     expect([a.isAgent, a.budgetAdmin, a.travelBudgets, a.budgetApprovals, a.budgetPreview]).toEqual([true, false, false, false, false]);
   });
 
   it("shows the budget preview to those who allocate or change an allocation status", () => {
-    flag(true);
-    for (const id of [6, 16, 20, 21, 32, 33]) expect(engagementAccess(user([id])).budgetPreview).toBe(true);
-    expect(engagementAccess(user([1, 3])).budgetPreview).toBe(false);
+    stage = "enforcing";
+    for (const id of [6, 16, 20, 21, 32, 33]) expect(acc(user([id])).budgetPreview).toBe(true);
+    expect(acc(user([1, 3])).budgetPreview).toBe(false);
   });
 });
 
 describe("budget owners", () => {
-  const original = window.config;
-  afterEach(() => {
-    window.config = original;
-  });
-  const on = (v: boolean) => {
-    window.config = { ...(original ?? {}), ONE_WSO2_PREVIEW_FEATURES: { travelBudgets: v } } as Window["config"];
-  };
   const employee: UserInfo = { email: "o@example.com", allocations: { privileges: [1], roles: [] }, travel: { privileges: [49], roles: [] }, budgetOwner: true };
 
   it("lets an owner of a line approve and read their own lines without any role", () => {
-    on(true);
-    const a = engagementAccess(employee);
+    stage = "enforcing";
+    const a = acc(employee);
     expect(a.budgetApprovals).toBe(true);
     expect(a.travelBudgets).toBe(true);
     // Not the Needs a Budget Line list, nor every line, nor the Approvals of engagements.
@@ -260,28 +251,73 @@ describe("budget owners", () => {
   });
 
   it("gives a plain employee nothing, and a super admin of both apps the approvals", () => {
-    on(true);
-    expect(engagementAccess({ ...employee, budgetOwner: false }).budgetApprovals).toBe(false);
+    stage = "enforcing";
+    expect(acc({ ...employee, budgetOwner: false }).budgetApprovals).toBe(false);
     const admin: UserInfo = { ...employee, budgetOwner: false, allocations: { privileges: [1], roles: ["app-allocations-admin-super"] }, travel: { privileges: [49], roles: ["app-travel-admin-super"] } };
-    expect(engagementAccess(admin).budgetApprovals).toBe(true);
+    expect(acc(admin).budgetApprovals).toBe(true);
   });
 
   it("lets a leadership approver reach the approvals without being an owner", () => {
-    on(true);
-    const a = engagementAccess({ ...employee, budgetOwner: false, budgetLeadership: true });
+    stage = "enforcing";
+    const a = acc({ ...employee, budgetOwner: false, budgetLeadership: true });
     expect(a.budgetApprovals).toBe(true);
     expect(a.travelBudgets).toBe(false);
   });
 
   it("is off with the preview feature off", () => {
-    on(false);
-    const a = engagementAccess(employee);
+    stage = "off";
+    const a = acc(employee);
     expect([a.budgetApprovals, a.travelBudgets, a.budgetFull]).toEqual([false, false, false]);
   });
 
   it("gives the Travel Team every line and the Budget filter", () => {
-    on(true);
+    stage = "enforcing";
     const team: UserInfo = { email: "t@example.com", allocations: { privileges: [1], roles: [] }, travel: { privileges: [1, 5], roles: [] } };
-    expect(engagementAccess(team).budgetFull).toBe(true);
+    expect(acc(team).budgetFull).toBe(true);
+  });
+});
+
+describe("budgets stage from the server", () => {
+  const admin: UserInfo = {
+    email: "jane@example.com",
+    allocations: { privileges: [1, 6, 23], roles: ["app-allocations-admin-super"] },
+    travel: { privileges: [1, 29, 49], roles: ["app-travel-admin-super"] },
+    budgetOwner: true,
+    budgetLeadership: true,
+  };
+  const at = (budgets?: UserInfo["budgets"]) => engagementAccess({ ...admin, budgets });
+  const surfaces = (a: ReturnType<typeof engagementAccess>) => ({
+    stage: a.budgetsStage,
+    always: [a.budgetsOn, a.travelBudgets, a.budgetAdmin, a.budgetFull],
+    afterGoLive: [a.budgetsEnforcing, a.budgetApprovals, a.budgetPreview, a.budgetFilter],
+  });
+
+  it("is off when the server sends no budgets, and when it says disabled", () => {
+    expect(surfaces(at(undefined))).toEqual({ stage: "off", always: [false, false, false, false], afterGoLive: [false, false, false, false] });
+    expect(at({ enabled: false, enforcing: true }).budgetsOn).toBe(false);
+  });
+
+  it("before go-live shows Travel Budgets, Budget Lines and Leadership Approvers and hides approvals, the preview and the filter", () => {
+    expect(surfaces(at({ enabled: true, enforcing: false, effectiveFrom: "2027-01-01T00:00:00Z" }))).toEqual({
+      stage: "preview",
+      always: [true, true, true, true],
+      afterGoLive: [false, false, false, false],
+    });
+  });
+
+  it("from go-live shows everything", () => {
+    expect(surfaces(at({ enabled: true, enforcing: true, effectiveFrom: "2027-01-01T00:00:00Z" }))).toEqual({
+      stage: "enforcing",
+      always: [true, true, true, true],
+      afterGoLive: [true, true, true, true],
+    });
+  });
+
+  it("keeps an only-agent out of every stage", () => {
+    const agent: UserInfo = { ...admin, travel: { privileges: [49], roles: [], agency: { id: 1, name: "A" } } };
+    for (const b of [{ enabled: true, enforcing: false }, { enabled: true, enforcing: true }]) {
+      const a = engagementAccess({ ...agent, budgets: b });
+      expect([a.budgetsOn, a.budgetsEnforcing, a.travelBudgets, a.budgetApprovals]).toEqual([false, false, false, false]);
+    }
   });
 });

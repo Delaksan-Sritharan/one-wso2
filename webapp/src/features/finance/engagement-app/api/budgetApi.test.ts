@@ -17,6 +17,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderHook } from "@testing-library/react";
 
+const access = vi.hoisted(() => ({ budgetsOn: false, budgetsEnforcing: false }));
+vi.mock("./useEngagementUserInfo", () => ({ useEngagementAccess: () => access }));
 const get = vi.hoisted(() => vi.fn<(...args: unknown[]) => object>(() => ({})));
 vi.mock("./useEngagementApi", () => ({ useEngagementGet: get }));
 vi.mock("./useEngagementMutations", () => ({ useEngagementMutation: vi.fn() }));
@@ -137,9 +139,8 @@ describe("approval items", () => {
   });
 });
 
-describe("with the preview feature off", () => {
-  it("asks for nothing, whatever the screen wants", () => {
-    window.config = { ...(original ?? {}), ONE_WSO2_PREVIEW_FEATURES: { travelBudgets: false } } as Window["config"];
+describe("with no budgets from the server", () => {
+  const reads = () => {
     renderHook(() => {
       useBudgetPreview({ engagementId: "1", travellerEmail: "a@example.com", startDate: "2027-02-01", endDate: "2027-02-05" }, true);
       useBudgetSummary(2027);
@@ -148,13 +149,32 @@ describe("with the preview feature off", () => {
       useBudgetApprovals({ limit: 1 });
       useLeadershipApprovers();
     });
-    expect(get.mock.calls).toHaveLength(6);
-    expect(get.mock.calls.map((c) => (c[3] as { enabled?: boolean } | undefined)?.enabled)).toEqual([false, false, false, false, false, false]);
+    return get.mock.calls.map((c) => (c[3] as { enabled?: boolean } | undefined)?.enabled);
+  };
+  const set = (on: boolean, enforcing: boolean) => {
+    access.budgetsOn = on;
+    access.budgetsEnforcing = enforcing;
+  };
+
+  it("asks for nothing, whatever the screen wants", () => {
+    set(false, false);
+    expect(reads()).toEqual([false, false, false, false, false, false]);
   });
 
-  it("asks once the feature is on", () => {
-    window.config = { ...(original ?? {}), ONE_WSO2_PREVIEW_FEATURES: { travelBudgets: true } } as Window["config"];
-    renderHook(() => useBudgetSummary(2027));
-    expect((get.mock.calls[0][3] as { enabled?: boolean } | undefined)?.enabled).toBe(true);
+  it("before go-live asks for the figures, lines, rules and leadership only, never the preview or the approvals", () => {
+    set(true, false);
+    // preview, summary, lines, rules, approvals, leadership
+    expect(reads()).toEqual([false, true, true, true, false, true]);
+  });
+
+  it("from go-live asks for everything", () => {
+    set(true, true);
+    expect(reads()).toEqual([true, true, true, true, true, true]);
+  });
+
+  it("a screen can still switch a read off", () => {
+    set(true, true);
+    renderHook(() => useBudgetSummary(2027, false));
+    expect((get.mock.calls[0][3] as { enabled?: boolean } | undefined)?.enabled).toBe(false);
   });
 });

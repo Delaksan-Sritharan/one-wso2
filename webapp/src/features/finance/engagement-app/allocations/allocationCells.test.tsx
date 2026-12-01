@@ -14,10 +14,10 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const access = vi.hoisted(() => ({ budgetAdmin: false }));
-vi.mock("../api/useEngagementUserInfo", () => ({ useEngagementAccess: () => ({ budgetAdmin: access.budgetAdmin }) }));
+const access = vi.hoisted(() => ({ budgetAdmin: false, budgetsEnforcing: true }));
+vi.mock("../api/useEngagementUserInfo", () => ({ useEngagementAccess: () => access }));
 vi.mock("../budgets/SetAnotherLineDialog", () => ({ default: ({ target }: { target: { allocationId?: string } }) => <div>Pick another line for {target.allocationId}</div> }));
 
 import { fireEvent, render, screen } from "@testing-library/react";
@@ -55,6 +55,7 @@ const CHANGE = /Set Another Budget Line|Choose Another Budget Line|^Change$|Choo
 
 beforeEach(() => {
   access.budgetAdmin = false;
+  access.budgetsEnforcing = true;
 });
 
 describe("TravelCell budget state", () => {
@@ -97,10 +98,6 @@ describe("TravelCell budget state", () => {
 });
 
 describe("TravelCell approved and preparing", () => {
-  const original = window.config;
-  afterEach(() => {
-    window.config = original;
-  });
 
   it("shows a neutral approved state while there is no job number, and no hold once the trip exists", () => {
     const { unmount } = draw(alloc({ travelRequest: undefined, budget: held("Approved") }));
@@ -127,10 +124,20 @@ describe("TravelCell approved and preparing", () => {
   });
 
   it("does not guess: a confirmed allocation with no trip and no budget shows Not Raised, flag on or off", () => {
-    window.config = { ...(window.config ?? {}), ONE_WSO2_PREVIEW_FEATURES: { travelBudgets: true } } as Window["config"];
     draw(alloc({ travelRequest: undefined, status: "Confirmed" } as Partial<Allocation>));
     expect(screen.getByText("Not Raised")).toBeInTheDocument();
     expect(screen.queryByText(/Prepared/)).not.toBeInTheDocument();
+  });
+});
+
+describe("TravelCell before go-live", () => {
+  it("shows what the allocation list showed before the feature: no chip, no message, no action, whatever the server sends", () => {
+    access.budgetsEnforcing = false;
+    access.budgetAdmin = true;
+    draw(alloc({ travelRequest: undefined, budget: held("Rejected", { reason: "No" }), tripApproval: "Pending" }));
+    expect(screen.getByText("Not Raised")).toBeInTheDocument();
+    expect(screen.queryByText(/Budget|Awaiting/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Budget Line/ })).not.toBeInTheDocument();
   });
 });
 

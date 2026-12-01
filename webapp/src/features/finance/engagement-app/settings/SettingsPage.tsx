@@ -41,7 +41,6 @@ import { PlusIcon } from "@wso2/oxygen-ui-icons-react";
 import RoutedTabs from "@components/routed-tabs/RoutedTabs";
 import { useNotifications } from "@context/notifications/NotificationsContext";
 import type { AllocationTypeDef, EngagementTypeId } from "../api/engagementTypes";
-import { isPreviewEnabled } from "@config/previewFeatures";
 import { useAllocationTypeRules, useBudgetLines, type AllocationTypeRule, type BudgetLine, type RuleKind } from "../api/budgetApi";
 import { useAllocations, useAllocationTypes, useEngagementTypes, useRoleSettings } from "../api/useEngagementApi";
 import { useDeleteAllocationType, useIdempotencyKey, useSaveAllocationType, useSaveRolePrivileges } from "../api/useEngagementMutations";
@@ -52,7 +51,7 @@ import EaTable, { type Column, tableState } from "../components/EaTable";
 import { Empty, Failed, ListCard, SectionTitle } from "../components/ListCard";
 import ListToolbar from "../components/ListToolbar";
 import { ruleText } from "../budgets/budgetFormat";
-import { SettingsGoLiveHint } from "../budgets/GoLive";
+import { ServerGoLiveHint } from "../budgets/GoLive";
 import BudgetLinesSettings from "./BudgetLinesSettings";
 import LeadershipApproversSettings from "./LeadershipApproversSettings";
 import { Two, Mono } from "../components/StatusChips";
@@ -97,12 +96,12 @@ export default function SettingsPage({ tab }: { tab: SettingsTab }): JSX.Element
           <RoleSettings key="travel" app="travel" />
         ) : tab === "budget-lines" ? (
           <>
-            <SettingsGoLiveHint />
+            <ServerGoLiveHint />
             <BudgetLinesSettings />
           </>
         ) : tab === "leadership-approvers" ? (
           <>
-            <SettingsGoLiveHint />
+            <ServerGoLiveHint />
             <LeadershipApproversSettings />
           </>
         ) : (
@@ -276,8 +275,7 @@ const titleCase = (x: string) => x.toLowerCase().replace(/(^|[\s\-&/(])([a-z])/g
 function AllocationTypes(): JSX.Element {
   const types = useAllocationTypes();
   const engagementTypes = useEngagementTypes();
-  const budgetsOn = isPreviewEnabled("travelBudgets");
-  const { budgetAdmin, allocationTypes } = useEngagementAccess();
+  const { budgetAdmin, allocationTypes, budgetsOn } = useEngagementAccess();
   // A budget admin without the allocation types privilege may only change the line.
   const lineOnly = budgetsOn && budgetAdmin && !allocationTypes;
   const rules = useAllocationTypeRules(budgetsOn);
@@ -345,7 +343,7 @@ function AllocationTypes(): JSX.Element {
           Department, except for Marketing Events. For Marketing Events, the notifications are sent only to the lead of the engagement creator / updater. If Notify To
           Allocations is Yes or not selected, the notifications are sent to the Allocations group email.
       </Typography>
-      {budgetsOn ? <SettingsGoLiveHint /> : null}
+      {budgetsOn ? <ServerGoLiveHint /> : null}
       {waitingId ? (
         <Alert
           severity="info"

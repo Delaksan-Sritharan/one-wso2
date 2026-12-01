@@ -16,12 +16,13 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const state = vi.hoisted(() => ({ q: {} as Record<string, unknown>, summary: undefined as unknown }));
-vi.mock("../api/budgetApi", () => ({ useBudgetReadiness: () => state.q, useBudgetSummary: () => ({ data: state.summary }) }));
+const state = vi.hoisted(() => ({ q: {} as Record<string, unknown>, info: undefined as unknown }));
+vi.mock("../api/budgetApi", () => ({ useBudgetReadiness: () => state.q }));
+vi.mock("../api/useEngagementUserInfo", () => ({ useEngagementAccess: () => ({ budgetsInfo: state.info }) }));
 
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
-import { GoLiveHint, GoLiveReadiness, SettingsGoLiveHint } from "./GoLive";
+import { GoLiveHint, GoLiveReadiness, ServerGoLiveHint } from "./GoLive";
 
 const before = { effectiveFrom: "2999-01-01T00:00:00Z", enforcing: false };
 const check = (code: string, ok: boolean, count = 0, message = "", items: string[] = []) => ({ code, ok, count, message, items });
@@ -30,7 +31,7 @@ const draw = () => render(<MemoryRouter><GoLiveReadiness /></MemoryRouter>);
 
 beforeEach(() => {
   state.q = ready([]);
-  state.summary = undefined;
+  state.info = undefined;
 });
 
 describe("GoLiveHint", () => {
@@ -45,10 +46,16 @@ describe("GoLiveHint", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("reads the summary for the Settings sections", () => {
-    state.summary = { goLive: before };
-    render(<SettingsGoLiveHint />);
+  it("reads when approval starts from what the server says in /user-info, and shows nothing once enforcing or without budgets", () => {
+    state.info = { enabled: true, enforcing: false, effectiveFrom: "2999-01-01T00:00:00Z" };
+    const { container, rerender } = render(<ServerGoLiveHint />);
     expect(screen.getByText(/Budget approval starts on 1 Jan 2999/)).toBeInTheDocument();
+    state.info = { enabled: true, enforcing: true, effectiveFrom: "2999-01-01T00:00:00Z" };
+    rerender(<ServerGoLiveHint />);
+    expect(container).toBeEmptyDOMElement();
+    state.info = undefined;
+    rerender(<ServerGoLiveHint />);
+    expect(container).toBeEmptyDOMElement();
   });
 });
 

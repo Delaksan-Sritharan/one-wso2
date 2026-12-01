@@ -65,7 +65,7 @@ export default function AllocationDialog({
     postEngagementEnd: addDays(defaultEnd(e.start, e.end), 2),
   });
   const [error, setError] = useState<unknown>();
-  const { budgetPreview } = useEngagementAccess();
+  const { budgetPreview, budgetsEnforcing } = useEngagementAccess();
   const trip = willCreateTrip(f, cust);
   // Load the budget while the form is filled in, so the card is ready once travel is chosen.
   const datesOk = /^\d{4}-\d{2}-\d{2}$/.test(f.start) && /^\d{4}-\d{2}-\d{2}$/.test(f.end) && f.end >= f.start;
@@ -124,7 +124,7 @@ export default function AllocationDialog({
           { engagementId: e.id, body, idempotencyKey: idem.key },
           {
             onSuccess: (budget) => {
-              notify.showSuccess(withBudgetNote("Allocation added successfully", budget));
+              notify.showSuccess(withBudgetNote("Allocation added successfully", budgetsEnforcing ? budget : undefined));
               onClose();
             },
             onError: (err) => {

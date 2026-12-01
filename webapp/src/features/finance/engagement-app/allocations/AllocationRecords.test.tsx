@@ -16,7 +16,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("../api/useEngagementUserInfo", () => ({ useEngagementAccess: () => ({ budgetAdmin: false }) }));
+vi.mock("../api/useEngagementUserInfo", () => ({ useEngagementAccess: () => ({ budgetAdmin: false, budgetsEnforcing: true }) }));
 
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";

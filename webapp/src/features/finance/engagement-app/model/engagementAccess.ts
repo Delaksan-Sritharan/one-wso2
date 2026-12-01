@@ -16,7 +16,7 @@
 
 // What the legacy privileges open, per screen.
 
-import { isPreviewEnabled } from "@config/previewFeatures";
+import { budgetsStage, type BudgetsInfo, type BudgetsStage } from "./budgetsStage";
 import type { EngagementTypeId, UserInfo } from "../api/engagementTypes";
 
 /** Allocations app privilege ids. */
@@ -158,8 +158,18 @@ export interface EngagementAccess {
   readonly allocationRoles: boolean;
   readonly travelRoles: boolean;
   readonly allocationTypes: boolean;
-  /** Preview feature `travelBudgets`: Travel Budgets, the budget line pickers and the Budget Lines preference. */
+  /** Where travel budgets stand, from the server: off, preview (before go-live) or enforcing. */
+  readonly budgetsStage: BudgetsStage;
+  /** Budgets exist (preview or enforcing) and the person is not only a Travel Agent: Travel Budgets, Budget Lines, Leadership Approvers, the line of an allocation type. */
+  readonly budgetsOn: boolean;
+  /** Budget approval has started: allocation budget steps, chips, approvals, trip budget and holds. */
+  readonly budgetsEnforcing: boolean;
+  /** When budget approval starts, and whether it has (from /user-info). */
+  readonly budgetsInfo?: BudgetsInfo;
+  /** A super admin of both apps with budgets on. */
   readonly budgetAdmin: boolean;
+  /** The Budget filter of the Travel Requests and Allocations lists: from go-live, for those who see every line. */
+  readonly budgetFilter: boolean;
   /** Travel Budgets: the Travel Team and Finance see every line, an owner only their own. */
   readonly travelBudgets: boolean;
   /** Every line (not an owner's view). */
@@ -209,13 +219,16 @@ export function engagementAccess(info: UserInfo | undefined): EngagementAccess {
   // Nothing budget-related shows for someone who is only a Travel Agent. A Travel Team member who is also listed
   // under an agency keeps their budget access (the backend decides by privilege, not by the agency link).
   const onlyAgent = isAgent && !anyOf(t, TRAVEL.NEW_REQUESTS, TRAVEL.ALL_REQUESTS, TRAVEL.EDIT_AGENT);
-  const budgets = isPreviewEnabled("travelBudgets") && !onlyAgent;
+  const stage = budgetsStage(info?.budgets);
+  const budgets = stage !== "off" && !onlyAgent;
+  const enforcing = stage === "enforcing" && !onlyAgent;
   const budgetAdmin = budgets && bothSuperAdmin && a.has(ALLOC.ROLE_SETTINGS) && t.has(TRAVEL.ROLE_SETTINGS);
   const budgetFull = budgetAdmin || (budgets && anyOf(t, TRAVEL.NEW_REQUESTS, TRAVEL.EDIT_AGENT, TRAVEL.ROLE_SETTINGS, TRAVEL.VIEW_FUNDING));
   // Owners need no role: being an owner (email) of a line is the access.
   const budgetOwner = budgets && Boolean(info?.budgetOwner);
   const budgetLeadership = budgets && Boolean(info?.budgetLeadership);
-  const budgetApprovals = budgetOwner || budgetLeadership || (budgets && bothSuperAdmin);
+  // The approvals, the preview and everything on an allocation or trip wait for go-live.
+  const budgetApprovals = enforcing && (budgetOwner || budgetLeadership || bothSuperAdmin);
   const travelBudgets = budgetFull || budgetOwner;
 
   const base = {
@@ -249,11 +262,16 @@ export function engagementAccess(info: UserInfo | undefined): EngagementAccess {
     allocationRoles,
     travelRoles,
     allocationTypes,
+    budgetsStage: stage,
+    budgetsOn: budgets,
+    budgetsEnforcing: enforcing,
+    budgetsInfo: info?.budgets,
     budgetAdmin,
+    budgetFilter: enforcing && budgetFull,
     travelBudgets,
     budgetFull,
     budgetApprovals,
-    budgetPreview: budgets && anyOf(a, ALLOC.ALLOCATE_PAID, ALLOC.ALLOCATE_INTERNAL, ALLOC.INTERNAL_ALLOCATION_STATUS, ALLOC.TEAM_ALLOCATIONS, ALLOC.ALLOCATE_POST_SALE, ALLOC.ALLOCATE_PRE_SALE),
+    budgetPreview: enforcing && anyOf(a, ALLOC.ALLOCATE_PAID, ALLOC.ALLOCATE_INTERNAL, ALLOC.INTERNAL_ALLOCATION_STATUS, ALLOC.TEAM_ALLOCATIONS, ALLOC.ALLOCATE_POST_SALE, ALLOC.ALLOCATE_PRE_SALE),
     myTravelRequests: anyOf(t, TRAVEL.MY_TRAVEL_REQUESTS, TRAVEL.VIEW_OWN_REQUEST),
     myDocuments: t.has(TRAVEL.VIEW_OWN_DOCUMENT),
     myVisas: t.has(TRAVEL.VIEW_OWN_VISA),
