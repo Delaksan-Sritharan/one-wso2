@@ -22,7 +22,7 @@ import { useBudgetReadiness, type GoLive as GoLiveInfo, type ReadinessCheck } fr
 import { Failed } from "../components/ListCard";
 import { engagementPaths } from "../engagementPaths";
 import { fmtDate } from "../model/format";
-import { beforeGoLive, goLiveText } from "./budgetFormat";
+import { beforeGoLive, gapText, goLiveText } from "./budgetFormat";
 
 /** One calm hint wherever budgets appear, until budget approval starts. It disappears by itself after that, and shows nothing when budgets are not active. */
 export function GoLiveHint({ goLive, notActive = false }: { readonly goLive?: GoLiveInfo; readonly notActive?: boolean }): JSX.Element | null {
@@ -52,9 +52,7 @@ function Gap({ check }: { readonly check: ReadinessCheck }): JSX.Element {
   return (
     <Box component="li" sx={{ mb: 0.5 }}>
       <Typography component="span" variant="body2">
-        {check.message}
-        {check.count > 0 ? ` (${check.count})` : ""}
-        {check.items.length ? `: ${check.items.join(", ")}${check.count > check.items.length ? " and more" : ""}` : ""}
+        {gapText(check)}
       </Typography>
       {fix ? (
         <Button component={RouterLink} to={fix.to} size="small" sx={{ ml: 1, p: 0, minWidth: 0 }}>

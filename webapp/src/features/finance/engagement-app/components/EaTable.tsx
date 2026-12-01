@@ -87,8 +87,18 @@ const BARE_SX = {
 } as const;
 
 /** The one table every Engagement App list uses. */
-/** The Actions cell of a wide table: pinned to the right edge of the scroll area, over the cells that scroll under it. */
-const STICKY_SX = { position: "sticky", right: 0, bgcolor: "background.paper", boxShadow: (t: { palette: { divider: string } }) => `-1px 0 0 ${t.palette.divider}` } as const;
+/**
+ * The Actions cell of a wide table: pinned to the right edge of the scroll area, over the cells that scroll under it. It is the last column, so it takes
+ * its own layout space (nothing hides under it at the end of the scroll). The theme gives table cells a translucent fill, so the fill is set again with
+ * more weight to be opaque, and the row's hover tint is layered over it rather than replacing it.
+ */
+const STICKY_SX = {
+  position: "sticky",
+  right: 0,
+  "&&": { backgroundColor: "background.paper" },
+  "tr:hover > &&": { backgroundImage: (t: { palette: { action: { hover: string } } }) => `linear-gradient(${t.palette.action.hover}, ${t.palette.action.hover})` },
+  boxShadow: (t: { palette: { divider: string } }) => `-1px 0 0 ${t.palette.divider}`,
+} as const;
 
 export default function EaTable<T>({
   columns,

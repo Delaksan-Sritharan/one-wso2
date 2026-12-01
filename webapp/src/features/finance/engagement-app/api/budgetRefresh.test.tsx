@@ -71,3 +71,28 @@ describe("an allocation type's line refreshes what shows it", () => {
     for (const part of ["settings", "budgets", "allocations", "travel-requests"]) expect(keys.some((k) => k.includes(`"${part}"`))).toBe(true);
   });
 });
+
+describe("a saved budget line is in the list when the save settles", () => {
+  it("waits for the budget queries to be read again before it settles", async () => {
+    const { wrapper } = setup();
+    const client = (wrapper({ children: null }) as { props: { client: QueryClient } }).props.client;
+    let release: () => void = () => undefined;
+    const pending = new Promise<void>((r) => (release = r));
+    vi.spyOn(client, "invalidateQueries").mockImplementation(() => pending);
+    const { useSaveBudgetLine } = await import("./budgetApi");
+    const { authedPut } = await import("@api/http");
+    vi.mocked(authedPut).mockResolvedValue({});
+    const { result } = renderHook(useSaveBudgetLine, { wrapper });
+    let settled = false;
+    act(() => {
+      void result.current.mutateAsync({ id: 7, body: { year: 2027, code: "A", functionName: "Sales", subFunction: "EU", amountUsd: 1, sortOrder: 1 } }).then(() => (settled = true));
+    });
+    await act(async () => void (await Promise.resolve()));
+    expect(settled).toBe(false);
+    await act(async () => {
+      release();
+      await Promise.resolve();
+    });
+    await vi.waitFor(() => expect(settled).toBe(true));
+  });
+});

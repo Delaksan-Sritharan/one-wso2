@@ -475,7 +475,7 @@ export interface BudgetLineInput {
   readonly status?: "Active" | "Retired";
 }
 
-/** Add a line (no `id`, with its idempotency key) or save all of an existing line's fields. */
+/** Add a line (no `id`, with its idempotency key) or save all of an existing line's fields. Settles once the lists are read again, so the table shows the new figures when the toast does. */
 export const useSaveBudgetLine = () =>
   useEngagementMutation(
     ({ id, body, idempotencyKey }: { id?: number; body: BudgetLineInput; idempotencyKey?: string }, token) => {
@@ -492,10 +492,9 @@ export const useSaveBudgetLine = () =>
       });
     },
     () => BUDGETS,
-    true,
   );
 
-export const useRetireBudgetLine = () => useEngagementMutation(({ id }: { id: number }, token) => authedDelete(urls.budgetLine(id), token), () => BUDGETS, true);
+export const useRetireBudgetLine = () => useEngagementMutation(({ id }: { id: number }, token) => authedDelete(urls.budgetLine(id), token), () => BUDGETS);
 
 /**
  * Replaces the whole set of leadership approvers (a super admin of both apps). Not a background write: the mutation settles only after the list is read

@@ -90,8 +90,9 @@ export default function EaPage({
               ref={searchBox}
               sx={{
                 position: "absolute",
-                width: 1,
-                height: 1,
+                // 1px, not `1` (MUI reads a bare 1 as 100%): a full-size box here stuck out of the page by the width of the navigation.
+                width: "1px",
+                height: "1px",
                 overflow: "hidden",
                 clipPath: "inset(50%)",
                 "&:focus-within": { position: "static", width: { xs: "100%", md: "auto" }, height: "auto", overflow: "visible", clipPath: "none" },

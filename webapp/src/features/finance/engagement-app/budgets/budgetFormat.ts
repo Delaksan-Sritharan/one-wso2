@@ -16,7 +16,7 @@
 
 // How the travel budget screens word money, percentages and where a suggestion came from.
 
-import type { AllocationTypeRule, BudgetLine, GoLive } from "../api/budgetApi";
+import type { AllocationTypeRule, BudgetLine, GoLive, ReadinessCheck } from "../api/budgetApi";
 import { fmtDate } from "../model/format";
 import type { AllocationBudget } from "../api/engagementTypes";
 
@@ -52,4 +52,21 @@ export const goLiveText = (g: GoLive): string => `Budget approval starts on ${fm
 
 /** True while budget approval has a start date that has not come. */
 export const beforeGoLive = (g?: GoLive): g is GoLive & { effectiveFrom: string } => Boolean(g && !g.enforcing && g.effectiveFrom && Date.parse(g.effectiveFrom) > Date.now());
+
+
+/** How many names to list before "and N more". */
+const SHOWN = 5;
+
+/** The server's sentence with the count once (it may already be in the sentence), "types" rather than "type(s)", and a few names. */
+export function gapText(c: ReadinessCheck): string {
+  const one = c.count === 1;
+  let text = c.message.replace(/\((e?s)\)/g, (_m, suffix: string) => (one ? "" : suffix));
+  if (c.count > 0 && !new RegExp(`\\b${c.count}\\b`).test(text)) text += ` (${c.count})`;
+  const names = c.items.slice(0, SHOWN);
+  if (names.length) {
+    const more = Math.max(c.count, c.items.length) - names.length;
+    text += `: ${names.join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
+  }
+  return text;
+}
 

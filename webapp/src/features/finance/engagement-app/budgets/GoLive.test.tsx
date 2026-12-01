@@ -23,6 +23,7 @@ vi.mock("../api/useEngagementUserInfo", () => ({ useEngagementAccess: () => ({ b
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { GoLiveHint, GoLiveReadiness, ServerGoLiveHint } from "./GoLive";
+import { gapText } from "./budgetFormat";
 
 const before = { effectiveFrom: "2999-01-01T00:00:00Z", enforcing: false };
 const check = (code: string, ok: boolean, count = 0, message = "", items: string[] = []) => ({ code, ok, count, message, items });
@@ -104,5 +105,22 @@ describe("GoLiveReadiness", () => {
     state.q = { data: undefined, isPending: false, isError: true, error: new Error("no"), refetch: vi.fn(), isFetching: false };
     draw();
     expect(screen.getByText(/the go-live readiness/i)).toBeInTheDocument();
+  });
+});
+
+describe("gapText", () => {
+  const names = ["A", "B", "C", "D", "E", "F", "G"];
+  it("shows the count once when the sentence already has it, writes types not type(s), and caps the names", () => {
+    const text = gapText(check("types_without_line", false, 177, "177 active allocation type(s) have no budget line", names));
+    expect(text).toBe("177 active allocation types have no budget line: A, B, C, D, E and 172 more");
+    expect(text.match(/177/g)).toHaveLength(1);
+  });
+
+  it("adds the count when the sentence has none, and says nothing more for a few names", () => {
+    expect(gapText(check("x", false, 2, "Some lines have no owner", ["A", "B"]))).toBe("Some lines have no owner (2): A, B");
+  });
+
+  it("uses the singular for one", () => {
+    expect(gapText(check("x", false, 1, "1 allocation type(s) has no line", ["A"]))).toBe("1 allocation type has no line: A");
   });
 });

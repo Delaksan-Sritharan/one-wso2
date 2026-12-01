@@ -78,12 +78,12 @@ describe("TravelCell budget state", () => {
     expect(screen.queryByText("Not Raised")).not.toBeInTheDocument();
   });
 
-  it("says the line comes from the allocation type, and nothing about a line for NoLine", () => {
+  it("names the budget line neutrally (it may have been set by a super admin), and nothing about a line for NoLine", () => {
     const { unmount } = draw(alloc({ travelRequest: undefined, budget: held("PendingApproval") }));
-    expect(screen.getByText("Line from the allocation type: Sales: EU")).toBeInTheDocument();
+    expect(screen.getByText("Budget line: Sales: EU")).toBeInTheDocument();
     unmount();
     draw(alloc({ travelRequest: undefined, budget: held("NoLine") }));
-    expect(screen.queryByText(/Line from the allocation type/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Budget line:/)).not.toBeInTheDocument();
   });
 
   it("gives the reason of a rejection when the answer has one", () => {

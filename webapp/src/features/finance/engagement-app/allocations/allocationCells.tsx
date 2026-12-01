@@ -59,7 +59,7 @@ export function TravelCell({ allocation, travelBase = engagementPaths.travelRequ
       ) : null}
       {held?.line ? (
         <Typography component="span" sx={{ fontSize: 12, color: "text.secondary" }}>
-          {`Line from the allocation type: ${held.line.name}`}
+          {`Budget line: ${held.line.name}`}
         </Typography>
       ) : null}
       {held?.state === "Rejected" && budgetAdmin ? <SetAnotherLine allocation={a} /> : null}
