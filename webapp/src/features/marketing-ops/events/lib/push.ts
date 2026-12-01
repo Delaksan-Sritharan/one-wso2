@@ -43,7 +43,8 @@ export function pushSummary(s: PushResult["summary"]): string {
   }
   if (s.merged) {
     parts.push(
-      `${plural(s.merged, "row")} for someone listed under two lead types went in as the one higher in the lead-type order.`,
+      `${plural(s.merged, "row")} for someone listed under two lead types went in as the one higher ` +
+        "in the lead-type order, with every list's notes and hot-lead flag.",
     );
   }
   return parts.join(" ");
