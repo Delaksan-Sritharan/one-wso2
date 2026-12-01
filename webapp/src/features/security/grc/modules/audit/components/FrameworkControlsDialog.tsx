@@ -277,21 +277,35 @@ function CsvUpload({ frameworkId, existingCount, onCancel, onDone }: FormProps &
   const [fileName, setFileName] = useState("");
   const [rows, setRows] = useState<FrameworkControlCsvRow[]>([]);
   const [errors, setErrors] = useState<string[]>([]);
+  const [reading, setReading] = useState(false);
+  const latestRead = useRef(0); // only the newest selection may update the preview
 
   const handleFile = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = ""; // lets the same file be picked again after a fix
     if (!file) return;
+    const readId = ++latestRead.current;
     bulk.reset();
     setFileName(file.name);
+    setRows([]);
+    setErrors([]);
     if (file.size > MAX_FILE_BYTES) {
-      setRows([]);
+      setReading(false);
       setErrors(["The file is larger than 2 MB."]);
       return;
     }
-    const result = parseFrameworkControlsCsv(await file.text());
-    setRows(result.ok ? result.rows : []);
-    setErrors(result.ok ? [] : result.errors);
+    setReading(true);
+    try {
+      const result = parseFrameworkControlsCsv(await file.text());
+      if (readId !== latestRead.current) return;
+      setRows(result.ok ? result.rows : []);
+      setErrors(result.ok ? [] : result.errors);
+    } catch {
+      if (readId !== latestRead.current) return;
+      setErrors(["The file could not be read. Please try again."]);
+    } finally {
+      if (readId === latestRead.current) setReading(false);
+    }
   };
 
   const confirm = () => {
@@ -369,7 +383,7 @@ function CsvUpload({ frameworkId, existingCount, onCancel, onDone }: FormProps &
         <Button onClick={onCancel} disabled={bulk.isPending}>
           Cancel
         </Button>
-        <Button variant="contained" onClick={confirm} disabled={rows.length === 0 || bulk.isPending}>
+        <Button variant="contained" onClick={confirm} disabled={rows.length === 0 || reading || bulk.isPending}>
           {bulk.isPending ? "Adding…" : `Add ${rows.length || ""} control${rows.length === 1 ? "" : "s"}`.replace("  ", " ")}
         </Button>
       </Box>

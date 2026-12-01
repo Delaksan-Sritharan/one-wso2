@@ -101,3 +101,19 @@ describe("parseFrameworkControlsCsv", () => {
     expect(parseFrameworkControlsCsv(FRAMEWORK_CONTROL_CSV_TEMPLATE).ok).toBe(true);
   });
 });
+
+describe("unterminated quoted field", () => {
+  it("parseCsv throws when the file ends inside a quoted field", () => {
+    expect(() => parseCsv('a,b\nC-1,"First\nC-2,Second')).toThrow(/never closed/);
+  });
+
+  it("parseFrameworkControlsCsv rejects it instead of merging records", () => {
+    const result = parseFrameworkControlsCsv('control_number,description\nC-1,"First control\nC-2,Second control');
+    expect(result.ok).toBe(false);
+  });
+
+  it("still accepts a correctly closed multiline field", () => {
+    const result = parseFrameworkControlsCsv('control_number,description\nC-1,"Line one\nline two"\n');
+    expect(result).toEqual({ ok: true, rows: [expect.objectContaining({ controlNumber: "C-1", description: "Line one\nline two" })] });
+  });
+});

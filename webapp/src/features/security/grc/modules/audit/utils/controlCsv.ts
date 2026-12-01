@@ -19,7 +19,8 @@ import type { ControlScope, ControlType, RequirementType } from "@features/secur
 /**
  * Splits CSV text into rows of cells. Handles quoted fields containing commas,
  * doubled quotes ("") and newlines, CRLF line endings and a leading BOM.
- * Fully blank lines are dropped.
+ * Fully blank lines are dropped. Throws when the text ends inside an open quoted field,
+ * since the rest of the file would otherwise be silently merged into one cell.
  */
 export function parseCsv(text: string): string[][] {
   const src = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
@@ -61,6 +62,7 @@ export function parseCsv(text: string): string[][] {
       cell += ch;
     }
   }
+  if (inQuotes) throw new Error("A quoted field is never closed (missing closing quote).");
   if (cell !== "" || row.length > 0) endRow();
   return rows;
 }
@@ -100,7 +102,12 @@ export const FRAMEWORK_CONTROL_CSV_TEMPLATE =
  * server, which rejects the whole request.
  */
 export function parseFrameworkControlsCsv(text: string): FrameworkControlCsvResult {
-  const table = parseCsv(text);
+  let table: string[][];
+  try {
+    table = parseCsv(text);
+  } catch (err) {
+    return { ok: false, errors: [err instanceof Error ? err.message : "The file could not be parsed."] };
+  }
   if (table.length < 2) return { ok: false, errors: ["The file needs a header row and at least one data row."] };
 
   const headers = table[0].map(normaliseHeader);
