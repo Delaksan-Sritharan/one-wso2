@@ -316,7 +316,7 @@ export default function ActionPlanDialog({
                 {suggestError}
               </Alert>
             )}
-            {!suggestError && suggestion && (
+            {!suggestError && suggestion && suggestion.basis === currentPlanBasis && (
               <Alert severity="info" sx={{ mt: 1 }}>
                 <Stack gap={1}>
                   <AIDraftNotice />

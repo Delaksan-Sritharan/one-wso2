@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import ActionPlanDialog from "./ActionPlanDialog";
@@ -51,5 +51,23 @@ describe("ActionPlanDialog", () => {
     await userEvent.type(screen.getByRole("textbox", { name: "Action Plan Description" }), " Also rotate tokens.");
 
     expect(screen.getByRole("button", { name: "Use this suggestion" })).toBeEnabled();
+  });
+
+  it("does not show a draft that arrives after the dialog moved to another risk", async () => {
+    let resolve!: (v: { description: string; reason: string; confidence: string }) => void;
+    suggestActionPlan.mockReturnValue(new Promise((r) => (resolve = r)));
+    const category = [{ id: 7, name: "Secrets", description: null }];
+    const { rerender } = render(
+      <ActionPlanDialog open onClose={vi.fn()} onConfirm={vi.fn()} riskDetail={riskDetail({ risk_title: "Weak TLS", risk_categories: category })} />,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Generate Action Description" }));
+    rerender(
+      <ActionPlanDialog open onClose={vi.fn()} onConfirm={vi.fn()} riskDetail={riskDetail({ risk_title: "Open S3 bucket", risk_categories: category })} />,
+    );
+    resolve({ description: "Late draft.", reason: "r", confidence: "high" });
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Generate Action Description" })).toBeEnabled());
+    expect(screen.queryByText("Late draft.")).not.toBeInTheDocument();
   });
 });

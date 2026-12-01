@@ -266,6 +266,10 @@ export default function ReassessmentDialog({
   // the button stays disabled rather than silently sending category_id: 0.
   const canSuggestLikelihood = detail.risk_categories.length > 0;
 
+  // A response that lands after the dialog was closed (or the risk changed)
+  // belongs to other inputs; only a suggestion made for the current ones shows.
+  const visibleSuggestion = suggestion && suggestionBasis === currentLikelihoodBasis ? suggestion : null;
+
   const handleSuggestLikelihood = useCallback(async () => {
     const categoryId = detail.risk_categories[0]?.id;
     if (categoryId == null) return;
@@ -442,11 +446,11 @@ export default function ReassessmentDialog({
                 {suggestError}
               </Alert>
             )}
-            {!suggestError && suggestion && (
+            {!suggestError && visibleSuggestion && (
               <Alert severity="info" sx={{ mb: 1.5 }}>
                 <Typography variant="body2">
-                  <strong>Suggested Likelihood: {suggestion.score}</strong> ({suggestion.confidence}{" "}
-                  confidence): {suggestion.reason}. The highlighted row below is the suggestion — pick
+                  <strong>Suggested Likelihood: {visibleSuggestion.score}</strong> ({visibleSuggestion.confidence}{" "}
+                  confidence): {visibleSuggestion.reason}. The highlighted row below is the suggestion — pick
                   the cell in that row matching this risk's Impact.
                 </Typography>
               </Alert>
@@ -462,7 +466,7 @@ export default function ReassessmentDialog({
                 if (errors.grid) setErrors((prev) => ({ ...prev, grid: "" }));
               }}
               error={errors.grid}
-              suggestedLikelihood={suggestion?.score}
+              suggestedLikelihood={visibleSuggestion?.score}
               previousLikelihood={previousScore?.likelihood}
               previousImpact={previousScore?.impact}
             />
