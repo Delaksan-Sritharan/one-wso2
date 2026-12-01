@@ -141,15 +141,22 @@ export function optInMethod(event: EventContext): string {
   return year ? `${name}, ${year}` : name
 }
 
-/** A multi-select cell written with every value exactly as the list has it, only joined
- *  some other way — "APIM, IAM", "APIM | IAM", a value twice: Salesforce's form of it,
- *  "APIM;IAM". Nothing about the values changes, so nobody is asked to accept it.
- *  undefined when the cell is already so, or when a value isn't on the list as written
- *  ("apim", "Blockchain") — that is a real question, and validation asks it. */
+/** A multi-select cell whose values are all on the list, written only some other way:
+ *  joined with "," or "|", spaced, a value twice, or in other capitals — "APIM, IAM",
+ *  "apim | iam": Salesforce's form of it, "APIM;IAM". No value changes meaning, so nobody
+ *  is asked to accept it. undefined when the cell is already so, or when a value isn't on
+ *  the list ("Blockchain", "API Management") — that is a real question, and validation
+ *  asks it. A value that matches two list entries in different capitals is left to ask. */
 export function tidyMulti(value: string, allowed: readonly string[]): string | undefined {
   const parts = splitMulti(value)
-  if (!parts.length || parts.some(p => !allowed.includes(p))) return undefined
-  const tidy = [...new Set(parts)].join(MULTI_SEPARATOR)
+  if (!parts.length) return undefined
+  const canonical: string[] = []
+  for (const p of parts) {
+    const matches = allowed.filter(a => a.toLowerCase() === p.toLowerCase())
+    if (matches.length !== 1) return undefined
+    canonical.push(matches[0])
+  }
+  const tidy = [...new Set(canonical)].join(MULTI_SEPARATOR)
   return tidy !== value ? tidy : undefined
 }
 

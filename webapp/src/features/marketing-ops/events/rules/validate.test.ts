@@ -141,11 +141,14 @@ describe("tidying a multi-select cell", () => {
     ["APIM | IAM", "APIM;IAM"],
     ["APIM;;IAM;APIM", "APIM;IAM"],
     [" APIM ", "APIM"],
-  ])("only the separators change: %s -> %s", (from, to) => {
+    ["apim, iam", "APIM;IAM"],
+    ["iam", "IAM"],
+    ["Apim;APIM", "APIM"],
+  ])("only the separators, spacing or capitals change: %s -> %s", (from, to) => {
     expect(tidyMulti(from, AREAS)).toBe(to);
   });
 
-  it.each(["APIM;IAM", "apim, iam", "APIM, Blockchain", ""])("leaves %s for validation", (value) => {
+  it.each(["APIM;IAM", "APIM, Blockchain", "API-M", "APIM IAM", ""])("leaves %s as it is", (value) => {
     expect(tidyMulti(value, AREAS)).toBeUndefined();
   });
 
@@ -164,5 +167,9 @@ describe("tidying a multi-select cell", () => {
     expect(row.data.lead_area_of_interest).toBe("APIM;IAM");
     expect(row.issues.filter((i) => i.field === "lead_area_of_interest")).toEqual([]);
     expect(changesOf(model).map((c) => [c.from, c.to])).toEqual([["APIM, IAM", "APIM;IAM"]]);
+  });
+
+  it("asks when a value matches two list entries in different capitals", () => {
+    expect(tidyMulti("ai", ["AI", "Ai"])).toBeUndefined();
   });
 });
