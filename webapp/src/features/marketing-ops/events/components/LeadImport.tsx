@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useRef, useState, type DragEvent } from "react";
+import { Fragment, useRef, useState, type DragEvent } from "react";
 import {
   Alert,
   Autocomplete,
@@ -103,6 +103,13 @@ export default function LeadImport() {
 
   const created = Boolean(submissionId);
   const locked = reading || created;
+  // What Next waits for, in the order the form asks for it.
+  const missing = [
+    !eventName.trim() && "the event name",
+    eventDateProblem(eventDate) && (eventDate ? "a valid event date" : "the event date"),
+    !status && "the lead type",
+    !file && "the raw lead file",
+  ].filter((m): m is string => Boolean(m));
   const meta: EventMeta = {
     event_name: eventName.trim(),
     event_date: eventDate || null,
@@ -217,7 +224,9 @@ export default function LeadImport() {
 
         <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 2 }}>
           <Box sx={{ gridColumn: { sm: "1 / -1" } }}>
-            <Typography sx={fieldLabel}>Event name</Typography>
+            <Typography sx={fieldLabel}>
+              Event name<Required />
+            </Typography>
             <Autocomplete
               freeSolo
               options={names.data ?? []}
@@ -252,7 +261,9 @@ export default function LeadImport() {
             </Box>
           </Box>
           <Box>
-            <Typography sx={fieldLabel}>Event date</Typography>
+            <Typography sx={fieldLabel}>
+              Event date<Required />
+            </Typography>
             <EventDateField value={eventDate} onChange={setEventDate} disabled={locked} />
           </Box>
           <Box>
@@ -266,7 +277,9 @@ export default function LeadImport() {
         </Box>
 
         <Box>
-          <Typography sx={fieldLabel}>Which leads are these?</Typography>
+          <Typography sx={fieldLabel}>
+            Which leads are these?<Required />
+          </Typography>
           <Select
             size="small"
             displayEmpty
@@ -293,7 +306,9 @@ export default function LeadImport() {
         </Box>
 
         <Box>
-          <Typography sx={fieldLabel}>The raw lead file</Typography>
+          <Typography sx={fieldLabel}>
+            The raw lead file<Required />
+          </Typography>
           <Box
             role="button"
             tabIndex={0}
@@ -384,11 +399,23 @@ export default function LeadImport() {
           </Alert>
         )}
 
-        <Box sx={{ display: "flex", justifyContent: "flex-end" }}>
+        <Box sx={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 2, flexWrap: "wrap" }}>
+          {/* A disabled button says nothing about why: name what is still missing. */}
+          {missing.length > 0 && !locked && (
+            <Typography role="status" sx={{ fontSize: 12.5, color: "warning.main" }}>
+              To go on, add {missing.map((m, i) => (
+                <Fragment key={m}>
+                  {i > 0 && (i === missing.length - 1 ? " and " : ", ")}
+                  <b>{m}</b>
+                </Fragment>
+              ))}
+              .
+            </Typography>
+          )}
           <Button
             variant="contained"
             sx={primaryBtn}
-            disabled={!file || !status || !eventName.trim() || Boolean(eventDateProblem(eventDate)) || reading}
+            disabled={missing.length > 0 || reading}
             onClick={() => void open()}
             startIcon={reading ? <CircularProgress size={15} color="inherit" /> : undefined}
             endIcon={reading ? undefined : <ArrowRight size={16} />}
@@ -435,6 +462,15 @@ export default function LeadImport() {
 
 /** The three steps, with the current one marked. A step already reached is a button
  *  back (or forward) to it; one not reached yet is plain text. */
+/** Marks a field Next waits for. */
+function Required() {
+  return (
+    <Box component="span" aria-hidden sx={{ color: "warning.main", ml: 0.25 }}>
+      *
+    </Box>
+  );
+}
+
 function Steps({ current, reached, onGo }: { current: Step; reached: Step; onGo: (step: Step) => void }) {
   return (
     <Box

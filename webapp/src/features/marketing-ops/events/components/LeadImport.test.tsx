@@ -124,6 +124,17 @@ function stat(label: string): string {
 // Each test drives the whole page through three screens: 2–4s alone, over the 5s default
 // when the suite runs in parallel. Same allowance as the other full-page tests.
 describe("Lead import", { timeout: 20000 }, () => {
+  it("names everything Next is waiting for", () => {
+    render(
+      <MemoryRouter>
+        <LeadImport />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("status").textContent).toBe(
+      "To go on, add the event name, the event date, the lead type and the raw lead file.",
+    );
+  });
+
   it("won't go on without the event date", () => {
     const view = render(
       <MemoryRouter>
@@ -136,11 +147,15 @@ describe("Lead import", { timeout: 20000 }, () => {
     chooseFile(view.container, "Apidays.xlsx");
     const next = screen.getByRole("button", { name: "Next: map columns" }) as HTMLButtonElement;
     expect(next.disabled).toBe(true);
+    // A disabled button says why: what is still missing is named beside it.
+    expect(screen.getByRole("status").textContent).toBe("To go on, add the event date.");
     fireEvent.change(screen.getByLabelText("Event date"), { target: { value: "2999-01-01" } });
     expect(screen.getByText(/in the future/)).toBeTruthy();
     expect(next.disabled).toBe(true);
+    expect(screen.getByRole("status").textContent).toBe("To go on, add a valid event date.");
     fireEvent.change(screen.getByLabelText("Event date"), { target: { value: "2026-10-22" } });
     expect(next.disabled).toBe(false);
+    expect(screen.queryByText(/To go on/)).toBeNull();
   });
 
   beforeEach(() => {
