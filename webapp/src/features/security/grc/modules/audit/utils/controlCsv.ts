@@ -14,57 +14,21 @@
 // specific language governing permissions and limitations
 // under the License.
 
+import Papa from "papaparse";
 import type { ControlScope, ControlType, RequirementType } from "@features/security/grc/modules/audit/types/audit";
 
 /**
- * Splits CSV text into rows of cells. Handles quoted fields containing commas,
- * doubled quotes ("") and newlines, CRLF line endings and a leading BOM.
- * Fully blank lines are dropped. Throws when the text ends inside an open quoted field,
- * since the rest of the file would otherwise be silently merged into one cell.
+ * Splits CSV text into rows of cells (quoted commas, doubled quotes, line breaks inside
+ * quotes, CRLF and a leading BOM are handled by papaparse). Fully blank lines are dropped.
+ * Throws when the text ends inside an open quoted field, since the rest of the file would
+ * otherwise be silently merged into one cell.
  */
 export function parseCsv(text: string): string[][] {
-  const src = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let cell = "";
-  let inQuotes = false;
-
-  const endCell = () => {
-    row.push(cell);
-    cell = "";
-  };
-  const endRow = () => {
-    endCell();
-    if (row.some((c) => c.trim() !== "")) rows.push(row);
-    row = [];
-  };
-
-  for (let i = 0; i < src.length; i++) {
-    const ch = src[i];
-    if (inQuotes) {
-      if (ch === '"') {
-        if (src[i + 1] === '"') {
-          cell += '"';
-          i++;
-        } else {
-          inQuotes = false;
-        }
-      } else {
-        cell += ch;
-      }
-    } else if (ch === '"') {
-      inQuotes = true;
-    } else if (ch === ",") {
-      endCell();
-    } else if (ch === "\n") {
-      endRow();
-    } else if (ch !== "\r") {
-      cell += ch;
-    }
+  const { data, errors } = Papa.parse<string[]>(text, { delimiter: ",", skipEmptyLines: "greedy" });
+  if (errors.some((e) => e.code === "MissingQuotes")) {
+    throw new Error("A quoted field is never closed (missing closing quote).");
   }
-  if (inQuotes) throw new Error("A quoted field is never closed (missing closing quote).");
-  if (cell !== "" || row.length > 0) endRow();
-  return rows;
+  return data;
 }
 
 /** Normalises a header cell: "Control Number" becomes "control_number". */
@@ -127,7 +91,7 @@ export function parseFrameworkControlsCsv(text: string): FrameworkControlCsvResu
   const seen = new Map<string, number>();
 
   table.slice(1).forEach((cells, i) => {
-    const line = i + 2; // 1-based, counting the header
+    const line = i + 1; // counts controls, not the header, to match the server's row numbers
     const get = (name: string) => (col(name) >= 0 ? (cells[col(name)] ?? "").trim() : "");
     const controlNumber = get("control_number");
     const description = get("description");

@@ -55,7 +55,7 @@ import type {
 
 const SCOPE_LABELS: Record<ControlScope, string> = { COMMON: "Common", PRODUCT_SPECIFIC: "Product specific" };
 const PREVIEW_ROWS = 5;
-// A larger file is refused before it is read; the server caps a request at 500 rows anyway.
+// A larger file is refused before it is read; the server caps a request at 200 rows anyway.
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
 
 type Mode = "list" | "add" | "csv";

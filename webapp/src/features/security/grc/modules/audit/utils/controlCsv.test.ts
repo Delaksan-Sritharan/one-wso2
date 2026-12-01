@@ -58,14 +58,14 @@ describe("parseFrameworkControlsCsv", () => {
 
   it("fails the whole file on a bad value, naming the row", () => {
     const res = parseFrameworkControlsCsv(`${header}\nC-1,d,e,DESIGN,CONFIG,COMMON\nC-2,d,e,WRONG,CONFIG,COMMON`);
-    expect(res).toEqual({ ok: false, errors: ['Row 3: requirement_type must be DESIGN or OE, got "WRONG"'] });
+    expect(res).toEqual({ ok: false, errors: ['Row 2: requirement_type must be DESIGN or OE, got "WRONG"'] });
   });
 
   it("flags empty cells and repeated control numbers (case-insensitive)", () => {
     const res = parseFrameworkControlsCsv(`${header}\nC-1,d,,,,\n,d,,,,\nC-2,,,,,\nc-1,d,,,,`);
     expect(res).toEqual({
       ok: false,
-      errors: ["Row 3: control_number is empty", "Row 4: description is empty", 'Row 5: control_number "c-1" repeats row 2'],
+      errors: ["Row 2: control_number is empty", "Row 3: description is empty", 'Row 4: control_number "c-1" repeats row 1'],
     });
   });
 
@@ -94,7 +94,7 @@ describe("parseFrameworkControlsCsv", () => {
     const fits = "é".repeat(60);
     expect(parseFrameworkControlsCsv(`control_number,description\n${fits},d`).ok).toBe(true);
     const res = parseFrameworkControlsCsv(`control_number,description\n${"a".repeat(61)},d`);
-    expect(res).toEqual({ ok: false, errors: ["Row 2: control_number is longer than 60 characters"] });
+    expect(res).toEqual({ ok: false, errors: ["Row 1: control_number is longer than 60 characters"] });
   });
 
   it("accepts its own download template", () => {
