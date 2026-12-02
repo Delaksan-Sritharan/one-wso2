@@ -53,7 +53,7 @@ vi.mock("../api/budgetApi", async (orig) => ({
   useDecideBudgetApproval: () => ({ mutate: state.decide, isPending: false }),
 }));
 vi.mock("@tanstack/react-query", async (orig) => ({ ...(await orig<typeof import("@tanstack/react-query")>()), useQueryClient: () => ({ invalidateQueries: state.invalidate }) }));
-vi.mock("../api/usePeopleFaces", () => ({ usePeopleFaces: () => () => ({}) }));
+vi.mock("../api/usePeopleFaces", () => ({ usePeopleFaces: () => (e: string) => ({ fullName: e === "owner@example.com" ? "Olga Owner" : undefined }) }));
 vi.mock("../api/engagementBasis", () => ({ useEngagementBasis: () => ({ key: (...p: unknown[]) => ["engagement-app", ...p] }) }));
 vi.mock("@context/notifications/NotificationsContext", () => ({ useNotifications: () => ({ showSuccess: state.success, showError: vi.fn() }) }));
 
@@ -149,6 +149,30 @@ describe("BudgetApprovalsList, pending", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     fireEvent.click(screen.getByText("Tess Traveller"));
     expect(screen.getByRole("dialog")).toHaveTextContent("Travel Budget Approval");
+  });
+
+  it("shows the traveller's name with the email under it, and the budget owners at the owner stage only", () => {
+    state.items = [alloc({ holderEmails: ["owner@example.com", "other@example.com"] })];
+    const { unmount } = draw();
+    review();
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText("Traveller")).toBeInTheDocument();
+    expect(within(dialog).getAllByText("Tess Traveller").length).toBeGreaterThan(0);
+    expect(within(dialog).getByText("a@example.com")).toBeInTheDocument();
+    expect(within(dialog).getByText("Budget Owner")).toBeInTheDocument();
+    expect(dialog).toHaveTextContent("Olga Owner, other@example.com");
+    unmount();
+    state.items = [alloc({ stage: "LEADERSHIP", holderEmails: ["owner@example.com"] })];
+    state.leadership = true;
+    draw();
+    fireEvent.click(within(screen.getByRole("table", { name: "Allocations waiting for special approval" })).getByRole("button", { name: /^Review/ }));
+    expect(within(screen.getByRole("dialog")).queryByText("Budget Owner")).not.toBeInTheDocument();
+  });
+
+  it("shows no Budget Owner fact when the answer carries no owners", () => {
+    draw();
+    review();
+    expect(within(screen.getByRole("dialog")).queryByText("Budget Owner")).not.toBeInTheDocument();
   });
 
   it("shows the job number in the popup only when there is one", () => {

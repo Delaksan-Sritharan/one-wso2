@@ -176,7 +176,7 @@ function Detail({ line, showAwaiting }: { readonly line: SummaryLine; readonly s
       <Box sx={{ maxWidth: 420 }}>
         {item("Spent so far", "spent", usdWhole(line.spentUsd), <Swatch color={spentColor} />)}
         {item("Upcoming trips", "upcoming", usdWhole(line.committedUsd), <Swatch color={upcomingColor} />)}
-        {showAwaiting ? item("Waiting for approval", "awaiting", `${plural(line.awaitingApprovalCount, "allocation")} · ${usdWhole(line.awaitingApprovalUsd)}`) : null}
+        {showAwaiting && line.awaitingApprovalCount > 0 ? item("Waiting for approval", "awaiting", `${plural(line.awaitingApprovalCount, "allocation")} · ${usdWhole(line.awaitingApprovalUsd)}`) : null}
         {item("Left", "left", usdWhole(line.leftUsd))}
       </Box>
       {line.approvalRequired ? <Typography sx={{ fontSize: 12.5, color: "text.secondary", mt: 0.75 }}>When the line has nothing left, a special approval is also needed.</Typography> : null}

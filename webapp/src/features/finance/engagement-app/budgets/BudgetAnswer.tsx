@@ -48,8 +48,8 @@ function Bar({ budget, spent, upcoming, trip, over }: { budget: number; spent: n
 
 function Stat({ label, value, part }: { label: string; value: string; part?: keyof typeof SERIES }): JSX.Element {
   return (
-    <Box sx={{ flex: "1 1 96px", minWidth: 0, bgcolor: "action.hover", borderRadius: 1.25, px: 1.5, py: 1.25 }}>
-      <Typography sx={{ fontSize: 12, color: "text.secondary" }}>
+    <Box sx={{ minWidth: 0, bgcolor: "action.hover", borderRadius: 1.25, px: 1.5, py: 1.25 }}>
+      <Typography noWrap sx={{ fontSize: 11.5, color: "text.secondary" }}>
         {part ? (
           <Box component="span" aria-hidden sx={{ color: tone(part), mr: 0.5 }}>
             ■
@@ -105,7 +105,7 @@ export default function BudgetAnswer({ budgetUsd, spentUsd, upcomingUsd, leftUsd
       </Box>
       <Box>
         <Bar budget={budgetUsd} spent={spentUsd} upcoming={upcomingUsd} trip={trip} over={nothingLeft} />
-        <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1.25, mt: 1.5 }}>
+        <Box sx={{ display: "grid", gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", sm: "repeat(4, minmax(0, 1fr))" }, gap: 1.25, mt: 1.5 }}>
           <Stat label="Spent so far" value={n0(spentUsd)} part="spent" />
           <Stat label="Upcoming trips" value={n0(upcomingUsd)} part="committed" />
           <Stat label="This trip" value={tripText === undefined ? "—" : `about ${n0(trip ?? 0)}`} part="trip" />

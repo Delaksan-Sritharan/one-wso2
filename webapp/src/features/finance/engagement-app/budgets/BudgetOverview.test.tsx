@@ -186,6 +186,14 @@ describe("BudgetOverview", () => {
     expect(screen.queryByRole("region")).not.toBeInTheDocument();
   });
 
+  it("hides the Waiting for approval row when nothing waits on the line", () => {
+    render(<BudgetOverview summary={summary()} />);
+    fireEvent.click(screen.getByRole("button", { name: /^Low/ }));
+    const panel = screen.getByRole("region", { name: "Low details" });
+    expect(panel).not.toHaveTextContent("Waiting for approval");
+    expect(panel).not.toHaveTextContent("0 allocations");
+  });
+
   it("leaves out the waiting row before go-live and the special approval sentence for a line that needs no approval", () => {
     render(<BudgetOverview summary={summary()} showAwaiting={false} />);
     fireEvent.click(screen.getByRole("button", { name: /^Idle/ }));

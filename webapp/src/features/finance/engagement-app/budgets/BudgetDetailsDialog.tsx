@@ -17,6 +17,7 @@
 import type { JSX, ReactNode } from "react";
 import { Box, Typography } from "@wso2/oxygen-ui";
 import type { Allocation } from "../api/engagementTypes";
+import { usePeopleFaces } from "../api/usePeopleFaces";
 import EaDialog from "../components/EaDialog";
 import { fmtDate } from "../model/format";
 
@@ -44,8 +45,11 @@ function story(b: Held): ReactNode {
 
 /** The full story of an allocation's budget state: the sentence, the reason and next steps for a rejection. */
 export default function BudgetDetailsDialog({ allocation: a, budget: b, onClose }: { readonly allocation: Allocation; readonly budget: Held; readonly onClose: () => void }): JSX.Element {
+  const faceOf = usePeopleFaces();
+  // The person's name from the directory, the email only when no name is known.
+  const decider = b.decidedBy ? (faceOf(b.decidedBy).fullName ?? b.decidedBy) : undefined;
   const rejected = b.state === "Rejected";
-  const decision = [b.decidedBy ? `Decided by ${b.decidedBy}` : undefined, b.decidedAt ? `${b.decidedBy ? "on" : "Decided on"} ${fmtDate(b.decidedAt)}` : undefined].filter(Boolean).join(" ");
+  const decision = [decider ? `Decided by ${decider}` : undefined, b.decidedAt ? `${decider ? "on" : "Decided on"} ${fmtDate(b.decidedAt)}` : undefined].filter(Boolean).join(" ");
   return (
     <EaDialog title={TITLE} subtitle={`${a.consultant.name || a.consultant.email}, ${fmtDate(a.start)} to ${fmtDate(a.end)}`} onClose={onClose}>
       <Box sx={{ display: "grid", gap: 2 }}>
@@ -68,7 +72,7 @@ export default function BudgetDetailsDialog({ allocation: a, budget: b, onClose 
             </Typography>
             <Box component="ul" sx={{ m: 0, pl: 2.5, fontSize: 13.5, "& li": { mb: 0.5 } }}>
               <li>No travel request has been created for this allocation.</li>
-              {b.decidedBy ? <li>{`Talk to ${b.decidedBy} about the reason.`}</li> : null}
+              {decider ? <li>{`Talk to ${decider} about the reason.`}</li> : null}
               <li>If the trip is still needed, add the person to the engagement again. That starts a new request for approval.</li>
             </Box>
           </Box>

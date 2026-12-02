@@ -26,6 +26,8 @@ import { useEngagementBasis } from "../api/engagementBasis";
 import { eaError } from "../api/engagementHttp";
 import { EA_SCOPE_SX } from "../components/eaStyles";
 import { FactsGrid } from "../components/Facts";
+import { PersonTwo } from "../components/PersonChip";
+import { usePeopleFaces } from "../api/usePeopleFaces";
 import { fmtRange } from "../model/format";
 import ApprovalChip from "./ApprovalChip";
 import BudgetAnswer from "./BudgetAnswer";
@@ -49,6 +51,8 @@ export default function DecideBudgetDialog({ item, onClose }: { readonly item: B
   // The server said it was decided already or changed: nothing more can be sent for this row.
   const [stale, setStale] = useState(false);
   const special = item.stage === "LEADERSHIP";
+  const faceOf = usePeopleFaces();
+  const owners = (item.holderEmails ?? []).map((e) => faceOf(e).fullName ?? e);
   const b = item.breakdown;
   const nothingLeft = Boolean(b && (b.overBudget || b.incompleteFigures || b.leftUsd <= 0));
   const busy = decide.isPending;
@@ -96,7 +100,8 @@ export default function DecideBudgetDialog({ item, onClose }: { readonly item: B
           <FactsGrid
             columns={3}
             facts={[
-              { label: "Traveller", value: item.travellerEmail },
+              { label: "Traveller", value: <PersonTwo name={item.travellerName} email={item.travellerEmail} sub={item.travellerEmail} /> },
+              !special && owners.length > 0 && { label: "Budget Owner", value: owners.join(", ") },
               { label: "Allocation", value: `#${item.allocationId}` },
               { label: "Allocation Type", value: item.allocationType },
               { label: "Customer", value: item.customerName },

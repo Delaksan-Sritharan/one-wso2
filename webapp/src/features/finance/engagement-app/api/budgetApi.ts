@@ -356,7 +356,7 @@ interface WApprovalItem {
   endDate?: string | null;
   allocationType?: string | null;
   customerName?: string | null;
-  line?: { lineId: number; name: string } | null;
+  line?: { lineId: number; name: string; holderEmails?: string[] | null } | null;
   leftUsd?: number | null;
   typicalCostUsd?: number | null;
   allocatorEmail?: string | null;
@@ -384,6 +384,8 @@ export interface BudgetApprovalItem {
   readonly leftUsd?: number;
   readonly typicalCostUsd?: number;
   readonly allocatorName?: string;
+  /** The owners of the line, when the answer carries them. */
+  readonly holderEmails: readonly string[];
   readonly breakdown?: Breakdown;
   readonly approval: { readonly status: ApprovalState; readonly reason?: string; readonly decidedBy?: string; readonly decidedAt?: string };
   /** The caller may decide this stage now. */
@@ -420,6 +422,7 @@ export const approvalItem = (i: WApprovalItem): BudgetApprovalItem => ({
   leftUsd: i.leftUsd ?? undefined,
   typicalCostUsd: i.typicalCostUsd ?? undefined,
   allocatorName: opt(i.allocatorName) ?? opt(i.allocatorEmail),
+  holderEmails: i.line?.holderEmails ?? [],
   breakdown: i.breakdown ? breakdown(i.breakdown) : undefined,
   approval: { status: i.approval.status, reason: opt(i.approval.reason), decidedBy: opt(i.approval.decidedBy), decidedAt: opt(i.approval.decidedAt) },
   canDecide: i.canDecide,

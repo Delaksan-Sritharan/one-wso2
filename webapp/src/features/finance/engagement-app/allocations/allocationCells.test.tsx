@@ -18,6 +18,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const access = vi.hoisted(() => ({ budgetAdmin: false, budgetsEnforcing: true }));
 vi.mock("../api/useEngagementUserInfo", () => ({ useEngagementAccess: () => access }));
+vi.mock("../api/usePeopleFaces", () => ({ usePeopleFaces: () => (e: string) => ({ fullName: e === "mei@example.com" ? "Mei Tan" : undefined }) }));
 
 import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
@@ -118,6 +119,18 @@ describe("TravelCell details", () => {
     const points = [...dialog.querySelectorAll("li")].map((li) => li.textContent);
     expect(points).toEqual(["No travel request has been created for this allocation.", "Talk to Mei Tan about the reason.", "If the trip is still needed, add the person to the engagement again. That starts a new request for approval."]);
     expect(dialog).not.toHaveTextContent(/another budget line|change the budget line/i);
+  });
+
+  it("names the decider from the people directory, not the email, and falls back to the email when no name is known", () => {
+    const { unmount } = draw(alloc({ travelRequest: undefined, budget: held("Rejected", { decidedBy: "mei@example.com" }) }));
+    fireEvent.click(screen.getByRole("button", { name: "Details" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("Decided by Mei Tan");
+    expect(screen.getByRole("dialog")).toHaveTextContent("Talk to Mei Tan about the reason.");
+    expect(screen.getByRole("dialog")).not.toHaveTextContent("mei@example.com");
+    unmount();
+    draw(alloc({ travelRequest: undefined, budget: held("Rejected", { decidedBy: "unknown@example.com" }) }));
+    fireEvent.click(screen.getByRole("button", { name: "Details" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("Talk to unknown@example.com about the reason.");
   });
 
   it("does not credit a person when only the date is known, and shows the person alone when there is no date", () => {
