@@ -24,9 +24,7 @@ import type { AllocationBudget } from "../api/engagementTypes";
 export const BUDGET_FILTER: readonly (readonly [string, string])[] = [
   ["notSet", "Not set"],
   ["pending", "Awaiting approval"],
-  ["approved", "Approved"],
   ["rejected", "Rejected"],
-  ["noApproval", "No approval needed"],
 ];
 
 /** One format for every budget figure, built on the app's `money`: "USD 1,950.00", and "-USD 1,200.00" when negative. Table columns that say (USD) in their header use `n2`. */

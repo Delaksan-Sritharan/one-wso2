@@ -29,7 +29,6 @@ import ListToolbar, { type FilterDef } from "../components/ListToolbar";
 import { engagementPaths, type TravelSegment } from "../engagementPaths";
 import type { EngagementAccess } from "../model/engagementAccess";
 import { TRAVEL_STATUSES } from "../model/statuses";
-import { BUDGET_FILTER } from "../budgets/budgetFormat";
 import { useListView } from "../model/useListView";
 import { useTravelRowActions } from "./useTravelRowActions";
 import { travelColumns } from "./travelColumns";
@@ -66,7 +65,6 @@ export default function TravelRequestsPage({ segment }: { segment: TravelSegment
     { key: "country", label: "Country", type: "multi", options: (ref.data?.countries ?? []).map(pair) },
     ...(agent ? [] : [{ key: "agency", label: "Travel Agent", type: "multi" as const, options: (ref.data?.travelAgents ?? []).map(pair) }]),
     { key: "status", label: "Travel Status", type: "multi", options: TRAVEL_STATUSES.map(pair) },
-    ...(access.budgetFilter ? [{ key: "budget", label: "Budget", type: "multi" as const, options: BUDGET_FILTER }] : []),
     { key: "startFrom", label: "Start Date From", type: "date" },
     { key: "endTo", label: "End Date To", type: "date" },
   ];
@@ -103,7 +101,7 @@ export default function TravelRequestsPage({ segment }: { segment: TravelSegment
         <RoutedTabs
           basePath={engagementPaths.travelRequests()}
           ariaLabel="Travel request status"
-          keepSearchParams={["q", "sort", "country", "agency", "status", "budget", "startFrom", "endTo"]}
+          keepSearchParams={["q", "sort", "country", "agency", "status", "startFrom", "endTo"]}
           tabs={segments.map((s) => ({
             segment: s,
             label: LABEL[s],
