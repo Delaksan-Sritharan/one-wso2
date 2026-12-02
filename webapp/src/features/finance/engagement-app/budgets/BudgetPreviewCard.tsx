@@ -120,8 +120,8 @@ function Body({ p, asOf, still, creates }: { p: BudgetPreview; asOf?: number; st
           {before
             ? "The allocation type has no budget line yet. Set one before budget approval starts."
             : creates
-            ? "Budget line to be decided. The allocation type has no budget line yet. The allocation is saved without a travel request, and the travel request is created once a budget line is set."
-            : "The allocation type has no budget line yet. When the allocation is confirmed, it waits for one before a travel request is created."}
+            ? "This allocation type has no budget line yet. You can still add the allocation. The Travel Team will be notified to set a budget line, and the travel request will be created once it is set."
+            : "This allocation type has no budget line yet. When the allocation is confirmed, the Travel Team will be notified to set one, and the travel request will be created once it is set."}
         </Alert>
         <Box><HowLineIsChosen docsUrl={docsUrl} startsOn={before ? fmtDate(p.goLive.effectiveFrom) : undefined} /></Box>
       </Box>

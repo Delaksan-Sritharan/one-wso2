@@ -145,7 +145,7 @@ describe("BudgetPreviewCard", () => {
   it("says the budget line is to be decided when the allocation type has none", () => {
     state.q = { data: { ...preview, line: undefined, noLine: true, warning: false }, isPending: false, isError: false };
     draw();
-    expect(screen.getByText(/Budget line to be decided/)).toBeInTheDocument();
+    expect(screen.getByText(/The Travel Team will be notified to set a budget line/)).toBeInTheDocument();
     expect(screen.queryByRole("meter")).not.toBeInTheDocument();
   });
 

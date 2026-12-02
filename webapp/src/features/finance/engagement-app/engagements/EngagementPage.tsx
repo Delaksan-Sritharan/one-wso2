@@ -16,7 +16,7 @@
 
 import { useState, type JSX } from "react";
 import { Navigate, useParams } from "react-router";
-import { Alert, Box, Card, Table, TableBody, TableCell, TableHead, TableRow } from "@wso2/oxygen-ui";
+import { Alert, Box, Card, Table, TableBody, TableCell, TableHead, TableRow, Typography } from "@wso2/oxygen-ui";
 import RoutedTabs from "@components/routed-tabs/RoutedTabs";
 import { HttpError } from "@api/http";
 import type { Allocation, Engagement } from "../api/engagementTypes";
@@ -246,7 +246,17 @@ function DetailsTab({ e }: { e: Engagement }): JSX.Element {
           e.kind !== "marketing" && { label: "Business Unit", value: e.businessUnit },
           e.kind !== "marketing" && { label: "Product Unit", value: e.productUnit },
           e.kind !== "marketing" && { label: "Sales Sub Region", value: e.subRegion },
-          budgetsEnforcing && e.budgetLine && { label: "Travel Budget Line (From Allocation Type)", value: e.budgetLine.name },
+          budgetsEnforcing && {
+            label: "Travel Budget Line (From Allocation Type)",
+            value: e.budgetLine?.name ?? (
+              <>
+                Not set
+                <Typography component="span" variant="caption" color="text.secondary" sx={{ display: "block" }}>
+                  Allocations can still be added. The Travel Team will be notified to set a budget line, and travel requests will be created once it is set.
+                </Typography>
+              </>
+            ),
+          },
           { label: "Customer Contact", value: e.contact },
           { label: "Business Domain", value: e.domain },
           { label: "Opportunity Owner", value: e.opportunityOwner },

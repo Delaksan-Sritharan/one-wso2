@@ -66,7 +66,7 @@ describe("TravelCell budget state", () => {
   });
 
   it.each([
-    ["NoLine", "Budget Line To Be Decided", "Budget line to be decided"],
+    ["NoLine", "Budget Line Not Set", "Budget line to be decided"],
     ["PendingApproval", "Awaiting Budget Approval", "Waiting for budget approval"],
     ["PendingLeadership", "Awaiting Special Approval", "Waiting for leadership approval"],
     ["Rejected", "Budget Rejected", "Budget rejected"],
