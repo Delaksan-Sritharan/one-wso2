@@ -30,7 +30,7 @@ export function readSseFrames(buffer: string): { events: AskEvent[]; rest: strin
     try {
       events.push(JSON.parse(line.slice(5).trim()) as AskEvent);
     } catch {
-      // a frame that isn't JSON is skipped, as ISAC's own page does
+      // A malformed frame is skipped, so one bad frame can't end the stream.
     }
   }
   return { events, rest };
