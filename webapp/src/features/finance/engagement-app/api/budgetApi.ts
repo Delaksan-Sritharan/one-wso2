@@ -65,7 +65,9 @@ export interface WBudgetPreview {
   notActive?: boolean;
   effectiveFrom?: string | null;
   enforcing?: boolean;
-  line?: (WFigures & { lineId: number; name: string }) | null;
+  line?: (WFigures & { lineId: number; name: string; holderEmails?: string[] }) | null;
+  /** The line has nothing left, so a special approval is needed after the owners'. */
+  needsSpecialApproval?: boolean;
   typicalCost?: { usd?: number | null; basis: "country" | "global" | "none"; sampleSize: number } | null;
   warning?: boolean;
   ratesPending?: boolean;
@@ -151,7 +153,9 @@ export interface GoLive {
 export interface BudgetPreview {
   readonly inScope: boolean;
   readonly country?: string;
-  readonly line?: LineFigures & { readonly lineId: number; readonly name: string };
+  readonly line?: LineFigures & { readonly lineId: number; readonly name: string; readonly holderEmails: readonly string[] };
+  /** The line has nothing left, so a special approval is needed after the owners' approval. The server decides this. */
+  readonly needsSpecialApproval: boolean;
   /** The travel request is created only after the line's owners approve. */
   readonly approvalRequired: boolean;
   /** The allocation type has no line yet, so the allocation waits for one. */
@@ -242,7 +246,8 @@ export const budgetPreview = (p: WBudgetPreview): BudgetPreview => ({
   noLine: Boolean(p.noLine),
   notActive: Boolean(p.notActive),
   goLive: goLive(p),
-  line: p.line ? { ...figures(p.line), lineId: p.line.lineId, name: p.line.name } : undefined,
+  line: p.line ? { ...figures(p.line), lineId: p.line.lineId, name: p.line.name, holderEmails: p.line.holderEmails ?? [] } : undefined,
+  needsSpecialApproval: Boolean(p.needsSpecialApproval),
   typicalCost: p.typicalCost ? { usd: p.typicalCost.usd ?? undefined, basis: p.typicalCost.basis, sampleSize: p.typicalCost.sampleSize } : undefined,
   warning: Boolean(p.warning),
   ratesPending: Boolean(p.ratesPending),

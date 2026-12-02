@@ -19,6 +19,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => ({ q: {} as Record<string, unknown>, inform: vi.fn(), informing: false }));
 vi.mock("../api/budgetApi", () => ({ useBudgetPreview: () => state.q, useInformTravelTeam: () => ({ mutate: state.inform, isPending: state.informing }) }));
 vi.mock("../api/useEngagementUserInfo", () => ({ useEngagementAccess: () => ({}) }));
+vi.mock("../api/usePeopleFaces", () => ({ usePeopleFaces: () => (e: string) => ({ fullName: e === "ann@example.com" ? "Ann Lee" : e === "bo@example.com" ? "Bo Tan" : undefined }) }));
 
 import { fireEvent, render, screen } from "@testing-library/react";
 import { HttpError } from "@api/http";
@@ -29,10 +30,11 @@ const preview: BudgetPreview = {
   inScope: true,
   country: "Germany",
   approvalRequired: false,
+  needsSpecialApproval: false,
   noLine: false,
   notActive: false,
   goLive: { enforcing: true },
-  line: { lineId: 7, name: "Sales: EU", budgetUsd: 75000, spentUsd: 21350.1, committedUsd: 8400, leftUsd: 1950, usedPercent: 97.4 },
+  line: { lineId: 7, name: "Sales: EU", budgetUsd: 75000, spentUsd: 21350.1, committedUsd: 8400, leftUsd: 1950, usedPercent: 97.4, holderEmails: ["ann@example.com"] },
   typicalCost: { usd: 2800, basis: "country", sampleSize: 14 },
   warning: true,
   ratesPending: false,
@@ -55,36 +57,56 @@ describe("BudgetPreviewCard", () => {
     expect(screen.queryByText("Budget")).not.toBeInTheDocument();
   });
 
-  it("shows the line from the allocation type, read-only, and warns when a typical trip costs more than what is left", () => {
-    state.q = { data: preview, isPending: false, isError: false };
+  it("puts the line name beside the title, with no (i) icons, no timestamp and no allocation type caption", () => {
+    state.q = { data: preview, isPending: false, isError: false, dataUpdatedAt: Date.UTC(2026, 10, 24, 8, 15) };
     draw();
     expect(screen.getByText("Sales: EU")).toBeInTheDocument();
-    expect(screen.getByText("From the allocation type")).toBeInTheDocument();
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
-    expect(screen.getByText("Based on 14 past trips")).toBeInTheDocument();
-    expect(screen.getByText("This line may not cover a typical trip to Germany. You can still add the allocation.")).toBeInTheDocument();
-  });
-
-  it("shows the headline, the meter, the legend and the over text", () => {
-    const line = { ...preview.line!, budgetUsd: 30000, leftUsd: 250, usedPercent: 99.2 };
-    state.q = { data: { ...preview, line }, isPending: false, isError: false };
-    draw();
-    expect(screen.getByText("USD 250.00 left of USD 30,000.00")).toBeInTheDocument();
-    expect(screen.getByText("Spent USD 21,350.10")).toBeInTheDocument();
-    expect(screen.getByText("Upcoming trips USD 8,400.00")).toBeInTheDocument();
-    expect(screen.getByText("This trip about USD 2,800.00")).toBeInTheDocument();
-    expect(screen.getByRole("meter")).toHaveAttribute("aria-valuenow", "100");
-    expect(screen.getByText("This trip would go over by USD 2,550.10")).toBeInTheDocument();
-  });
-
-  it("shows when the figures were read, and no caption when the time is unknown", () => {
-    state.q = { data: preview, isPending: false, isError: false, dataUpdatedAt: Date.UTC(2026, 10, 24, 8, 15) };
-    const { unmount } = draw();
-    expect(screen.getByText("As of 24 Nov 2026 08:15 UTC")).toBeInTheDocument();
-    unmount();
-    state.q = { data: preview, isPending: false, isError: false, dataUpdatedAt: 0 };
-    draw();
+    expect(screen.queryByText("From the allocation type")).not.toBeInTheDocument();
     expect(screen.queryByText(/^As of/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^About/ })).not.toBeInTheDocument();
+    expect(screen.getByText("Trip cost is an estimate from past trips. You can still add the allocation.")).toBeInTheDocument();
+  });
+
+  it("answers first: what is left, what the trip is, and what will be left", () => {
+    const line = { ...preview.line!, budgetUsd: 60000, spentUsd: 45, committedUsd: 7405, leftUsd: 52550 };
+    state.q = { data: { ...preview, line, typicalCost: { usd: 1490, basis: "country", sampleSize: 14 } }, isPending: false, isError: false };
+    draw();
+    expect(screen.getByText("USD 52,550")).toBeInTheDocument();
+    expect(screen.getByText("left")).toBeInTheDocument();
+    expect(screen.getByText(/This trip is about/).textContent).toBe("This trip is about USD 1,490, so about USD 51,060 will be left.");
+    expect(screen.getByText("Trip cost is an estimate from past trips.")).toBeInTheDocument();
+    for (const [label, value] of [["Spent so far", "45"], ["Upcoming trips", "7,405"], ["This trip", "about 1,490"], ["Budget", "60,000"]]) {
+      expect(screen.getByText(label).parentElement).toHaveTextContent(value);
+    }
+  });
+
+  it("says when the trip is more than what is left, and when the line has nothing left", () => {
+    state.q = { data: preview, isPending: false, isError: false };
+    const { unmount } = draw();
+    expect(screen.getByText(/This trip is about/).textContent).toBe("This trip is about USD 2,800, which is more than what is left.");
+    unmount();
+    const line = { ...preview.line!, budgetUsd: 50000, spentUsd: 38900, committedUsd: 14200, leftUsd: -3100 };
+    state.q = { data: { ...preview, line, typicalCost: { usd: 2300, basis: "country", sampleSize: 3 } }, isPending: false, isError: false };
+    draw();
+    expect(screen.getByText("Nothing left")).toBeInTheDocument();
+    expect(screen.getByText("on this line")).toBeInTheDocument();
+    expect(screen.getByText(/The line is over by/).textContent).toBe("The line is over by USD 3,100. This trip is about USD 2,300.");
+    expect(screen.getByText("Trip cost is an estimate from past trips. You can still add the allocation.")).toBeInTheDocument();
+  });
+
+  it("with exactly nothing left, does not say the line is over", () => {
+    state.q = { data: { ...preview, line: { ...preview.line!, leftUsd: 0 } }, isPending: false, isError: false };
+    draw();
+    expect(screen.getByText("Nothing left")).toBeInTheDocument();
+    expect(screen.queryByText(/over by/)).not.toBeInTheDocument();
+  });
+
+  it("shows a dash for this trip when there are no past trips to estimate from", () => {
+    state.q = { data: { ...preview, typicalCost: { basis: "none", sampleSize: 0 } }, isPending: false, isError: false };
+    draw();
+    expect(screen.getByText("There are no past trips to estimate this trip from.")).toBeInTheDocument();
+    expect(screen.getByText("This trip").parentElement).toHaveTextContent("—");
   });
 
   it("before go-live shows one hint and the figures as information, with no approval note", () => {
@@ -92,18 +114,19 @@ describe("BudgetPreviewCard", () => {
     draw();
     expect(screen.getByText("Budget approval starts on 1 Jan 2999. Until then travel requests are created as usual.")).toBeInTheDocument();
     expect(screen.getByText("Sales: EU")).toBeInTheDocument();
-    expect(screen.queryByText(/budget owner approves this trip first/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Approval will be requested/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/No approval is needed/)).not.toBeInTheDocument();
   });
 
   it("tells the help, before go-live, that the steps begin on the go-live date, and not after", async () => {
     state.q = { data: { ...preview, goLive: { effectiveFrom: "2999-01-01T00:00:00Z", enforcing: false } }, isPending: false, isError: false };
     const { unmount } = draw();
-    fireEvent.click(screen.getByRole("button", { name: "How is the line chosen?" }));
+    fireEvent.click(screen.getByRole("button", { name: "How does this work?" }));
     expect(await screen.findByRole("dialog")).toHaveTextContent("From 1 Jan 2999,");
     unmount();
     state.q = { data: { ...preview, goLive: { effectiveFrom: "2027-01-01T00:00:00Z", enforcing: true } }, isPending: false, isError: false };
     draw();
-    fireEvent.click(screen.getByRole("button", { name: "How is the line chosen?" }));
+    fireEvent.click(screen.getByRole("button", { name: "How does this work?" }));
     expect(await screen.findByRole("dialog")).not.toHaveTextContent("From 1 Jan");
   });
 
@@ -117,32 +140,54 @@ describe("BudgetPreviewCard", () => {
     expect(screen.queryByText(/Budget approval starts/)).not.toBeInTheDocument();
   });
 
-  it("says the owner approves first when the line needs approval", () => {
-    state.q = { data: { ...preview, approvalRequired: true }, isPending: false, isError: false };
+  it("says approval will be requested from the owners, with their faces", () => {
+    state.q = { data: { ...preview, approvalRequired: true, line: { ...preview.line!, holderEmails: ["ann@example.com", "bo@example.com"] } }, isPending: false, isError: false };
     draw();
-    expect(screen.getByText("The budget owner approves this trip first. The travel request is created after that.")).toBeInTheDocument();
+    expect(screen.getByText("Approval will be requested from Ann Lee and Bo Tan")).toBeInTheDocument();
+    expect(screen.getByText("The travel request is created once the budget is approved.")).toBeInTheDocument();
+    expect(screen.getByText("AL")).toBeInTheDocument();
   });
 
-  it("says the budget is decided on confirmation for a tentative allocation, with no warning", () => {
+  it("says no approval is needed when the line does not need one", () => {
+    state.q = { data: preview, isPending: false, isError: false };
+    draw();
+    expect(screen.getByText("No approval is needed.")).toBeInTheDocument();
+    expect(screen.getByText("The travel request is created when you add the allocation.")).toBeInTheDocument();
+  });
+
+  it("says two approvals are needed when the server says the line has nothing left", () => {
+    state.q = { data: { ...preview, approvalRequired: true, needsSpecialApproval: true }, isPending: false, isError: false };
+    draw();
+    expect(screen.getByText("Two approvals are needed")).toBeInTheDocument();
+    expect(screen.getByText("First Ann Lee, then a special approval because the line has nothing left. The travel request is created after both.")).toBeInTheDocument();
+  });
+
+  it("does not work out the special approval itself: nothing left alone does not say two approvals", () => {
+    state.q = { data: { ...preview, approvalRequired: true, line: { ...preview.line!, leftUsd: -5 } }, isPending: false, isError: false };
+    draw();
+    expect(screen.queryByText("Two approvals are needed")).not.toBeInTheDocument();
+    expect(screen.getByText("Approval will be requested from Ann Lee")).toBeInTheDocument();
+  });
+
+  it("says approval is needed but no owner is set, in its own words", () => {
+    state.q = { data: { ...preview, approvalRequired: true, line: { ...preview.line!, holderEmails: [] } }, isPending: false, isError: false };
+    draw();
+    expect(screen.getByText("Approval is needed, but no owner is set on this line yet.")).toBeInTheDocument();
+  });
+
+  it("says approval is requested when the allocation is confirmed, for a tentative allocation, with no warning", () => {
     state.q = { data: { ...preview, approvalRequired: true }, isPending: false, isError: false };
     draw("2027-02-01", "add", false);
-    expect(screen.getByText("The budget is decided when the allocation is confirmed.")).toBeInTheDocument();
-    expect(screen.queryByText(/may not cover a typical trip/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/budget owner approves this trip first/)).not.toBeInTheDocument();
-  });
-
-  it("uses this country when the country is blank", () => {
-    state.q = { data: { ...preview, country: undefined }, isPending: false, isError: false };
-    draw();
-    expect(screen.getByText("Based on 14 past trips")).toBeInTheDocument();
-    expect(screen.getByText(/may not cover a typical trip to this country/)).toBeInTheDocument();
+    expect(screen.getByText("Approval is requested when the allocation is confirmed.")).toBeInTheDocument();
+    expect(screen.queryByText(/Approval will be requested/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/You can still add/)).not.toBeInTheDocument();
   });
 
   it("words the warning for a status change when asked to confirm", () => {
     state.q = { data: preview, isPending: false, isError: false };
     draw("2027-02-01", "confirm");
     expect(screen.getByText(/You can still confirm it.$/)).toBeInTheDocument();
-    expect(screen.queryByText(/add the allocation/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/You can still add/)).not.toBeInTheDocument();
   });
 
   const noLine = { ...preview, line: undefined, noLine: true, warning: false, goLive: { enforcing: true } };
@@ -156,7 +201,6 @@ describe("BudgetPreviewCard", () => {
     const blocked = drawNoLine();
     expect(screen.getByText("This allocation type has no budget line yet, so an allocation that needs travel cannot be added.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Inform Travel Team" })).toBeInTheDocument();
-    expect(screen.queryByRole("meter")).not.toBeInTheDocument();
     expect(blocked).toHaveBeenLastCalledWith(true);
   });
 
@@ -217,7 +261,7 @@ describe("BudgetPreviewCard", () => {
   });
 
   it("says no budget applies when the date is outside every year", () => {
-    state.q = { data: { inScope: false, approvalRequired: false, noLine: false, notActive: false, goLive: { enforcing: true }, warning: false, ratesPending: false }, isPending: false, isError: false };
+    state.q = { data: { inScope: false, approvalRequired: false, needsSpecialApproval: false, noLine: false, notActive: false, goLive: { enforcing: true }, warning: false, ratesPending: false }, isPending: false, isError: false };
     draw();
     expect(screen.getByText("No travel budget applies to trips starting on this date.")).toBeInTheDocument();
   });

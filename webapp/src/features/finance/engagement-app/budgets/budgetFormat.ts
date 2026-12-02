@@ -17,7 +17,7 @@
 // How the travel budget screens word money, percentages and where a suggestion came from.
 
 import type { AllocationTypeRule, BudgetLine, GoLive, ReadinessCheck } from "../api/budgetApi";
-import { fmtDate, money } from "../model/format";
+import { fmtDate, money, n0 } from "../model/format";
 import type { AllocationBudget } from "../api/engagementTypes";
 
 /** The Budget filter of the Travel Requests and Allocations lists: [value, label]. */
@@ -68,3 +68,9 @@ export function gapText(c: ReadinessCheck): string {
 
 /** Shown for an allocation type that has no travel budget line: the same sentence wherever it appears. */
 export const NO_LINE_NOTE = "This allocation type has no travel budget line yet. Allocations that need travel cannot be added until one is set.";
+
+/** Whole USD for the overview: "USD 645,000", and "-USD 3,100" when negative. */
+export const usdWhole = (amount: number): string => `${amount < 0 ? "-" : ""}USD ${n0(Math.abs(amount))}`;
+
+/** The trip is more than what is left on the line, or the line has nothing left. */
+export const isTight = (leftUsd: number, tripUsd?: number): boolean => leftUsd <= 0 || (tripUsd !== undefined && tripUsd > leftUsd);

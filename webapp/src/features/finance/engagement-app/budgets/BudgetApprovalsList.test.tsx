@@ -132,7 +132,7 @@ describe("BudgetApprovalsList, pending", () => {
     fireEvent.click(screen.getByRole("button", { name: "Approve" })); // the primary action sits on the row
     const dialog = screen.getByRole("dialog");
     for (const text of ["USD 10,000.00", "USD 6,000.00", "USD 3,000.00", "USD 1,500.00", "USD 1,950.00", "USD 2,800.00"]) expect(within(dialog).getByText(text)).toBeInTheDocument();
-    for (const label of ["Line Budget", "Spent", "Upcoming Trips", "Awaiting Approval", "Left", "This Trip, Typically"]) expect(within(dialog).getByText(label)).toBeInTheDocument();
+    for (const label of ["Line Budget", "Spent So Far", "Upcoming Trips", "Awaiting Approval", "Left", "This Trip, Typically"]) expect(within(dialog).getByText(label)).toBeInTheDocument();
     expect(within(dialog).queryByText(/nothing left/)).not.toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole("button", { name: "Approve" }));
     expect(state.decide.mock.calls[0][0]).toEqual({ item: expect.objectContaining({ allocationId: "1234" }), decision: "Approved", reason: undefined });

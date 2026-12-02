@@ -117,7 +117,7 @@ export default function DecideBudgetDialog({
               columns={3}
               facts={[
                 { label: "Line Budget", value: usd(b.lineBudgetUsd) },
-                { label: "Spent", value: usd(b.spentUsd) },
+                { label: "Spent So Far", value: usd(b.spentUsd) },
                 { label: "Upcoming Trips", value: usd(b.upcomingUsd) },
                 { label: "Awaiting Approval", value: usd(b.awaitingApprovalUsd) },
                 { label: "Left", value: usd(b.leftUsd) },

@@ -51,12 +51,12 @@ export function BudgetGuideLink({ docsUrl, label = "Budget guide" }: { readonly 
 }
 
 /** A quiet link that explains where the budget line comes from. Before budget approval starts, `startsOn` (a date) makes the steps say they begin then. `docsUrl` adds a link to the full guide. */
-export function HowLineIsChosen({ startsOn, docsUrl }: { readonly startsOn?: string; readonly docsUrl?: string }): JSX.Element {
+export function HowLineIsChosen({ startsOn, docsUrl, label = "How is the line chosen?" }: { readonly startsOn?: string; readonly docsUrl?: string; readonly label?: string }): JSX.Element {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   return (
     <>
       <Button size="small" variant="text" onClick={(e) => setAnchor(e.currentTarget)} aria-haspopup="dialog" sx={{ textTransform: "none", fontSize: 12.5, p: 0, minWidth: 0 }}>
-        How is the line chosen?
+        {label}
       </Button>
       <Popover open={Boolean(anchor)} anchorEl={anchor} onClose={() => setAnchor(null)} anchorOrigin={{ vertical: "bottom", horizontal: "left" }} slotProps={{ paper: { role: "dialog", "aria-label": "How the budget line is chosen", sx: { maxWidth: 380, p: 2 } } }}>
         <Typography sx={{ fontSize: 13, fontWeight: 600, mb: 0.5 }}>How the budget line is chosen</Typography>

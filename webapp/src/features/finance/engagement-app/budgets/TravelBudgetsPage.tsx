@@ -26,7 +26,7 @@ import EaPage from "../components/EaPage";
 import { Failed, ListCard } from "../components/ListCard";
 import { engagementPaths } from "../engagementPaths";
 import { BudgetGuideLink, HowLineIsChosen } from "./BudgetHelp";
-import BudgetSummaryTable from "./BudgetSummaryTable";
+import BudgetOverview from "./BudgetOverview";
 
 export function TravelBudgetsIndex(): JSX.Element {
   return <Navigate to={engagementPaths.budgets("overview")} replace />;
@@ -82,7 +82,7 @@ export default function TravelBudgetsPage(): JSX.Element {
         {summary.isError ? (
           <Failed what="the travel budgets" error={summary.error} onRetry={() => void summary.refetch()} retrying={summary.isFetching} />
         ) : (
-          <BudgetSummaryTable summary={summary.data} showAwaiting={!before} />
+          <BudgetOverview summary={summary.data} showAwaiting={!before} />
         )}
       </ListCard>
     </EaPage>

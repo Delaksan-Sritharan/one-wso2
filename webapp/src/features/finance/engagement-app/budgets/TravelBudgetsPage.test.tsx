@@ -24,7 +24,7 @@ vi.mock("../api/budgetApi", () => ({
   },
 }));
 vi.mock("../api/useEngagementUserInfo", () => ({ useEngagementAccess: () => ({ budgetAdmin: state.admin }) }));
-vi.mock("./BudgetSummaryTable", () => ({ default: ({ summary }: { summary?: unknown }) => <p>{summary ? "Summary table" : "Summary loading"}</p> }));
+vi.mock("./BudgetOverview", () => ({ default: ({ summary }: { summary?: unknown }) => <p>{summary ? "Summary table" : "Summary loading"}</p> }));
 vi.mock("./GoLive", () => ({
   GoLiveReadiness: () => <p>Readiness panel</p>,
   ServerGoLiveHint: () => <p>Go-live hint</p>,

@@ -19,24 +19,68 @@ import { Alert, Box, Skeleton, Typography } from "@wso2/oxygen-ui";
 import { useDebouncedValue } from "@hooks/useDebouncedValue";
 import { useBudgetPreview, type BudgetPreview } from "../api/budgetApi";
 import { useEngagementAccess } from "../api/useEngagementUserInfo";
-import { utcStamp } from "../dashboard/travelCosts/costFormat";
+import { usePeopleFaces } from "../api/usePeopleFaces";
 import { DelayedSkeleton } from "../components/EaSkeletons";
-import BudgetMeter, { BudgetLegend } from "./BudgetMeter";
+import { PersonAvatar } from "../components/PersonChip";
 import { HowLineIsChosen } from "./BudgetHelp";
 import { InformTravelTeam } from "./InformTravelTeam";
 import { fmtDate } from "../model/format";
-import { beforeGoLive, usd } from "./budgetFormat";
+import { beforeGoLive, isTight } from "./budgetFormat";
 import { GoLiveHint } from "./GoLive";
+import BudgetAnswer from "./BudgetAnswer";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const HELP = "How does this work?";
 
-const typicalBasis = (t: NonNullable<BudgetPreview["typicalCost"]>, country: string): string =>
-  t.basis === "country" ? `Based on ${t.sampleSize} past trips` : t.basis === "global" ? `Based on all countries, few past trips to ${country}` : "No past trips to compare";
+const nameList = (names: string[]): string => new Intl.ListFormat("en", { style: "long", type: "conjunction" }).format(names);
+
+/** Who has to approve, in words, with the owners' faces. Before budget approval starts nothing is asked, so it is not shown. */
+function Approval({ p, creates }: { p: BudgetPreview; creates: boolean }): JSX.Element | null {
+  const faceOf = usePeopleFaces();
+  const owners = (p.line?.holderEmails ?? []).map((e) => ({ email: e, ...faceOf(e) }));
+  const names = nameList(owners.map((o) => o.fullName ?? o.email));
+  let title: string;
+  let note: string;
+  if (!creates) {
+    title = "Approval is requested when the allocation is confirmed.";
+    note = "";
+  } else if (!p.approvalRequired) {
+    title = "No approval is needed.";
+    note = "The travel request is created when you add the allocation.";
+  } else if (p.needsSpecialApproval) {
+    title = "Two approvals are needed";
+    note = `First ${owners.length > 0 ? names : "the budget owner"}, then a special approval because the line has nothing left. The travel request is created after both.`;
+  } else if (owners.length === 0) {
+    title = "Approval is needed, but no owner is set on this line yet.";
+    note = "The travel request is created once the budget is approved.";
+  } else {
+    title = `Approval will be requested from ${names}`;
+    note = "The travel request is created once the budget is approved.";
+  }
+  const faces = creates && p.approvalRequired ? owners.slice(0, 3) : [];
+  return (
+    <Box sx={{ borderTop: 1, borderColor: "divider", pt: 1.75, display: "flex", alignItems: "flex-start", gap: 1.25 }}>
+      {faces.length > 0 ? (
+        <Box sx={{ display: "flex", flexShrink: 0, pt: 0.25 }}>
+          {faces.map((o, i) => (
+            <Box key={o.email} sx={{ ml: i === 0 ? 0 : -0.75, display: "flex" }}>
+              <PersonAvatar name={o.fullName ?? o.email} photo={o.photo} size={24} />
+            </Box>
+          ))}
+        </Box>
+      ) : null}
+      <Box sx={{ minWidth: 0 }}>
+        <Typography sx={{ fontSize: 14, fontWeight: 500 }}>{title}</Typography>
+        {note ? <Typography sx={{ fontSize: 12.5, color: "text.secondary", mt: 0.25 }}>{note}</Typography> : null}
+      </Box>
+    </Box>
+  );
+}
 
 /**
- * The travel budget under "Travel Required?": the line that comes from the allocation type, what it has left and a typical trip cost. Nothing here can be
- * changed, because the allocation type decides the line. `creates` is whether saving now creates a travel request (a confirmed allocation), which is when the
- * budget is decided.
+ * The travel budget under "Travel Required?": the answer first (what is left and what this trip does to it), one bar, the figures, and who approves. The
+ * line comes from the allocation type and cannot be changed here. `creates` is whether saving now creates a travel request (a confirmed allocation), which is
+ * when the budget is decided.
  */
 export default function BudgetPreviewCard({
   engagementId,
@@ -74,11 +118,17 @@ export default function BudgetPreviewCard({
     onBlockedChange?.(blocked);
     return () => onBlockedChange?.(false);
   }, [blocked, onBlockedChange]);
+  const used = Boolean(data?.line && data.line.leftUsd <= 0 && !data.noLine && !data.notActive && data.inScope);
   return (
-    <Box sx={{ gridColumn: "1 / -1", minWidth: 0, maxWidth: "100%", boxSizing: "border-box", overflowWrap: "anywhere", border: 1, borderColor: "divider", borderRadius: 1.5, p: 2 }}>
-      <Typography component="h3" sx={{ fontSize: 14, fontWeight: 600, mb: 1.25 }}>
-        Travel Budget
-      </Typography>
+    <Box sx={{ gridColumn: "1 / -1", minWidth: 0, maxWidth: "100%", boxSizing: "border-box", overflowWrap: "anywhere", border: 1, borderColor: used ? "error.main" : "divider", borderRadius: 2, p: 2.5 }}>
+      <Box sx={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "baseline", columnGap: 2, mb: 1.5 }}>
+        <Typography component="h3" sx={{ fontSize: 16, fontWeight: 600 }}>
+          Travel Budget
+        </Typography>
+        {data?.inScope && !data.notActive && data.line ? (
+          <Typography sx={{ fontSize: 13, color: "text.secondary" }}>{data.line.name}</Typography>
+        ) : null}
+      </Box>
       {!ok(startDate, endDate) ? (
         <Typography variant="body2" color="text.secondary">
           Choose valid dates to see the travel budget.
@@ -104,28 +154,20 @@ export default function BudgetPreviewCard({
       ) : (
         <>
           <GoLiveHint goLive={data.goLive} />
-          <Body p={data} asOf={preview.dataUpdatedAt} still={still} creates={creates} engagementId={engagementId} allocationTypeId={allocationTypeId} />
+          <Body p={data} still={still} creates={creates} engagementId={engagementId} allocationTypeId={allocationTypeId} />
         </>
       )}
     </Box>
   );
 }
 
-function Body({ p, asOf, still, creates, engagementId, allocationTypeId }: { p: BudgetPreview; asOf?: number; still: string; creates: boolean; engagementId: string; allocationTypeId?: string }): JSX.Element {
+function Body({ p, still, creates, engagementId, allocationTypeId }: { p: BudgetPreview; still: string; creates: boolean; engagementId: string; allocationTypeId?: string }): JSX.Element {
   const docsUrl = useEngagementAccess().budgetsInfo?.docsUrl;
   // Before go-live the figures are information only: nothing is held and no owner is asked.
   const before = beforeGoLive(p.goLive);
-  const typical = p.typicalCost;
-  const country = p.country || "this country";
+  const startsOn = before ? fmtDate(p.goLive.effectiveFrom) : undefined;
+  const help = <HowLineIsChosen docsUrl={docsUrl} startsOn={startsOn} label={HELP} />;
   const fig = p.line;
-  const tripUsd = typical?.usd;
-  const short = fig !== undefined && tripUsd !== undefined && tripUsd > fig.leftUsd;
-  const headline = fig
-    ? fig.leftUsd >= 0
-      ? `${usd(fig.leftUsd)} left of ${usd(fig.budgetUsd)}`
-      : `${usd(-fig.leftUsd)} over ${usd(fig.budgetUsd)}`
-    : undefined;
-  const basis = typical ? typicalBasis(typical, country) : undefined;
   if (p.noLine || !fig)
     return (
       <Box sx={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 1.5 }}>
@@ -142,26 +184,19 @@ function Body({ p, asOf, still, creates, engagementId, allocationTypeId }: { p: 
             {allocationTypeId ? <InformTravelTeam allocationTypeId={allocationTypeId} engagementId={engagementId} /> : null}
           </>
         )}
-        <Box><HowLineIsChosen docsUrl={docsUrl} startsOn={before ? fmtDate(p.goLive.effectiveFrom) : undefined} /></Box>
+        <Box>{help}</Box>
       </Box>
     );
+  const trip = p.typicalCost?.usd;
+  const tight = isTight(fig.leftUsd, trip);
   return (
-    <Box sx={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 1.5 }}>
-      <Box sx={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "baseline", columnGap: 2 }}>
-        <Typography variant="body2" sx={{ fontWeight: 600 }}>{fig.name}</Typography>
-        <Typography variant="body2" sx={{ fontVariantNumeric: "tabular-nums" }}>{headline ?? ""}</Typography>
-        <Typography variant="caption" color="text.secondary" sx={{ flexBasis: "100%" }}>From the allocation type</Typography>
+    <Box sx={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 2 }}>
+      <BudgetAnswer budgetUsd={fig.budgetUsd} spentUsd={fig.spentUsd} upcomingUsd={fig.committedUsd} leftUsd={fig.leftUsd} tripUsd={trip} />
+      {before ? null : <Approval p={p} creates={creates} />}
+      <Box sx={{ fontSize: 12, color: "text.secondary", display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", columnGap: 2 }}>
+        <span>{creates && tight ? `Trip cost is an estimate from past trips. ${still}` : "Trip cost is an estimate from past trips."}</span>
+        {help}
       </Box>
-      <BudgetMeter label={fig.name} budget={fig.budgetUsd} spent={fig.spentUsd} committed={fig.committedUsd} trip={tripUsd} />
-      <BudgetLegend spent={fig.spentUsd} committed={fig.committedUsd} trip={tripUsd} caption={basis} />
-      {asOf ? <Typography sx={{ fontSize: 11.5, color: "text.secondary" }}>As of {utcStamp(new Date(asOf).toISOString())}</Typography> : null}
-      <Box><HowLineIsChosen docsUrl={docsUrl} startsOn={before ? fmtDate(p.goLive.effectiveFrom) : undefined} /></Box>
-      {!creates ? (
-        <Alert severity="info">The budget is decided when the allocation is confirmed.</Alert>
-      ) : p.approvalRequired && !before ? (
-        <Alert severity="info">The budget owner approves this trip first. The travel request is created after that.</Alert>
-      ) : null}
-      {creates && short ? <Alert severity="warning">{`This line may not cover a typical trip to ${country}. ${still}`}</Alert> : null}
     </Box>
   );
 }

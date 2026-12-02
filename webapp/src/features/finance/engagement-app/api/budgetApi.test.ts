@@ -57,7 +57,7 @@ describe("approval", () => {
 
 describe("mappers", () => {
   it("maps a preview and treats a missing source as none", () => {
-    expect(budgetPreview({ inScope: false })).toEqual({ inScope: false, approvalRequired: false, noLine: false, notActive: false, goLive: { effectiveFrom: undefined, enforcing: false }, warning: false, ratesPending: false, country: undefined, line: undefined, typicalCost: undefined });
+    expect(budgetPreview({ inScope: false })).toEqual({ inScope: false, approvalRequired: false, needsSpecialApproval: false, noLine: false, notActive: false, goLive: { effectiveFrom: undefined, enforcing: false }, warning: false, ratesPending: false, country: undefined, line: undefined, typicalCost: undefined });
     const p = budgetPreview({
       inScope: true,
       country: "Germany",
@@ -69,6 +69,11 @@ describe("mappers", () => {
     expect(p.line?.leftUsd).toBe(45649.9);
     expect(p.line?.committedUsd).toBe(8000);
     expect(p.approvalRequired).toBe(true);
+    expect(p.line?.holderEmails).toEqual([]);
+    expect(p.needsSpecialApproval).toBe(false);
+    const q = budgetPreview({ inScope: true, needsSpecialApproval: true, line: { lineId: 7, name: "X", budgetUsd: 1, spentUsd: 1, upcomingUsd: 0, leftUsd: -1, usedPercent: 200, holderEmails: ["a@example.com"] } });
+    expect(q.needsSpecialApproval).toBe(true);
+    expect(q.line?.holderEmails).toEqual(["a@example.com"]);
     expect(p.typicalCost).toEqual({ usd: undefined, basis: "none", sampleSize: 0 });
   });
 

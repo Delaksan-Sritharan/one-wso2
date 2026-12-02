@@ -14,25 +14,9 @@
 // specific language governing permissions and limitations
 // under the License.
 
-export type MeterStatus = "neutral" | "warning" | "error";
-
-/** Neutral below 80% used, warning from 80%, error above 100%. */
-export const meterStatus = (usedPercent: number): MeterStatus => (usedPercent > 100 ? "error" : usedPercent >= 80 ? "warning" : "neutral");
-
-// Spent is blue, upcoming trips green and this trip amber, three hues checked for colour-blind separation and contrast in both modes. Red is kept for the over part. The amber is deeper than the warning alert's yellow.
+// Spent so far is blue, upcoming trips green and this trip amber, three hues checked for colour-blind separation and contrast in both modes. Red is kept for the over part. The amber is deeper than the warning alert's yellow.
 export const SERIES = {
   spent: { light: "#2a78d6", dark: "#3987e5" },
   committed: { light: "#0b7a5a", dark: "#1f9a74" },
   trip: { light: "#d97706", dark: "#d97706" },
 } as const;
-export type Part = keyof typeof SERIES;
-/** The widths of the segments as a share of the budget, clipped so they never pass 100%, with the amount over. */
-export function meterShares(budget: number, spent: number, committed: number, trip = 0): { spent: number; committed: number; trip: number; over: number; used: number } {
-  const total = spent + committed + trip;
-  const over = Math.max(0, total - budget);
-  if (budget <= 0) return { spent: 0, committed: 0, trip: 0, over, used: total > 0 ? 100 : 0 };
-  const s = Math.min(100, (Math.max(0, spent) / budget) * 100);
-  const c = Math.min(100 - s, (Math.max(0, committed) / budget) * 100);
-  const t = Math.min(100 - s - c, (Math.max(0, trip) / budget) * 100);
-  return { spent: s, committed: c, trip: t, over, used: (total / budget) * 100 };
-}
