@@ -41,6 +41,9 @@ export default function AllocationStatusDialog({ allocation, onClose }: { alloca
   const a = allocation;
   const typeId = useAllocationTypeOf(a.engagement.typeId, a.engagement.allocationType)?.id;
   const [blocked, setBlocked] = useState(false);
+  // After a rejected travel budget the allocation cannot go back to Confirmed: adding the person again is what asks for a new approval.
+  const budgetRejected = budgetsEnforcing && a.budget?.state === "Rejected";
+  const choices = nextAllocationStatuses(a.status).filter((s) => !(budgetRejected && (s === "Confirmed" || s === "Confirmed - Visa Pending")));
   const trip = budgetStep && status !== "" && statusCreatesTrip(a, status);
   return (
     <EaDialog
@@ -92,7 +95,7 @@ export default function AllocationStatusDialog({ allocation, onClose }: { alloca
           helperText={statusError}
           onChange={(e) => setStatus(e.target.value as AllocationStatus)}
         >
-          {nextAllocationStatuses(a.status).map((s) => (
+          {choices.map((s) => (
             <MenuItem key={s} value={s}>
               {s}
             </MenuItem>

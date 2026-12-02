@@ -15,12 +15,12 @@
 // under the License.
 import { describe, expect, it, vi } from "vitest";
 
-const state = vi.hoisted(() => ({ mutate: vi.fn() }));
+const state = vi.hoisted(() => ({ mutate: vi.fn(), enforcing: true }));
 vi.mock("../api/useEngagementMutations", () => ({
   useSetAllocationStatus: () => ({ mutate: state.mutate, isPending: false }),
 }));
 vi.mock("../api/useEngagementUserInfo", () => ({
-  useEngagementAccess: () => ({ budgetStep: true }),
+  useEngagementAccess: () => ({ budgetStep: true, budgetsEnforcing: state.enforcing }),
 }));
 vi.mock("@context/notifications/NotificationsContext", () => ({
   useNotifications: () => ({ showSuccess: vi.fn() }),
@@ -64,5 +64,29 @@ describe("AllocationStatusDialog travel budget", () => {
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/add the allocation/)).not.toBeInTheDocument();
+  });
+});
+
+describe("AllocationStatusDialog after a rejected travel budget", () => {
+  const options = (a: Allocation) => {
+    render(<AllocationStatusDialog allocation={a} onClose={vi.fn()} />);
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: /Allocation Status/ }));
+    return within(screen.getByRole("listbox")).getAllByRole("option").map((o) => o.textContent);
+  };
+  const rejected = { ...allocation, status: "Rejected - Other", budget: { state: "Rejected", message: "" } } as unknown as Allocation;
+
+  it("does not offer Confirmed or Confirmed - Visa Pending, and keeps the others", () => {
+    expect(options(rejected)).toEqual(["Clearance In Progress", "Allocation Cancelled"]);
+  });
+
+  it("offers them as before when the budget was not rejected", () => {
+    state.enforcing = true;
+    expect(options({ ...rejected, budget: undefined } as unknown as Allocation)).toEqual(["Clearance In Progress", "Confirmed", "Confirmed - Visa Pending", "Allocation Cancelled"]);
+  });
+
+  it("offers them before budget approval starts, when no budget state shows", () => {
+    state.enforcing = false;
+    expect(options(rejected)).toContain("Confirmed");
+    state.enforcing = true;
   });
 });
