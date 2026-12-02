@@ -274,6 +274,8 @@ export default function BudgetOverview({ summary, showAwaiting = true }: { reado
   const [query, setQuery] = useState("");
   // Groups and lines the person has flipped from their starting state.
   const [flipped, setFlipped] = useState<ReadonlySet<string>>(new Set());
+  // A new search or filter starts the groups afresh, so a group the person toggled earlier does not stay shut over a match.
+  const resetGroups = () => setFlipped((s) => new Set([...s].filter((k) => !k.startsWith("g:"))));
   const flip = (key: string) => setFlipped((s) => (s.has(key) ? new Set([...s].filter((k) => k !== key)) : new Set(s).add(key)));
   if (!summary)
     return (
@@ -306,14 +308,14 @@ export default function BudgetOverview({ summary, showAwaiting = true }: { reado
         <>
           <Box sx={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 1.5, mb: 1.5 }}>
             <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }} role="group" aria-label="Show">
-              <Button size="small" variant={nearOnly ? "outlined" : "contained"} aria-pressed={!nearOnly} onClick={() => setNearOnly(false)} sx={{ borderRadius: 99 }}>
+              <Button size="small" variant={nearOnly ? "outlined" : "contained"} aria-pressed={!nearOnly} onClick={() => { setNearOnly(false); resetGroups(); }} sx={{ borderRadius: 99 }}>
                 All lines
               </Button>
-              <Button size="small" variant={nearOnly ? "contained" : "outlined"} aria-pressed={nearOnly} onClick={() => setNearOnly(true)} sx={{ borderRadius: 99 }}>
+              <Button size="small" variant={nearOnly ? "contained" : "outlined"} aria-pressed={nearOnly} onClick={() => { setNearOnly(true); resetGroups(); }} sx={{ borderRadius: 99 }}>
                 {`Near or over budget (${near.length})`}
               </Button>
             </Box>
-            <TextField size="small" placeholder="Search budget lines" value={query} onChange={(e) => setQuery(e.target.value)} slotProps={{ htmlInput: { "aria-label": "Search budget lines" } }} sx={{ width: { xs: "100%", sm: 240 } }} />
+            <TextField size="small" placeholder="Search budget lines" value={query} onChange={(e) => { setQuery(e.target.value); resetGroups(); }} slotProps={{ htmlInput: { "aria-label": "Search budget lines" } }} sx={{ width: { xs: "100%", sm: 240 } }} />
           </Box>
           {matching.length === 0 ? (
             <Empty title="No Budget Lines Match" body="Change the search or the filter to see more." />
@@ -337,13 +339,13 @@ export default function BudgetOverview({ summary, showAwaiting = true }: { reado
           <Typography variant="caption" component="p" color="text.secondary" sx={{ mt: 1, mb: 0 }}>
             Click a line to see its details.
           </Typography>
-          {summary.unassigned.spentUsd > 0 ? (
-            <Typography variant="caption" component="p" color="text.secondary" sx={{ mt: 0.5, mb: 0 }}>
-              {`${usdWhole(summary.unassigned.spentUsd)} of spend has no budget line.`}
-            </Typography>
-          ) : null}
         </>
       )}
+      {summary.unassigned.spentUsd > 0 ? (
+        <Typography variant="caption" component="p" color="text.secondary" sx={{ mt: 0.5, mb: 0 }}>
+          {`${usdWhole(summary.unassigned.spentUsd)} of spend has no budget line.`}
+        </Typography>
+      ) : null}
     </>
   );
 }

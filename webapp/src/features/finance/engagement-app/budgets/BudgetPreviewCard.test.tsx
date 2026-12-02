@@ -183,6 +183,42 @@ describe("BudgetPreviewCard", () => {
     expect(screen.queryByText(/You can still add/)).not.toBeInTheDocument();
   });
 
+  it("for a tentative allocation that needs no approval, says no approval is needed and when the request is created", () => {
+    state.q = { data: preview, isPending: false, isError: false };
+    draw("2027-02-01", "add", false);
+    expect(screen.getByText("No approval is needed.")).toBeInTheDocument();
+    expect(screen.getByText("The travel request is created when you confirm the allocation.")).toBeInTheDocument();
+    expect(screen.queryByText(/Approval is requested when/)).not.toBeInTheDocument();
+  });
+
+  it("words the no-approval note and the missing line for confirming, not adding", () => {
+    state.q = { data: preview, isPending: false, isError: false };
+    const { unmount } = draw("2027-02-01", "confirm");
+    expect(screen.getByText("The travel request is created when you confirm the allocation.")).toBeInTheDocument();
+    unmount();
+    state.q = { data: { ...preview, line: undefined, noLine: true, warning: false }, isPending: false, isError: false };
+    draw("2027-02-01", "confirm");
+    expect(screen.getByText("This allocation type has no budget line yet, so this allocation cannot be confirmed until one is set.")).toBeInTheDocument();
+    expect(screen.queryByText(/cannot be added/)).not.toBeInTheDocument();
+  });
+
+  it("holds the save while the budget is still being read, saying it is checking, and releases it when it fails", () => {
+    const blocked = vi.fn();
+    state.q = { data: undefined, isPending: true, isFetching: true, isError: false };
+    const { rerender } = render(<BudgetPreviewCard engagementId="1" travellerEmail="a@example.com" startDate="2027-02-01" endDate="2027-02-05" onBlockedChange={blocked} />);
+    expect(blocked).toHaveBeenLastCalledWith(true, true);
+    state.q = { data: undefined, isPending: false, isFetching: false, isError: true };
+    rerender(<BudgetPreviewCard engagementId="1" travellerEmail="a@example.com" startDate="2027-02-01" endDate="2027-02-05" onBlockedChange={blocked} />);
+    expect(blocked).toHaveBeenLastCalledWith(false, false);
+  });
+
+  it("does not hold a tentative allocation while the budget is read", () => {
+    const blocked = vi.fn();
+    state.q = { data: undefined, isPending: true, isFetching: true, isError: false };
+    render(<BudgetPreviewCard engagementId="1" travellerEmail="a@example.com" startDate="2027-02-01" endDate="2027-02-05" creates={false} onBlockedChange={blocked} />);
+    expect(blocked).not.toHaveBeenCalledWith(true, true);
+  });
+
   it("words the warning for a status change when asked to confirm", () => {
     state.q = { data: preview, isPending: false, isError: false };
     draw("2027-02-01", "confirm");
@@ -201,7 +237,7 @@ describe("BudgetPreviewCard", () => {
     const blocked = drawNoLine();
     expect(screen.getByText("This allocation type has no budget line yet, so an allocation that needs travel cannot be added.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Inform Travel Team" })).toBeInTheDocument();
-    expect(blocked).toHaveBeenLastCalledWith(true);
+    expect(blocked).toHaveBeenLastCalledWith(true, false);
   });
 
   it("calls the request once with the type and engagement, shows it busy, and confirms when sent", () => {

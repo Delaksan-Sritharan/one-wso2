@@ -120,6 +120,14 @@ describe("TravelCell details", () => {
     expect(dialog).not.toHaveTextContent(/another budget line|change the budget line/i);
   });
 
+  it("does not credit a person when only the date is known, and shows the person alone when there is no date", () => {
+    expect(open("Rejected", { decidedAt: "2027-01-10T08:00:00Z" })).toHaveTextContent("Decided on 10 Jan 2027");
+  });
+
+  it("shows only the person when the date is unknown", () => {
+    expect(open("Rejected", { decidedBy: "Mei Tan" })).toHaveTextContent("Decided by Mei Tan");
+  });
+
   it("names the special approver when the special approval rejected it, and shows no reason or decider when there are none", () => {
     const dialog = open("Rejected", { stage: "special" });
     expect(dialog).toHaveTextContent("Unfortunately, the special approver has not approved the travel budget for this allocation.");

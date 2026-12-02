@@ -93,6 +93,22 @@ describe("BudgetOverview", () => {
     expect(screen.queryByText("L1")).not.toBeInTheDocument();
   });
 
+  it("keeps a group open over a match after it was opened by hand and the list is then searched", () => {
+    const lines2 = [idle(1, "Zero A"), idle(2, "Zero B")];
+    render(<BudgetOverview summary={summary({ lines: lines2 })} />);
+    open(/Zero B/);
+    expect(screen.getByText("L2")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Search budget lines"), { target: { value: "l2" } });
+    expect(screen.getByRole("button", { name: /Zero B/ })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("L2")).toBeInTheDocument();
+  });
+
+  it("shows spend with no budget line even when there are no lines at all", () => {
+    render(<BudgetOverview summary={summary({ lines: [], unassigned: { spentUsd: 900, tripsWithoutLine: 1, noTripSpendUsd: 0 } })} />);
+    expect(screen.getByText("No Budget Lines Yet")).toBeInTheDocument();
+    expect(screen.getByText("USD 900 of spend has no budget line.")).toBeInTheDocument();
+  });
+
   it("opens the first group when nothing is used anywhere, and opens matches when searching", () => {
     const lines2 = [idle(1, "Zero A"), idle(2, "Zero B")];
     const { unmount } = render(<BudgetOverview summary={summary({ lines: lines2 })} />);

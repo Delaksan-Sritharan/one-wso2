@@ -45,7 +45,7 @@ function story(b: Held): ReactNode {
 /** The full story of an allocation's budget state: the sentence, the reason and next steps for a rejection. */
 export default function BudgetDetailsDialog({ allocation: a, budget: b, onClose }: { readonly allocation: Allocation; readonly budget: Held; readonly onClose: () => void }): JSX.Element {
   const rejected = b.state === "Rejected";
-  const who = [b.decidedBy, b.decidedAt ? fmtDate(b.decidedAt) : undefined].filter(Boolean);
+  const decision = [b.decidedBy ? `Decided by ${b.decidedBy}` : undefined, b.decidedAt ? `${b.decidedBy ? "on" : "Decided on"} ${fmtDate(b.decidedAt)}` : undefined].filter(Boolean).join(" ");
   return (
     <EaDialog title={TITLE} subtitle={`${a.consultant.name || a.consultant.email}, ${fmtDate(a.start)} to ${fmtDate(a.end)}`} onClose={onClose}>
       <Box sx={{ display: "grid", gap: 2 }}>
@@ -60,7 +60,7 @@ export default function BudgetDetailsDialog({ allocation: a, budget: b, onClose 
             {b.reason}
           </Box>
         ) : null}
-        {rejected && who.length > 0 ? <Typography sx={{ fontSize: 12.5, color: "text.secondary" }}>{`Decided by ${who.join(" on ")}`}</Typography> : null}
+        {rejected && decision ? <Typography sx={{ fontSize: 12.5, color: "text.secondary" }}>{decision}</Typography> : null}
         {rejected ? (
           <Box>
             <Typography component="h3" sx={{ fontSize: 13.5, fontWeight: 600, mb: 0.5 }}>

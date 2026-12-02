@@ -56,4 +56,14 @@ describe("AllocationTypeLine on the engagement form", () => {
     rerender(<AllocationTypeLine type={type(null)} />);
     expect(container).toBeEmptyDOMElement();
   });
+
+  it("starts afresh for another allocation type: the first type's success message does not carry over", () => {
+    state.inform.mockImplementation((_v: unknown, o: { onSuccess: (r: unknown) => void }) => o.onSuccess({ sent: true }));
+    const { rerender } = render(<AllocationTypeLine type={type(null)} />);
+    fireEvent.click(screen.getByRole("button", { name: "Inform Travel Team" }));
+    expect(screen.getByText("The Travel Team has been informed. You are copied on the email.")).toBeInTheDocument();
+    rerender(<AllocationTypeLine type={{ ...type(null), id: "13", name: "Delivery" }} />);
+    expect(screen.queryByText("The Travel Team has been informed. You are copied on the email.")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Inform Travel Team" })).toBeInTheDocument();
+  });
 });

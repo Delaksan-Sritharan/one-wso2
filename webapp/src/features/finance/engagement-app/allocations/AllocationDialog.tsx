@@ -16,6 +16,7 @@
 
 import { useState, type JSX } from "react";
 import { Alert, Box, Checkbox, FormControlLabel, MenuItem, TextField, Typography } from "@wso2/oxygen-ui";
+import { useBudgetHold } from "../budgets/useBudgetHold";
 import { useNotifications } from "@context/notifications/NotificationsContext";
 import { defaultOverlapsOf } from "../api/engagementHttp";
 import type { AllocationStatus, Engagement, Person, TimelineItem } from "../api/engagementTypes";
@@ -69,8 +70,8 @@ export default function AllocationDialog({
   const { budgetStep, budgetsEnforcing } = useEngagementAccess();
   const trip = willCreateTrip(f, cust);
   const typeId = useAllocationTypeOf(e.typeId, e.allocationType)?.id;
-  // True while the Budget card says the allocation cannot be added because its type has no budget line.
-  const [blocked, setBlocked] = useState(false);
+  // True while the Travel Budget card says the allocation cannot be added yet: its type has no budget line, or the budget is still being checked.
+  const { blocked, note, onBlockedChange } = useBudgetHold();
   const create = useCreateAllocation();
   const idem = useIdempotencyKey();
   // Default allocations the backend would trim or split: asked once, then resent with the go-ahead.
@@ -109,7 +110,7 @@ export default function AllocationDialog({
       onClose={onClose}
       confirmLabel={trim.length ? "Add Anyway" : "Add Allocation"}
       confirmDisabled={blocked || Boolean(orderError)}
-      extraActions={blocked ? <Typography variant="caption" color="text.secondary">A budget line is needed first.</Typography> : undefined}
+      extraActions={note ? <Typography variant="caption" color="text.secondary">{note}</Typography> : undefined}
       onConfirm={() => {
         const problem = validateAllocation(f, { engStart: e.start, engEnd: e.end, needsStatus });
         if (problem) return setError(problem);
@@ -188,7 +189,7 @@ export default function AllocationDialog({
         </TextField>
         {!needsStatus ? <span /> : null}
         {budgetStep && f.travel === "Yes" ? (
-          <BudgetPreviewCard engagementId={e.id} travellerEmail={consultant.email} startDate={f.start} endDate={f.end} creates={trip} allocationTypeId={typeId} onBlockedChange={setBlocked} />
+          <BudgetPreviewCard engagementId={e.id} travellerEmail={consultant.email} startDate={f.start} endDate={f.end} creates={trip} allocationTypeId={typeId} onBlockedChange={onBlockedChange} />
         ) : null}
         <TextField
           size="small"

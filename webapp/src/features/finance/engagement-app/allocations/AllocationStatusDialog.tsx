@@ -16,6 +16,7 @@
 
 import { useState, type JSX } from "react";
 import { Box, MenuItem, Stack, TextField, Typography } from "@wso2/oxygen-ui";
+import { useBudgetHold } from "../budgets/useBudgetHold";
 import { useNotifications } from "@context/notifications/NotificationsContext";
 import type { Allocation, AllocationStatus } from "../api/engagementTypes";
 import { useSetAllocationStatus } from "../api/useEngagementMutations";
@@ -40,7 +41,7 @@ export default function AllocationStatusDialog({ allocation, onClose }: { alloca
   const { budgetStep, budgetsEnforcing } = useEngagementAccess();
   const a = allocation;
   const typeId = useAllocationTypeOf(a.engagement.typeId, a.engagement.allocationType)?.id;
-  const [blocked, setBlocked] = useState(false);
+  const { blocked, note, onBlockedChange } = useBudgetHold();
   // After a rejected travel budget the allocation cannot go back towards Confirmed: adding the person again is what asks for a new approval. Only cancelling is left.
   const budgetRejected = budgetsEnforcing && a.budget?.state === "Rejected";
   const choices = nextAllocationStatuses(a.status).filter((s) => !budgetRejected || s === "Allocation Cancelled");
@@ -51,7 +52,7 @@ export default function AllocationStatusDialog({ allocation, onClose }: { alloca
       subtitle={`${a.id} is ${a.status}`}
       confirmLabel="Update Status"
       confirmDisabled={blocked}
-      extraActions={blocked ? <Typography variant="caption" color="text.secondary">A budget line is needed first.</Typography> : undefined}
+      extraActions={note ? <Typography variant="caption" color="text.secondary">{note}</Typography> : undefined}
       busy={save.isPending}
       error={error}
       onClose={onClose}
@@ -103,7 +104,7 @@ export default function AllocationStatusDialog({ allocation, onClose }: { alloca
         </TextField>
         {trip ? (
           <Box sx={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)" }}>
-            <BudgetPreviewCard engagementId={a.engagement.id} travellerEmail={a.consultant.email} startDate={a.start} endDate={a.end} action="confirm" allocationTypeId={typeId} onBlockedChange={setBlocked} />
+            <BudgetPreviewCard engagementId={a.engagement.id} travellerEmail={a.consultant.email} startDate={a.start} endDate={a.end} action="confirm" allocationTypeId={typeId} onBlockedChange={onBlockedChange} />
           </Box>
         ) : null}
         <TextField

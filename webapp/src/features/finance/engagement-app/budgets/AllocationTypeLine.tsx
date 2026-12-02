@@ -39,7 +39,7 @@ export default function AllocationTypeLine({ type }: { readonly type?: Allocatio
       <Typography variant="caption" color="text.secondary">
         {NO_LINE_NOTE}
       </Typography>
-      <InformTravelTeam allocationTypeId={type.id} />
+      <InformTravelTeam key={type.id} allocationTypeId={type.id} />
     </Box>
   );
 }

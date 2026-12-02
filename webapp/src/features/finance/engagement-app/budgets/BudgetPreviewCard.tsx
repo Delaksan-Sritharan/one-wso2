@@ -35,18 +35,18 @@ const HELP = "How does this work?";
 const nameList = (names: string[]): string => new Intl.ListFormat("en", { style: "long", type: "conjunction" }).format(names);
 
 /** Who has to approve, in words, with the owners' faces. Before budget approval starts nothing is asked, so it is not shown. */
-function Approval({ p, creates }: { p: BudgetPreview; creates: boolean }): JSX.Element | null {
+function Approval({ p, creates, action }: { p: BudgetPreview; creates: boolean; action: "add" | "confirm" }): JSX.Element | null {
   const faceOf = usePeopleFaces();
   const owners = (p.line?.holderEmails ?? []).map((e) => ({ email: e, ...faceOf(e) }));
   const names = nameList(owners.map((o) => o.fullName ?? o.email));
   let title: string;
   let note: string;
-  if (!creates) {
+  if (!creates && p.approvalRequired) {
     title = "Approval is requested when the allocation is confirmed.";
     note = "";
   } else if (!p.approvalRequired) {
     title = "No approval is needed.";
-    note = "The travel request is created when you add the allocation.";
+    note = `The travel request is created when you ${creates && action === "add" ? "add" : "confirm"} the allocation.`;
   } else if (p.needsSpecialApproval) {
     title = "Two approvals are needed";
     note = `First ${owners.length > 0 ? names : "the budget owner"}, then a special approval because the line has nothing left. The travel request is created after both.`;
@@ -103,7 +103,7 @@ export default function BudgetPreviewCard({
   /** The allocation type, so the Travel Team can be told when it has no budget line. */
   readonly allocationTypeId?: string;
   /** Called with true while the card says the allocation cannot be added because the type has no budget line. */
-  readonly onBlockedChange?: (blocked: boolean) => void;
+  readonly onBlockedChange?: (blocked: boolean, checking?: boolean) => void;
 }): JSX.Element {
   const still = action === "confirm" ? "You can still confirm it." : "You can still add the allocation.";
   const dates = useDebouncedValue(`${startDate}|${endDate}`, 300);
@@ -113,11 +113,14 @@ export default function BudgetPreviewCard({
   const data = preview.data;
   const settling = dates !== `${startDate}|${endDate}`;
   // Once budget approval has started, an allocation that needs travel cannot be added while its type has no line.
-  const blocked = Boolean(data && data.inScope && !data.notActive && data.noLine && !beforeGoLive(data.goLive) && creates);
+  const noLine = Boolean(data && data.inScope && !data.notActive && data.noLine && !beforeGoLive(data.goLive) && creates);
+  // While the budget is still being read (or the dates just changed), the save waits too: the answer decides whether it may go ahead.
+  const checking = creates && ok(start, end) && !preview.isError && (settling || (!data && Boolean(preview.isFetching)));
+  const blocked = noLine || checking;
   useEffect(() => {
-    onBlockedChange?.(blocked);
+    onBlockedChange?.(blocked, checking && !noLine);
     return () => onBlockedChange?.(false);
-  }, [blocked, onBlockedChange]);
+  }, [blocked, checking, noLine, onBlockedChange]);
   const used = Boolean(data?.line && data.line.leftUsd <= 0 && !data.noLine && !data.notActive && data.inScope);
   return (
     <Box sx={{ gridColumn: "1 / -1", minWidth: 0, maxWidth: "100%", boxSizing: "border-box", overflowWrap: "anywhere", border: 1, borderColor: used ? "error.main" : "divider", borderRadius: 2, p: 2.5 }}>
@@ -154,14 +157,14 @@ export default function BudgetPreviewCard({
       ) : (
         <>
           <GoLiveHint goLive={data.goLive} />
-          <Body p={data} still={still} creates={creates} engagementId={engagementId} allocationTypeId={allocationTypeId} />
+          <Body p={data} still={still} creates={creates} action={action} engagementId={engagementId} allocationTypeId={allocationTypeId} />
         </>
       )}
     </Box>
   );
 }
 
-function Body({ p, still, creates, engagementId, allocationTypeId }: { p: BudgetPreview; still: string; creates: boolean; engagementId: string; allocationTypeId?: string }): JSX.Element {
+function Body({ p, still, creates, action, engagementId, allocationTypeId }: { p: BudgetPreview; still: string; creates: boolean; action: "add" | "confirm"; engagementId: string; allocationTypeId?: string }): JSX.Element {
   const docsUrl = useEngagementAccess().budgetsInfo?.docsUrl;
   // Before go-live the figures are information only: nothing is held and no owner is asked.
   const before = beforeGoLive(p.goLive);
@@ -173,7 +176,7 @@ function Body({ p, still, creates, engagementId, allocationTypeId }: { p: Budget
       <Box sx={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 1.5 }}>
         {before ? (
           <Alert severity="info">The allocation type has no budget line yet. Set one before budget approval starts.</Alert>
-        ) : creates ? (
+        ) : creates && action === "add" ? (
           <>
             <Alert severity="warning">This allocation type has no budget line yet, so an allocation that needs travel cannot be added.</Alert>
             {allocationTypeId ? <InformTravelTeam allocationTypeId={allocationTypeId} engagementId={engagementId} /> : null}
@@ -192,7 +195,7 @@ function Body({ p, still, creates, engagementId, allocationTypeId }: { p: Budget
   return (
     <Box sx={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 2 }}>
       <BudgetAnswer budgetUsd={fig.budgetUsd} spentUsd={fig.spentUsd} upcomingUsd={fig.committedUsd} leftUsd={fig.leftUsd} tripUsd={trip} />
-      {before ? null : <Approval p={p} creates={creates} />}
+      {before ? null : <Approval p={p} creates={creates} action={action} />}
       <Box sx={{ fontSize: 12, color: "text.secondary", display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", columnGap: 2 }}>
         <span>{creates && tight ? `Trip cost is an estimate from past trips. ${still}` : "Trip cost is an estimate from past trips."}</span>
         {help}
