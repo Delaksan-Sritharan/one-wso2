@@ -305,7 +305,7 @@ export interface AllocationBudget {
   /** The budget year of the decision. */
   readonly year?: number;
   /** Which stage rejected it, who decided and when, when the answer carries them. */
-  readonly stage?: "OWNER" | "LEADERSHIP";
+  readonly stage?: "owner" | "special";
   readonly decidedBy?: string;
   readonly decidedAt?: string;
 }

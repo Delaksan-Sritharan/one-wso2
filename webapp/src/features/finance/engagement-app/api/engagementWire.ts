@@ -449,7 +449,7 @@ export interface WAllocationBudget {
   /** The rejection's reason, for people who may see it. */
   reason?: string | null;
   /** Optional: which stage decided a rejection, who decided and when. */
-  stage?: "OWNER" | "LEADERSHIP" | null;
+  stage?: "owner" | "special" | null;
   decidedBy?: string | null;
   decidedAt?: string | null;
 }

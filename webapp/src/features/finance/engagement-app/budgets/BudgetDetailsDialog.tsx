@@ -14,18 +14,11 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useState, type JSX, type ReactNode } from "react";
-import { Box, Button, Typography } from "@wso2/oxygen-ui";
+import type { JSX, ReactNode } from "react";
+import { Box, Typography } from "@wso2/oxygen-ui";
 import type { Allocation } from "../api/engagementTypes";
-import { useEngagementAccess } from "../api/useEngagementUserInfo";
 import EaDialog from "../components/EaDialog";
 import { fmtDate } from "../model/format";
-import SetAnotherLineDialog from "./SetAnotherLineDialog";
-
-/** The last step after a rejection, kept on its own so a direct "Request Again" button can replace it later. */
-function AskAgainStep(): JSX.Element {
-  return <li>If the trip is still needed, cancel this allocation and add the person again. That starts a new request for approval, with the same dates or different ones.</li>;
-}
 
 type Held = NonNullable<Allocation["budget"]>;
 
@@ -45,14 +38,12 @@ function story(b: Held): ReactNode {
     case "Preparing":
       return "The travel request is being prepared.";
     case "Rejected":
-      return `Unfortunately, ${b.stage === "LEADERSHIP" ? "the special approver" : "the budget owner"} has not approved the travel budget for this allocation.`;
+      return `Unfortunately, ${b.stage === "special" ? "the special approver" : "the budget owner"} has not approved the travel budget for this allocation.`;
   }
 }
 
-/** The full story of an allocation's budget state: the sentence, the reason and next steps for a rejection, and the admin action when it is allowed. */
+/** The full story of an allocation's budget state: the sentence, the reason and next steps for a rejection. */
 export default function BudgetDetailsDialog({ allocation: a, budget: b, onClose }: { readonly allocation: Allocation; readonly budget: Held; readonly onClose: () => void }): JSX.Element {
-  const { budgetAdmin } = useEngagementAccess();
-  const [picking, setPicking] = useState(false);
   const rejected = b.state === "Rejected";
   const who = [b.decidedBy, b.decidedAt ? fmtDate(b.decidedAt) : undefined].filter(Boolean);
   return (
@@ -77,25 +68,12 @@ export default function BudgetDetailsDialog({ allocation: a, budget: b, onClose 
             </Typography>
             <Box component="ul" sx={{ m: 0, pl: 2.5, fontSize: 13.5, "& li": { mb: 0.5 } }}>
               <li>No travel request has been created for this allocation.</li>
-              <li>{`Talk to ${b.decidedBy || "the budget owner"} about the reason.`}</li>
-              <AskAgainStep />
+              {b.decidedBy ? <li>{`Talk to ${b.decidedBy} about the reason.`}</li> : null}
+              <li>If the trip is still needed, add the person to the engagement again. That starts a new request for approval.</li>
             </Box>
           </Box>
         ) : null}
-        {rejected && budgetAdmin ? (
-          <Box>
-            <Button size="small" variant="outlined" onClick={() => setPicking(true)}>
-              Set Another Budget Line
-            </Button>
-          </Box>
-        ) : null}
       </Box>
-      {picking ? (
-        <SetAnotherLineDialog
-          target={{ allocationId: a.id, label: `${a.id}, ${a.consultant.name || a.consultant.email}`, rejected: b.line, year: b.year }}
-          onClose={() => setPicking(false)}
-        />
-      ) : null}
     </EaDialog>
   );
 }

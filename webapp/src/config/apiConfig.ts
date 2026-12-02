@@ -2544,7 +2544,6 @@ export const engagementServiceUrls = {
   budgetRules: ea("/budgets/allocation-type-rules"),
   budgetApprovals: (params: EngagementQueryParams): string => ea("/budgets/approvals", params),
   allocationBudgetApproval: (allocationId: string): string => ea(`/budgets/allocations/${encodeSegment(allocationId)}/approval`),
-  allocationBudgetLine: (allocationId: string): string => ea(`/budgets/allocations/${encodeSegment(allocationId)}/line`),
   budgetReadiness: ea("/budgets/readiness"),
   budgetLeadershipApprovers: ea("/budgets/leadership-approvers"),
 } as const;

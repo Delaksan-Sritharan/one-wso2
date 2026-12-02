@@ -18,7 +18,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const access = vi.hoisted(() => ({ budgetAdmin: false, budgetsEnforcing: true }));
 vi.mock("../api/useEngagementUserInfo", () => ({ useEngagementAccess: () => access }));
-vi.mock("../budgets/SetAnotherLineDialog", () => ({ default: ({ target }: { target: { allocationId?: string } }) => <div>Pick another line for {target.allocationId}</div> }));
 
 import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
@@ -51,7 +50,7 @@ const draw = (a: Allocation) =>
     </MemoryRouter>,
   );
 
-const CHANGE = /Set Another Budget Line|Choose Another Budget Line|^Change$|Choose Budget Line/;
+const CHANGE = /Set Another Budget Line|Choose Another Budget Line|^Change$|Choose Budget Line|Another Line/;
 
 beforeEach(() => {
   access.budgetAdmin = false;
@@ -115,14 +114,17 @@ describe("TravelCell details", () => {
     expect(dialog).toHaveTextContent("What you can do");
     expect(dialog).toHaveTextContent("No travel request has been created for this allocation.");
     expect(dialog).toHaveTextContent("Talk to Mei Tan about the reason.");
-    expect(dialog).toHaveTextContent("If the trip is still needed, cancel this allocation and add the person again. That starts a new request for approval, with the same dates or different ones.");
+    expect(dialog).toHaveTextContent("If the trip is still needed, add the person to the engagement again. That starts a new request for approval.");
+    const points = [...dialog.querySelectorAll("li")].map((li) => li.textContent);
+    expect(points).toEqual(["No travel request has been created for this allocation.", "Talk to Mei Tan about the reason.", "If the trip is still needed, add the person to the engagement again. That starts a new request for approval."]);
     expect(dialog).not.toHaveTextContent(/another budget line|change the budget line/i);
   });
 
   it("names the special approver when the special approval rejected it, and shows no reason or decider when there are none", () => {
-    const dialog = open("Rejected", { stage: "LEADERSHIP" });
+    const dialog = open("Rejected", { stage: "special" });
     expect(dialog).toHaveTextContent("Unfortunately, the special approver has not approved the travel budget for this allocation.");
-    expect(dialog).toHaveTextContent("Talk to the budget owner about the reason.");
+    expect([...dialog.querySelectorAll("li")]).toHaveLength(2);
+    expect(dialog).not.toHaveTextContent("Talk to");
     expect(dialog.querySelector("blockquote")).toBeNull();
     expect(dialog).not.toHaveTextContent("Decided by");
   });
@@ -194,27 +196,13 @@ describe("TravelCell inside a clickable row", () => {
 });
 
 describe("TravelCell line change", () => {
-  it.each(["NoLine", "PendingApproval", "PendingLeadership", "Rejected"] as const)("offers nobody but a super admin of both apps a way to change the line, in %s", (state) => {
+  it.each(["NoLine", "PendingApproval", "PendingLeadership", "Rejected", "Preparing"] as const)("offers nobody, administrators included, a way to move the allocation to another line, in %s", (state) => {
+    access.budgetAdmin = true;
     draw(alloc({ travelRequest: undefined, budget: held(state) }));
     expect(screen.queryByRole("button", { name: CHANGE })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Details" }));
     expect(screen.queryByRole("button", { name: CHANGE })).not.toBeInTheDocument();
-  });
-
-  it("offers an admin Set Another Budget Line only on a Rejected allocation, inside the details", () => {
-    access.budgetAdmin = true;
-    for (const state of ["NoLine", "PendingApproval", "PendingLeadership"] as const) {
-      const { unmount } = draw(alloc({ travelRequest: undefined, budget: held(state) }));
-      expect(screen.queryByRole("button", { name: CHANGE })).not.toBeInTheDocument();
-      fireEvent.click(screen.getByRole("button", { name: "Details" }));
-      expect(screen.queryByRole("button", { name: CHANGE })).not.toBeInTheDocument();
-      unmount();
-    }
-    draw(alloc({ travelRequest: undefined, budget: held("Rejected") }));
-    expect(screen.queryByRole("button", { name: CHANGE })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Details" }));
-    fireEvent.click(screen.getByRole("button", { name: "Set Another Budget Line" }));
-    expect(screen.getByText("Pick another line for A1")).toBeInTheDocument();
+    expect(screen.getByRole("dialog")).not.toHaveTextContent(/another (budget )?line/i);
   });
 
   it("offers nothing on an allocation with a trip, whoever looks", () => {

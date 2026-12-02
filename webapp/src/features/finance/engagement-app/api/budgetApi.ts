@@ -533,14 +533,6 @@ export const useSaveLeadershipApprovers = () =>
     () => BUDGETS,
   );
 
-/** Sets another budget line on a Rejected allocation. Only a super admin of both apps may, and only while it is Rejected. */
-export const useSetAllocationBudgetLine = () =>
-  useEngagementMutation(
-    ({ allocationId, budgetLineId }: { allocationId: string; budgetLineId: number }, token) => authedPut<unknown>(urls.allocationBudgetLine(allocationId), token, { budgetLineId }),
-    () => ALLOCATION_AFFECTS,
-    true,
-  );
-
 /** What a decision led to, from the server's answer: Approved (the trip is created), PendingLeadership (leadership decides next) or Rejected. */
 export type ApprovalOutcome = "Approved" | "PendingLeadership" | "Rejected";
 
