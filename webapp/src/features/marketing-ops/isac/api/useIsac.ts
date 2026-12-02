@@ -220,7 +220,8 @@ export function useIsacAskApi() {
         if (done) break;
         handle(decoder.decode(value, { stream: true }));
       }
-      handle(decoder.decode());
+      // The last frame may arrive without its closing blank line.
+      handle(decoder.decode() + "\n\n");
       // A connection closed cleanly mid-answer (a gateway timeout, a restart) is
       // still a failure: without done or error the answer is cut short.
       if (!finished) throw new Error("The connection to ISAC dropped before the answer finished.");

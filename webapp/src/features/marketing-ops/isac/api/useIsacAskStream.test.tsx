@@ -62,6 +62,15 @@ describe("the Ask AI stream", () => {
     expect(events.map((e) => e.type)).toEqual(["token", "done"]);
   });
 
+  it("reads a last frame that has no closing blank line", async () => {
+    const { done, events } = await run(['data: {"type":"token","text":"Hi"}\n\n', 'data: {"type":"done","session_id":9}']);
+    await expect(done).resolves.toBeUndefined();
+    expect(events).toEqual([
+      { type: "token", text: "Hi" },
+      { type: "done", session_id: 9 },
+    ]);
+  });
+
   it("treats a server error event as a proper end", async () => {
     const { done } = await run(['data: {"type":"error","message":"Model unavailable"}\n\n']);
     await expect(done).resolves.toBeUndefined();
