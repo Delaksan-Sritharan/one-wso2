@@ -149,6 +149,8 @@ function Ask() {
           await api.deleteThread(t.id);
         } catch (e) {
           setOpenError(`Couldn't delete the conversation. ${isacErrorMessage(e)}`);
+          refreshThreads();
+          return;
         }
         if (t.id === sessionId) newChat();
         refreshThreads();

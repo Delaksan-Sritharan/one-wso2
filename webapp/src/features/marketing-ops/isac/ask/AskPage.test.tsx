@@ -176,6 +176,22 @@ describe("ISAC Ask AI", () => {
     expect(screen.getByRole("textbox", { name: "Ask ISAC" })).toBeInTheDocument();
   });
 
+  it("keeps the open conversation and says so when deleting it fails", async () => {
+    m.threads = { sessions: [{ id: 4, title: "Banks in Europe", turns: 1, updated_at: null }], retention_days: 30 };
+    m.openThread.mockResolvedValueOnce({
+      id: 4,
+      turns: [{ id: "t", prompt: "Banks in Europe", answer: "Twelve banks.", rating: null, steps: [] }],
+    });
+    m.deleteThread.mockRejectedValueOnce(new HttpError("/ask/sessions/4", 500, JSON.stringify({ detail: "Database unavailable" })));
+    renderPage();
+    await userEvent.click(screen.getAllByText("Banks in Europe")[0]);
+    await screen.findByText("Twelve banks.");
+    await userEvent.click(screen.getAllByRole("button", { name: "Delete Banks in Europe" })[0]);
+    await userEvent.click(screen.getByRole("button", { name: "Delete" }));
+    expect(await screen.findByText("Couldn't delete the conversation. Database unavailable")).toBeInTheDocument();
+    expect(screen.getByText("Twelve banks.")).toBeInTheDocument();
+  });
+
   it("reopens a saved conversation and asks before deleting one", async () => {
     m.threads = { sessions: [{ id: 4, title: "Banks in Europe", turns: 1, updated_at: null }], retention_days: 30 };
     m.openThread.mockResolvedValueOnce({
