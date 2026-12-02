@@ -37,7 +37,7 @@ import { saveBlob } from "../../events/lib/download";
 import { useIsacAskApi } from "../api/useIsac";
 import { isacErrorMessage } from "../lib/isacError";
 import { httpUrl } from "../lib/leadFormat";
-import { type CellType, type LinkValue, columnsFor, kindLabel, toCsv, withPageLinks } from "./askColumns";
+import { type CellType, type LinkValue, blockKind, columnsFor, kindLabel, toCsv, withPageLinks } from "./askColumns";
 import type { RowsBlock } from "./askTypes";
 
 // A big account can hold thousands of people; the CSV always has them all.
@@ -77,7 +77,7 @@ export default function ResultsTable({ block }: { block: RowsBlock }) {
     setExportError(null);
     try {
       const r = await api.resolve(block.tool, block.input ?? {});
-      download(fileName(block, true), r.items, block.kind);
+      download(fileName(block, true), r.items, blockKind(block));
     } catch (e) {
       setExportError(`Export failed. ${isacErrorMessage(e)}`);
     } finally {
@@ -104,7 +104,7 @@ export default function ResultsTable({ block }: { block: RowsBlock }) {
               {exporting ? "Exporting…" : `Download all ${Math.min(total, RESOLVE_CAP).toLocaleString()}`}
             </Button>
           )}
-          <Button size="small" startIcon={<Download size={14} />} onClick={() => download(fileName(block), block.items, block.kind)}>
+          <Button size="small" startIcon={<Download size={14} />} onClick={() => download(fileName(block), block.items, blockKind(block))}>
             Download CSV
           </Button>
         </Box>

@@ -15,7 +15,7 @@
 // under the License.
 
 import { describe, expect, it } from "vitest";
-import { columnsFor, companyUrl, leadUrl, toCsv } from "./askColumns";
+import { blockKind, columnsFor, companyUrl, leadUrl, toCsv, withPageLinks } from "./askColumns";
 
 describe("columnsFor", () => {
   it("uses the backend's columns when it sends them", () => {
@@ -53,6 +53,17 @@ describe("page links", () => {
     expect(leadUrl({ source: "isac", id: 7 })).toBe("/marketing-ops/isac/leads/7");
     expect(leadUrl({ source: "apollo", id: 7 })).toBeNull();
     expect(companyUrl({ source: "apollo", company_id: 3 })).toBeNull();
+  });
+});
+
+describe("CSV page links", () => {
+  it("reads a search with no kind the way the table does, so an account id never becomes a lead link", () => {
+    const block = { tool: "search_accounts", items: [{ source: "isac", id: 7, name: "Acme" }] };
+    expect(blockKind(block)).toBe("accounts");
+    expect(withPageLinks(block.items, blockKind(block))[0]).not.toHaveProperty("lead_url");
+    expect(withPageLinks([{ source: "isac", id: 7 }], "people")[0]).toMatchObject({
+      lead_url: expect.stringMatching(/\/marketing-ops\/isac\/leads\/7$/),
+    });
   });
 });
 
