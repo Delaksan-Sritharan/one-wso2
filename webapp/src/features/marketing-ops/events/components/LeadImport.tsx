@@ -96,6 +96,9 @@ export default function LeadImport() {
   const [submissionId, setSubmissionId] = useState<string | null>(null);
   /** Bumped when step 2 rewrites the rows, so step 3 loads them again. */
   const [rowsVersion, setRowsVersion] = useState(0);
+  /** The submission's rows are saved. Step 3 opens only then: opened while the first
+   *  save is still running, it would load the submission without its rows. */
+  const [rowsSaved, setRowsSaved] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   /** The current read. A create or save started for an earlier read may still finish
    *  after a new file was read; its callbacks are ignored. */
@@ -119,8 +122,10 @@ export default function LeadImport() {
   // The file and lead type step 2 was built from are still the chosen ones.
   const sameRead = Boolean(opened && opened.file === file && opened.status === status);
   // Map columns is reachable only for the file and lead type it was read from: after
-  // choosing another file, the step bar must not reopen the old one's mapping.
-  const reached: Step = created ? 2 : sameRead ? 1 : 0;
+  // choosing another file, the step bar must not reopen the old one's mapping. Nor with
+  // the event details no longer filled in: the mapping creates the submission from them.
+  // It is kept as it was, and opens again once they are corrected.
+  const reached: Step = created && rowsSaved ? 2 : sameRead && missing.length === 0 ? 1 : 0;
   // The read this render's mapping callbacks belong to (see currentRead).
   const thisRead = readCount;
 
@@ -134,6 +139,7 @@ export default function LeadImport() {
     setError(null);
     setOpened(null);
     setSubmissionId(null);
+    setRowsSaved(false);
     setStep(0);
     // A create still running for the old file must not land on the fresh start.
     currentRead.current = -1;
@@ -442,6 +448,7 @@ export default function LeadImport() {
             onNext={(replaced) => {
               if (thisRead !== currentRead.current) return;
               if (replaced) setRowsVersion((n) => n + 1);
+              setRowsSaved(true);
               setStep(2);
             }}
           />

@@ -326,6 +326,8 @@ describe("Lead import", { timeout: 20000 }, () => {
     await waitFor(() => expect(stat("Columns mapped")).toBe("3 of 4"));
     fireEvent.click(screen.getByRole("button", { name: "Create submission" }));
     expect(await screen.findByText(/Network down\./)).toBeTruthy();
+    // The submission exists, but without its rows step 3 stays closed.
+    expect(screen.queryByRole("button", { name: /Fix & review/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Create submission" }));
     await screen.findByText("Workspace for sub-1", {}, { timeout: 5000 });
     expect(createSubmission).toHaveBeenCalledTimes(1);
@@ -338,6 +340,17 @@ describe("Lead import", { timeout: 20000 }, () => {
     expect(screen.getByRole("button", { name: /Map columns/ })).toBeTruthy();
     chooseFile(view.container, "Other.xlsx");
     expect(screen.queryByRole("button", { name: /Map columns/ })).toBeNull();
+  });
+
+  it("closes the mapping while the event details are incomplete, and keeps it", async () => {
+    await openFile();
+    await waitFor(() => expect(stat("Columns mapped")).toBe("3 of 4"));
+    fireEvent.click(screen.getByRole("button", { name: /Set up/ }));
+    fireEvent.change(screen.getByLabelText("Event date"), { target: { value: "" } });
+    expect(screen.queryByRole("button", { name: /Map columns/ })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Event date"), { target: { value: "2026-10-22" } });
+    fireEvent.click(screen.getByRole("button", { name: /Map columns/ }));
+    expect(stat("Columns mapped")).toBe("3 of 4");
   });
 
   it("a failed download keeps the mapping and retries the download, not the suggestion", async () => {
