@@ -55,6 +55,8 @@ import type {
   IsacPreview,
   IsacSyncRun,
 } from "./isacTypes";
+import type { AskEvent, StoredThread, ThreadList } from "../ask/askTypes";
+import { readSseFrames } from "../ask/askStream";
 
 const ROOT = ["isac"] as const;
 const LEADS = [...ROOT, "leads"] as const;
@@ -72,6 +74,7 @@ const KEY = {
   dashboard: [...ROOT, "dashboard"] as const,
   trends: [...ROOT, "trends"] as const,
   follows: (sub: string | undefined) => [...ROOT, "follows", sub] as const,
+  askThreads: (sub: string | undefined) => [...ROOT, "ask", "threads", sub] as const,
   regionMap: [...ROOT, "countries", "region-map"] as const,
   subdivisions: [...ROOT, "countries", "subdivisions"] as const,
 };
@@ -149,6 +152,69 @@ export function useIsacFollows() {
     retry: httpRetry,
   });
   return foldIdentityError(query, state, retry);
+}
+
+// ---- Ask AI ----------------------------------------------------------------
+
+export function useIsacAskThreads() {
+  const { getAccessToken, ready } = useBase();
+  const { state, retry } = useAsgardeoSub();
+  const sub = state.status === "ready" ? state.sub : undefined;
+  const query = useQuery<ThreadList>({
+    queryKey: KEY.askThreads(sub),
+    enabled: ready && Boolean(sub),
+    queryFn: async () => authedGet<ThreadList>(urls.askSessions, await getAccessToken()),
+    retry: httpRetry,
+  });
+  return foldIdentityError(query, state, retry);
+}
+
+export function useRefreshIsacAskThreads() {
+  const qc = useQueryClient();
+  return () => void qc.invalidateQueries({ queryKey: [...ROOT, "ask", "threads"] });
+}
+
+export function useIsacAskApi() {
+  const { getAccessToken } = useBase();
+  return {
+    openThread: async (id: number) => authedGet<StoredThread>(urls.askSession(id), await getAccessToken()),
+    deleteThread: async (id: number) => {
+      const url = urls.askSession(id);
+      const res = await fetchWithReauth(url, { method: "DELETE" }, await getAccessToken());
+      if (!res.ok && res.status !== 404) throw new HttpError(url, res.status, await res.text().catch(() => ""));
+    },
+    rate: async (sessionId: number, turnId: string, rating: number | null) =>
+      authedPost<unknown>(urls.askRating(sessionId, turnId), await getAccessToken(), { rating }),
+    resolve: async (tool: string, input: Record<string, unknown>, cap?: number) =>
+      required(
+        await authedPost<{ total: number; items: Record<string, unknown>[]; truncated?: boolean }>(
+          urls.askResolve,
+          await getAccessToken(),
+          { tool, input, ...(cap ? { cap } : {}) },
+        ),
+        "results",
+      ),
+    // POST /ask and read its server-sent events until the stream ends. Never
+    // replayed on a 401 (fetchWithReauth), so a question is never asked twice.
+    stream: async (body: { prompt: string; session_id: number | null }, onEvent: (e: AskEvent) => void) => {
+      const res = await fetchWithReauth(
+        urls.ask,
+        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
+        await getAccessToken(),
+      );
+      if (!res.ok || !res.body) throw new HttpError(urls.ask, res.status, await res.text().catch(() => ""));
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const { events, rest } = readSseFrames(buffer + decoder.decode(value, { stream: true }));
+        buffer = rest;
+        events.forEach(onEvent);
+      }
+    },
+  };
 }
 
 // ---- leads -----------------------------------------------------------------

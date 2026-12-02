@@ -1644,6 +1644,14 @@ export const isacServiceUrls = {
     isacQuery("/lead-enrichment/preview", new URLSearchParams({ lead_id: String(leadId) })),
   // POST {lead_id, selections: [{field, value, source}]} — writes the chosen values.
   leadApply: `${isacBackendUrl}/lead-enrichment/apply`,
+  // Ask AI. POST /ask streams server-sent events; the session endpoints hold the
+  // conversations; /ask/resolve re-runs a search's saved filters.
+  ask: `${isacBackendUrl}/ask`,
+  askSessions: `${isacBackendUrl}/ask/sessions`,
+  askSession: (id: number) => `${isacBackendUrl}/ask/sessions/${id}`,
+  askRating: (sessionId: number, turnId: string) =>
+    `${isacBackendUrl}/ask/sessions/${sessionId}/turns/${encodeURIComponent(turnId)}/rating`,
+  askResolve: `${isacBackendUrl}/ask/resolve`,
   dashboard: `${isacBackendUrl}/dashboard`,
   trends: `${isacBackendUrl}/trends/overview`,
   myFollows: `${isacBackendUrl}/users/me/follows`,
