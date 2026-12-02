@@ -17,7 +17,6 @@
 import { useMemo, useState } from "react";
 import { useRedrawAt } from "../hooks/useRedrawAt";
 import {
-  Avatar,
   Box,
   Button,
   Card,
@@ -53,6 +52,7 @@ import { deadlinePassedEverywhereAt, isDeadlinePassed } from "../util/parDeadlin
 import { formatShortDate, formatShortDateTime } from "../util/parDate";
 import { shareOpensAfter } from "../util/parDepartments";
 import ParCycleDatesDialog from "./ParCycleDatesDialog";
+import ParPersonAvatar from "./ParPersonAvatar";
 import ParStatusChip from "./ParStatusChip";
 import ParCompletionKpiTile from "./ParCompletionKpiTile";
 import ParSyncEmployeeDialog from "./ParSyncEmployeeDialog";
@@ -310,11 +310,12 @@ export default function ParLeadTeamRoster({
               width: "fit-content",
             }}
           >
-            <Avatar
+            <ParPersonAvatar
               src={thumbnailByEmail.get(params.row.parEmployeeEmail) || undefined}
-              slotProps={{ img: { referrerPolicy: "no-referrer" } }}
               sx={{ mr: 1.5, height: "2.2rem", width: "2.2rem" }}
-            />
+            >
+              {params.row.parEmployeeName.charAt(0).toUpperCase()}
+            </ParPersonAvatar>
             <Box
               sx={{
                 display: "flex",

@@ -15,10 +15,11 @@
 // under the License.
 
 import { useMemo } from "react";
-import { Avatar, Chip, Dialog, DialogContent, DialogTitle, Divider, IconButton, Stack, Typography } from "@wso2/oxygen-ui";
+import { Chip, Dialog, DialogContent, DialogTitle, Divider, IconButton, Stack, Typography } from "@wso2/oxygen-ui";
 import { XIcon } from "@wso2/oxygen-ui-icons-react";
 import { useLeaveEmployees } from "@features/leave/api/useLeaveData";
 import ParEmployeeHistoryView from "./ParEmployeeHistoryView";
+import ParPersonAvatar from "./ParPersonAvatar";
 
 // par-app's Review.tsx: "PAR HISTORY" opens EmployeeHistoryCard in a real
 // modal (CustomModal). This wraps the shared content (ParEmployeeHistoryView)
@@ -53,7 +54,9 @@ export default function ParLeadHistoryModal({
           <Chip
             label={employeeName}
             avatar={
-              <Avatar src={thumbnailByEmail.get(employeeEmail)} slotProps={{ img: { referrerPolicy: "no-referrer" } }} />
+              <ParPersonAvatar src={thumbnailByEmail.get(employeeEmail)}>
+                {employeeName.charAt(0).toUpperCase()}
+              </ParPersonAvatar>
             }
           />
         </Stack>

@@ -16,7 +16,6 @@
 
 import { useState } from "react";
 import {
-  Avatar,
   Box,
   Breadcrumbs,
   Button,
@@ -40,6 +39,7 @@ import ParLead360ReviewsTab from "./ParLead360ReviewsTab";
 import ParLeadF2fPanel from "./ParLeadF2fPanel";
 import ParLeadHistoryModal from "./ParLeadHistoryModal";
 import ParUpdateStatusPanel from "./ParUpdateStatusPanel";
+import ParPersonAvatar from "./ParPersonAvatar";
 import type { ParCycle } from "../api/types";
 
 // par-app's Review.tsx. In admin mode (isAdminAuditViewOn), source shows
@@ -103,7 +103,7 @@ export default function ParLeadReviewTabs({
             )}
             <Chip
               label={employeeName}
-              avatar={<Avatar src={thumbnail} slotProps={{ img: { referrerPolicy: "no-referrer" } }} />}
+              avatar={<ParPersonAvatar src={thumbnail}>{employeeName.charAt(0).toUpperCase()}</ParPersonAvatar>}
             />
           </Stack>
         </Breadcrumbs>

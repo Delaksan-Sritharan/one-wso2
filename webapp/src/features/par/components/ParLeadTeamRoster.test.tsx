@@ -37,7 +37,9 @@ vi.mock("../api/useLeadership360", () => ({
   useLeadership360Surveys: () => ({ data: undefined }),
   useLeadership360Results: () => ({ data: undefined }),
 }));
-vi.mock("@features/leave/api/useLeaveData", () => ({ useLeaveEmployees: () => ({ data: [] }) }));
+vi.mock("@features/leave/api/useLeaveData", () => ({
+  useLeaveEmployees: () => ({ data: [{ workEmail: "maya@example.com", employeeThumbnail: "https://photos.test/maya.jpg" }] }),
+}));
 vi.mock("@features/my/api/useMeProfile", () => ({
   useMeProfile: () => ({ data: { userInfo: { workEmail: "lead@example.com" } } }),
 }));
@@ -135,6 +137,19 @@ describe("ParLeadTeamRoster", () => {
       ["sam@example.com", true],
     ]);
     expect(refreshAfterRatingUpdates).toHaveBeenCalledWith(["maya@example.com", "sam@example.com"]);
+  });
+
+  it("shows each member's initial, with their photo over it once it has loaded", () => {
+    render(<ParLeadTeamRoster cycle={cycle} teams={[PLATFORM, FIELD_OPS]} onOpenReview={() => {}} />);
+    const photo = row("Maya Fernando").querySelector("img")!;
+    expect(within(row("Maya Fernando")).getByText("M")).toBeInTheDocument();
+    expect(photo).toHaveAttribute("src", "https://photos.test/maya.jpg");
+    expect(photo).toHaveStyle({ opacity: "0" });
+    fireEvent.load(photo);
+    expect(photo).toHaveStyle({ opacity: "1" });
+    // No photo: the initial alone.
+    expect(within(row("Leo Tanaka")).getByText("L")).toBeInTheDocument();
+    expect(row("Leo Tanaka").querySelector("img")).toBeNull();
   });
 
   it("names the team and has no Team column for a lead with one team", () => {

@@ -17,7 +17,6 @@
 import { useMemo, useState } from "react";
 import {
   Alert,
-  Avatar,
   Box,
   Breadcrumbs,
   Card,
@@ -48,6 +47,7 @@ import { calculateCycleActiveStep } from "../util/parCycleActiveStep";
 import ParCycleDatesDialog from "../components/ParCycleDatesDialog";
 import ParStatusChip from "../components/ParStatusChip";
 import ParLeadReviewTabs from "../components/ParLeadReviewTabs";
+import ParPersonAvatar from "../components/ParPersonAvatar";
 import type { ParChainReport } from "../api/types";
 
 interface BreadcrumbEntry {
@@ -145,11 +145,12 @@ export default function ParLeadReportChainTab() {
             }}
             sx={{ cursor: "pointer", display: "flex", alignItems: "center", width: "fit-content" }}
           >
-            <Avatar
+            <ParPersonAvatar
               src={thumbnailByEmail.get(params.row.parEmployeeEmail) || undefined}
-              slotProps={{ img: { referrerPolicy: "no-referrer" } }}
               sx={{ mr: 1.5, height: "2.2rem", width: "2.2rem" }}
-            />
+            >
+              {params.row.parEmployeeName.charAt(0).toUpperCase()}
+            </ParPersonAvatar>
             <Box sx={{ display: "flex", flexDirection: "column", justifyContent: "center" }}>
               <Typography variant="body2" sx={{ fontSize: 13, fontWeight: 600 }}>
                 {params.row.parEmployeeName}

@@ -25,7 +25,9 @@ vi.mock("@features/leave/api/useLeaveData", () => ({
   useLeaveEmployees: (enabled = true) => {
     enabledSeen.leave.push(enabled);
     return {
-      data: enabled ? [{ workEmail: "ada@wso2.com", firstName: "Ada", lastName: "Lovelace" }] : undefined,
+      data: enabled
+        ? [{ workEmail: "ada@wso2.com", firstName: "Ada", lastName: "Lovelace", employeeThumbnail: "https://photos.test/ada.jpg" }]
+        : undefined,
       isLoading: false,
     };
   },
@@ -81,5 +83,13 @@ describe("ParSyncEmployeeDialog", () => {
     const options = openOptions();
     expect(options).toHaveLength(1);
     expect(options[0]).toContain("ada@wso2.com");
+  });
+
+  it("shows each person's initial, with their photo over it once it has loaded", () => {
+    render(<ParSyncEmployeeDialog open onClose={() => {}} cycle={cycle} />);
+    openOptions();
+    const avatar = within(screen.getByRole("listbox")).getByRole("option").querySelector(".MuiAvatar-root")!;
+    expect(avatar).toHaveTextContent(/^A$/);
+    expect(avatar.querySelector("img")).toHaveAttribute("src", "https://photos.test/ada.jpg");
   });
 });

@@ -19,7 +19,6 @@ import {
   Accordion,
   AccordionDetails,
   AccordionSummary,
-  Avatar,
   Box,
   Button,
   Card,
@@ -60,6 +59,7 @@ import { ParCommentView, ParLead360SummaryView } from "../components/ParContent"
 import ParHistoryReviewSection from "../components/ParHistoryReviewSection";
 import ParLeadHistoryPar2Record from "../components/ParLeadHistoryPar2Record";
 import ParStatusChip from "../components/ParStatusChip";
+import ParPersonAvatar, { ParPersonPhoto } from "../components/ParPersonAvatar";
 import type { ParEmployee } from "../api/types";
 import type { ParLegacyHistoryByEmail, ParRatingByEmail } from "../api/useLeadHistory";
 
@@ -157,11 +157,12 @@ function AllEmployeesTable({
               >
                 <ListingTable.Cell>
                   <Box display="flex" alignItems="center" gap={1.5}>
-                    <Avatar
+                    <ParPersonAvatar
                       src={thumbnailByEmail.get(employee.workEmail) || undefined}
-                      alt={employee.employeeName}
                       sx={{ height: "2rem", width: "2rem" }}
-                    />
+                    >
+                      {employee.employeeName.charAt(0).toUpperCase()}
+                    </ParPersonAvatar>
                     <Box>
                       <Typography variant="body2" sx={{ fontWeight: 500 }}>
                         {employee.employeeName}
@@ -441,10 +442,10 @@ export default function ParLeadEmployeeHistoryTab() {
             </ComplexSelect.MenuItem>
             {filteredEmployees.map((employee) => (
               <ComplexSelect.MenuItem key={employee.workEmail} value={employee.workEmail}>
-                <ComplexSelect.MenuItem.Avatar
-                  src={thumbnailByEmail.get(employee.workEmail) || undefined}
-                  alt={employee.employeeName}
-                />
+                <ComplexSelect.MenuItem.Avatar aria-hidden>
+                  {employee.employeeName.charAt(0).toUpperCase()}
+                  <ParPersonPhoto src={thumbnailByEmail.get(employee.workEmail) || undefined} />
+                </ComplexSelect.MenuItem.Avatar>
                 <ComplexSelect.MenuItem.Text primary={employee.employeeName} secondary={employee.workEmail} />
               </ComplexSelect.MenuItem>
             ))}
@@ -519,12 +520,13 @@ export default function ParLeadEmployeeHistoryTab() {
           <Card variant="outlined" sx={{ px: 2, py: 1.25 }}>
             <Grid container spacing={1.5} alignItems="center">
               <Grid size="auto">
-                <Avatar
+                <ParPersonAvatar
                   variant="rounded"
                   src={selectedEmployeeEmail ? thumbnailByEmail.get(selectedEmployeeEmail) : undefined}
-                  alt="Employee Thumbnail"
                   sx={{ width: "3rem", height: "3rem", borderRadius: 3 }}
-                />
+                >
+                  {(selectedEmployee?.employeeName ?? selectedEmployeeEmail ?? "").charAt(0).toUpperCase()}
+                </ParPersonAvatar>
               </Grid>
               <Grid size="grow">
                 <Stack direction="row" spacing={1} flexWrap="wrap">

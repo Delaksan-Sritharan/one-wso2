@@ -15,7 +15,7 @@
 // under the License.
 
 import { useMemo, useState } from "react";
-import { Accordion, AccordionDetails, AccordionSummary, Avatar, Card, Chip, ComplexSelect, Divider, Grid, Skeleton, Stack, Typography } from "@wso2/oxygen-ui";
+import { Accordion, AccordionDetails, AccordionSummary, Card, Chip, ComplexSelect, Divider, Grid, Skeleton, Stack, Typography } from "@wso2/oxygen-ui";
 import { ChevronDownIcon } from "@wso2/oxygen-ui-icons-react";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { useLeaveEmployees } from "@features/leave/api/useLeaveData";
@@ -31,6 +31,7 @@ import ParEmptyState from "./ParEmptyState";
 import ParHistoryReviewSection from "./ParHistoryReviewSection";
 import ParLeadHistoryPar2Record from "./ParLeadHistoryPar2Record";
 import ParLegacyRecordDetail from "./ParLegacyRecordDetail";
+import ParPersonAvatar from "./ParPersonAvatar";
 import ParStatusChip from "./ParStatusChip";
 import type { ParLegacyHistoryByEmail } from "../api/useLeadHistory";
 
@@ -196,12 +197,13 @@ export default function ParEmployeeHistoryView({
           <Card variant="outlined" sx={{ px: 2, py: 1.25 }}>
             <Grid container spacing={1.5} alignItems="center">
               <Grid size="auto">
-                <Avatar
+                <ParPersonAvatar
                   variant="rounded"
                   src={thumbnailByEmail.get(employeeEmail)}
-                  alt="Employee Thumbnail"
                   sx={{ width: "3rem", height: "3rem", borderRadius: 3 }}
-                />
+                >
+                  {employeeName.charAt(0).toUpperCase()}
+                </ParPersonAvatar>
               </Grid>
               <Grid size="grow">
                 <Stack direction="row" spacing={1} flexWrap="wrap">

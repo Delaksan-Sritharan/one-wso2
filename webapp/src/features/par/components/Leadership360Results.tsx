@@ -27,6 +27,7 @@ import {
 } from "@wso2/oxygen-ui";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { useLeadership360Summary, useLeadership360SurveyWithTemplate } from "../api/useLeadership360";
+import { useEmployeeThumbnails } from "../api/useEmployeeThumbnails";
 import type {
   FormAnswers,
   FormDefinition,
@@ -38,6 +39,7 @@ import { allQuestions, stepSections } from "../util/leadership360Form";
 import { formatShortDate } from "../util/parDate";
 import { formatIndex } from "../util/review360Form";
 import { MIN_360_RESPONSES } from "../api/review360Types";
+import ParPersonAvatar from "./ParPersonAvatar";
 import { SummaryMetric } from "./Par360SummaryView";
 
 // One leader's results in one survey. What they contain depends on the view
@@ -80,6 +82,7 @@ export function Leadership360Results({
 }
 
 function SummaryContent({ summary, definition }: { summary: Leadership360Summary; definition: FormDefinition }) {
+  const thumbnailOf = useEmployeeThumbnails(Boolean(summary.namedResponses?.length));
   if (!summary.available) {
     return (
       <Alert severity="info">
@@ -203,9 +206,16 @@ function SummaryContent({ summary, definition }: { summary: Leadership360Summary
           {summary.namedResponses?.map((response, i) => (
             <Accordion key={`${response.respondentEmail}-${i}`} disableGutters>
               <AccordionSummary>
-                {response.respondentName ?? response.respondentEmail}
-                {response.submittedOn && ` · ${formatShortDate(response.submittedOn)}`}
-                {!response.latest && " · earlier response"}
+                <Box sx={{ display: "flex", alignItems: "center", gap: 1.25, minWidth: 0 }}>
+                  <ParPersonAvatar src={thumbnailOf(response.respondentEmail)} sx={{ width: 28, height: 28, fontSize: 12 }}>
+                    {(response.respondentName ?? response.respondentEmail).charAt(0).toUpperCase()}
+                  </ParPersonAvatar>
+                  <span>
+                    {response.respondentName ?? response.respondentEmail}
+                    {response.submittedOn && ` · ${formatShortDate(response.submittedOn)}`}
+                    {!response.latest && " · earlier response"}
+                  </span>
+                </Box>
               </AccordionSummary>
               <AccordionDetails>
                 <Answers answers={response.answers} questions={questions} />

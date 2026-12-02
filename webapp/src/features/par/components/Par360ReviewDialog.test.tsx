@@ -28,7 +28,7 @@ vi.mock("../api/usePar360", () => ({
 
 vi.mock("@features/leave/api/useLeaveData", () => ({
   useLeaveEmployees: () => ({
-    data: [{ workEmail: "ada@wso2.com", firstName: "Ada", lastName: "Lovelace" }],
+    data: [{ workEmail: "ada@wso2.com", firstName: "Ada", lastName: "Lovelace", employeeThumbnail: "https://photos.test/ada.jpg" }],
     isLoading: false,
   }),
 }));
@@ -58,6 +58,8 @@ describe("Par360ReviewDialog", () => {
       reviewStatus: "SHARED",
     };
     renderDialog();
+    const photo = document.querySelector('img[src="https://photos.test/ada.jpg"]');
+    expect(photo!.closest(".MuiAvatar-root")).toHaveTextContent(/^A$/);
     expect(screen.getByText("Satisfactory")).toBeInTheDocument();
     expect(screen.getByText("Great work")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Close" })).toBeInTheDocument();

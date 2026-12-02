@@ -19,6 +19,7 @@ import { Box, Skeleton, Stack, Typography, type Theme } from "@wso2/oxygen-ui";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { useParEmployeeInfo, useParRating } from "../api/useParData";
 import { useRequestReviewers, useReviewers } from "../api/usePar360";
+import { useEmployeeThumbnails } from "../api/useEmployeeThumbnails";
 import { useReviewCount } from "../api/useReview360";
 import { cycleSurvey, useLeadership360Results, useLeadership360Surveys } from "../api/useLeadership360";
 import { MIN_360_RESPONSES } from "../api/review360Types";
@@ -26,6 +27,7 @@ import type { ParCycle } from "../api/types";
 import { Par360RequestPicker } from "./Par360RequestDialog";
 import { isDeadlinePassed } from "../util/parDeadline";
 import { progressBlue } from "../util/parProgressBlue";
+import ParPersonAvatar from "./ParPersonAvatar";
 
 // Your own 360° feedback in a PAR 2.0 cycle: everyone asked for feedback on you,
 // by you or your lead, without saying who asked (who submitted, never what they
@@ -50,6 +52,7 @@ export default function Par360AboutMe({
   const rating = useParRating(cycle.parCycleId, workEmail);
   const reviewers = useReviewers(cycle.parCycleId, workEmail);
   const requestReviewers = useRequestReviewers(cycle.parCycleId, workEmail);
+  const thumbnailOf = useEmployeeThumbnails();
   const leadShared = rating.data?.parLeadStatus === "SHARED";
   const leader = Boolean(rating.data?.parIsLeadershipEmployee);
   // A leader's count is the responses to the cycle's Leadership 360° survey; anyone can give it unasked.
@@ -137,7 +140,11 @@ export default function Par360AboutMe({
         list.length > 0 && (
           <Stack component="ul" spacing={1} sx={{ m: 0, p: 0, listStyle: "none" }}>
             {list.map((r) => (
-              <RequestRow key={r.reviewerEmail} name={r.reviewerName ?? r.reviewerEmail}>
+              <RequestRow
+                key={r.reviewerEmail}
+                name={r.reviewerName ?? r.reviewerEmail}
+                thumbnail={thumbnailOf(r.reviewerEmail)}
+              >
                 {/* The employee doesn't see drafts: a started one is still Requested. For a leader, only
                     a named answer is Submitted: an anonymous one leaves the request at Requested. */}
                 <StatePill
@@ -152,8 +159,8 @@ export default function Par360AboutMe({
   );
 }
 
-// Someone asked for feedback: their initials, their name and where their feedback stands.
-function RequestRow({ name, children }: { name: string; children: ReactNode }) {
+// Someone asked for feedback: their photo or initials, their name and where their feedback stands.
+function RequestRow({ name, thumbnail, children }: { name: string; thumbnail?: string; children: ReactNode }) {
   const initials = name
     .split(/\s+/)
     .map((w) => w.charAt(0))
@@ -175,16 +182,12 @@ function RequestRow({ name, children }: { name: string; children: ReactNode }) {
         borderRadius: "10px",
       }}
     >
-      <Box
-        aria-hidden
+      <ParPersonAvatar
+        src={thumbnail}
         sx={(theme) => ({
           width: 28,
           height: 28,
-          borderRadius: "50%",
           flexShrink: 0,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
           fontSize: 11.5,
           fontWeight: 700,
           color: palette(theme).primary.main,
@@ -192,7 +195,7 @@ function RequestRow({ name, children }: { name: string; children: ReactNode }) {
         })}
       >
         {initials}
-      </Box>
+      </ParPersonAvatar>
       <Typography variant="body2" sx={{ flex: 1, minWidth: 0 }} noWrap>
         {name}
       </Typography>

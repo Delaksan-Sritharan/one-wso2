@@ -15,7 +15,7 @@
 // under the License.
 
 import { useState } from "react";
-import { Avatar, Box, DataGrid, IconButton, Skeleton, Stack, Tooltip, Typography } from "@wso2/oxygen-ui";
+import { Box, DataGrid, IconButton, Skeleton, Stack, Tooltip, Typography } from "@wso2/oxygen-ui";
 import { EyeIcon, HistoryIcon, PencilIcon } from "@wso2/oxygen-ui-icons-react";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { useLeaveEmployees } from "@features/leave/api/useLeaveData";
@@ -23,6 +23,7 @@ import { useParAdminParticipants, useParAllRatings } from "../api/useParAdmin";
 import { ParGridSearch, ParGridToolbar } from "./parGridToolbar";
 import ParEmptyState from "./ParEmptyState";
 import ParLeadHistoryModal from "./ParLeadHistoryModal";
+import ParPersonAvatar from "./ParPersonAvatar";
 import type { ParCycle, ParParticipant } from "../api/types";
 
 // Employee View tab — every participant in the cycle (name + email only;
@@ -77,11 +78,12 @@ export default function ParOrgEmployeeViewTab({
       flex: 2,
       renderCell: (params) => (
         <Box sx={{ display: "flex", alignItems: "center", height: "100%" }}>
-          <Avatar
+          <ParPersonAvatar
             src={thumbnailByEmail.get(params.row.workEmail) || undefined}
-            slotProps={{ img: { referrerPolicy: "no-referrer" } }}
             sx={{ mr: 2, height: "2.2rem", width: "2.2rem" }}
-          />
+          >
+            {params.row.employeeName.charAt(0).toUpperCase()}
+          </ParPersonAvatar>
           <Typography variant="body2" sx={{ fontSize: 13, fontWeight: 600 }}>
             {params.row.employeeName}
           </Typography>

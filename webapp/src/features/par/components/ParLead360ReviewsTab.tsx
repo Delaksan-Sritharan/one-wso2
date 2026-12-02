@@ -17,7 +17,6 @@
 import { useMemo, useState } from "react";
 import {
   Alert,
-  Avatar,
   Box,
   Button,
   Chip,
@@ -45,6 +44,7 @@ import Par360RequestDialog from "./Par360RequestDialog";
 import Leadership360ResultsCard from "./Leadership360ResultsCard";
 import ParEmptyState from "./ParEmptyState";
 import ParLead360Evidence from "./ParLead360Evidence";
+import ParPersonAvatar from "./ParPersonAvatar";
 import { Par360StatusChip } from "./ParChips";
 import { StatusChip } from "./Par360PeopleRows";
 import { ParCommentView } from "./ParContent";
@@ -170,11 +170,14 @@ export default function ParLead360ReviewsTab({
               <TableRow key={reviewer.reviewerEmail}>
                 <TableCell>
                   <Box sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
-                    <Avatar
+                    <ParPersonAvatar
                       src={thumbnailByEmail.get(reviewer.reviewerEmail) || undefined}
-                      slotProps={{ img: { referrerPolicy: "no-referrer" } }}
                       sx={{ width: "2.2rem", height: "2.2rem", borderRadius: 3 }}
-                    />
+                    >
+                      {(nameByEmail.get(reviewer.reviewerEmail) || reviewer.reviewerName || reviewer.reviewerEmail)
+                        .charAt(0)
+                        .toUpperCase()}
+                    </ParPersonAvatar>
                     <Box>
                       <Typography variant="body2">
                         {nameByEmail.get(reviewer.reviewerEmail) || reviewer.reviewerName || reviewer.reviewerEmail}
@@ -253,11 +256,14 @@ export default function ParLead360ReviewsTab({
           {viewingReview ? (
             <>
               <Box sx={{ display: "flex", alignItems: "center", mb: 3 }}>
-                <Avatar
+                <ParPersonAvatar
                   src={(viewingReviewerEmail && thumbnailByEmail.get(viewingReviewerEmail)) || undefined}
-                  slotProps={{ img: { referrerPolicy: "no-referrer" } }}
                   sx={{ width: "2.2rem", height: "2.2rem", borderRadius: 3, mr: 1.5 }}
-                />
+                >
+                  {((viewingReviewerEmail && nameByEmail.get(viewingReviewerEmail)) || viewingReviewerEmail || "")
+                    .charAt(0)
+                    .toUpperCase()}
+                </ParPersonAvatar>
                 <Box>
                   <Typography variant="body2" sx={{ fontWeight: 600 }}>
                     {(viewingReviewerEmail && nameByEmail.get(viewingReviewerEmail)) || viewingReviewerEmail}

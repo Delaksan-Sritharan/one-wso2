@@ -16,7 +16,6 @@
 
 import { useMemo, useState } from "react";
 import {
-  Avatar,
   Box,
   Card,
   Chip,
@@ -38,6 +37,7 @@ import { useParShowsPar2 } from "../api/useReview360";
 import { cycleSurvey, useLeadership360Results, useLeadership360Surveys } from "../api/useLeadership360";
 import ParStatusChip from "./ParStatusChip";
 import ParLeadHistoryModal from "./ParLeadHistoryModal";
+import ParPersonAvatar from "./ParPersonAvatar";
 import type { ParCycle, ParRatingMinimal, ParTeamSummary } from "../api/types";
 
 // Admin Portal's Team View drill-in — same roster grid as
@@ -117,11 +117,12 @@ export default function ParOrgTeamRoster({
           }}
           sx={{ cursor: "pointer", display: "flex", alignItems: "center", height: "100%" }}
         >
-          <Avatar
+          <ParPersonAvatar
             src={thumbnailByEmail.get(params.row.parEmployeeEmail) || undefined}
-            slotProps={{ img: { referrerPolicy: "no-referrer" } }}
             sx={{ mr: 1.5, height: "2.2rem", width: "2.2rem" }}
-          />
+          >
+            {params.row.parEmployeeName.charAt(0).toUpperCase()}
+          </ParPersonAvatar>
           <Box sx={{ display: "flex", flexDirection: "column", justifyContent: "center" }}>
             <Typography variant="body2" sx={{ fontSize: 13, fontWeight: 600 }}>
               {params.row.parEmployeeName}
