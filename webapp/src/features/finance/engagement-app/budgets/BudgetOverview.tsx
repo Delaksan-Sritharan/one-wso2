@@ -26,7 +26,9 @@ import { usdWhole } from "./budgetFormat";
 import { SERIES } from "./meterMath";
 import { groupLines, usageState, usedOf, type LineGroup, type UsageState } from "./overviewModel";
 
-const percentText = (n: number): string => `${Math.round(n)}%`;
+/** A share of the budget. Anything above zero but below 1% reads "less than 1%", never 0%. */
+const percentText = (n: number): string => (n > 0 && n < 1 ? "less than 1%" : `${Math.round(n)}%`);
+const usedFigure = (f: { readonly spentUsd: number; readonly committedUsd: number }): string => (usedOf(f) > 0 ? n0(usedOf(f)) : "—");
 const mode = (t: { palette: { mode: string } }) => (t.palette.mode === "dark" ? "dark" : "light");
 type ModeTheme = { palette: { mode: string } };
 const spentColor = (t: ModeTheme): string => SERIES.spent[mode(t)];
@@ -206,7 +208,7 @@ function Row({ line, open, onToggle, showAwaiting }: { line: SummaryLine; open: 
           <UsageBar state={state} spentUsd={line.spentUsd} committedUsd={line.committedUsd} budgetUsd={line.budgetUsd} usedPercent={line.usedPercent} />
         </Box>
         <Figure label="Budget" value={n0(line.budgetUsd)} />
-        <Figure label="Used" value={n0(usedOf(line))} />
+        <Figure label="Used" value={usedFigure(line)} />
         <Figure label="Left" value={n0(line.leftUsd)} color={line.leftUsd < 0 ? stateColor("over") : undefined} />
       </Box>
       {open ? <Detail line={line} showAwaiting={showAwaiting} /> : null}
@@ -232,7 +234,7 @@ function GroupHeader({ g, open, onToggle }: { g: LineGroup; open: boolean; onTog
         <UsageBar state={usedOf(g) > 0 ? "normal" : "none"} spentUsd={g.spentUsd} committedUsd={g.committedUsd} budgetUsd={g.budgetUsd} usedPercent={g.usedPercent} />
       </Box>
       <Figure label="Budget" value={n0(g.budgetUsd)} />
-      <Figure label="Used" value={n0(usedOf(g))} />
+      <Figure label="Used" value={usedFigure(g)} />
       <Figure label="Left" value={n0(g.leftUsd)} color={g.leftUsd < 0 ? stateColor("over") : undefined} />
     </Box>
   );
@@ -290,8 +292,9 @@ export default function BudgetOverview({ summary, showAwaiting = true }: { reado
   const q = query.trim().toLowerCase();
   const matching = (nearOnly ? near : summary.lines).filter((l) => !q || [l.functionName, l.name, ...l.holderEmails.map((e) => faceOf(e).fullName ?? e), ...l.holderEmails].some((v) => v.toLowerCase().includes(q)));
   const groups = groupLines(matching);
-  // A group starts open when it is the first, or holds a line that is nearly used or over budget, or when the list is being searched or filtered.
-  const startsOpen = (g: LineGroup, i: number) => i === 0 || Boolean(q) || nearOnly || g.lines.some((l) => ["nearly", "over"].includes(usageState(l)));
+  // A group starts open when it has any use, or when the list is being searched or filtered. When nothing is used anywhere the first one opens, so the page is not a wall of closed rows.
+  const anyUsed = groups.some((g) => usedOf(g) > 0);
+  const startsOpen = (g: LineGroup, i: number) => usedOf(g) > 0 || Boolean(q) || nearOnly || (!anyUsed && i === 0);
   const isOpen = (g: LineGroup, i: number) => startsOpen(g, i) !== flipped.has(`g:${g.name}`);
   return (
     <>
@@ -318,7 +321,7 @@ export default function BudgetOverview({ summary, showAwaiting = true }: { reado
             <Box role="group" aria-label="Budget lines" sx={{ border: 1, borderColor: "divider", borderRadius: 1.75, overflow: "hidden" }}>
               <Box sx={{ display: { xs: "none", md: "grid" }, gridTemplateColumns: GRID, columnGap: 2.5, px: 2, py: 1.25, fontSize: 12.5, color: "text.secondary" }}>
                 <Box>Budget line</Box>
-                <Box>Used</Box>
+                <Box>Progress</Box>
                 <Box sx={{ textAlign: "right" }}>Budget</Box>
                 <Box sx={{ textAlign: "right" }}>Used</Box>
                 <Box sx={{ textAlign: "right" }}>Left</Box>
@@ -332,9 +335,13 @@ export default function BudgetOverview({ summary, showAwaiting = true }: { reado
             </Box>
           )}
           <Typography variant="caption" component="p" color="text.secondary" sx={{ mt: 1, mb: 0 }}>
-            Click a line to see its spent, upcoming and waiting allocations. Amounts are in USD, converted at NetSuite&apos;s rate on the day each trip was allocated.
-            {summary.unassigned.spentUsd > 0 ? ` ${usdWhole(summary.unassigned.spentUsd)} of spend has no budget line.` : ""}
+            Click a line to see its details.
           </Typography>
+          {summary.unassigned.spentUsd > 0 ? (
+            <Typography variant="caption" component="p" color="text.secondary" sx={{ mt: 0.5, mb: 0 }}>
+              {`${usdWhole(summary.unassigned.spentUsd)} of spend has no budget line.`}
+            </Typography>
+          ) : null}
         </>
       )}
     </>

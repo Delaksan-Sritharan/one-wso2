@@ -34,14 +34,24 @@ describe("usageState", () => {
 });
 
 describe("groupLines", () => {
-  it("groups by function in first-appearance order, most used first inside, with totals", () => {
+  it("puts groups with any use first, most used first, then the unused ones in their own order", () => {
+    const g = groupLines([
+      line({ lineId: 1, functionName: "Idle A", name: "A" }),
+      line({ lineId: 2, functionName: "Light", name: "B", spentUsd: 5, usedPercent: 5 }),
+      line({ lineId: 3, functionName: "Idle B", name: "C" }),
+      line({ lineId: 4, functionName: "Heavy", name: "D", spentUsd: 60, usedPercent: 60 }),
+    ]);
+    expect(g.map((x) => x.name)).toEqual(["Heavy", "Light", "Idle A", "Idle B"]);
+  });
+
+  it("groups by function, most used first inside, with totals", () => {
     const g = groupLines([
       line({ lineId: 1, functionName: "Sales", name: "A", budgetUsd: 100, spentUsd: 10, usedPercent: 10, leftUsd: 90 }),
       line({ lineId: 2, functionName: "Eng", name: "B", budgetUsd: 200, spentUsd: 100, usedPercent: 50, leftUsd: 100 }),
       line({ lineId: 3, functionName: "Sales", name: "C", budgetUsd: 100, spentUsd: 50, committedUsd: 25, usedPercent: 75, leftUsd: 25 }),
     ]);
-    expect(g.map((x) => x.name)).toEqual(["Sales", "Eng"]);
-    expect(g[0].lines.map((l) => l.name)).toEqual(["C", "A"]);
-    expect(g[0]).toMatchObject({ budgetUsd: 200, spentUsd: 60, committedUsd: 25, leftUsd: 115, usedPercent: 42.5 });
+    expect(g.map((x) => x.name)).toEqual(["Eng", "Sales"]);
+    expect(g[1].lines.map((l) => l.name)).toEqual(["C", "A"]);
+    expect(g[1]).toMatchObject({ budgetUsd: 200, spentUsd: 60, committedUsd: 25, leftUsd: 115, usedPercent: 42.5 });
   });
 });

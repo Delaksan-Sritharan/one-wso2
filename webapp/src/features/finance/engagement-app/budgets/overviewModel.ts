@@ -36,11 +36,11 @@ export interface LineGroup {
   readonly usedPercent: number;
 }
 
-/** The lines grouped by function in the order the groups first appear, each with its totals, and its lines most used first. */
+/** The lines grouped by function, groups with any use first (most used first) and the unused after in their own order, each with its totals, and its lines most used first. */
 export function groupLines(lines: readonly SummaryLine[]): LineGroup[] {
   const by = new Map<string, SummaryLine[]>();
   for (const l of lines) by.set(l.functionName, [...(by.get(l.functionName) ?? []), l]);
-  return [...by.entries()].map(([name, members]) => {
+  const all = [...by.entries()].map(([name, members]) => {
     const sum = (pick: (l: SummaryLine) => number) => members.reduce((n, l) => n + pick(l), 0);
     const budgetUsd = sum((l) => l.budgetUsd);
     const spentUsd = sum((l) => l.spentUsd);
@@ -55,4 +55,6 @@ export function groupLines(lines: readonly SummaryLine[]): LineGroup[] {
       usedPercent: budgetUsd > 0 ? ((spentUsd + committedUsd) / budgetUsd) * 100 : 0,
     };
   });
+  // Groups with any use first, most used first, then the unused ones as they came.
+  return [...all.filter((g) => usedOf(g) > 0).sort((a, b) => b.usedPercent - a.usedPercent || a.name.localeCompare(b.name)), ...all.filter((g) => usedOf(g) <= 0)];
 }

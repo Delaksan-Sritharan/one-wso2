@@ -48,7 +48,7 @@ export default function TravelBudgetsPage(): JSX.Element {
       title="Travel Budgets"
       subtitle={
         <>
-          Travel spend against each budget line for the year. <HowLineIsChosen startsOn={before ? fmtDate(budgetsInfo?.effectiveFrom) : undefined} docsUrl={budgetsInfo?.docsUrl} /> <BudgetGuideLink docsUrl={budgetsInfo?.docsUrl} />
+          How much of each travel budget is used, and what is left. <HowLineIsChosen startsOn={before ? fmtDate(budgetsInfo?.effectiveFrom) : undefined} docsUrl={budgetsInfo?.docsUrl} /> <BudgetGuideLink docsUrl={budgetsInfo?.docsUrl} />
         </>
       }
       actions={
