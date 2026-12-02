@@ -23,6 +23,7 @@ import { utcStamp } from "../dashboard/travelCosts/costFormat";
 import { DelayedSkeleton } from "../components/EaSkeletons";
 import BudgetMeter, { BudgetLegend } from "./BudgetMeter";
 import { HowLineIsChosen } from "./BudgetHelp";
+import { fmtDate } from "../model/format";
 import { beforeGoLive, usd } from "./budgetFormat";
 import { GoLiveHint } from "./GoLive";
 
@@ -122,7 +123,7 @@ function Body({ p, asOf, still, creates }: { p: BudgetPreview; asOf?: number; st
             ? "Budget line to be decided. The allocation type has no budget line yet. The allocation is saved without a travel request, and the travel request is created once a budget line is set."
             : "The allocation type has no budget line yet. When the allocation is confirmed, it waits for one before a travel request is created."}
         </Alert>
-        <Box><HowLineIsChosen docsUrl={docsUrl} /></Box>
+        <Box><HowLineIsChosen docsUrl={docsUrl} startsOn={before ? fmtDate(p.goLive.effectiveFrom) : undefined} /></Box>
       </Box>
     );
   return (
@@ -135,7 +136,7 @@ function Body({ p, asOf, still, creates }: { p: BudgetPreview; asOf?: number; st
       <BudgetMeter label={fig.name} budget={fig.budgetUsd} spent={fig.spentUsd} committed={fig.committedUsd} trip={tripUsd} />
       <BudgetLegend spent={fig.spentUsd} committed={fig.committedUsd} trip={tripUsd} caption={basis} />
       {asOf ? <Typography sx={{ fontSize: 11.5, color: "text.secondary" }}>As of {utcStamp(new Date(asOf).toISOString())}</Typography> : null}
-      <Box><HowLineIsChosen docsUrl={docsUrl} /></Box>
+      <Box><HowLineIsChosen docsUrl={docsUrl} startsOn={before ? fmtDate(p.goLive.effectiveFrom) : undefined} /></Box>
       {!creates ? (
         <Alert severity="info">The budget is decided when the allocation is confirmed.</Alert>
       ) : p.approvalRequired && !before ? (

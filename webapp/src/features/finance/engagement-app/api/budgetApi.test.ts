@@ -23,7 +23,7 @@ const get = vi.hoisted(() => vi.fn<(...args: unknown[]) => object>(() => ({})));
 vi.mock("./useEngagementApi", () => ({ useEngagementGet: get }));
 vi.mock("./useEngagementMutations", () => ({ useEngagementMutation: vi.fn() }));
 
-import { approvalItem, approvalKey, budgetLine, budgetLineName, budgetPreview, budgetSummary, useAllocationTypeRules, useBudgetApprovals, useBudgetLines, useBudgetPreview, useBudgetSummary, useLeadershipApprovers } from "./budgetApi";
+import { approvalItem, approvalKey, budgetLine, budgetLineName, budgetPreview, budgetSummary, useAllocationTypeRules, useBudgetApprovals, useBudgetLines, useBudgetPreview, useBudgetSummary, useLeadershipApprovers, useBudgetYears } from "./budgetApi";
 
 const original = window.config;
 afterEach(() => {
@@ -129,6 +129,18 @@ describe("approval items", () => {
     expect(i).toMatchObject({ allocationId: "1234", stage: "LEADERSHIP", jobNumber: undefined, travellerName: "t@example.com", lineName: "Sales: EU", canDecide: false });
     expect(i.breakdown).toEqual({ lineBudgetUsd: 1000, spentUsd: 600, upcomingUsd: 400, awaitingApprovalUsd: 250, leftUsd: 0, typicalCostUsd: undefined, overBudget: true, incompleteFigures: true, note: "Some costs could not be converted." });
     expect(approvalKey(i)).toBe("1234");
+  });
+});
+
+describe("budget years", () => {
+  it("reads the years with lines and the startable years, and treats a missing startable as none", () => {
+    access.budgetsOn = true;
+    renderHook(() => useBudgetYears());
+    const select = get.mock.calls[0][2] as (w: object) => unknown;
+    expect(select({ years: [{ year: 2027, startDate: "2027-01-01", endDate: "2027-12-31", isActive: true }], startable: [2028] })).toEqual({ years: [2027], startable: [2028] });
+    expect(select({ years: [2027], startable: [2028] })).toEqual({ years: [2027], startable: [2028] });
+    expect(select({ years: [2027] })).toEqual({ years: [2027], startable: [] });
+    expect(select({ years: null, startable: null })).toEqual({ years: [], startable: [] });
   });
 });
 

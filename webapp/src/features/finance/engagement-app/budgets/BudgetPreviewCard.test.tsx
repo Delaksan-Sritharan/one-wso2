@@ -20,7 +20,7 @@ const state = vi.hoisted(() => ({ q: {} as Record<string, unknown> }));
 vi.mock("../api/budgetApi", () => ({ useBudgetPreview: () => state.q }));
 vi.mock("../api/useEngagementUserInfo", () => ({ useEngagementAccess: () => ({}) }));
 
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import type { BudgetPreview } from "../api/budgetApi";
 import BudgetPreviewCard from "./BudgetPreviewCard";
 
@@ -90,6 +90,18 @@ describe("BudgetPreviewCard", () => {
     expect(screen.getByText("Budget approval starts on 1 Jan 2999. Until then travel requests are created as usual.")).toBeInTheDocument();
     expect(screen.getByText("Sales: EU")).toBeInTheDocument();
     expect(screen.queryByText(/budget owner approves this trip first/)).not.toBeInTheDocument();
+  });
+
+  it("tells the help, before go-live, that the steps begin on the go-live date, and not after", async () => {
+    state.q = { data: { ...preview, goLive: { effectiveFrom: "2999-01-01T00:00:00Z", enforcing: false } }, isPending: false, isError: false };
+    const { unmount } = draw();
+    fireEvent.click(screen.getByRole("button", { name: "How is the line chosen?" }));
+    expect(await screen.findByRole("dialog")).toHaveTextContent("From 1 Jan 2999,");
+    unmount();
+    state.q = { data: { ...preview, goLive: { effectiveFrom: "2027-01-01T00:00:00Z", enforcing: true } }, isPending: false, isError: false };
+    draw();
+    fireEvent.click(screen.getByRole("button", { name: "How is the line chosen?" }));
+    expect(await screen.findByRole("dialog")).not.toHaveTextContent("From 1 Jan");
   });
 
   it("shows no hint once enforcing, and none when budgets are not active", () => {

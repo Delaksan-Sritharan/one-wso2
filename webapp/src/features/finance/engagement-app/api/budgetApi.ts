@@ -286,6 +286,18 @@ export const useBudgetPreview = (params: PreviewParams, enabled: boolean) =>
 export const useBudgetSummary = (year?: number, enabled = true) =>
   useEngagementGet(["budgets", "summary", year], urls.budgetSummary(year), budgetSummary, { enabled: useGate("on", enabled), staleTime: MINUTE });
 
+/** The years that have budget lines (the backend sends each as an object with its dates), and the years a budget admin may start now. */
+export const useBudgetYears = (enabled = true) =>
+  useEngagementGet(
+    ["budgets", "years"],
+    urls.budgetYears,
+    (w: { years?: (number | { year: number })[] | null; startable?: number[] | null }) => ({
+      years: (w.years ?? []).map((y) => (typeof y === "number" ? y : y.year)),
+      startable: w.startable ?? [],
+    }),
+    { enabled: useGate("on", enabled), staleTime: MINUTE },
+  );
+
 export const useBudgetLines = (year?: number, includeRetired = false, enabled = true) =>
   useEngagementGet(["budgets", "lines", year, includeRetired], urls.budgetLines(year, includeRetired), (w: { lines: WBudgetLine[] }) => w.lines.map(budgetLine), {
     enabled: useGate("on", enabled),
@@ -486,6 +498,10 @@ export const useSaveBudgetLine = () =>
   );
 
 export const useRetireBudgetLine = () => useEngagementMutation(({ id }: { id: number }, token) => authedDelete(urls.budgetLine(id), token), () => ALLOCATION_AFFECTS);
+
+/** Starts a year with a copy of the earlier year's lines, amounts, owners and approval settings. Settles once the years and lines are read again. */
+export const useStartBudgetYear = () =>
+  useEngagementMutation(({ year }: { year: number }, token) => authedPost<{ year?: number }>(urls.budgetYears, token, { year }), () => BUDGETS);
 
 /**
  * Replaces the whole set of leadership approvers (a super admin of both apps). Not a background write: the mutation settles only after the list is read

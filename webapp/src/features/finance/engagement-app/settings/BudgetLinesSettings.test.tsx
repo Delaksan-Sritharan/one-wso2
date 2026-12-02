@@ -22,10 +22,18 @@ const state = vi.hoisted(() => ({
   years: [2027] as number[],
   success: vi.fn(),
   lineYear: undefined as number | undefined,
+  startable: undefined as number[] | undefined,
+  yearsFromEndpoint: true,
+  copy: vi.fn(),
+  copying: false,
+  linesEnabled: undefined as boolean | undefined,
 }));
 vi.mock("../api/budgetApi", () => ({
-  useBudgetLines: (year?: number) => {
+  useBudgetYears: () => ({ data: state.yearsFromEndpoint ? { years: state.years, startable: state.startable } : undefined }),
+  useStartBudgetYear: () => ({ mutate: state.copy, isPending: state.copying }),
+  useBudgetLines: (year?: number, _retired?: boolean, enabled = true) => {
     state.lineYear = year;
+    state.linesEnabled = enabled;
     return { data: state.lines, isPending: false, isError: false };
   },
   useBudgetSummary: () => ({ data: { year: 2027, years: state.years } }),
@@ -99,6 +107,10 @@ beforeEach(() => {
   state.success.mockReset();
   state.lines = [eu, old];
   state.years = [2027];
+  state.startable = undefined;
+  state.yearsFromEndpoint = true;
+  state.copy.mockReset();
+  state.copying = false;
 });
 
 describe("BudgetLinesSettings", () => {
@@ -261,16 +273,82 @@ describe("BudgetLinesSettings", () => {
     expect(state.success).toHaveBeenCalledWith("Budget line reactivated");
   });
 
-  it("shows a year select only when the summary has more than one year", () => {
+  it("always shows the Year control, even with one year, and picks another year", () => {
     const { unmount } = draw();
-    expect(
-      screen.queryByRole("combobox", { name: "Year" }),
-    ).not.toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Year" })).toHaveTextContent("2027");
     unmount();
     state.years = [2026, 2027];
     draw();
     fireEvent.mouseDown(screen.getByRole("combobox", { name: "Year" }));
     fireEvent.click(within(screen.getByRole("listbox")).getByText("2026"));
     expect(state.lineYear).toBe(2026);
+  });
+
+  it("falls back to the summary's years when the years endpoint is not there, and treats a missing startable as none", () => {
+    state.yearsFromEndpoint = false;
+    state.years = [2026, 2027];
+    draw();
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "Year" }));
+    expect(within(screen.getByRole("listbox")).getAllByRole("option").map((o) => o.textContent)).toEqual(["2026", "2027"]);
+  });
+
+  it("offers the years with lines plus the startable ones", () => {
+    state.startable = [2028];
+    draw();
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "Year" }));
+    expect(within(screen.getByRole("listbox")).getAllByRole("option").map((o) => o.textContent)).toEqual(["2027", "2028"]);
+  });
+
+  it("shows an empty state with a copy button for a startable year, writes nothing until it is pressed, and hides Add Budget Line", () => {
+    state.startable = [2028];
+    draw();
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "Year" }));
+    fireEvent.click(within(screen.getByRole("listbox")).getByText("2028"));
+    expect(screen.getByText("No Budget Lines for 2028 Yet")).toBeInTheDocument();
+    expect(screen.getByText("Start with a copy of the 2027 budget lines, then update the amounts.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add Budget Line" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("table", { name: "Budget lines" })).not.toBeInTheDocument();
+    expect(state.linesEnabled).toBe(false);
+    expect(state.copy).not.toHaveBeenCalled();
+  });
+
+  it("sends the year when Copy is pressed, and says so on success", () => {
+    state.startable = [2028];
+    state.copy.mockImplementation((_v: unknown, o?: { onSuccess: () => void }) => o?.onSuccess());
+    draw();
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "Year" }));
+    fireEvent.click(within(screen.getByRole("listbox")).getByText("2028"));
+    fireEvent.click(screen.getByRole("button", { name: "Copy from 2027" }));
+    expect(state.copy.mock.calls[0][0]).toEqual({ year: 2028 });
+    expect(state.success).toHaveBeenCalledWith("Budget lines for 2028 created");
+  });
+
+  it("shows the server's message when the copy is refused", () => {
+    state.startable = [2028];
+    state.copy.mockImplementation((_v: unknown, o?: { onError: (e: unknown) => void }) => o?.onError(new HttpError("/x", 400, JSON.stringify({ message: "This year cannot be started yet." }))));
+    draw();
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "Year" }));
+    fireEvent.click(within(screen.getByRole("listbox")).getByText("2028"));
+    fireEvent.click(screen.getByRole("button", { name: "Copy from 2027" }));
+    expect(screen.getByText("This year cannot be started yet.")).toBeInTheDocument();
+  });
+
+  it("makes the button busy and disabled while the copy runs", () => {
+    state.startable = [2028];
+    state.copying = true;
+    draw();
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "Year" }));
+    fireEvent.click(within(screen.getByRole("listbox")).getByText("2028"));
+    expect(screen.getByRole("button", { name: "Copying…" })).toBeDisabled();
+  });
+
+  it("shows the table, not the empty state, once the year has lines", () => {
+    state.startable = [2028];
+    state.years = [2027, 2028];
+    draw();
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "Year" }));
+    fireEvent.click(within(screen.getByRole("listbox")).getByText("2028"));
+    expect(screen.queryByText("No Budget Lines for 2028 Yet")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add Budget Line" })).toBeInTheDocument();
   });
 });

@@ -15,12 +15,12 @@
 // under the License.
 
 import { useState, type JSX } from "react";
-import { Autocomplete, Box, Button, FormControlLabel, FormHelperText, MenuItem, Stack, Switch, TextField } from "@wso2/oxygen-ui";
+import { Alert, Autocomplete, Box, Button, FormControlLabel, FormHelperText, MenuItem, Stack, Switch, TextField } from "@wso2/oxygen-ui";
 import { PlusIcon } from "@wso2/oxygen-ui-icons-react";
 import { describeError } from "@api/errors";
 import { eaError } from "../api/engagementHttp";
 import { useNotifications } from "@context/notifications/NotificationsContext";
-import { useBudgetLines, useBudgetSummary, useRetireBudgetLine, useSaveBudgetLine, type BudgetLine } from "../api/budgetApi";
+import { useBudgetLines, useBudgetSummary, useBudgetYears, useRetireBudgetLine, useSaveBudgetLine, useStartBudgetYear, type BudgetLine } from "../api/budgetApi";
 import { useIdempotencyKey } from "../api/useEngagementMutations";
 import type { EmployeeOption } from "../api/engagementTypes";
 import EaDialog, { ConfirmDialog } from "../components/EaDialog";
@@ -47,9 +47,20 @@ const columnsOf = (holderNames: (l: BudgetLine) => string): Column<BudgetLine>[]
 /** Preferences → Budget Lines: the lines of the year with their owners, approval and amounts. Retiring a line keeps it on the trips already on it. */
 export default function BudgetLinesSettings(): JSX.Element {
   const [year, setYear] = useState<number>();
-  const lines = useBudgetLines(year, true);
-  const summary = useBudgetSummary(year);
-  const years = summary.data?.years ?? [];
+  const yearList = useBudgetYears();
+  const startable = yearList.data?.startable ?? [];
+  const copyYear = useStartBudgetYear();
+  const [copyError, setCopyError] = useState<unknown>();
+  // A year that has no lines yet is only offered for a copy: nothing is read or written for it until the button is pressed.
+  const wanted = year;
+  const starting = wanted !== undefined && startable.includes(wanted) && !(yearList.data?.years ?? []).includes(wanted);
+  const lines = useBudgetLines(wanted, true, !starting);
+  const summary = useBudgetSummary(starting ? undefined : wanted);
+  const shown = wanted ?? summary.data?.year;
+  const withLines = yearList.data?.years ?? summary.data?.years ?? [];
+  // The years that have lines, the ones that can be started, and the one on screen, so the year being edited is always named.
+  const years = [...new Set([...withLines, ...startable, ...(shown === undefined ? [] : [shown])])].sort((a, b) => a - b);
+  const copyFrom = starting && shown !== undefined ? [...withLines].filter((y) => y < shown).sort((a, b) => b - a)[0] : undefined;
   const retire = useRetireBudgetLine();
   const save = useSaveBudgetLine();
   const notify = useNotifications();
@@ -79,22 +90,65 @@ export default function BudgetLinesSettings(): JSX.Element {
         onRemove={list.removeFilter}
         right={
           <Box sx={{ display: "flex", gap: 1, alignItems: "center" }}>
-            {years.length > 1 ? (
-              <TextField select size="small" label="Year" value={String(year ?? summary.data?.year ?? "")} onChange={(e) => setYear(Number(e.target.value))} sx={{ minWidth: 110 }}>
-                {years.map((y) => (
-                  <MenuItem key={y} value={String(y)}>
-                    {y}
-                  </MenuItem>
-                ))}
-              </TextField>
-            ) : null}
-            <Button variant="contained" size="small" startIcon={<PlusIcon size={14} />} disabled={!lines.data} onClick={() => setEditing("new")}>
-              Add Budget Line
-            </Button>
+            <TextField
+              select
+              size="small"
+              label="Year"
+              value={shown === undefined ? "" : String(shown)}
+              onChange={(e) => {
+                setYear(Number(e.target.value));
+                setCopyError(undefined);
+              }}
+              sx={{ minWidth: 110 }}
+            >
+              {years.map((y) => (
+                <MenuItem key={y} value={String(y)}>
+                  {y}
+                </MenuItem>
+              ))}
+            </TextField>
+            {starting ? null : (
+              <Button variant="contained" size="small" startIcon={<PlusIcon size={14} />} disabled={!lines.data} onClick={() => setEditing("new")}>
+                Add Budget Line
+              </Button>
+            )}
           </Box>
         }
       />
-      {lines.isError ? (
+      {starting && shown !== undefined ? (
+        <>
+          {copyError ? (
+            <Alert severity="error" sx={{ mb: 1.5 }}>
+              {describeError(eaError(copyError))}
+            </Alert>
+          ) : null}
+          <Empty
+            title={`No Budget Lines for ${shown} Yet`}
+            body={copyFrom === undefined ? "There are no earlier budget lines to copy." : `Start with a copy of the ${copyFrom} budget lines, then update the amounts.`}
+            action={
+              copyFrom === undefined ? undefined : (
+                <Button
+                  variant="contained"
+                  size="small"
+                  disabled={copyYear.isPending}
+                  onClick={() => {
+                    setCopyError(undefined);
+                    copyYear.mutate(
+                      { year: shown },
+                      {
+                        onSuccess: () => notify.showSuccess(`Budget lines for ${shown} created`),
+                        onError: setCopyError,
+                      },
+                    );
+                  }}
+                >
+                  {copyYear.isPending ? "Copying…" : `Copy from ${copyFrom}`}
+                </Button>
+              )
+            }
+          />
+        </>
+      ) : lines.isError ? (
         <Failed what="the budget lines" error={lines.error} onRetry={() => void lines.refetch()} retrying={lines.isFetching} />
       ) : (
         <EaTable
@@ -109,7 +163,7 @@ export default function BudgetLinesSettings(): JSX.Element {
           empty={q ? <Empty title="No Budget Lines Match" body="Change the search to see more." /> : <Empty title="No Budget Lines Yet" body="Add a budget line to count travel against it." />}
         />
       )}
-      {editing && lines.data ? <BudgetLineDialog line={editing === "new" ? undefined : editing} year={year ?? summary.data?.year} lines={lines.data} onClose={() => setEditing(null)} /> : null}
+      {editing && lines.data ? <BudgetLineDialog line={editing === "new" ? undefined : editing} year={shown} lines={lines.data} onClose={() => setEditing(null)} /> : null}
       {retiring ? (
         <ConfirmDialog
           title="Retire Budget Line"
