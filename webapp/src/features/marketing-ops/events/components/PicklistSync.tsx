@@ -37,11 +37,12 @@ function summary(p: PicklistSyncStatus): string {
   return `${counts} Synced ${sinceText(p.synced_at)}${who}.`;
 }
 
-/** The last attempt failed and nothing has succeeded since. */
+/** The last attempt failed and nothing has succeeded since. Names the field: both are
+ *  synced by one request, so the same error can come back for each. */
 function failure(p: PicklistSyncStatus): string | null {
   if (!p.error || !p.attempted_at) return null;
   if (p.synced_at && new Date(p.synced_at) >= new Date(p.attempted_at)) return null;
-  return `The last sync, ${sinceText(p.attempted_at)}, failed: ${p.error} The current values are still in use.`;
+  return `${p.field_name}: the last sync, ${sinceText(p.attempted_at)}, failed: ${p.error} The current values are still in use.`;
 }
 
 export default function PicklistSync() {

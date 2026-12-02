@@ -1409,8 +1409,11 @@ function MultiEditor({
         setPicked(typeof next === "string" ? splitMulti(next) : next);
       }}
       onClose={() => {
-        const joined = items.filter((o) => picked.includes(o)).join(MULTI_SEPARATOR);
-        if (joined !== value) onCommit(joined);
+        // Compared as sets: opening and closing the menu writes the values in the list's
+        // order, which is no change to the cell and must not become an edit.
+        const before = new Set(splitMulti(value));
+        const same = picked.length === before.size && picked.every((p) => before.has(p));
+        if (!same) onCommit(items.filter((o) => picked.includes(o)).join(MULTI_SEPARATOR));
         setTimeout(onDone, 0);
       }}
       renderValue={(v) => (v as string[]).join(MULTI_SEPARATOR)}

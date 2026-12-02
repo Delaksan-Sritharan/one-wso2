@@ -140,6 +140,10 @@ import { EVENTS_LOADING, LEAVE_MS, primaryBtn, quietBtn, tint, useToneColors } f
 /** How long after the last change we persist. Long enough that typing across a row is one
  *  save, short enough that nobody loses work by navigating away. */
 const SAVE_DEBOUNCE_MS = 1200;
+/** How long title edits settle before the new titles are checked, so a burst is one request. */
+const TITLE_CHECK_DEBOUNCE_MS = 600;
+/** How long each review step shows before the next starts. */
+const REVIEW_STEP_PAUSE_MS = 450;
 
 /** How many steps back you can go. Each entry is a whole list, so this is the one place
  *  undo costs anything; 50 corrections is far more than a session needs. */
@@ -552,7 +556,7 @@ function Workspace({
   // re-runs when a request in flight finishes, so a title added meanwhile isn't missed.
   useEffect(() => {
     if (!editable || !model || checkingTitles) return;
-    const t = setTimeout(() => void askForTitles(model), 600);
+    const t = setTimeout(() => void askForTitles(model), TITLE_CHECK_DEBOUNCE_MS);
     return () => clearTimeout(t);
   }, [editable, model, checkingTitles, askForTitles]);
 
@@ -904,12 +908,36 @@ function Workspace({
     });
   }
 
+  /** Re-derive what comes from the submission's details on every row, and save it. Runs
+   *  after a request, so it applies to the rows as they are by then: titles or
+   *  suggestions that landed meanwhile are kept, not replaced by the rows as they were
+   *  when Save was pressed. The save follows from the effect below, once that is the
+   *  model on screen. */
+  const saveRederived = useRef(false);
+  function rederiveLatest(meta: Parameters<typeof rederive>[1]) {
+    if (!model) return;
+    saveRederived.current = true;
+    setModel((m) => (m ? rederive(m, meta, ref, config) : m));
+  }
+  useEffect(() => {
+    if (!saveRederived.current || !model) return;
+    saveRederived.current = false;
+    scheduleSave(model);
+  }, [model, scheduleSave]);
+
   /** Flush whatever is pending — the server reviews what it has STORED. */
   async function flush() {
     if (!model) return;
     if (saveTimer.current) clearTimeout(saveTimer.current);
     saveTimer.current = null;
-    await save.mutateAsync({ id, payload: toPayload(model), rowCount: totalRows(model) });
+    setSaveState("saving");
+    try {
+      await save.mutateAsync({ id, payload: toPayload(model), rowCount: totalRows(model) });
+      setSaveState("saved");
+    } catch (e) {
+      setSaveState("idle");
+      throw e;
+    }
   }
 
   function landed(res: SubmitResult | null | undefined) {
@@ -948,11 +976,7 @@ function Workspace({
     });
     setCampaignUrl(url);
     setProblems(null);
-    if (model) {
-      const next = rederive(model, { name: submission.event_name, date: eventDate, campaignUrl: url }, ref, config);
-      setModel(next);
-      scheduleSave(next);
-    }
+    rederiveLatest({ name: submission.event_name, date: eventDate, campaignUrl: url });
   }
 
   /** Save the SDR owner. It belongs to the submission, not to any row. */
@@ -980,11 +1004,7 @@ function Workspace({
     });
     setEventDate(date);
     setProblems(null);
-    if (model) {
-      const next = rederive(model, { name: submission.event_name, date, campaignUrl }, ref, config);
-      setModel(next);
-      scheduleSave(next);
-    }
+    rederiveLatest({ name: submission.event_name, date, campaignUrl });
   }
 
   /** Skip automatic review: the list goes to an admin's queue with the note saying why. */
@@ -1998,7 +2018,7 @@ function describeIssues(model: Model, config: EventsConfig): { lines: string[]; 
 }
 
 /** Long enough to read a step before the next one starts. */
-const pause = () => new Promise((resolve) => setTimeout(resolve, 450));
+const pause = () => new Promise((resolve) => setTimeout(resolve, REVIEW_STEP_PAUSE_MS));
 
 /** The expanded view: rail, strip and grid over the whole window. Above the page and its
  *  side panels (drawers are 1200), below dialogs and popovers (1300+), which open from
