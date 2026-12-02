@@ -49,7 +49,7 @@ function Bar({ budget, spent, upcoming, trip, over }: { budget: number; spent: n
 function Stat({ label, value, part }: { label: string; value: string; part?: keyof typeof SERIES }): JSX.Element {
   return (
     <Box sx={{ minWidth: 0, bgcolor: "action.hover", borderRadius: 1.25, px: 1.5, py: 1.25 }}>
-      <Typography noWrap sx={{ fontSize: 11.5, color: "text.secondary" }}>
+      <Typography sx={{ fontSize: 12, color: "text.secondary" }}>
         {part ? (
           <Box component="span" aria-hidden sx={{ color: tone(part), mr: 0.5 }}>
             ■
@@ -64,7 +64,7 @@ function Stat({ label, value, part }: { label: string; value: string; part?: key
 
 
 /**
- * The answer first: what is left on the line, what this trip is about, one bar (spent so far, upcoming trips, this trip) and the four figures. Shared by the
+ * The answer first: what is left on the line, what this trip is about, one bar (spent so far, upcoming trips, this trip) and the four figures in a 2x2 grid, so no label is ever cut short in a dialog. Shared by the
  * allocation form's Travel Budget card and the approval popup, so both read the same. `nothingLeft` defaults to a line with nothing left (left of 0 or less).
  */
 export default function BudgetAnswer({ budgetUsd, spentUsd, upcomingUsd, leftUsd, tripUsd, nothingLeft = leftUsd <= 0 }: { readonly budgetUsd: number; readonly spentUsd: number; readonly upcomingUsd: number; readonly leftUsd: number; readonly tripUsd?: number; readonly nothingLeft?: boolean }): JSX.Element {
@@ -105,7 +105,7 @@ export default function BudgetAnswer({ budgetUsd, spentUsd, upcomingUsd, leftUsd
       </Box>
       <Box>
         <Bar budget={budgetUsd} spent={spentUsd} upcoming={upcomingUsd} trip={trip} over={nothingLeft} />
-        <Box sx={{ display: "grid", gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", sm: "repeat(4, minmax(0, 1fr))" }, gap: 1.25, mt: 1.5 }}>
+        <Box sx={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 1.25, mt: 1.5 }}>
           <Stat label="Spent so far" value={n0(spentUsd)} part="spent" />
           <Stat label="Upcoming trips" value={n0(upcomingUsd)} part="committed" />
           <Stat label="This trip" value={tripText === undefined ? "—" : `about ${n0(trip ?? 0)}`} part="trip" />

@@ -141,7 +141,7 @@ export default function BudgetApprovalsList(): JSX.Element {
           <Section title="Travel Budget Owner Approval" note="Allocations waiting for a budget owner's approval.">
             {table("Allocations waiting for budget owner approval", owner, none("Nothing Waiting for Travel Budget Approval", "Allocations on your budget lines appear here for your approval."), false)}
           </Section>
-          <Section title="Travel Budget Special Approval" note="The line has nothing left, so these trips need a special approval from any one special approver.">
+          <Section title="Travel Budget Special Approval" note="The line has nothing left, so these allocations need a special approval from any one special approver.">
             {table("Allocations waiting for special approval", leadership, none("Nothing Waiting for Travel Budget Special Approval", "Allocations that go over budget appear here after the first approval."), false)}
           </Section>
           {pager.total > pager.pageSize ? (

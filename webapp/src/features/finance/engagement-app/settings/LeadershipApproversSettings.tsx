@@ -64,7 +64,7 @@ export default function LeadershipApproversSettings(): JSX.Element {
         </Button>
       </Box>
       <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, mb: 1.5 }}>
-        When a trip would take a budget line over its budget, it needs a special approval. Any one of these people can give it. Without special approvers, such a trip cannot be approved.
+        When an allocation would take a budget line over its budget, it needs a special approval. Any one of these people can give it. Without special approvers, such an allocation cannot be approved.
       </Typography>
       {approvers.isError ? (
         <Failed what="the special approvers" error={approvers.error} onRetry={() => void approvers.refetch()} retrying={approvers.isFetching} />
@@ -76,7 +76,7 @@ export default function LeadershipApproversSettings(): JSX.Element {
           rowKey={(e) => e}
           {...tableState(approvers)}
           actions={(e) => [{ label: "Remove", danger: true, disabled: save.isPending, onClick: () => setRemoving(e) }]}
-          empty={<Empty title="No Special Approvers Yet" body="Add the people who give a special approval when a trip would take a budget line over its budget." />}
+          empty={<Empty title="No Special Approvers Yet" body="Add the people who give a special approval when an allocation would take a budget line over its budget." />}
         />
       )}
       {adding ? <AddApproverDialog emails={emails} onClose={() => setAdding(false)} /> : null}
@@ -85,7 +85,7 @@ export default function LeadershipApproversSettings(): JSX.Element {
           title="Remove Special Approver"
           confirmLabel="Remove"
           busyLabel="Removing…"
-          text={`Remove ${faceOf(removing).fullName ?? removing} from the special approvers? Trips already waiting for a special approval stay open for the others.`}
+          text={`Remove ${faceOf(removing).fullName ?? removing} from the special approvers? Allocations already waiting for a special approval stay open for the others.`}
           danger
           run={() => save.mutateAsync({ emails: emails.filter((e) => e !== removing) })}
           onDone={() => notify.showSuccess("Special approver removed")}

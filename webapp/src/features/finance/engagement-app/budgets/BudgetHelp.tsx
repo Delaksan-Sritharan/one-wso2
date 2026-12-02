@@ -34,7 +34,7 @@ const steps = (from?: string): readonly string[] => {
   const cap = (t: string) => (from ? t : t.charAt(0).toUpperCase() + t.slice(1));
   return [
     "Every allocation type is linked to a budget line. The cost of the trip counts against that line.",
-    `${when}${cap("if the line needs approval, its budget owners approve the trip first.")}`,
+    `${when}${cap("if the line needs approval, its budget owners approve the allocation first.")}`,
     `${when}${cap("if the line's budget is already used up, a special approval is also needed from the designated approvers.")}`,
     `${when}${cap("the travel request is created once the budget is approved. If it is rejected, no travel request is created.")}`,
   ];
