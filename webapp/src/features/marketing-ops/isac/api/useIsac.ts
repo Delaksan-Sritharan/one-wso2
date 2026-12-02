@@ -206,13 +206,24 @@ export function useIsacAskApi() {
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let buffer = "";
+      let finished = false;
+      const handle = (chunk: string) => {
+        const { events, rest } = readSseFrames(buffer + chunk);
+        buffer = rest;
+        for (const e of events) {
+          if (e.type === "done" || e.type === "error") finished = true;
+          onEvent(e);
+        }
+      };
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
-        const { events, rest } = readSseFrames(buffer + decoder.decode(value, { stream: true }));
-        buffer = rest;
-        events.forEach(onEvent);
+        handle(decoder.decode(value, { stream: true }));
       }
+      handle(decoder.decode());
+      // A connection closed cleanly mid-answer (a gateway timeout, a restart) is
+      // still a failure: without done or error the answer is cut short.
+      if (!finished) throw new Error("The connection to ISAC dropped before the answer finished.");
     },
   };
 }

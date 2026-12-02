@@ -114,6 +114,19 @@ describe("ISAC Ask AI", () => {
     expect(screen.getAllByText("Hot accounts")).toHaveLength(1);
   });
 
+  it("offers Retry when the connection drops mid-answer, keeping the text so far", async () => {
+    m.stream.mockImplementationOnce(async (_body: unknown, onEvent: (e: AskEvent) => void) => {
+      onEvent({ type: "token", text: "Three accounts so" });
+      throw new Error("The connection to ISAC dropped before the answer finished.");
+    });
+    renderPage();
+    await ask("Hot accounts");
+    expect(await screen.findByText("The connection to ISAC dropped before the answer finished.")).toBeInTheDocument();
+    expect(screen.getByText("Three accounts so")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Good answer" })).not.toBeInTheDocument();
+  });
+
   it("sends the option you pick on a question card", async () => {
     replyWith([
       { type: "token", text: "Which region?" },
