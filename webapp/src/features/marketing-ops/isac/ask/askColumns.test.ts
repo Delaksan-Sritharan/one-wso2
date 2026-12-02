@@ -57,6 +57,10 @@ describe("page links", () => {
 });
 
 describe("toCsv", () => {
+  it("quotes a field with a carriage return inside it", () => {
+    expect(toCsv([{ name: "North\rSouth" }])).toBe('name\n"North\rSouth"');
+  });
+
   it("defuses a formula hidden behind a leading line break, tab or carriage return", () => {
     expect(toCsv([{ a: "\n=1+1", b: "\t=1+1", c: "\r=1+1" }])).toBe("a,b,c\n\"'\n=1+1\",'\t=1+1,\"'\r=1+1\"");
   });
