@@ -18,12 +18,12 @@ import { renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // The gate decides only while the Engagement App backend URL is set; set it before the app code loads, as config.js does.
-// NetSuite is restricted to one group, as other-apps.js may set it.
+// NetSuite and CSM are each restricted to one group, as other-apps.js may set it.
 vi.hoisted(() => {
   window.config = {
     ...(window.config ?? {}),
     ONE_WSO2_ENGAGEMENT_APP_BACKEND_URL: "https://engagement.example.test",
-    ONE_WSO2_OTHER_APP_GROUPS: { netsuite: ["finance-team"] },
+    ONE_WSO2_OTHER_APP_GROUPS: { netsuite: ["finance-team"], csm: ["cs-team"] },
   } as Window["config"];
 });
 
@@ -45,6 +45,7 @@ vi.mock("@features/finance/engagement-app/api/useEngagementUserInfo", () => ({
 }));
 
 import { ENGAGEMENT_ITEM } from "@constants/engagementApps";
+import { CSM_DIRECTORY_ENTRY_ID } from "./directoryCatalog";
 import { useSearchScreenGate } from "./useSearchScreenGate";
 
 // What /user-info answers for someone who may open Engagements (Allocations privilege 3, ALLOC.CUSTOMER_LIST).
@@ -97,6 +98,14 @@ describe("useSearchScreenGate", () => {
     identity.current = { ...identity.current, ready: true, error: "Couldn't read your group memberships." };
     rerender();
     expect(result.current("other-app-netsuite")).toBe(false);
+  });
+
+  it("gives CSM's own search entry the csm app's groups", () => {
+    const { result, rerender } = renderHook(() => useSearchScreenGate(true));
+    expect(result.current(CSM_DIRECTORY_ENTRY_ID)).toBe(false);
+    identity.current = { ...identity.current, groups: ["cs-team"] };
+    rerender();
+    expect(result.current(CSM_DIRECTORY_ENTRY_ID)).toBe(true);
   });
 
   it("leaves a linked app with no groups to the usual rules", () => {
