@@ -26,7 +26,7 @@ const state = vi.hoisted(() => ({
   success: vi.fn(),
 }));
 vi.mock("../api/budgetApi", () => ({
-  useLeadershipApprovers: () => ({
+  useSpecialApprovers: () => ({
     data: state.pending || state.error ? undefined : state.emails,
     isPending: state.pending,
     isPlaceholderData: false,
@@ -35,7 +35,7 @@ vi.mock("../api/budgetApi", () => ({
     error: new Error("Server said no"),
     refetch: vi.fn(),
   }),
-  useSaveLeadershipApprovers: () => ({ mutate: state.save, mutateAsync: state.saveAsync, isPending: state.saving }),
+  useSaveSpecialApprovers: () => ({ mutate: state.save, mutateAsync: state.saveAsync, isPending: state.saving }),
 }));
 vi.mock("@context/notifications/NotificationsContext", () => ({ useNotifications: () => ({ showSuccess: state.success, showError: vi.fn() }) }));
 vi.mock("../api/usePeopleFaces", () => ({ usePeopleFaces: () => (e: string) => (e === "l@example.com" ? { fullName: "Lena Leader" } : {}) }));
@@ -47,12 +47,12 @@ vi.mock("../components/PersonPicker", () => ({
 
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
-import LeadershipApproversSettings from "./LeadershipApproversSettings";
+import SpecialApproversSettings from "./SpecialApproversSettings";
 
 const draw = (url = "/") =>
   render(
     <MemoryRouter initialEntries={[url]}>
-      <LeadershipApproversSettings />
+      <SpecialApproversSettings />
     </MemoryRouter>,
   );
 
@@ -66,7 +66,7 @@ beforeEach(() => {
   state.success.mockReset();
 });
 
-describe("LeadershipApproversSettings", () => {
+describe("SpecialApproversSettings", () => {
   it("brings the section into view when the link names it", () => {
     const scroll = vi.fn();
     Element.prototype.scrollIntoView = scroll;

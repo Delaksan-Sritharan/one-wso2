@@ -39,8 +39,6 @@ import { useAfterDelay } from "./useAfterDelay";
 export interface Column<T> {
   readonly key: string;
   readonly label: string;
-  /** Sits after the label, such as an (i) button. */
-  readonly labelAdornment?: ReactNode;
   readonly align?: "left" | "right";
   readonly width?: string | number;
   readonly render: (row: T) => ReactNode;
@@ -87,19 +85,6 @@ const BARE_SX = {
   "& .MuiTableCell-alignRight": { whiteSpace: "nowrap" },
 } as const;
 
-/**
- * The Actions cell of a wide table: pinned to the right edge of the scroll area, over the cells that scroll under it. It is the last column, so it takes
- * its own layout space (nothing hides under it at the end of the scroll). The theme gives table cells a translucent fill, so the fill is set again with
- * more weight to be opaque, and the row's hover tint is layered over it rather than replacing it.
- */
-const STICKY_SX = {
-  position: "sticky",
-  right: 0,
-  "&&": { backgroundColor: "background.paper" },
-  "tr:hover > &&": { backgroundImage: (t: { palette: { action: { hover: string } } }) => `linear-gradient(${t.palette.action.hover}, ${t.palette.action.hover})` },
-  boxShadow: (t: { palette: { divider: string } }) => `-1px 0 0 ${t.palette.divider}`,
-} as const;
-
 /** The one table every Engagement App list uses. */
 export default function EaTable<T>({
   columns,
@@ -117,7 +102,6 @@ export default function EaTable<T>({
   sorting,
   ariaLabel,
   bare = false,
-  stickyActions = false,
   iconActions = false,
 }: {
   readonly columns: readonly Column<T>[];
@@ -143,8 +127,6 @@ export default function EaTable<T>({
   readonly ariaLabel: string;
   /** Inside a card (a dashboard widget): no box of its own, labels and figures kept on one line. */
   readonly bare?: boolean;
-  /** A wide table: the Actions column stays at the right edge of the table's own scroll area, so it is reachable without scrolling. */
-  readonly stickyActions?: boolean;
   /** Show every action as its icon in the row, with its label as the tooltip, instead of a button and a menu. */
   readonly iconActions?: boolean;
 }): JSX.Element {
@@ -192,11 +174,10 @@ export default function EaTable<T>({
                     ) : (
                       c.label
                     )}
-                    {c.labelAdornment}
                   </TableCell>
                 );
               })}
-              {hasActions ? <TableCell align="right" sx={stickyActions ? STICKY_SX : undefined}>Actions</TableCell> : null}
+              {hasActions ? <TableCell align="right">Actions</TableCell> : null}
             </TableRow>
           </TableHead>
           <TableBody>
@@ -278,7 +259,7 @@ export default function EaTable<T>({
                     </TableCell>
                   ))}
                   {hasActions ? (
-                    <TableCell align="right" onClick={(e) => e.stopPropagation()} sx={{ whiteSpace: "nowrap", ...(stickyActions ? STICKY_SX : {}) }}>
+                    <TableCell align="right" onClick={(e) => e.stopPropagation()} sx={{ whiteSpace: "nowrap" }}>
                       <Box sx={{ display: "inline-flex", alignItems: "center", gap: 0.5 }}>
                         {iconActions
                           ? (actions?.(row) ?? []).map((a) => (

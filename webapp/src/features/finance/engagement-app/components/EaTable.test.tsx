@@ -155,34 +155,3 @@ describe("EaTable row actions", () => {
     expect(screen.queryByText("A")).toBeNull();
   });
 });
-
-describe("EaTable stickyActions", () => {
-  const draw = (sticky: boolean) =>
-    render(
-      <EaTable
-        ariaLabel="Wide"
-        columns={[{ key: "name", label: "Name", render: (r: { id: string }) => r.id }]}
-        rows={[{ id: "R1" }]}
-        rowKey={(r) => r.id}
-        actions={() => [{ label: "Approve", onClick: () => undefined }]}
-        stickyActions={sticky}
-        empty="None"
-      />,
-    );
-
-  it("pins the Actions header and cells to the right edge, with an opaque fill that wins over the theme's", () => {
-    draw(true);
-    const head = screen.getByRole("columnheader", { name: "Actions" });
-    const cell = screen.getByRole("button", { name: "Approve" }).closest("td")!;
-    for (const el of [head, cell]) {
-      const style = getComputedStyle(el);
-      expect(style.position).toBe("sticky");
-      expect(style.right).toBe("0px");
-    }
-  });
-
-  it("leaves the Actions column in the flow without it", () => {
-    draw(false);
-    expect(getComputedStyle(screen.getByRole("columnheader", { name: "Actions" })).position).not.toBe("sticky");
-  });
-});

@@ -14,15 +14,15 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import type { SummaryLine } from "../api/budgetApi";
+import type { SummaryLine } from "../api/engagementTypes";
 
 /** What a line has used: spent plus upcoming trips. */
-export const usedOf = (f: { readonly spentUsd: number; readonly committedUsd: number }): number => f.spentUsd + f.committedUsd;
+export const usedOf = (f: { readonly spentUsd: number; readonly upcomingUsd: number }): number => f.spentUsd + f.upcomingUsd;
 
 /** How a bar reads: not used yet, normal, nearly used (from 80%) or over budget (above 100%). Words always go with the colour. */
 export type UsageState = "none" | "normal" | "nearly" | "over";
 
-export const usageState = (f: { readonly spentUsd: number; readonly committedUsd: number; readonly usedPercent: number }): UsageState =>
+export const usageState = (f: { readonly spentUsd: number; readonly upcomingUsd: number; readonly usedPercent: number }): UsageState =>
   usedOf(f) <= 0 ? "none" : f.usedPercent > 100 ? "over" : f.usedPercent >= 80 ? "nearly" : "normal";
 
 export interface LineGroup {
@@ -31,7 +31,7 @@ export interface LineGroup {
   readonly lines: readonly SummaryLine[];
   readonly budgetUsd: number;
   readonly spentUsd: number;
-  readonly committedUsd: number;
+  readonly upcomingUsd: number;
   readonly leftUsd: number;
   readonly usedPercent: number;
 }
@@ -44,15 +44,15 @@ export function groupLines(lines: readonly SummaryLine[]): LineGroup[] {
     const sum = (pick: (l: SummaryLine) => number) => members.reduce((n, l) => n + pick(l), 0);
     const budgetUsd = sum((l) => l.budgetUsd);
     const spentUsd = sum((l) => l.spentUsd);
-    const committedUsd = sum((l) => l.committedUsd);
+    const upcomingUsd = sum((l) => l.upcomingUsd);
     return {
       name,
       lines: [...members].sort((a, b) => b.usedPercent - a.usedPercent || a.name.localeCompare(b.name)),
       budgetUsd,
       spentUsd,
-      committedUsd,
+      upcomingUsd,
       leftUsd: sum((l) => l.leftUsd),
-      usedPercent: budgetUsd > 0 ? ((spentUsd + committedUsd) / budgetUsd) * 100 : 0,
+      usedPercent: budgetUsd > 0 ? ((spentUsd + upcomingUsd) / budgetUsd) * 100 : 0,
     };
   });
   // Groups with any use first, most used first, then the unused ones as they came.

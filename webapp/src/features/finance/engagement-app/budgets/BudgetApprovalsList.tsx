@@ -17,7 +17,9 @@
 import { useState, type JSX } from "react";
 import { useSearchParams } from "react-router";
 import { Alert, Box, TablePagination, Typography } from "@wso2/oxygen-ui";
-import { approvalKey, useBudgetApprovals, type BudgetApprovalItem } from "../api/budgetApi";
+import { useBudgetApprovals } from "../api/budgetApi";
+import { approvalKey } from "../api/engagementMappers";
+import type { BudgetApprovalItem } from "../api/engagementTypes";
 import { Empty, Failed } from "../components/ListCard";
 import ListToolbar, { type FilterDef } from "../components/ListToolbar";
 import { useListView } from "../model/useListView";

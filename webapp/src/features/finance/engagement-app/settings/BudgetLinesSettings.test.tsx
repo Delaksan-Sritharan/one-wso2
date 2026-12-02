@@ -364,4 +364,25 @@ describe("BudgetLinesSettings", () => {
     expect(screen.queryByText("No Budget Lines for 2028 Yet")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add Budget Line" })).toBeInTheDocument();
   });
+
+  it("says nothing matches, not that there are no lines, when the owner filter hides every line", () => {
+    state.lines = [eu];
+    draw("/?owner=MISSING");
+    expect(screen.getByText("No Budget Lines Match")).toBeInTheDocument();
+  });
+
+  it("reads the year from the address", () => {
+    state.years = [2026, 2027];
+    draw("/?year=2026");
+    expect(state.lineYear).toBe(2026);
+  });
+
+  it("refuses an owner past the tenth with a message", () => {
+    state.lines = [{ ...eu, holderEmails: Array.from({ length: 10 }, (_, i) => `o${i}@example.com`) }];
+    draw();
+    rowAction("Sales", "Edit");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Edit" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Budget Owners" }));
+    expect(screen.getByText("A budget line holds up to 10 owners.")).toBeInTheDocument();
+  });
 });

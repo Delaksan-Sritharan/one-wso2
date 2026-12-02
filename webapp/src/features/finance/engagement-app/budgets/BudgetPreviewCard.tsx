@@ -17,7 +17,8 @@
 import { useEffect, type JSX } from "react";
 import { Alert, Box, Skeleton, Typography } from "@wso2/oxygen-ui";
 import { useDebouncedValue } from "@hooks/useDebouncedValue";
-import { useBudgetPreview, type BudgetPreview } from "../api/budgetApi";
+import { useBudgetPreview } from "../api/budgetApi";
+import type { BudgetPreview } from "../api/engagementTypes";
 import { useEngagementAccess } from "../api/useEngagementUserInfo";
 import { usePeopleFaces } from "../api/usePeopleFaces";
 import { DelayedSkeleton } from "../components/EaSkeletons";
@@ -102,7 +103,7 @@ export default function BudgetPreviewCard({
   readonly creates?: boolean;
   /** The allocation type, so the Travel Team can be told when it has no budget line. */
   readonly allocationTypeId?: string;
-  /** Called with true while the card says the allocation cannot be added because the type has no budget line. */
+  /** Called with true while the save must wait: the type has no budget line, or the budget is still being read (`checking` true). */
   readonly onBlockedChange?: (blocked: boolean, checking?: boolean) => void;
 }): JSX.Element {
   const still = action === "confirm" ? "You can still confirm it." : "You can still add the allocation.";
@@ -194,7 +195,7 @@ function Body({ p, still, creates, action, engagementId, allocationTypeId }: { p
   const tight = isTight(fig.leftUsd, trip);
   return (
     <Box sx={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 2 }}>
-      <BudgetAnswer budgetUsd={fig.budgetUsd} spentUsd={fig.spentUsd} upcomingUsd={fig.committedUsd} leftUsd={fig.leftUsd} tripUsd={trip} />
+      <BudgetAnswer budgetUsd={fig.budgetUsd} spentUsd={fig.spentUsd} upcomingUsd={fig.upcomingUsd} leftUsd={fig.leftUsd} tripUsd={trip} />
       {before ? null : <Approval p={p} creates={creates} action={action} />}
       <Box sx={{ fontSize: 12, color: "text.secondary", display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", columnGap: 2 }}>
         <span>{creates && tight ? `Trip cost is an estimate from past trips. ${still}` : "Trip cost is an estimate from past trips."}</span>

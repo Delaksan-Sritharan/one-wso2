@@ -20,9 +20,9 @@ import { PlusIcon } from "@wso2/oxygen-ui-icons-react";
 import { describeError } from "@api/errors";
 import { eaError } from "../api/engagementHttp";
 import { useNotifications } from "@context/notifications/NotificationsContext";
-import { useBudgetLines, useBudgetSummary, useBudgetYears, useRetireBudgetLine, useSaveBudgetLine, useStartBudgetYear, type BudgetLine } from "../api/budgetApi";
+import { useBudgetLines, useBudgetSummary, useBudgetYears, useRetireBudgetLine, useSaveBudgetLine, useStartBudgetYear } from "../api/budgetApi";
+import type { BudgetLine, EmployeeOption } from "../api/engagementTypes";
 import { useIdempotencyKey } from "../api/useEngagementMutations";
-import type { EmployeeOption } from "../api/engagementTypes";
 import EaDialog, { ConfirmDialog } from "../components/EaDialog";
 import { usePeopleFaces } from "../api/usePeopleFaces";
 import BudgetHolders from "../budgets/BudgetHolders";
@@ -32,8 +32,11 @@ import EaTable, { type Column } from "../components/EaTable";
 import { Empty, Failed } from "../components/ListCard";
 import ListToolbar from "../components/ListToolbar";
 import { n2 } from "../model/format";
+import { yearParam } from "../budgets/budgetFormat";
 import { columnAccessors, sortRows } from "../model/sorting";
 import { useListView } from "../model/useListView";
+
+const MAX_OWNERS = 10;
 
 const columnsOf = (holderNames: (l: BudgetLine) => string): Column<BudgetLine>[] => [
   { key: "function", label: "Function", sortKey: "function", sortValue: (l) => l.functionName, render: (l) => l.functionName },
@@ -46,7 +49,9 @@ const columnsOf = (holderNames: (l: BudgetLine) => string): Column<BudgetLine>[]
 
 /** Preferences → Budget Lines: the lines of the year with their owners, approval and amounts. Retiring a line keeps it on the trips already on it. */
 export default function BudgetLinesSettings(): JSX.Element {
-  const [year, setYear] = useState<number>();
+  const list = useListView("budget-lines");
+  const year = yearParam(list.filters.year);
+  const setYear = (y: number) => list.setFilters({ ...list.filters, year: String(y) });
   const yearList = useBudgetYears();
   const startable = yearList.data?.startable ?? [];
   const copyYear = useStartBudgetYear();
@@ -64,7 +69,6 @@ export default function BudgetLinesSettings(): JSX.Element {
   const retire = useRetireBudgetLine();
   const save = useSaveBudgetLine();
   const notify = useNotifications();
-  const list = useListView("budget-lines");
   const [editing, setEditing] = useState<BudgetLine | "new" | null>(null);
   const [retiring, setRetiring] = useState<BudgetLine | null>(null);
   const reactivate = (l: BudgetLine) =>
@@ -86,7 +90,7 @@ export default function BudgetLinesSettings(): JSX.Element {
         onSearch={list.setSearch}
         filters={[{ key: "owner", label: "Owner", type: "select", options: [["MISSING", "Approval needed, no owner"]] }]}
         applied={list.filters}
-        onApply={list.setFilters}
+        onApply={(next) => list.setFilters(list.filters.year ? { ...next, year: list.filters.year } : next)}
         onRemove={list.removeFilter}
         right={
           <Box sx={{ display: "flex", gap: 1, alignItems: "center" }}>
@@ -160,7 +164,7 @@ export default function BudgetLinesSettings(): JSX.Element {
           rowKey={(l) => String(l.id)}
           loading={lines.isPending}
           actions={(l) => [{ label: "Edit", onClick: () => setEditing(l) }, ...(l.status === "Active" ? [{ label: "Retire", danger: true, onClick: () => setRetiring(l) }] : [{ label: "Reactivate", disabled: save.isPending, onClick: () => reactivate(l) }])]}
-          empty={q ? <Empty title="No Budget Lines Match" body="Change the search to see more." /> : <Empty title="No Budget Lines Yet" body="Add a budget line to count travel against it." />}
+          empty={q || needsOwner ? <Empty title="No Budget Lines Match" body="Change the search or filters to see more." /> : <Empty title="No Budget Lines Yet" body="Add a budget line to count travel against it." />}
         />
       )}
       {editing && lines.data ? <BudgetLineDialog line={editing === "new" ? undefined : editing} year={shown} lines={lines.data} onClose={() => setEditing(null)} /> : null}
@@ -211,7 +215,8 @@ function BudgetLineDialog({ line, year: shown, lines, onClose }: { line?: Budget
     const email = p.email.trim().toLowerCase();
     setError(undefined);
     setNames((n) => ({ ...n, [email]: p.name }));
-    setHolders((h) => (h.length >= 10 || h.includes(email) ? h : [...h, email]));
+    if (holders.length >= MAX_OWNERS && !holders.includes(email)) return setError(`A budget line holds up to ${MAX_OWNERS} owners.`);
+    setHolders((h) => (h.length >= MAX_OWNERS || h.includes(email) ? h : [...h, email]));
   };
   const [error, setError] = useState<unknown>();
   // A line never requires approval without an owner: the last owner cannot be removed while it is on.

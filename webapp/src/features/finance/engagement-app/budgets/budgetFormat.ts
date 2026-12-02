@@ -16,22 +16,24 @@
 
 // How the travel budget screens word money, percentages and where a suggestion came from.
 
-import type { AllocationTypeRule, BudgetLine, GoLive, ReadinessCheck } from "../api/budgetApi";
-import { fmtDate, money, n0 } from "../model/format";
-import type { AllocationBudget } from "../api/engagementTypes";
+import type { AllocationBudget, AllocationTypeRule, BudgetLine, GoLive, ReadinessCheck } from "../api/engagementTypes";
+import { fmtDate, n0 } from "../model/format";
 
-/** The Budget filter of the Travel Requests and Allocations lists: [value, label]. */
+/** The Budget filter of the Allocations list: [value, label]. */
 export const BUDGET_FILTER: readonly (readonly [string, string])[] = [
   ["notSet", "Not set"],
   ["pending", "Awaiting approval"],
   ["rejected", "Rejected"],
 ];
 
-/** One format for every budget figure, built on the app's `money`: "USD 1,950.00", and "-USD 1,200.00" when negative. Table columns that say (USD) in their header use `n2`. */
-export const usd = (amount: number): string => `${amount < 0 ? "-" : ""}${money(Math.abs(amount), "USD")}`;
+const MIN_BUDGET_YEAR = 2000;
+const MAX_BUDGET_YEAR = 2100;
 
-/** "39.7%". */
-export const percent = (n: number): string => `${n.toFixed(1)}%`;
+/** A budget year from the address, or undefined when it is not a whole year in range. */
+export function yearParam(raw: string | null | undefined): number | undefined {
+  const y = Number(raw);
+  return raw && Number.isInteger(y) && y >= MIN_BUDGET_YEAR && y <= MAX_BUDGET_YEAR ? y : undefined;
+}
 
 /** What an allocation type's rule says: the name of its line, or Not set. */
 export function ruleText(rule: AllocationTypeRule | undefined, lines: readonly BudgetLine[] | undefined): string {

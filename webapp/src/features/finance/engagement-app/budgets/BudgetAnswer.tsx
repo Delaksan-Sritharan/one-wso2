@@ -18,11 +18,8 @@ import type { JSX } from "react";
 import { Box, Typography } from "@wso2/oxygen-ui";
 import { n0 } from "../model/format";
 import { usdWhole } from "./budgetFormat";
-import { SERIES } from "./meterMath";
+import { partColor, toneText, type BudgetPart } from "./budgetColors";
 
-type ModeTheme = { palette: { mode: string } };
-const tone = (part: keyof typeof SERIES) => (t: ModeTheme) => SERIES[part][t.palette.mode === "dark" ? "dark" : "light"];
-const errorText = (t: { palette: { mode: string; error: { light: string; dark: string } } }) => (t.palette.mode === "dark" ? t.palette.error.light : t.palette.error.dark);
 
 /** One bar for the budget: spent, upcoming trips and this trip. Any amount shows at least a sliver. A line with nothing left shows one full error bar. */
 function Bar({ budget, spent, upcoming, trip, over }: { budget: number; spent: number; upcoming: number; trip?: number; over: boolean }): JSX.Element {
@@ -30,7 +27,7 @@ function Bar({ budget, spent, upcoming, trip, over }: { budget: number; spent: n
   const s = share(spent);
   const u = Math.min(share(upcoming), 100 - s);
   const t = Math.min(share(trip ?? 0), 100 - s - u);
-  const seg = (pct: number, part: keyof typeof SERIES) => (pct > 0 ? <Box aria-hidden sx={{ width: `${pct}%`, minWidth: 4, height: "100%", bgcolor: tone(part), flexShrink: 1 }} /> : null);
+  const seg = (pct: number, part: BudgetPart) => (pct > 0 ? <Box aria-hidden sx={{ width: `${pct}%`, minWidth: 4, height: "100%", bgcolor: partColor(part), flexShrink: 1 }} /> : null);
   return (
     <Box sx={{ height: 12, borderRadius: 99, overflow: "hidden", display: "flex", gap: "1px", bgcolor: "action.selected" }}>
       {over ? (
@@ -46,12 +43,12 @@ function Bar({ budget, spent, upcoming, trip, over }: { budget: number; spent: n
   );
 }
 
-function Stat({ label, value, part }: { label: string; value: string; part?: keyof typeof SERIES }): JSX.Element {
+function Stat({ label, value, part }: { label: string; value: string; part?: BudgetPart }): JSX.Element {
   return (
     <Box sx={{ minWidth: 0, bgcolor: "action.hover", borderRadius: 1.25, px: 1.5, py: 1.25 }}>
       <Typography sx={{ fontSize: 12, color: "text.secondary" }}>
         {part ? (
-          <Box component="span" aria-hidden sx={{ color: tone(part), mr: 0.5 }}>
+          <Box component="span" aria-hidden sx={{ color: partColor(part), mr: 0.5 }}>
             ■
           </Box>
         ) : null}
@@ -74,7 +71,7 @@ export default function BudgetAnswer({ budgetUsd, spentUsd, upcomingUsd, leftUsd
   return (
     <Box sx={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 2 }}>
       <Box>
-        <Typography sx={{ fontSize: 28, fontWeight: 600, lineHeight: 1.2, fontVariantNumeric: "tabular-nums", color: nothingLeft ? errorText : undefined }}>
+        <Typography sx={{ fontSize: 28, fontWeight: 600, lineHeight: 1.2, fontVariantNumeric: "tabular-nums", color: nothingLeft ? toneText("error") : undefined }}>
           {nothingLeft ? "Nothing left" : usdWhole(leftUsd)}
           <Box component="span" sx={{ ml: 1, fontSize: 16, fontWeight: 500, color: "text.secondary" }}>
             {nothingLeft ? "on this line" : "left"}

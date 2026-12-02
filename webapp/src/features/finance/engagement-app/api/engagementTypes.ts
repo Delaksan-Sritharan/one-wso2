@@ -290,8 +290,7 @@ export interface TravelRequestSummary {
   readonly actions?: TravelActions;
 }
 
-/** Where an allocation's budget decision stands. The trip is created only after it is approved. */
-/** Preparing: the budget step after the save has not finished yet. */
+/** Where an allocation's budget decision stands. The trip is created only after it is approved. Preparing: the budget step after the save has not finished yet. */
 export type BudgetState = "NoLine" | "PendingApproval" | "PendingLeadership" | "Approved" | "Rejected" | "Preparing";
 
 export interface AllocationBudget {
@@ -784,4 +783,186 @@ export interface SearchResults {
   readonly query: string;
   readonly groups: readonly SearchGroup[];
   readonly failed: readonly SearchKind[];
+}
+
+// ---------------------------------------------------------------- travel budgets
+
+export type RuleKind = "LINE" | "NONE";
+
+export interface BudgetLine {
+  readonly id: number;
+  readonly year: number;
+  readonly code: string;
+  readonly functionName: string;
+  readonly subFunction: string;
+  /** "Sales: EU". */
+  readonly name: string;
+  /** Work emails of the owners (the API calls them holders); names and photos come from the people directory. */
+  readonly holderEmails: readonly string[];
+  readonly amountUsd: number;
+  /** Trips on the line need one of the owners to approve. Needs at least one owner. */
+  readonly approvalRequired: boolean;
+  readonly status: "Active" | "Retired";
+  readonly sortOrder: number;
+}
+
+export interface LineFigures {
+  readonly budgetUsd: number;
+  readonly spentUsd: number;
+  /** Upcoming trips: approved trips that are not fully processed. */
+  readonly upcomingUsd: number;
+  readonly leftUsd: number;
+  readonly usedPercent: number;
+}
+
+/** When budget approval starts (RFC 3339) and whether it has. Before it, travel requests are created as usual. */
+export interface GoLive {
+  readonly effectiveFrom?: string;
+  readonly enforcing: boolean;
+}
+
+export interface BudgetPreview {
+  readonly inScope: boolean;
+  readonly country?: string;
+  readonly line?: LineFigures & { readonly lineId: number; readonly name: string; readonly holderEmails: readonly string[] };
+  /** The line has nothing left, so a special approval is needed after the owners' approval. The server decides this. */
+  readonly needsSpecialApproval: boolean;
+  /** The travel request is created only after the line's owners approve. */
+  readonly approvalRequired: boolean;
+  /** The allocation type has no line yet, so the allocation waits for one. */
+  readonly noLine: boolean;
+  /** Budgets are not being applied right now. */
+  readonly notActive: boolean;
+  readonly goLive: GoLive;
+  readonly typicalCost?: { readonly usd?: number; readonly basis: "country" | "global" | "none"; readonly sampleSize: number };
+  readonly warning: boolean;
+  readonly ratesPending: boolean;
+}
+
+/** Allocations waiting for an approval: a count and their typical cost. Not subtracted from Left. */
+export interface AwaitingFigures {
+  readonly awaitingApprovalUsd: number;
+  readonly awaitingApprovalCount: number;
+}
+
+export interface SummaryLine extends LineFigures, AwaitingFigures {
+  readonly lineId: number;
+  readonly functionName: string;
+  /** The sub function ("EU"): the Budget Line column. */
+  readonly name: string;
+  readonly holderEmails: readonly string[];
+  readonly approvalRequired: boolean;
+  readonly status: string;
+  readonly trips: number;
+  readonly openTripsWithoutCost: number;
+  /** Costs left out of this line for want of an exchange rate. */
+  readonly unconvertedCount: number;
+  /** Rates for this line were still loading. */
+  readonly ratesPending: boolean;
+}
+
+export interface BudgetSummary {
+  readonly year: number;
+  readonly years: readonly number[];
+  readonly ratesPending: boolean;
+  readonly expenseAvailable: boolean;
+  readonly goLive: GoLive;
+  readonly truncated: boolean;
+  readonly lines: readonly SummaryLine[];
+  readonly totals: LineFigures & AwaitingFigures;
+  readonly unassigned: { readonly spentUsd: number; readonly tripsWithoutLine: number; readonly noTripSpendUsd: number };
+  /** Rows left out because they have no exchange rate. */
+  readonly unconverted: { readonly count: number; readonly currencies: readonly string[] };
+}
+
+export interface AllocationTypeRule {
+  readonly allocationTypeId: string;
+  readonly ruleKind: RuleKind;
+  readonly lineCode?: string;
+}
+
+/** The years that have budget lines, and the years a budget admin may start now. */
+export interface BudgetYears {
+  readonly years: readonly number[];
+  readonly startable: readonly number[];
+}
+
+/** What the approver sees and the server recorded with the decision. Over budget means nothing was left before this trip. */
+export interface Breakdown {
+  readonly lineBudgetUsd: number;
+  readonly spentUsd: number;
+  readonly upcomingUsd: number;
+  readonly awaitingApprovalUsd: number;
+  readonly leftUsd: number;
+  /** This trip's typical cost: shown, never counted. */
+  readonly typicalCostUsd?: number;
+  readonly overBudget: boolean;
+  /** Some costs could not be converted, so the line is treated as over budget. */
+  readonly incompleteFigures: boolean;
+  readonly note?: string;
+}
+
+export type ApprovalStage = "OWNER" | "LEADERSHIP";
+export type BudgetApprovalState = "Pending" | "PendingLeadership" | "Approved" | "Rejected" | "Withdrawn";
+
+/** An allocation in the Travel Budgets approvals. Its job number is absent until the trip exists. */
+export interface BudgetApprovalItem {
+  readonly allocationId: string;
+  readonly stage: ApprovalStage;
+  readonly jobNumber?: string;
+  readonly travellerEmail: string;
+  readonly travellerName: string;
+  readonly country: string;
+  readonly startDate: string;
+  readonly endDate: string;
+  readonly allocationType?: string;
+  readonly customerName?: string;
+  readonly lineName: string;
+  readonly lineId?: number;
+  readonly leftUsd?: number;
+  readonly typicalCostUsd?: number;
+  readonly allocatorName?: string;
+  /** The owners of the line, when the answer carries them. */
+  readonly holderEmails: readonly string[];
+  readonly breakdown?: Breakdown;
+  readonly approval: { readonly status: BudgetApprovalState; readonly reason?: string; readonly decidedBy?: string; readonly decidedAt?: string };
+  /** The caller may decide this stage now. */
+  readonly canDecide: boolean;
+  /** The state of the row as shown. Sent back with the decision, so it applies only to what the approver saw. */
+  readonly stateKey?: string;
+}
+
+export interface BudgetApprovalPage {
+  readonly items: readonly BudgetApprovalItem[];
+  readonly total: number;
+  /** A leadership approver: the Leadership section is shown. */
+  readonly leadership: boolean;
+  /** Budgets are not being applied right now: nothing to decide. */
+  readonly notActive: boolean;
+  readonly goLive: GoLive;
+}
+
+/** What a decision led to, from the server's answer: Approved (the trip is created), PendingLeadership (leadership decides next) or Rejected. */
+export type ApprovalOutcome = "Approved" | "PendingLeadership" | "Rejected";
+
+export type ReadinessCode = "budget_year" | "types_without_line" | "lines_without_owner" | "leadership_empty" | "line_recipients_empty";
+
+export interface ReadinessCheck {
+  readonly code: ReadinessCode | string;
+  readonly ok: boolean;
+  /** How many things fail the check. */
+  readonly count: number;
+  /** The server's sentence. */
+  readonly message: string;
+  /** The first of the things that fail. */
+  readonly items: readonly string[];
+}
+
+/** What is still missing before budget approval is enforced (a super admin of both apps). */
+export interface Readiness {
+  readonly goLive: GoLive;
+  /** False while the budget tables are not installed: no checks are made. */
+  readonly installed: boolean;
+  readonly ready: boolean;
+  readonly checks: readonly ReadinessCheck[];
 }

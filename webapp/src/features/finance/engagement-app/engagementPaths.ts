@@ -75,7 +75,9 @@ export const engagementPaths = {
   search: (q?: string): string => withQuery(`${A}/search`, { q }),
   reports: (tab?: ReportsTab): string => (tab ? `${A}/reports/${tab}` : `${A}/reports`),
   documents: (tab?: DocumentsTab): string => (tab ? `${A}/visas-documents/${tab}` : `${A}/visas-documents`),
-  settings: (tab?: SettingsTab): string => (tab ? `${A}/settings/${tab}` : `${A}/settings`),
+  /** `section` is the id of a section on the tab, to scroll to. */
+  settings: (tab?: SettingsTab, query?: Record<string, string | undefined>, section?: string): string =>
+    withQuery(tab ? `${A}/settings/${tab}` : `${A}/settings`, query) + (section ? `#${section}` : ""),
 } as const;
 
 /** The person's own Engagement App screens, under Me. */

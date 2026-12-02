@@ -16,14 +16,14 @@
 
 import { useState, type JSX, type ReactNode } from "react";
 import { Alert, Box, Button, Skeleton, TextField, Typography } from "@wso2/oxygen-ui";
-import type { BudgetSummary, SummaryLine } from "../api/budgetApi";
+import type { BudgetSummary, SummaryLine } from "../api/engagementTypes";
 import { usePeopleFaces } from "../api/usePeopleFaces";
 import { Empty } from "../components/ListCard";
 import { n0, plural } from "../model/format";
 import BudgetHolders from "./BudgetHolders";
 import { InfoTip } from "./BudgetHelp";
 import { usdWhole } from "./budgetFormat";
-import { SERIES } from "./meterMath";
+import { partColor, toneText } from "./budgetColors";
 import { groupLines, usageState, usedOf, type LineGroup, type UsageState } from "./overviewModel";
 
 /**
@@ -31,20 +31,17 @@ import { groupLines, usageState, usedOf, type LineGroup, type UsageState } from 
  * 100%. Anything above zero but below 1% reads "less than 1%", never 0%.
  */
 const percentText = (n: number): string => (n > 0 && n < 1 ? "less than 1%" : `${n > 100 ? Math.ceil(n) : Math.floor(n)}%`);
-const usedFigure = (f: { readonly spentUsd: number; readonly committedUsd: number }): string => (usedOf(f) > 0 ? n0(usedOf(f)) : "—");
-const mode = (t: { palette: { mode: string } }) => (t.palette.mode === "dark" ? "dark" : "light");
+const usedFigure = (f: { readonly spentUsd: number; readonly upcomingUsd: number }): string => (usedOf(f) > 0 ? n0(usedOf(f)) : "—");
 type ModeTheme = { palette: { mode: string } };
-const spentColor = (t: ModeTheme): string => SERIES.spent[mode(t)];
-const upcomingColor = (t: ModeTheme): string => SERIES.committed[mode(t)];
-/** Warning and error text in a shade that reads on both backgrounds. */
-const stateColor = (state: UsageState) => (t: { palette: { mode: string; warning: { light: string; dark: string }; error: { light: string; dark: string } } }) =>
-  state === "over" ? (mode(t) === "dark" ? t.palette.error.light : t.palette.error.dark) : state === "nearly" ? (mode(t) === "dark" ? t.palette.warning.light : t.palette.warning.dark) : undefined;
+const spentColor = partColor("spent");
+const upcomingColor = partColor("committed");
+const stateColor = (state: UsageState) => (state === "over" ? toneText("error") : state === "nearly" ? toneText("warning") : undefined);
 
 /** A bar for what is used. Normal splits spent from upcoming trips. From 80% it takes the warning colour, above 100% the error colour. Any use shows at least a sliver. */
-function UsageBar({ state, spentUsd, committedUsd, budgetUsd, usedPercent }: { state: UsageState; spentUsd: number; committedUsd: number; budgetUsd: number; usedPercent: number }): JSX.Element {
+function UsageBar({ state, spentUsd, upcomingUsd, budgetUsd, usedPercent }: { state: UsageState; spentUsd: number; upcomingUsd: number; budgetUsd: number; usedPercent: number }): JSX.Element {
   const share = (n: number) => (budgetUsd > 0 && n > 0 ? Math.min(100, (n / budgetUsd) * 100) : 0);
   const spentShare = share(spentUsd);
-  const upcomingShare = Math.min(share(committedUsd), 100 - spentShare);
+  const upcomingShare = Math.min(share(upcomingUsd), 100 - spentShare);
   const seg = (pct: number, bg: (t: ModeTheme) => string) => (pct > 0 ? <Box aria-hidden sx={{ width: `${pct}%`, minWidth: 4, height: "100%", bgcolor: bg, flexShrink: 1 }} /> : null);
   return (
     <Box sx={{ height: 8, borderRadius: 99, overflow: "hidden", display: "flex", gap: "1px", bgcolor: "action.selected" }}>
@@ -66,7 +63,7 @@ function UsageBar({ state, spentUsd, committedUsd, budgetUsd, usedPercent }: { s
 const WORD: Readonly<Record<UsageState, string>> = { none: "Not used yet", normal: "", nearly: " · nearly used", over: " · over budget" };
 
 /** "86% · nearly used", "106% · over budget", "Not used yet". The words always go with the colour. */
-function UsedText({ f }: { readonly f: Pick<SummaryLine, "spentUsd" | "committedUsd" | "usedPercent"> }): JSX.Element {
+function UsedText({ f }: { readonly f: Pick<SummaryLine, "spentUsd" | "upcomingUsd" | "usedPercent"> }): JSX.Element {
   const state = usageState(f);
   return (
     <Box component="span" sx={{ fontSize: 12.5, color: stateColor(state) ?? "text.secondary", fontWeight: state === "nearly" || state === "over" ? 600 : 400, fontVariantNumeric: "tabular-nums" }}>
@@ -109,7 +106,7 @@ function Cards({ summary, showAwaiting }: { readonly summary: BudgetSummary; rea
             <Box component="span" sx={{ ml: 1, fontSize: 15, fontWeight: 500, color: "text.secondary" }}>{percentText(t.usedPercent)}</Box>
           </Typography>
           <Box sx={{ mt: 1.25 }}>
-            <UsageBar state={usedOf(t) > 0 ? "normal" : "none"} spentUsd={t.spentUsd} committedUsd={t.committedUsd} budgetUsd={t.budgetUsd} usedPercent={t.usedPercent} />
+            <UsageBar state={usedOf(t) > 0 ? "normal" : "none"} spentUsd={t.spentUsd} upcomingUsd={t.upcomingUsd} budgetUsd={t.budgetUsd} usedPercent={t.usedPercent} />
           </Box>
           <Typography component="div" sx={{ fontSize: 12.5, mt: 1, color: "text.secondary", display: "flex", flexWrap: "wrap", columnGap: 2 }}>
             <span>
@@ -118,7 +115,7 @@ function Cards({ summary, showAwaiting }: { readonly summary: BudgetSummary; rea
             </span>
             <span>
               <Swatch color={upcomingColor} />
-              {`Upcoming trips ${n0(t.committedUsd)}`}
+              {`Upcoming trips ${n0(t.upcomingUsd)}`}
             </span>
           </Typography>
         </>,
@@ -128,7 +125,7 @@ function Cards({ summary, showAwaiting }: { readonly summary: BudgetSummary; rea
         <>
           <Typography sx={{ ...big, color: t.leftUsd < 0 ? stateColor("over") : undefined }}>{t.leftUsd < 0 ? `${usdWhole(-t.leftUsd)} over budget` : usdWhole(t.leftUsd)}</Typography>
           {waiting > 0 ? (
-            <Typography sx={{ fontSize: 12.5, mt: 0.75, color: (th) => (mode(th) === "dark" ? th.palette.warning.light : th.palette.warning.dark) }}>
+            <Typography sx={{ fontSize: 12.5, mt: 0.75, color: toneText("warning") }}>
               {`${plural(waiting, "allocation")} ${waiting === 1 ? "is" : "are"} waiting for approval (${usdWhole(t.awaitingApprovalUsd)})`}
             </Typography>
           ) : null}
@@ -178,7 +175,7 @@ function Detail({ line, showAwaiting }: { readonly line: SummaryLine; readonly s
     <Box role="region" aria-label={`${line.name} details`} sx={{ px: 2, pb: 1.5, pt: 0.5, borderTop: 1, borderColor: "divider", bgcolor: "action.hover" }}>
       <Box sx={{ maxWidth: 420 }}>
         {item("Spent so far", "spent", usdWhole(line.spentUsd), <Swatch color={spentColor} />)}
-        {item("Upcoming trips", "upcoming", usdWhole(line.committedUsd), <Swatch color={upcomingColor} />)}
+        {item("Upcoming trips", "upcoming", usdWhole(line.upcomingUsd), <Swatch color={upcomingColor} />)}
         {showAwaiting && line.awaitingApprovalCount > 0 ? item("Waiting for approval", "awaiting", `${plural(line.awaitingApprovalCount, "allocation")} · ${usdWhole(line.awaitingApprovalUsd)}`) : null}
         {item("Left", "left", usdWhole(line.leftUsd))}
       </Box>
@@ -186,6 +183,12 @@ function Detail({ line, showAwaiting }: { readonly line: SummaryLine; readonly s
     </Box>
   );
 }
+
+/** A full-width button laid out on the table grid: a line's row or a group's header. */
+const ROW_BUTTON_SX = {
+  font: "inherit", color: "inherit", border: 0, m: 0, cursor: "pointer", display: "grid", gridTemplateColumns: GRID, columnGap: 2.5, rowGap: 1, alignItems: "center",
+  textAlign: "left", width: "100%", boxSizing: "border-box", px: 2, "&:focus-visible": { outline: "2px solid", outlineColor: "primary.main", outlineOffset: -2 },
+} as const;
 
 function Row({ line, open, onToggle, showAwaiting }: { line: SummaryLine; open: boolean; onToggle: () => void; showAwaiting: boolean }): JSX.Element {
   const state = usageState(line);
@@ -196,7 +199,7 @@ function Row({ line, open, onToggle, showAwaiting }: { line: SummaryLine; open: 
         type="button"
         aria-expanded={open}
         onClick={onToggle}
-        sx={{ font: "inherit", color: "inherit", background: "none", border: 0, m: 0, cursor: "pointer", display: "grid", gridTemplateColumns: GRID, columnGap: 2.5, rowGap: 1, alignItems: "center", textAlign: "left", width: "100%", boxSizing: "border-box", px: 2, py: 1.5, bgcolor: open ? "action.selected" : undefined, "&:hover": { bgcolor: "action.hover" }, "&:focus-visible": { outline: "2px solid", outlineColor: "primary.main", outlineOffset: -2 } }}
+        sx={{ ...ROW_BUTTON_SX, background: "none", py: 1.5, bgcolor: open ? "action.selected" : undefined, "&:hover": { bgcolor: "action.hover" } }}
       >
         <Box sx={{ minWidth: 0, gridColumn: WIDE }}>
           <Typography sx={{ fontSize: 14.5, fontWeight: 500 }}>{`${line.name}${line.status === "Retired" ? " (Retired)" : ""}`}</Typography>
@@ -208,7 +211,7 @@ function Row({ line, open, onToggle, showAwaiting }: { line: SummaryLine; open: 
           <Box sx={{ mb: 0.5, textAlign: "right" }}>
             <UsedText f={line} />
           </Box>
-          <UsageBar state={state} spentUsd={line.spentUsd} committedUsd={line.committedUsd} budgetUsd={line.budgetUsd} usedPercent={line.usedPercent} />
+          <UsageBar state={state} spentUsd={line.spentUsd} upcomingUsd={line.upcomingUsd} budgetUsd={line.budgetUsd} usedPercent={line.usedPercent} />
         </Box>
         <Figure label="Budget" value={n0(line.budgetUsd)} />
         <Figure label="Used" value={usedFigure(line)} />
@@ -226,7 +229,7 @@ function GroupHeader({ g, open, onToggle }: { g: LineGroup; open: boolean; onTog
       type="button"
       aria-expanded={open}
       onClick={onToggle}
-      sx={{ font: "inherit", color: "inherit", border: 0, borderTop: 1, borderColor: "divider", m: 0, cursor: "pointer", display: "grid", gridTemplateColumns: GRID, columnGap: 2.5, rowGap: 1, alignItems: "center", textAlign: "left", width: "100%", boxSizing: "border-box", px: 2, py: 1.25, bgcolor: "action.hover", fontWeight: 600, fontSize: 14, "&:hover": { bgcolor: "action.selected" }, "&:focus-visible": { outline: "2px solid", outlineColor: "primary.main", outlineOffset: -2 } }}
+      sx={{ ...ROW_BUTTON_SX, borderTop: 1, borderColor: "divider", py: 1.25, bgcolor: "action.hover", fontWeight: 600, fontSize: 14, "&:hover": { bgcolor: "action.selected" } }}
     >
       <Box sx={{ gridColumn: WIDE }}>
         <span aria-hidden>{open ? "▾ " : "▸ "}</span>
@@ -234,7 +237,7 @@ function GroupHeader({ g, open, onToggle }: { g: LineGroup; open: boolean; onTog
         <Box component="span" sx={{ ml: 1, fontWeight: 400, fontSize: 12.5, color: "text.secondary" }}>{plural(g.lines.length, "line")}</Box>
       </Box>
       <Box sx={{ gridColumn: WIDE }}>
-        <UsageBar state={usedOf(g) > 0 ? "normal" : "none"} spentUsd={g.spentUsd} committedUsd={g.committedUsd} budgetUsd={g.budgetUsd} usedPercent={g.usedPercent} />
+        <UsageBar state={usedOf(g) > 0 ? "normal" : "none"} spentUsd={g.spentUsd} upcomingUsd={g.upcomingUsd} budgetUsd={g.budgetUsd} usedPercent={g.usedPercent} />
       </Box>
       <Figure label="Budget" value={n0(g.budgetUsd)} />
       <Figure label="Used" value={usedFigure(g)} />

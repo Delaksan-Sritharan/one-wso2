@@ -179,14 +179,14 @@ export function subRegionLocked(o: { cust: boolean; edit: boolean; pendingEdit: 
   return o.edit && !o.pendingEdit;
 }
 
+/** Shown under End Date when it is before the Start Date. */
+export const END_BEFORE_START = "End date cannot be before the start date.";
+
 /**
  * The legacy checks, in the legacy order. Empty when the form may be sent.
  * `accountHasSubRegion` is false when the picked Salesforce account has no Sales Sub Region: a paid customer
  * create then needs one on the form, since it takes the account's sub region when there is one.
  */
-/** Shown under End Date when it is before the Start Date. */
-export const END_BEFORE_START = "End date cannot be before the start date.";
-
 export function validateForm(
   f: EngagementFormState,
   { edit, campaignRequired, accountHasSubRegion = true }: { edit: boolean; campaignRequired: boolean; accountHasSubRegion?: boolean },

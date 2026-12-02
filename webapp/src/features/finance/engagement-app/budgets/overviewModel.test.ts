@@ -15,21 +15,21 @@
 // under the License.
 
 import { describe, expect, it } from "vitest";
-import type { SummaryLine } from "../api/budgetApi";
+import type { SummaryLine } from "../api/engagementTypes";
 import { groupLines, usageState } from "./overviewModel";
 
 const line = (o: Partial<SummaryLine>): SummaryLine => ({
-  lineId: 1, code: "C", functionName: "Sales", name: "L", budgetUsd: 100, spentUsd: 0, committedUsd: 0, leftUsd: 100, usedPercent: 0,
+  lineId: 1, code: "C", functionName: "Sales", name: "L", budgetUsd: 100, spentUsd: 0, upcomingUsd: 0, leftUsd: 100, usedPercent: 0,
   awaitingApprovalUsd: 0, awaitingApprovalCount: 0, holderEmails: [], approvalRequired: false, status: "Active", trips: 0, openTripsWithoutCost: 0, unconvertedCount: 0, ratesPending: false, ...o,
 } as SummaryLine);
 
 describe("usageState", () => {
   it("is none at zero, normal below 80, nearly from 80 to 100 and over above 100", () => {
-    expect(usageState({ spentUsd: 0, committedUsd: 0, usedPercent: 0 })).toBe("none");
-    expect(usageState({ spentUsd: 10, committedUsd: 0, usedPercent: 79.9 })).toBe("normal");
-    expect(usageState({ spentUsd: 80, committedUsd: 0, usedPercent: 80 })).toBe("nearly");
-    expect(usageState({ spentUsd: 100, committedUsd: 0, usedPercent: 100 })).toBe("nearly");
-    expect(usageState({ spentUsd: 101, committedUsd: 0, usedPercent: 101 })).toBe("over");
+    expect(usageState({ spentUsd: 0, upcomingUsd: 0, usedPercent: 0 })).toBe("none");
+    expect(usageState({ spentUsd: 10, upcomingUsd: 0, usedPercent: 79.9 })).toBe("normal");
+    expect(usageState({ spentUsd: 80, upcomingUsd: 0, usedPercent: 80 })).toBe("nearly");
+    expect(usageState({ spentUsd: 100, upcomingUsd: 0, usedPercent: 100 })).toBe("nearly");
+    expect(usageState({ spentUsd: 101, upcomingUsd: 0, usedPercent: 101 })).toBe("over");
   });
 });
 
@@ -48,10 +48,10 @@ describe("groupLines", () => {
     const g = groupLines([
       line({ lineId: 1, functionName: "Sales", name: "A", budgetUsd: 100, spentUsd: 10, usedPercent: 10, leftUsd: 90 }),
       line({ lineId: 2, functionName: "Eng", name: "B", budgetUsd: 200, spentUsd: 100, usedPercent: 50, leftUsd: 100 }),
-      line({ lineId: 3, functionName: "Sales", name: "C", budgetUsd: 100, spentUsd: 50, committedUsd: 25, usedPercent: 75, leftUsd: 25 }),
+      line({ lineId: 3, functionName: "Sales", name: "C", budgetUsd: 100, spentUsd: 50, upcomingUsd: 25, usedPercent: 75, leftUsd: 25 }),
     ]);
     expect(g.map((x) => x.name)).toEqual(["Eng", "Sales"]);
     expect(g[1].lines.map((l) => l.name)).toEqual(["C", "A"]);
-    expect(g[1]).toMatchObject({ budgetUsd: 200, spentUsd: 60, committedUsd: 25, leftUsd: 115, usedPercent: 42.5 });
+    expect(g[1]).toMatchObject({ budgetUsd: 200, spentUsd: 60, upcomingUsd: 25, leftUsd: 115, usedPercent: 42.5 });
   });
 });

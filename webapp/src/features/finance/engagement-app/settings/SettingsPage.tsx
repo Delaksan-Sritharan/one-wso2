@@ -40,8 +40,8 @@ import {
 import { PlusIcon, PencilIcon, Trash2Icon } from "@wso2/oxygen-ui-icons-react";
 import RoutedTabs from "@components/routed-tabs/RoutedTabs";
 import { useNotifications } from "@context/notifications/NotificationsContext";
-import type { AllocationTypeDef, EngagementTypeId } from "../api/engagementTypes";
-import { useAllocationTypeRules, useBudgetLines, type AllocationTypeRule, type BudgetLine, type RuleKind } from "../api/budgetApi";
+import type { AllocationTypeDef, AllocationTypeRule, BudgetLine, EngagementTypeId, RuleKind } from "../api/engagementTypes";
+import { useAllocationTypeRules, useBudgetLines } from "../api/budgetApi";
 import { useAllocations, useAllocationTypes, useEngagementTypes, useRoleSettings } from "../api/useEngagementApi";
 import { useDeleteAllocationType, useIdempotencyKey, useSaveAllocationType, useSaveRolePrivileges } from "../api/useEngagementMutations";
 import { useEngagementAccess } from "../api/useEngagementUserInfo";
@@ -54,7 +54,7 @@ import { ruleText } from "../budgets/budgetFormat";
 import { notifyChoiceOf, notifyLabel, notifyOptions, notifyToStore, type NotifyChoice } from "../model/notifyChoice";
 import { ServerGoLiveHint } from "../budgets/GoLive";
 import BudgetLinesSettings from "./BudgetLinesSettings";
-import LeadershipApproversSettings from "./LeadershipApproversSettings";
+import SpecialApproversSettings from "./SpecialApproversSettings";
 import { Two, Mono } from "../components/StatusChips";
 import { engagementPaths, type SettingsTab } from "../engagementPaths";
 import type { EngagementAccess } from "../model/engagementAccess";
@@ -107,7 +107,7 @@ export default function SettingsPage({ tab }: { tab: SettingsTab }): JSX.Element
               Travel Budget Lines
             </Typography>
             <BudgetLinesSettings />
-            <LeadershipApproversSettings />
+            <SpecialApproversSettings />
           </>
         ) : (
           <AllocationTypes />

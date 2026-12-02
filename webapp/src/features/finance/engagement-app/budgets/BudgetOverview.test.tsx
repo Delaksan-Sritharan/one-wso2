@@ -19,24 +19,24 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("../api/usePeopleFaces", () => ({ usePeopleFaces: () => (e: string) => ({ fullName: e === "ann@example.com" ? "Ann Lee" : undefined }) }));
 
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import type { BudgetSummary, SummaryLine } from "../api/budgetApi";
+import type { BudgetSummary, SummaryLine } from "../api/engagementTypes";
 import BudgetOverview from "./BudgetOverview";
 
 const line = (o: Partial<SummaryLine>): SummaryLine => ({
-  lineId: 1, code: "C", functionName: "Sales", name: "L", budgetUsd: 1000, spentUsd: 0, committedUsd: 0, leftUsd: 1000, usedPercent: 0,
+  lineId: 1, code: "C", functionName: "Sales", name: "L", budgetUsd: 1000, spentUsd: 0, upcomingUsd: 0, leftUsd: 1000, usedPercent: 0,
   awaitingApprovalUsd: 0, awaitingApprovalCount: 0, holderEmails: [], approvalRequired: false, status: "Active", trips: 0, openTripsWithoutCost: 0, unconvertedCount: 0, ratesPending: false, ...o,
 } as SummaryLine);
 
 const lines = [
   line({ lineId: 1, functionName: "Sales", name: "Low", spentUsd: 100, usedPercent: 10, leftUsd: 900 }),
-  line({ lineId: 2, functionName: "Eng", name: "Near", spentUsd: 600, committedUsd: 250, usedPercent: 85, leftUsd: 150, approvalRequired: true, holderEmails: ["ann@example.com"], awaitingApprovalCount: 2, awaitingApprovalUsd: 5600 }),
+  line({ lineId: 2, functionName: "Eng", name: "Near", spentUsd: 600, upcomingUsd: 250, usedPercent: 85, leftUsd: 150, approvalRequired: true, holderEmails: ["ann@example.com"], awaitingApprovalCount: 2, awaitingApprovalUsd: 5600 }),
   line({ lineId: 3, functionName: "Sales", name: "Over", spentUsd: 1100, usedPercent: 110, leftUsd: -100, approvalRequired: true }),
   line({ lineId: 4, functionName: "Eng", name: "Idle" }),
 ];
 
 const summary = (o: Partial<BudgetSummary> = {}): BudgetSummary => ({
   year: 2027, years: [2027], ratesPending: false, expenseAvailable: true, goLive: { enforcing: true }, truncated: false, lines,
-  totals: { budgetUsd: 4000, spentUsd: 1800, committedUsd: 250, leftUsd: 1950, usedPercent: 51.25, awaitingApprovalUsd: 8400, awaitingApprovalCount: 3 },
+  totals: { budgetUsd: 4000, spentUsd: 1800, upcomingUsd: 250, leftUsd: 1950, usedPercent: 51.25, awaitingApprovalUsd: 8400, awaitingApprovalCount: 3 },
   unassigned: { spentUsd: 0, trips: 0 }, unconverted: { count: 0, currencies: [] }, ...o,
 } as BudgetSummary);
 
@@ -143,7 +143,7 @@ describe("BudgetOverview", () => {
 
   it("says less than 1% for a small use, never 0% beside an amount", () => {
     const small = idle(1, "Sales", { budgetUsd: 100000, spentUsd: 11691, usedPercent: 0.4 });
-    render(<BudgetOverview summary={summary({ lines: [small], totals: { ...summary().totals, budgetUsd: 100000, spentUsd: 11691, committedUsd: 0, leftUsd: 88309, usedPercent: 0.4 } })} />);
+    render(<BudgetOverview summary={summary({ lines: [small], totals: { ...summary().totals, budgetUsd: 100000, spentUsd: 11691, upcomingUsd: 0, leftUsd: 88309, usedPercent: 0.4 } })} />);
     expect(screen.getAllByText(/less than 1%/).length).toBeGreaterThanOrEqual(2);
     expect(screen.queryByText(/^0%/)).not.toBeInTheDocument();
   });

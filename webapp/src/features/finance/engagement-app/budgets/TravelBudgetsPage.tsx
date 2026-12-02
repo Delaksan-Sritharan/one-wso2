@@ -20,7 +20,7 @@ import { MenuItem, TextField } from "@wso2/oxygen-ui";
 import { useBudgetSummary } from "../api/budgetApi";
 import { useEngagementAccess } from "../api/useEngagementUserInfo";
 import { fmtDate } from "../model/format";
-import { beforeGoLive } from "./budgetFormat";
+import { beforeGoLive, yearParam } from "./budgetFormat";
 import { GoLiveReadiness, ServerGoLiveHint } from "./GoLive";
 import EaPage from "../components/EaPage";
 import { Failed, ListCard } from "../components/ListCard";
@@ -36,8 +36,7 @@ export function TravelBudgetsIndex(): JSX.Element {
 export default function TravelBudgetsPage(): JSX.Element {
   const [params, setParams] = useSearchParams();
   // Only a whole year reaches the request: anything else in the address is ignored.
-  const asked = Number(params.get("year"));
-  const requested = Number.isInteger(asked) && asked >= 2000 && asked <= 2100 ? asked : undefined;
+  const requested = yearParam(params.get("year"));
   const summary = useBudgetSummary(requested);
   const { budgetAdmin, budgetsInfo } = useEngagementAccess();
   const before = beforeGoLive(budgetsInfo);

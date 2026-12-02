@@ -384,7 +384,7 @@ export interface WEngagementDetail extends WEngagementSummary {
   allocations?: WAllocation[];
   cascadePreview?: { activeAllocations?: number; openTravelRequests?: number };
   tentativeDates?: boolean;
-  /** Internal engagements and marketing events, with the travel budgets feature on. */
+  /** Every engagement, while travel budgets are on: the line of its allocation type. */
   budgetLine?: { code: string; name: string } | null;
 }
 
@@ -705,4 +705,155 @@ export interface WSearchResults {
   groups?: WSearchGroup[];
   /** Kinds whose lookup failed. */
   failed?: string[];
+}
+
+// ---------------------------------------------------------------- travel budgets
+
+export type WRuleKind = "LINE" | "NONE";
+
+export interface WFigures {
+  budgetUsd: number;
+  spentUsd: number;
+  /** Approved trips that are not fully processed. */
+  upcomingUsd: number;
+  leftUsd: number;
+  usedPercent: number;
+}
+
+export interface WBudgetLine {
+  id: number;
+  year: number;
+  code: string;
+  functionName: string;
+  subFunction: string;
+  name?: string;
+  holderEmails?: string[] | null;
+  amountUsd: number;
+  /** Trips on the line need one of its owners to approve. Never true without an owner. */
+  approvalRequired?: boolean;
+  status: string;
+  sortOrder: number;
+}
+
+export interface WBudgetPreview {
+  inScope: boolean;
+  year?: number;
+  country?: string;
+  /** The allocation type's line needs its owners' approval before the travel request exists. */
+  approvalRequired?: boolean;
+  /** The allocation type has no line yet. */
+  noLine?: boolean;
+  /** Budgets are on in the app but the entity does not apply them. */
+  notActive?: boolean;
+  effectiveFrom?: string | null;
+  enforcing?: boolean;
+  line?: (WFigures & { lineId: number; name: string; holderEmails?: string[] }) | null;
+  /** The line has nothing left, so a special approval is needed after the owners'. */
+  needsSpecialApproval?: boolean;
+  typicalCost?: { usd?: number | null; basis: "country" | "global" | "none"; sampleSize: number } | null;
+  warning?: boolean;
+  ratesPending?: boolean;
+}
+
+export interface WAwaiting {
+  /** Allocations waiting for an approval, at their typical cost. Shown beside the figures, not subtracted from Left. */
+  awaitingApprovalUsd?: number;
+  awaitingApprovalCount?: number;
+}
+
+export interface WBudgetSummary {
+  year: number;
+  startDate: string;
+  endDate: string;
+  asOf: string;
+  /** Optional: the years that have a budget, for the year select. */
+  years?: number[];
+  ratesPending: boolean;
+  expenseAvailable: boolean;
+  effectiveFrom?: string | null;
+  enforcing?: boolean;
+  /** The cost ledger or the awaiting list hit its limit: the figures are incomplete. */
+  truncated?: boolean;
+  lines: (WAwaiting & WFigures & {
+    lineId: number;
+    code: string;
+    functionName: string;
+    name: string;
+    holderEmails?: string[] | null;
+    approvalRequired?: boolean;
+    status: string;
+    trips: number;
+    openTripsWithoutCost: number;
+    unconvertedCount?: number;
+    ratesPending?: boolean;
+  })[];
+  totals: WAwaiting & WFigures;
+  unassigned: { spentUsd: number; tripsWithoutLine: number; noTripSpendUsd: number };
+  unconverted: { count: number; currencies: string[] };
+}
+
+export interface WRule {
+  allocationTypeId: number;
+  ruleKind: WRuleKind;
+  lineCode?: string | null;
+}
+
+export interface WBudgetYears {
+  years?: (number | { year: number })[] | null;
+  startable?: number[] | null;
+}
+
+export type WApprovalStage = "OWNER" | "LEADERSHIP";
+export type WBudgetApprovalState = "Pending" | "PendingLeadership" | "Approved" | "Rejected" | "Withdrawn";
+
+export interface WBreakdown {
+  lineBudgetUsd: number;
+  spentUsd: number;
+  upcomingUsd: number;
+  awaitingApprovalUsd: number;
+  leftUsd: number;
+  typicalCostUsd?: number | null;
+  overBudget: boolean;
+  incompleteFigures?: boolean;
+  note?: string | null;
+}
+
+export interface WApprovalItem {
+  allocationId?: string | null;
+  stage?: WApprovalStage | null;
+  jobNumber?: string | null;
+  travellerEmail?: string | null;
+  travellerName?: string | null;
+  country?: string | null;
+  startDate?: string | null;
+  endDate?: string | null;
+  allocationType?: string | null;
+  customerName?: string | null;
+  line?: { lineId: number; name: string; holderEmails?: string[] | null } | null;
+  leftUsd?: number | null;
+  typicalCostUsd?: number | null;
+  allocatorEmail?: string | null;
+  allocatorName?: string | null;
+  breakdown?: WBreakdown | null;
+  approval: { status: WBudgetApprovalState; reason?: string | null; decidedBy?: string | null; decidedAt?: string | null };
+  canDecide: boolean;
+  stateKey?: string | null;
+}
+
+export interface WBudgetApprovalPage {
+  items: WApprovalItem[];
+  total: number;
+  approver?: boolean;
+  leadership?: boolean;
+  notActive?: boolean;
+  effectiveFrom?: string | null;
+  enforcing?: boolean;
+}
+
+export interface WBudgetReadiness {
+  effectiveFrom?: string | null;
+  enforcing?: boolean;
+  installed?: boolean;
+  ready?: boolean;
+  checks?: { code: string; ok: boolean; count?: number; message?: string; items?: string[] | null }[];
 }

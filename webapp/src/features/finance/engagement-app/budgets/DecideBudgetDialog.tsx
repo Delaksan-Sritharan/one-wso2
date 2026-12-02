@@ -21,7 +21,8 @@ import { HttpError } from "@api/http";
 import { describeError } from "@api/errors";
 import { useNotifications } from "@context/notifications/NotificationsContext";
 import { dialogPaperSx } from "@components/confirmation-dialog/dialogPaperSx";
-import { useDecideBudgetApproval, type BudgetApprovalItem } from "../api/budgetApi";
+import { useDecideBudgetApproval } from "../api/budgetApi";
+import type { BudgetApprovalItem } from "../api/engagementTypes";
 import { useEngagementBasis } from "../api/engagementBasis";
 import { eaError } from "../api/engagementHttp";
 import { EA_SCOPE_SX } from "../components/eaStyles";
@@ -32,6 +33,7 @@ import { fmtRange } from "../model/format";
 import ApprovalChip from "./ApprovalChip";
 import BudgetAnswer from "./BudgetAnswer";
 
+const REASON_MAX_LENGTH = 500;
 const REJECT_NOTE = "Reject to stop it, with a reason for the person who added the allocation.";
 
 /**
@@ -137,7 +139,7 @@ export default function DecideBudgetDialog({ item, onClose }: { readonly item: B
                     setReason(e.target.value);
                     setError(undefined);
                   }}
-                  slotProps={{ htmlInput: { maxLength: 500 } }}
+                  slotProps={{ htmlInput: { maxLength: REASON_MAX_LENGTH } }}
                 />
               ) : null}
             </>

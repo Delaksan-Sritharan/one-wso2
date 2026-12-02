@@ -15,11 +15,10 @@
 // under the License.
 
 import type { JSX } from "react";
-import type { ApprovalState } from "../api/budgetApi";
-import type { BudgetState } from "../api/engagementTypes";
+import type { BudgetApprovalState, BudgetState } from "../api/engagementTypes";
 import { Status } from "../components/StatusChips";
 
-const LABEL: Readonly<Record<ApprovalState, string>> = {
+const LABEL: Readonly<Record<BudgetApprovalState, string>> = {
   Pending: "Awaiting Budget Approval",
   PendingLeadership: "Awaiting Special Approval",
   Approved: "Budget Approved",
@@ -28,7 +27,7 @@ const LABEL: Readonly<Record<ApprovalState, string>> = {
 };
 
 /** A budget approval, in the words the screens use. */
-export default function ApprovalChip({ status }: { readonly status: ApprovalState }): JSX.Element {
+export default function ApprovalChip({ status }: { readonly status: BudgetApprovalState }): JSX.Element {
   return <Status label={LABEL[status]} tone={status === "Pending" || status === "PendingLeadership" ? "warning" : status === "Approved" ? "success" : status === "Withdrawn" ? "default" : "error"} />;
 }
 

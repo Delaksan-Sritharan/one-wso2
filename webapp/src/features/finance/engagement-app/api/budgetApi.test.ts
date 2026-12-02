@@ -23,7 +23,8 @@ const get = vi.hoisted(() => vi.fn<(...args: unknown[]) => object>(() => ({})));
 vi.mock("./useEngagementApi", () => ({ useEngagementGet: get }));
 vi.mock("./useEngagementMutations", () => ({ useEngagementMutation: vi.fn() }));
 
-import { approvalItem, approvalKey, budgetLine, budgetLineName, budgetPreview, budgetSummary, useAllocationTypeRules, useBudgetApprovals, useBudgetLines, useBudgetPreview, useBudgetSummary, useLeadershipApprovers, useBudgetYears } from "./budgetApi";
+import { useAllocationTypeRules, useBudgetApprovals, useBudgetLines, useBudgetPreview, useBudgetSummary, useSpecialApprovers, useBudgetYears } from "./budgetApi";
+import { approvalItem, approvalKey, budgetLine, budgetLineName, budgetPreview, budgetSummary } from "./engagementMappers";
 
 const original = window.config;
 afterEach(() => {
@@ -67,7 +68,7 @@ describe("mappers", () => {
       warning: false,
     });
     expect(p.line?.leftUsd).toBe(45649.9);
-    expect(p.line?.committedUsd).toBe(8000);
+    expect(p.line?.upcomingUsd).toBe(8000);
     expect(p.approvalRequired).toBe(true);
     expect(p.line?.holderEmails).toEqual([]);
     expect(p.needsSpecialApproval).toBe(false);
@@ -107,9 +108,9 @@ describe("mappers", () => {
       unassigned: { spentUsd: 0, tripsWithoutLine: 0, noTripSpendUsd: 0 },
       unconverted: { count: 0, currencies: [] },
     });
-    expect(s.lines[0]).toMatchObject({ committedUsd: 200, awaitingApprovalUsd: 300, awaitingApprovalCount: 2, leftUsd: 700 });
-    expect(s.lines[1]).toMatchObject({ committedUsd: 150, awaitingApprovalUsd: 0, awaitingApprovalCount: 0 });
-    expect(s.totals).toMatchObject({ committedUsd: 350, awaitingApprovalUsd: 300, awaitingApprovalCount: 2 });
+    expect(s.lines[0]).toMatchObject({ upcomingUsd: 200, awaitingApprovalUsd: 300, awaitingApprovalCount: 2, leftUsd: 700 });
+    expect(s.lines[1]).toMatchObject({ upcomingUsd: 150, awaitingApprovalUsd: 0, awaitingApprovalCount: 0 });
+    expect(s.totals).toMatchObject({ upcomingUsd: 350, awaitingApprovalUsd: 300, awaitingApprovalCount: 2 });
   });
 });
 
@@ -157,7 +158,7 @@ describe("with no budgets from the server", () => {
       useBudgetLines(2027, true);
       useAllocationTypeRules();
       useBudgetApprovals({ limit: 1 });
-      useLeadershipApprovers();
+      useSpecialApprovers();
     });
     return get.mock.calls.map((c) => (c[3] as { enabled?: boolean } | undefined)?.enabled);
   };

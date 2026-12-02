@@ -52,7 +52,7 @@ export function useIdempotencyKey(): { key: string; renew: () => void; keyFor: (
 
 const idem = (key: string | undefined): Record<string, string> | undefined => (key ? { "Idempotency-Key": key } : undefined);
 
-/** Reports and search read the same records every write changes, so every write refreshes them too. */
+/** Reports and search read the same records every write changes, so every write that changes a list refreshes them too. */
 const EVERYWHERE: readonly Parts[] = [["reports"], ["search"]];
 
 /** With `background`, the write counts as done when the server answers and the lists refresh behind it, so a dialog can close at once. */
@@ -63,7 +63,9 @@ export function useEngagementMutation<V, R = unknown>(run: (vars: V, token: stri
     mutationKey: [ENGAGEMENT_KEY_ROOT, "mutation"],
     mutationFn: async (vars) => run(vars, await getToken()),
     onSuccess: (_result, vars) => {
-      const refreshed = Promise.all([...affects(vars), ...EVERYWHERE].map((parts) => queryClient.invalidateQueries({ queryKey: key(...parts) }))).then(() => undefined);
+      // A call that saves nothing (an upload check, an email) has no lists to refresh.
+      const lists = affects(vars);
+      const refreshed = Promise.all((lists.length ? [...lists, ...EVERYWHERE] : []).map((parts) => queryClient.invalidateQueries({ queryKey: key(...parts) }))).then(() => undefined);
       return background ? undefined : refreshed;
     },
   });

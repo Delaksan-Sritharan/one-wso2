@@ -18,7 +18,8 @@ import type { JSX } from "react";
 import { Link as RouterLink } from "react-router";
 import { Alert, Box, Button, Skeleton, Typography } from "@wso2/oxygen-ui";
 import { useEngagementAccess } from "../api/useEngagementUserInfo";
-import { useBudgetReadiness, type GoLive as GoLiveInfo, type ReadinessCheck } from "../api/budgetApi";
+import { useBudgetReadiness } from "../api/budgetApi";
+import type { GoLive as GoLiveInfo, ReadinessCheck } from "../api/engagementTypes";
 import { Failed } from "../components/ListCard";
 import { engagementPaths } from "../engagementPaths";
 import { fmtDate } from "../model/format";
@@ -42,9 +43,9 @@ export function ServerGoLiveHint(): JSX.Element | null {
 
 const FIX: Readonly<Record<string, { to: string; label: string }>> = {
   budget_year: { to: engagementPaths.settings("travel-budgets"), label: "Budget Lines" },
-  types_without_line: { to: `${engagementPaths.settings("allocation-types")}?budgetLine=NONE`, label: "Allocation Types" },
-  lines_without_owner: { to: `${engagementPaths.settings("travel-budgets")}?owner=MISSING`, label: "Budget Lines" },
-  leadership_empty: { to: `${engagementPaths.settings("travel-budgets")}#special-approvers`, label: "Special Approvers" },
+  types_without_line: { to: engagementPaths.settings("allocation-types", { budgetLine: "NONE" }), label: "Allocation Types" },
+  lines_without_owner: { to: engagementPaths.settings("travel-budgets", { owner: "MISSING" }), label: "Budget Lines" },
+  leadership_empty: { to: engagementPaths.settings("travel-budgets", undefined, "special-approvers"), label: "Special Approvers" },
 };
 
 function Gap({ check }: { readonly check: ReadinessCheck }): JSX.Element {

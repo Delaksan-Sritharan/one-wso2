@@ -160,7 +160,7 @@ export interface EngagementAccess {
   readonly allocationTypes: boolean;
   /** Where travel budgets stand, from the server: off, preview (before go-live) or enforcing. */
   readonly budgetsStage: BudgetsStage;
-  /** Budgets exist (preview or enforcing) and the person is not only a Travel Agent: Travel Budgets, Budget Lines, Leadership Approvers, the line of an allocation type. */
+  /** Budgets exist (preview or enforcing) and the person is not only a Travel Agent: Travel Budgets, Budget Lines, Special Approvers, the line of an allocation type. */
   readonly budgetsOn: boolean;
   /** Budget approval has started: allocation budget steps, chips, approvals, trip budget and holds. */
   readonly budgetsEnforcing: boolean;
@@ -168,7 +168,7 @@ export interface EngagementAccess {
   readonly budgetsInfo?: BudgetsInfo;
   /** A super admin of both apps with budgets on. */
   readonly budgetAdmin: boolean;
-  /** The Budget filter of the Travel Requests and Allocations lists: from go-live, for those who see every line. */
+  /** The Budget filter of the Allocations list: from go-live, for those who see every line. */
   readonly budgetFilter: boolean;
   /** Travel Budgets: the Travel Team and Finance see every line, an owner only their own. */
   readonly travelBudgets: boolean;

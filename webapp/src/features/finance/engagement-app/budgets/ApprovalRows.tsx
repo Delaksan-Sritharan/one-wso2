@@ -16,7 +16,7 @@
 
 import type { JSX, ReactNode } from "react";
 import { Box, Button, Skeleton, TablePagination, Typography } from "@wso2/oxygen-ui";
-import type { BudgetApprovalItem } from "../api/budgetApi";
+import type { BudgetApprovalItem } from "../api/engagementTypes";
 import { PersonTwo } from "../components/PersonChip";
 import { fmtRange } from "../model/format";
 import ApprovalChip from "./ApprovalChip";

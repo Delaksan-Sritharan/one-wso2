@@ -42,7 +42,7 @@ vi.mock("../api/budgetApi", () => ({
 }));
 vi.mock("../budgets/GoLive", () => ({ ServerGoLiveHint: () => <p>Go-live hint</p> }));
 vi.mock("./BudgetLinesSettings", () => ({ default: () => <p>Budget lines tab</p> }));
-vi.mock("./LeadershipApproversSettings", () => ({ default: () => <p>Leadership tab</p> }));
+vi.mock("./SpecialApproversSettings", () => ({ default: () => <p>Leadership tab</p> }));
 vi.mock("@context/notifications/NotificationsContext", () => ({ useNotifications: () => ({ showSuccess: vi.fn() }) }));
 
 import { fireEvent, render, screen, within } from "@testing-library/react";

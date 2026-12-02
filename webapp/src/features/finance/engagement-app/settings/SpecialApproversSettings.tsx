@@ -19,7 +19,7 @@ import { useLocation } from "react-router";
 import { Box, Button, Typography } from "@wso2/oxygen-ui";
 import { PlusIcon } from "@wso2/oxygen-ui-icons-react";
 import { useNotifications } from "@context/notifications/NotificationsContext";
-import { useLeadershipApprovers, useSaveLeadershipApprovers } from "../api/budgetApi";
+import { useSpecialApprovers, useSaveSpecialApprovers } from "../api/budgetApi";
 import type { EmployeeOption } from "../api/engagementTypes";
 import { usePeopleFaces } from "../api/usePeopleFaces";
 import EaDialog, { ConfirmDialog } from "../components/EaDialog";
@@ -35,9 +35,9 @@ const MAX_APPROVERS = 20;
  * The special approvers: the people who approve an allocation when its line has nothing left.
  * Any one of them decides. Every change saves the whole list.
  */
-export default function LeadershipApproversSettings(): JSX.Element {
-  const approvers = useLeadershipApprovers();
-  const save = useSaveLeadershipApprovers();
+export default function SpecialApproversSettings(): JSX.Element {
+  const approvers = useSpecialApprovers();
+  const save = useSaveSpecialApprovers();
   const notify = useNotifications();
   const faceOf = usePeopleFaces();
   const { hash } = useLocation();
@@ -97,7 +97,7 @@ export default function LeadershipApproversSettings(): JSX.Element {
 }
 
 function AddApproverDialog({ emails, onClose }: { readonly emails: readonly string[]; readonly onClose: () => void }): JSX.Element {
-  const save = useSaveLeadershipApprovers();
+  const save = useSaveSpecialApprovers();
   const notify = useNotifications();
   const [person, setPerson] = useState<EmployeeOption | null>(null);
   const [error, setError] = useState<unknown>();

@@ -23,7 +23,7 @@ vi.mock("../api/usePeopleFaces", () => ({ usePeopleFaces: () => (e: string) => (
 
 import { fireEvent, render, screen } from "@testing-library/react";
 import { HttpError } from "@api/http";
-import type { BudgetPreview } from "../api/budgetApi";
+import type { BudgetPreview } from "../api/engagementTypes";
 import BudgetPreviewCard from "./BudgetPreviewCard";
 
 const preview: BudgetPreview = {
@@ -34,7 +34,7 @@ const preview: BudgetPreview = {
   noLine: false,
   notActive: false,
   goLive: { enforcing: true },
-  line: { lineId: 7, name: "Sales: EU", budgetUsd: 75000, spentUsd: 21350.1, committedUsd: 8400, leftUsd: 1950, usedPercent: 97.4, holderEmails: ["ann@example.com"] },
+  line: { lineId: 7, name: "Sales: EU", budgetUsd: 75000, spentUsd: 21350.1, upcomingUsd: 8400, leftUsd: 1950, usedPercent: 97.4, holderEmails: ["ann@example.com"] },
   typicalCost: { usd: 2800, basis: "country", sampleSize: 14 },
   warning: true,
   ratesPending: false,
@@ -69,7 +69,7 @@ describe("BudgetPreviewCard", () => {
   });
 
   it("answers first: what is left, what the trip is, and what will be left", () => {
-    const line = { ...preview.line!, budgetUsd: 60000, spentUsd: 45, committedUsd: 7405, leftUsd: 52550 };
+    const line = { ...preview.line!, budgetUsd: 60000, spentUsd: 45, upcomingUsd: 7405, leftUsd: 52550 };
     state.q = { data: { ...preview, line, typicalCost: { usd: 1490, basis: "country", sampleSize: 14 } }, isPending: false, isError: false };
     draw();
     expect(screen.getByText("USD 52,550")).toBeInTheDocument();
@@ -86,7 +86,7 @@ describe("BudgetPreviewCard", () => {
     const { unmount } = draw();
     expect(screen.getByText(/This trip is about/).textContent).toBe("This trip is about USD 2,800, which is more than what is left.");
     unmount();
-    const line = { ...preview.line!, budgetUsd: 50000, spentUsd: 38900, committedUsd: 14200, leftUsd: -3100 };
+    const line = { ...preview.line!, budgetUsd: 50000, spentUsd: 38900, upcomingUsd: 14200, leftUsd: -3100 };
     state.q = { data: { ...preview, line, typicalCost: { usd: 2300, basis: "country", sampleSize: 3 } }, isPending: false, isError: false };
     draw();
     expect(screen.getByText("Nothing left")).toBeInTheDocument();
