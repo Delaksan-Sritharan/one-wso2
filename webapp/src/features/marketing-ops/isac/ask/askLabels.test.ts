@@ -42,4 +42,20 @@ describe("dayBucket", () => {
     expect(dayBucket(new Date(2026, 9, 1).toISOString(), now)).toBe("Earlier");
     expect(dayBucket(null, now)).toBe("Earlier");
   });
+
+  it("puts yesterday's local midnight under Yesterday", () => {
+    expect(dayBucket(new Date(2026, 11, 1, 0, 0).toISOString(), now)).toBe("Yesterday");
+    expect(dayBucket(new Date(2026, 11, 2, 0, 0).toISOString(), now)).toBe("Today");
+    expect(dayBucket(new Date(2026, 10, 25, 0, 0).toISOString(), now)).toBe("Previous 7 days");
+    expect(dayBucket(new Date(2026, 10, 24, 23, 59).toISOString(), now)).toBe("Earlier");
+  });
+
+  it("keeps calendar days across a daylight-saving change", () => {
+    // In zones with daylight saving, 1 November 2026 has 25 hours (US) and 8 March 23.
+    const afterFallBack = new Date(2026, 10, 2, 0, 30);
+    expect(dayBucket(new Date(2026, 10, 1, 0, 0).toISOString(), afterFallBack)).toBe("Yesterday");
+    const afterSpringForward = new Date(2026, 2, 9, 0, 30);
+    expect(dayBucket(new Date(2026, 2, 8, 0, 0).toISOString(), afterSpringForward)).toBe("Yesterday");
+    expect(dayBucket(new Date(2026, 2, 2, 0, 0).toISOString(), afterSpringForward)).toBe("Previous 7 days");
+  });
 });

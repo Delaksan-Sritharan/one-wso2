@@ -51,11 +51,10 @@ export function stepOutcome(s: TraceStep): string {
 export function dayBucket(iso: string | null, now = new Date()): string {
   if (!iso) return "Earlier";
   const then = new Date(/(Z|[+-]\d\d:\d\d)$/.test(iso) ? iso : `${iso}Z`);
-  const today = new Date(now);
-  today.setHours(0, 0, 0, 0);
-  if (then >= today) return "Today";
-  const days = Math.floor((today.getTime() - then.getTime()) / 86_400_000) + 1;
-  if (days <= 1) return "Yesterday";
-  if (days <= 7) return "Previous 7 days";
+  // Local midnights, not multiples of 24 hours, so a 23- or 25-hour day doesn't shift the groups.
+  const startOf = (daysAgo: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo);
+  if (then >= startOf(0)) return "Today";
+  if (then >= startOf(1)) return "Yesterday";
+  if (then >= startOf(7)) return "Previous 7 days";
   return "Earlier";
 }
