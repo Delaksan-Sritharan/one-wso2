@@ -304,6 +304,10 @@ export interface AllocationBudget {
   readonly reason?: string;
   /** The budget year of the decision. */
   readonly year?: number;
+  /** Which stage rejected it, who decided and when, when the answer carries them. */
+  readonly stage?: "OWNER" | "LEADERSHIP";
+  readonly decidedBy?: string;
+  readonly decidedAt?: string;
 }
 
 export interface TripBudget {

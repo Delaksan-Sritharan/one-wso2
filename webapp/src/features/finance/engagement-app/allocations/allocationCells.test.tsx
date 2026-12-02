@@ -66,31 +66,77 @@ describe("TravelCell budget state", () => {
   });
 
   it.each([
-    ["NoLine", "Waiting for a Budget Line", "Waiting for a budget line"],
-    ["PendingApproval", "Awaiting Budget Approval", "Waiting for budget approval"],
-    ["PendingLeadership", "Awaiting Special Approval", "Waiting for leadership approval"],
-    ["Rejected", "Budget Rejected", "Budget rejected"],
-  ] as const)("shows the %s state as a chip and the server's message, and no job number", (state, chip, message) => {
+    ["NoLine", "Waiting for a Budget Line"],
+    ["PendingApproval", "Awaiting Budget Approval"],
+    ["PendingLeadership", "Awaiting Special Approval"],
+    ["Rejected", "Budget Rejected"],
+    ["Preparing", "Travel Request Being Prepared"],
+  ] as const)("shows %s in one shape: the chip, a Details button, and no job number", (state, chip) => {
     draw(alloc({ travelRequest: undefined, budget: held(state) }));
     expect(screen.getByText(chip)).toBeInTheDocument();
-    expect(screen.getByText(message)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Details" })).toBeInTheDocument();
     expect(screen.queryByText(/TRV-/)).not.toBeInTheDocument();
     expect(screen.queryByText("Not Raised")).not.toBeInTheDocument();
-  });
-
-  it("names the budget line neutrally (it may have been set by a super admin), and nothing about a line for NoLine", () => {
-    const { unmount } = draw(alloc({ travelRequest: undefined, budget: held("PendingApproval") }));
-    expect(screen.getByText("Budget line: Sales: EU")).toBeInTheDocument();
-    unmount();
-    draw(alloc({ travelRequest: undefined, budget: held("NoLine") }));
+    // The server's sentence and the reason are not stacked in the cell.
+    expect(screen.queryByText(held(state)!.message)).not.toBeInTheDocument();
     expect(screen.queryByText(/Budget line:/)).not.toBeInTheDocument();
   });
 
-  it("gives the reason of a rejection when the answer has one", () => {
-    draw(alloc({ travelRequest: undefined, budget: held("Rejected", { reason: "Not this quarter" }) }));
-    expect(screen.getByText("Budget rejected: Not this quarter")).toBeInTheDocument();
+  it("puts only the line name quietly under the chip, and nothing for NoLine", () => {
+    const { unmount } = draw(alloc({ travelRequest: undefined, budget: held("PendingApproval") }));
+    expect(screen.getByText("Sales: EU")).toBeInTheDocument();
+    unmount();
+    draw(alloc({ travelRequest: undefined, budget: held("NoLine") }));
+    expect(screen.queryByText("Sales: EU")).not.toBeInTheDocument();
   });
 
+  it("keeps the reason out of the cell and gives it in the details", () => {
+    draw(alloc({ travelRequest: undefined, budget: held("Rejected", { reason: "Not this quarter" }) }));
+    expect(screen.queryByText(/Not this quarter/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Details" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("Not this quarter");
+  });
+});
+
+describe("TravelCell details", () => {
+  const open = (state: BudgetState, extra: object = {}) => {
+    draw(alloc({ travelRequest: undefined, budget: held(state, extra) }));
+    fireEvent.click(screen.getByRole("button", { name: "Details" }));
+    return screen.getByRole("dialog");
+  };
+
+  it("tells a rejection kindly: the sentence, the reason as a quote, who decided and when, and what the person can do", () => {
+    const dialog = open("Rejected", { reason: "Not this quarter", decidedBy: "Mei Tan", decidedAt: "2027-01-10T08:00:00Z" });
+    expect(dialog).toHaveTextContent("Travel Budget Details");
+    expect(dialog).toHaveTextContent("Unfortunately, the budget owner has not approved the travel budget for this allocation.");
+    const quote = dialog.querySelector("blockquote");
+    expect(quote).toHaveTextContent("Not this quarter");
+    expect(dialog).toHaveTextContent("Decided by Mei Tan on 10 Jan 2027");
+    expect(dialog).toHaveTextContent("What you can do");
+    expect(dialog).toHaveTextContent("No travel request has been created for this allocation.");
+    expect(dialog).toHaveTextContent("Talk to Mei Tan about the reason.");
+    expect(dialog).toHaveTextContent("If the trip is still needed, cancel this allocation and add the person again. That starts a new request for approval, with the same dates or different ones.");
+    expect(dialog).not.toHaveTextContent(/another budget line|change the budget line/i);
+  });
+
+  it("names the special approver when the special approval rejected it, and shows no reason or decider when there are none", () => {
+    const dialog = open("Rejected", { stage: "LEADERSHIP" });
+    expect(dialog).toHaveTextContent("Unfortunately, the special approver has not approved the travel budget for this allocation.");
+    expect(dialog).toHaveTextContent("Talk to the budget owner about the reason.");
+    expect(dialog.querySelector("blockquote")).toBeNull();
+    expect(dialog).not.toHaveTextContent("Decided by");
+  });
+
+  it.each([
+    ["PendingApproval", "waiting for the budget owner to approve the travel budget"],
+    ["PendingLeadership", "waiting for a special approval"],
+    ["NoLine", "waiting for a travel budget line"],
+    ["Preparing", "The travel request is being prepared."],
+  ] as const)("explains %s in plain words, with no rejection steps", (state, text) => {
+    const dialog = open(state);
+    expect(dialog).toHaveTextContent(text);
+    expect(dialog).not.toHaveTextContent("What you can do");
+  });
 });
 
 describe("TravelCell approved and preparing", () => {
@@ -98,23 +144,18 @@ describe("TravelCell approved and preparing", () => {
   it("shows a neutral approved state while there is no job number, and no hold once the trip exists", () => {
     const { unmount } = draw(alloc({ travelRequest: undefined, budget: held("Approved") }));
     expect(screen.getByText("Budget Approved")).toBeInTheDocument();
-    expect(screen.getByText("Budget approved, travel request being created")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Details" })).toBeInTheDocument();
     unmount();
     draw(alloc({ budget: held("Approved") }));
     expect(screen.getByText("TRV-1")).toBeInTheDocument();
     expect(screen.queryByText(/Budget Approved/)).not.toBeInTheDocument();
   });
 
-  it("shows the reason of a rejection whenever the row has one", () => {
-    draw(alloc({ travelRequest: undefined, budget: held("Rejected", { reason: "Not this quarter" }) }));
-    expect(screen.getByText("Budget rejected: Not this quarter")).toBeInTheDocument();
-  });
-
-  it("shows the Preparing state with the server's message and no job number or line control", () => {
+  it("shows the Preparing state in the same shape, with no job number or line control", () => {
     access.budgetAdmin = true;
     draw(alloc({ travelRequest: undefined, budget: held("Preparing") }));
     expect(screen.getByText("Travel Request Being Prepared")).toBeInTheDocument();
-    expect(screen.getByText("Travel request is being prepared")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Details" })).toBeInTheDocument();
     expect(screen.queryByText(/TRV-/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: CHANGE })).not.toBeInTheDocument();
   });
@@ -138,8 +179,7 @@ describe("TravelCell before go-live", () => {
 });
 
 describe("TravelCell inside a clickable row", () => {
-  it("does not let a click on Set Another Budget Line reach the row", () => {
-    access.budgetAdmin = true;
+  it("does not let a click on Details reach the row", () => {
     const open = vi.fn();
     render(
       <MemoryRouter>
@@ -148,7 +188,7 @@ describe("TravelCell inside a clickable row", () => {
         </div>
       </MemoryRouter>,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Set Another Budget Line" }));
+    fireEvent.click(screen.getByRole("button", { name: "Details" }));
     expect(open).not.toHaveBeenCalled();
   });
 });
@@ -157,16 +197,22 @@ describe("TravelCell line change", () => {
   it.each(["NoLine", "PendingApproval", "PendingLeadership", "Rejected"] as const)("offers nobody but a super admin of both apps a way to change the line, in %s", (state) => {
     draw(alloc({ travelRequest: undefined, budget: held(state) }));
     expect(screen.queryByRole("button", { name: CHANGE })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Details" }));
+    expect(screen.queryByRole("button", { name: CHANGE })).not.toBeInTheDocument();
   });
 
-  it("offers a super admin Set Another Budget Line only on a Rejected allocation", () => {
+  it("offers an admin Set Another Budget Line only on a Rejected allocation, inside the details", () => {
     access.budgetAdmin = true;
     for (const state of ["NoLine", "PendingApproval", "PendingLeadership"] as const) {
       const { unmount } = draw(alloc({ travelRequest: undefined, budget: held(state) }));
       expect(screen.queryByRole("button", { name: CHANGE })).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Details" }));
+      expect(screen.queryByRole("button", { name: CHANGE })).not.toBeInTheDocument();
       unmount();
     }
     draw(alloc({ travelRequest: undefined, budget: held("Rejected") }));
+    expect(screen.queryByRole("button", { name: CHANGE })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Details" }));
     fireEvent.click(screen.getByRole("button", { name: "Set Another Budget Line" }));
     expect(screen.getByText("Pick another line for A1")).toBeInTheDocument();
   });

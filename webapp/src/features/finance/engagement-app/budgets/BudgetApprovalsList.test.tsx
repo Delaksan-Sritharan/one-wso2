@@ -140,7 +140,7 @@ describe("BudgetApprovalsList, pending", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     review();
     const dialog = screen.getByRole("dialog");
-    expect(dialog).toHaveTextContent("Budget Approval");
+    expect(dialog).toHaveTextContent("Travel Budget Approval");
     expect(dialog).toHaveTextContent("Tess Traveller to Germany, 18–22 Jan 2027");
     for (const text of ["#1234", "Pre-Sale Engagement", "Acme", "Germany", "18–22 Jan 2027", "Alex Allocator"]) expect(within(dialog).getAllByText(text).length).toBeGreaterThan(0);
     expect(dialog).not.toHaveTextContent("Not created yet");
@@ -148,7 +148,7 @@ describe("BudgetApprovalsList, pending", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     fireEvent.click(screen.getByText("Tess Traveller"));
-    expect(screen.getByRole("dialog")).toHaveTextContent("Budget Approval");
+    expect(screen.getByRole("dialog")).toHaveTextContent("Travel Budget Approval");
   });
 
   it("shows the job number in the popup only when there is one", () => {
@@ -251,7 +251,7 @@ describe("BudgetApprovalsList, pending", () => {
     draw("/approvals/travel-budgets?allocation=999");
     expect(state.calls).toContainEqual(expect.objectContaining({ status: "pending", allocationId: "999", enabled: true }));
     const dialog = screen.getByRole("dialog");
-    expect(dialog).toHaveTextContent("Budget Approval");
+    expect(dialog).toHaveTextContent("Travel Budget Approval");
     expect(within(dialog).getByRole("button", { name: "Approve" })).toBeVisible();
     fireEvent.click(within(dialog).getByRole("button", { name: "Reject" }));
     expect(screen.getByLabelText(/Reason/)).toBeInTheDocument();
@@ -301,11 +301,11 @@ describe("BudgetApprovalsList, pending", () => {
     draw();
     review();
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Approve" }));
-    expect(state.success).toHaveBeenCalledWith("Budget approved");
+    expect(state.success).toHaveBeenCalledWith("Travel budget approved");
     state.decide.mockImplementation((_v: unknown, o?: { onSuccess: (r: unknown) => void }) => o?.onSuccess("PendingLeadership"));
     review();
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Approve" }));
-    expect(state.success).toHaveBeenLastCalledWith("Budget approved. A special approval is next");
+    expect(state.success).toHaveBeenLastCalledWith("Travel budget approved. A special approval is next");
   });
 
   it("focuses the Reason field when Reject is chosen", () => {
@@ -396,7 +396,7 @@ describe("BudgetApprovalsList, pending", () => {
   it("shows a loading state, a failed state with a retry, and an empty state", () => {
     state.pending = true;
     const { unmount } = draw();
-    expect(screen.queryByText("Nothing Waiting for Budget Approval")).not.toBeInTheDocument();
+    expect(screen.queryByText("Nothing Waiting for Travel Budget Approval")).not.toBeInTheDocument();
     unmount();
     state.pending = false;
     state.error = true;
@@ -406,7 +406,7 @@ describe("BudgetApprovalsList, pending", () => {
     state.error = false;
     state.items = [];
     draw();
-    expect(screen.getByText("Nothing Waiting for Budget Approval")).toBeInTheDocument();
+    expect(screen.getByText("Nothing Waiting for Travel Budget Approval")).toBeInTheDocument();
   });
 });
 
@@ -414,12 +414,12 @@ describe("BudgetApprovalsList, leadership", () => {
   it("shows a leadership section only to a leadership approver", () => {
     state.items = [alloc(), alloc({ allocationId: "5678", stage: "LEADERSHIP", travellerName: "Lena Leader", approval: { status: "PendingLeadership" } })];
     const { unmount } = draw();
-    expect(screen.queryByText("Special Approval")).not.toBeInTheDocument();
+    expect(screen.queryByText("Travel Budget Special Approval")).not.toBeInTheDocument();
     unmount();
     state.leadership = true;
     draw();
-    expect(screen.getByText("Budget Owner Approval")).toBeInTheDocument();
-    expect(screen.getByText("Special Approval")).toBeInTheDocument();
+    expect(screen.getByText("Travel Budget Owner Approval")).toBeInTheDocument();
+    expect(screen.getByText("Travel Budget Special Approval")).toBeInTheDocument();
     const leadership = screen.getByRole("table", { name: "Allocations waiting for special approval" });
     expect(within(leadership).getByText("Lena Leader")).toBeInTheDocument();
     expect(within(screen.getByRole("table", { name: "Allocations waiting for budget owner approval" })).queryByText("Lena Leader")).not.toBeInTheDocument();
@@ -431,9 +431,24 @@ describe("BudgetApprovalsList, leadership", () => {
     draw();
     fireEvent.click(within(screen.getByRole("table", { name: "Allocations waiting for special approval" })).getByRole("button", { name: /^Review/ }));
     const dialog = screen.getByRole("dialog");
-    expect(dialog).toHaveTextContent("Special Approval");
+    expect(dialog).toHaveTextContent("Travel Budget Special Approval");
     expect(dialog).toHaveTextContent("Nothing left");
     expect(dialog).not.toHaveTextContent("a special approval is also needed");
+  });
+});
+
+describe("BudgetApprovalsList, titles", () => {
+  it("starts every title with Travel Budget: the sections, the empty states and the popup", () => {
+    state.leadership = true;
+    state.items = [];
+    const { unmount } = draw();
+    for (const t of ["Travel Budget Owner Approval", "Travel Budget Special Approval", "Nothing Waiting for Travel Budget Approval", "Nothing Waiting for Travel Budget Special Approval"]) expect(screen.getByText(t)).toBeInTheDocument();
+    unmount();
+    state.leadership = false;
+    state.items = [alloc()];
+    draw();
+    review();
+    expect(screen.getByRole("dialog")).toHaveTextContent("Travel Budget Approval");
   });
 });
 
@@ -442,8 +457,8 @@ describe("BudgetApprovalsList, empty sections", () => {
     state.leadership = true;
     state.items = [alloc()];
     draw();
-    expect(screen.getByText("Special Approval")).toBeInTheDocument();
-    expect(screen.getByText("Nothing Waiting for Special Approval")).toBeInTheDocument();
+    expect(screen.getByText("Travel Budget Special Approval")).toBeInTheDocument();
+    expect(screen.getByText("Nothing Waiting for Travel Budget Special Approval")).toBeInTheDocument();
     expect(screen.queryByRole("table", { name: "Allocations waiting for special approval" })).not.toBeInTheDocument();
     expect(screen.getAllByRole("columnheader", { name: "Traveller" })).toHaveLength(1);
   });

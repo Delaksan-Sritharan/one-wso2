@@ -104,7 +104,7 @@ export default function SettingsPage({ tab }: { tab: SettingsTab }): JSX.Element
           <>
             <ServerGoLiveHint />
             <Typography component="h2" sx={{ fontSize: 15, fontWeight: 600, mb: 1 }}>
-              Budget Lines
+              Travel Budget Lines
             </Typography>
             <BudgetLinesSettings />
             <LeadershipApproversSettings />

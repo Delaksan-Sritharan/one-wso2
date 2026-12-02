@@ -96,7 +96,7 @@ export default function BudgetApprovalsList(): JSX.Element {
   const table = (label: string, items: readonly BudgetApprovalItem[], empty: JSX.Element, paged: boolean, showStatus = false) => (
     <ApprovalRows label={label} items={items} rowKey={approvalKey} onOpen={setDeciding} empty={empty} showStatus={showStatus} loading={query.isPending} refreshing={query.isPlaceholderData} pagination={paged ? pager : undefined} />
   );
-  const nothing = <Empty title="Nothing Waiting for Budget Approval" body="Allocations on your budget lines appear here for your approval." />;
+  const nothing = <Empty title="Nothing Waiting for Travel Budget Approval" body="Allocations on your budget lines appear here for your approval." />;
   return (
     <>
       <ListToolbar
@@ -130,11 +130,11 @@ export default function BudgetApprovalsList(): JSX.Element {
         table("Decided budget approvals", rows, <Empty title="No Decisions Yet" body="Budgets you approved or rejected in the last 90 days appear here." />, true, true)
       ) : sections ? (
         <>
-          <Section title="Budget Owner Approval" note="Allocations waiting for a budget owner's approval.">
+          <Section title="Travel Budget Owner Approval" note="Allocations waiting for a budget owner's approval.">
             {table("Allocations waiting for budget owner approval", owner, nothing, false)}
           </Section>
-          <Section title="Special Approval" note="The line has nothing left, so these trips need a special approval from any one special approver.">
-            {table("Allocations waiting for special approval", leadership, <Empty title="Nothing Waiting for Special Approval" body="Allocations that go over budget appear here after the first approval." />, false)}
+          <Section title="Travel Budget Special Approval" note="The line has nothing left, so these trips need a special approval from any one special approver.">
+            {table("Allocations waiting for special approval", leadership, <Empty title="Nothing Waiting for Travel Budget Special Approval" body="Allocations that go over budget appear here after the first approval." />, false)}
           </Section>
           {pager.total > pager.pageSize ? (
             <TablePagination component="div" count={pager.total} page={pager.page} rowsPerPage={pager.pageSize} rowsPerPageOptions={[pager.pageSize]} onPageChange={(_, p) => pager.onPage(p)} />

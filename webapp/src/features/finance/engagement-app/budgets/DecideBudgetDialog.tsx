@@ -62,7 +62,7 @@ export default function DecideBudgetDialog({ item, onClose }: { readonly item: B
       {
         // What the server did decides the message, not the figures loaded earlier.
         onSuccess: (outcome) => {
-          notify.showSuccess(outcome === "Rejected" ? "Budget rejected" : outcome === "PendingLeadership" ? "Budget approved. A special approval is next" : "Budget approved");
+          notify.showSuccess(outcome === "Rejected" ? "Travel budget rejected" : outcome === "PendingLeadership" ? "Travel budget approved. A special approval is next" : "Travel budget approved");
           onClose();
         },
         onError: (e) => {
@@ -86,7 +86,7 @@ export default function DecideBudgetDialog({ item, onClose }: { readonly item: B
   return (
     <Dialog open fullWidth maxWidth="sm" onClose={() => (busy ? undefined : onClose())} sx={EA_SCOPE_SX} slotProps={{ paper: { sx: { ...dialogPaperSx, m: { xs: 1, sm: 4 } } } }}>
       <DialogTitle sx={{ pb: 0.5 }}>
-        {special ? "Special Approval" : "Budget Approval"}
+        {special ? "Travel Budget Special Approval" : "Travel Budget Approval"}
         <Typography variant="body2" color="text.secondary" component="div" sx={{ mt: 0.5 }}>
           {`${item.travellerName} to ${item.country || "the destination"}, ${fmtRange(item.startDate, item.endDate)}`}
         </Typography>

@@ -448,6 +448,10 @@ export interface WAllocationBudget {
   year?: number | null;
   /** The rejection's reason, for people who may see it. */
   reason?: string | null;
+  /** Optional: which stage decided a rejection, who decided and when. */
+  stage?: "OWNER" | "LEADERSHIP" | null;
+  decidedBy?: string | null;
+  decidedAt?: string | null;
 }
 
 /** What creating an allocation or changing its status answers. */
