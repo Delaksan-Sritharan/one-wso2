@@ -184,6 +184,22 @@ describe("parseControlCsv", () => {
     );
   });
 
+  it("keeps the spreadsheet row number when blank records precede an invalid row", () => {
+    expect(parseControlCsv(`${HEADER},control_type\n\n,,,\nA-1,d,e,Manual`)).toBe(
+      'Row 4: control_type must be CONFIG or NON_CONFIG, got "Manual"',
+    );
+  });
+
+  it("keeps the spreadsheet row number of an unclosed quote after blank records", () => {
+    expect(parseControlCsv(`${HEADER}\n\nC1,First,"Ev1\nC2,Second,Ev2`)).toBe(
+      "Row 3: a quoted cell is never closed. Add the missing closing quote and upload again.",
+    );
+  });
+
+  it("does not count newlines inside quoted cells as extra rows", () => {
+    expect(tokenizeCSV('a,b\n"x\ny",1\n\n2,3').rowNumbers).toEqual([1, 2, 4]);
+  });
+
   it("picks up control_type from a header with a trailing period after the note", () => {
     const [row] = ok("control_number,description,evidence_requirement,Control Type (CONFIG/NON_CONFIG).\nX-1,d,e,Config");
     expect(row.controlType).toBe("CONFIG");

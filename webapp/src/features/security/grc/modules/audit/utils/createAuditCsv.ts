@@ -43,11 +43,18 @@ const CSV_REQUIRED_COLS = ["control_number", "description", "evidence_requiremen
 /**
  * RFC 4180 tokenizer: handles quoted fields containing commas, newlines and
  * escaped quotes (""), CRLF/LF line endings and a leading UTF-8 BOM.
- * Fully blank records are dropped.
+ * Fully blank records are dropped; `rowNumbers[i]` is the 1-based spreadsheet
+ * row of `rows[i]`, so errors still point at the right row after blanks.
  */
-export function tokenizeCSV(input: string): { rows: string[][]; unclosedQuoteRow: number | null } {
+export function tokenizeCSV(input: string): {
+  rows: string[][];
+  rowNumbers: number[];
+  unclosedQuoteRow: number | null;
+} {
   const text = input.replace(/^\uFEFF/, "");
   const rows: string[][] = [];
+  const rowNumbers: number[] = [];
+  let recordNo = 1;
   let row: string[] = [];
   let cell = "";
   let inQuotes = false;
@@ -55,8 +62,9 @@ export function tokenizeCSV(input: string): { rows: string[][]; unclosedQuoteRow
   const endCell = () => { row.push(cell); cell = ""; };
   const endRow = () => {
     endCell();
-    if (row.some((c) => c.trim() !== "")) rows.push(row);
+    if (row.some((c) => c.trim() !== "")) { rows.push(row); rowNumbers.push(recordNo); }
     row = [];
+    recordNo++;
   };
   for (let i = 0; i < text.length; i++) {
     const ch = text[i];
@@ -64,16 +72,16 @@ export function tokenizeCSV(input: string): { rows: string[][]; unclosedQuoteRow
       if (ch === '"') {
         if (text[i + 1] === '"') { cell += '"'; i++; } else inQuotes = false;
       } else cell += ch;
-    } else if (ch === '"') { inQuotes = true; quoteOpenedAtRow = rows.length + 1; }
+    } else if (ch === '"') { inQuotes = true; quoteOpenedAtRow = recordNo; }
     else if (ch === ",") endCell();
     else if (ch === "\n") endRow();
     else if (ch === "\r") { if (text[i + 1] === "\n") i++; endRow(); }
     else cell += ch;
   }
   // A quote still open at EOF would swallow every following record into one cell.
-  if (inQuotes) return { rows, unclosedQuoteRow: quoteOpenedAtRow };
+  if (inQuotes) return { rows, rowNumbers, unclosedQuoteRow: quoteOpenedAtRow };
   if (cell !== "" || row.length > 0) endRow();
-  return { rows, unclosedQuoteRow: null };
+  return { rows, rowNumbers, unclosedQuoteRow: null };
 }
 
 // "requirement_type (DESIGN/OE)" -> "requirement_type"; "Control Number" -> "control_number";
@@ -93,7 +101,7 @@ export function normalizeHeader(h: string): string {
 const normalizeEnum = (v: string) => v.trim().toUpperCase().replace(/[\s-]+/g, "_");
 
 export function parseControlCsv(text: string): ParsedCsvControl[] | string {
-  const { rows: records, unclosedQuoteRow } = tokenizeCSV(text);
+  const { rows: records, rowNumbers, unclosedQuoteRow } = tokenizeCSV(text);
   if (unclosedQuoteRow !== null)
     return `Row ${unclosedQuoteRow}: a quoted cell is never closed. Add the missing closing quote and upload again.`;
   if (records.length < 2) return "CSV must have a header row and at least one data row.";
@@ -124,9 +132,9 @@ export function parseControlCsv(text: string): ParsedCsvControl[] | string {
     const scope: ControlScope = scopeCell === "" || scopeCell === "COMMON" ? "COMMON" : "PRODUCT_SPECIFIC";
 
     if (!validReq(rawReq))
-      return `Row ${i + 1}: requirement_type must be DESIGN or OE, got "${cell("requirement_type")}"`;
+      return `Row ${rowNumbers[i]}: requirement_type must be DESIGN or OE, got "${cell("requirement_type")}"`;
     if (!validCtl(rawCtl))
-      return `Row ${i + 1}: control_type must be CONFIG or NON_CONFIG, got "${cell("control_type")}"`;
+      return `Row ${rowNumbers[i]}: control_type must be CONFIG or NON_CONFIG, got "${cell("control_type")}"`;
 
     rows.push({
       controlNumber,
