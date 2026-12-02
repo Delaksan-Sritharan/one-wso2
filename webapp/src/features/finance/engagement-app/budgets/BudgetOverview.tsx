@@ -23,7 +23,7 @@ import { n0, plural } from "../model/format";
 import BudgetHolders from "./BudgetHolders";
 import { InfoTip } from "./BudgetHelp";
 import { usdWhole } from "./budgetFormat";
-import { partColor, toneText } from "./budgetColors";
+import { partColor, toneText, type ModeTheme } from "./budgetColors";
 import { groupLines, usageState, usedOf, type LineGroup, type UsageState } from "./overviewModel";
 
 /**
@@ -32,7 +32,6 @@ import { groupLines, usageState, usedOf, type LineGroup, type UsageState } from 
  */
 const percentText = (n: number): string => (n > 0 && n < 1 ? "less than 1%" : `${n > 100 ? Math.ceil(n) : Math.floor(n)}%`);
 const usedFigure = (f: { readonly spentUsd: number; readonly upcomingUsd: number }): string => (usedOf(f) > 0 ? n0(usedOf(f)) : "—");
-type ModeTheme = { palette: { mode: string } };
 const spentColor = partColor("spent");
 const upcomingColor = partColor("committed");
 const stateColor = (state: UsageState) => (state === "over" ? toneText("error") : state === "nearly" ? toneText("warning") : undefined);

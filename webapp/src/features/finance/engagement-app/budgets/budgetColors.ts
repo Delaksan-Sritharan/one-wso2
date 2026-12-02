@@ -25,7 +25,7 @@ export const SERIES = {
 
 export type BudgetPart = keyof typeof SERIES;
 
-type ModeTheme = { palette: { mode: string } };
+export type ModeTheme = { palette: { mode: string } };
 type ToneTheme = { palette: { mode: string; warning: { light: string; dark: string }; error: { light: string; dark: string } } };
 
 const modeOf = (t: ModeTheme): "light" | "dark" => (t.palette.mode === "dark" ? "dark" : "light");
