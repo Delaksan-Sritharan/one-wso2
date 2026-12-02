@@ -190,6 +190,19 @@ describe("BudgetLinesSettings", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   });
 
+  it("lets an admin turn approval off, or change the amount, on a line that needs approval but has no owner", () => {
+    state.lines = [{ ...eu, id: 9, name: "Sales: APAC", subFunction: "APAC", holderEmails: [], approvalRequired: true }];
+    draw();
+    rowAction("APAC", "Edit");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Edit" }));
+    const approval = within(screen.getByRole("dialog")).getByLabelText("Approval required");
+    expect(approval).toBeChecked();
+    expect(approval).toBeEnabled();
+    fireEvent.click(approval);
+    expect(approval).not.toBeChecked();
+    expect(approval).toBeDisabled();
+  });
+
   it("blocks removing the last owner while approval is on", () => {
     draw();
     rowAction("Olive Owner", "Edit");

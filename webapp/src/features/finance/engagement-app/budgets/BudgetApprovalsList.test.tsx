@@ -281,6 +281,26 @@ describe("BudgetApprovalsList, pending", () => {
     expect(screen.getByLabelText(/Reason/)).toBeInTheDocument();
   });
 
+  it("keeps the linked dialog open to show a 409 even after the refreshed link no longer finds the allocation", () => {
+    state.linked.pending = [alloc({ allocationId: "999" })];
+    state.decide.mockImplementation((_v: unknown, o?: { onError: (e: unknown) => void }) => {
+      state.linked.pending = [];
+      o?.onError(new HttpError("/x", 409, JSON.stringify({ message: "This allocation was decided already." })));
+    });
+    draw("/approvals/travel-budgets?allocation=999");
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Approve" }));
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("This allocation was decided already.");
+    expect(within(dialog).getByRole("button", { name: "Close" })).toBeInTheDocument();
+  });
+
+  it("closes the linked dialog for good when it is cancelled", () => {
+    state.linked.pending = [alloc({ allocationId: "999" })];
+    draw("/approvals/travel-budgets?allocation=999");
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
   it("asks for a decided allocation only when it is not pending, and shows it read-only with no actions", () => {
     state.linked.decided = [alloc({ allocationId: "999", canDecide: false, approval: { status: "Approved", decidedBy: "o@example.com" } })];
     draw("/approvals/travel-budgets?allocation=999");
@@ -485,6 +505,15 @@ describe("BudgetApprovalsList, empty sections", () => {
     expect(screen.getByText("Nothing Waiting for Travel Budget Special Approval")).toBeInTheDocument();
     expect(screen.queryByRole("table", { name: "Allocations waiting for special approval" })).not.toBeInTheDocument();
     expect(screen.getAllByRole("columnheader", { name: "Traveller" })).toHaveLength(1);
+  });
+
+  it("does not call a section empty when its rows may be on another page", () => {
+    state.leadership = true;
+    state.total = 60;
+    state.items = [alloc({ allocationId: "5678", stage: "LEADERSHIP", approval: { status: "PendingLeadership" } })];
+    draw();
+    expect(screen.getByText("Nothing on This Page")).toBeInTheDocument();
+    expect(screen.queryByText("Nothing Waiting for Travel Budget Approval")).not.toBeInTheDocument();
   });
 
   it("shows no table at all when nothing waits", () => {

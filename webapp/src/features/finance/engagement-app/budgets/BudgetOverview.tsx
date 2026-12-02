@@ -26,8 +26,11 @@ import { usdWhole } from "./budgetFormat";
 import { SERIES } from "./meterMath";
 import { groupLines, usageState, usedOf, type LineGroup, type UsageState } from "./overviewModel";
 
-/** A share of the budget. Anything above zero but below 1% reads "less than 1%", never 0%. */
-const percentText = (n: number): string => (n > 0 && n < 1 ? "less than 1%" : `${Math.round(n)}%`);
+/**
+ * A share of the budget, rounded the way that agrees with the state beside it: down, except above 100% where it rounds up so "over budget" never reads
+ * 100%. Anything above zero but below 1% reads "less than 1%", never 0%.
+ */
+const percentText = (n: number): string => (n > 0 && n < 1 ? "less than 1%" : `${n > 100 ? Math.ceil(n) : Math.floor(n)}%`);
 const usedFigure = (f: { readonly spentUsd: number; readonly committedUsd: number }): string => (usedOf(f) > 0 ? n0(usedOf(f)) : "—");
 const mode = (t: { palette: { mode: string } }) => (t.palette.mode === "dark" ? "dark" : "light");
 type ModeTheme = { palette: { mode: string } };

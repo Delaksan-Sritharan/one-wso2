@@ -278,7 +278,7 @@ function BudgetLineDialog({ line, year: shown, lines, onClose }: { line?: Budget
           </Stack>
           <FormControlLabel
             sx={{ mt: 1 }}
-            control={<Switch checked={approval} disabled={holders.length === 0} onChange={(e) => {
+            control={<Switch checked={approval} disabled={holders.length === 0 && !approval} onChange={(e) => {
                 setApproval(e.target.checked);
                 setError(undefined);
               }} />}

@@ -103,6 +103,18 @@ describe("BudgetOverview", () => {
     expect(screen.getByText("L2")).toBeInTheDocument();
   });
 
+  it("rounds the percentage so it agrees with the words beside it", () => {
+    const lines2 = [
+      idle(1, "Sales", { spentUsd: 1003, budgetUsd: 1000, usedPercent: 100.3, leftUsd: -3 }),
+      idle(2, "Sales", { spentUsd: 996, budgetUsd: 1000, usedPercent: 99.6, leftUsd: 4 }),
+      idle(3, "Sales", { spentUsd: 796, budgetUsd: 1000, usedPercent: 79.6, leftUsd: 204 }),
+    ];
+    render(<BudgetOverview summary={summary({ lines: lines2 })} />);
+    expect(screen.getByText("101% · over budget")).toBeInTheDocument();
+    expect(screen.getByText("99% · nearly used")).toBeInTheDocument();
+    expect(screen.getByText("79%")).toBeInTheDocument();
+  });
+
   it("shows spend with no budget line even when there are no lines at all", () => {
     render(<BudgetOverview summary={summary({ lines: [], unassigned: { spentUsd: 900, tripsWithoutLine: 1, noTripSpendUsd: 0 } })} />);
     expect(screen.getByText("No Budget Lines Yet")).toBeInTheDocument();

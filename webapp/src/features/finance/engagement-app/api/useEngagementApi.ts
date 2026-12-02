@@ -248,7 +248,11 @@ export const useEngagementFacets = (segment: string, enabled = true) =>
   );
 
 export const useEngagement = (id: string | undefined) =>
-  useEngagementGet(["engagements", "one", id], urls.engagement(id ?? ""), M.engagementDetail, { enabled: Boolean(id) });
+  useEngagementGet(["engagements", "one", id], urls.engagement(id ?? ""), M.engagementDetail, {
+    enabled: Boolean(id),
+    // A confirmed allocation's budget step runs just after the save: look again until no row says Preparing.
+    pollWhile: (w) => (w.allocations ?? []).some((a) => a.budget?.state === "Preparing"),
+  });
 
 // ---------------------------------------------------------------- allocations
 
@@ -394,6 +398,7 @@ export const useMyAllocations = (params: EngagementQueryParams, enabled = true) 
   useEngagementGet(["me", "allocations", params], urls.myAllocations(params), pageOf((a: W.WAllocationWithEngagement) => M.allocation(a)), {
     enabled,
     keepPrevious: true,
+    pollWhile: (w) => w.items.some((a) => a.budget?.state === "Preparing"),
   });
 
 export const useMyOverview = (enabled = true) =>

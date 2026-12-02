@@ -79,9 +79,14 @@ export default function BudgetApprovalsList(): JSX.Element {
   const linkedFailed = linkedPending.isError || linkedDecided.isError;
   const linkedLoading = asked && !linkedFailed && (linkedPending.isPending || (!pendingItem && linkedPending.isSuccess && linkedDecided.isPending));
   const linked = pendingItem?.canDecide ? pendingItem : undefined;
-  const open = deciding ?? linked ?? null;
+  // The linked item is copied into state when it first opens, so the dialog does not depend on a query that its own error handler refreshes: a 409
+  // ("decided already") refetches the link, and the dialog must stay to show the server's message.
+  const [dismissed, setDismissed] = useState<string | null>(null);
+  if (linked && !deciding && dismissed !== linked.allocationId) setDeciding(linked);
+  const open = deciding;
   const close = () => {
     setDeciding(null);
+    if (linkedId) setDismissed(linkedId);
     if (linkedId)
       setParams(
         (p) => {
@@ -97,6 +102,9 @@ export default function BudgetApprovalsList(): JSX.Element {
     <ApprovalRows label={label} items={items} rowKey={approvalKey} onOpen={setDeciding} empty={empty} showStatus={showStatus} loading={query.isPending} refreshing={query.isPlaceholderData} pagination={paged ? pager : undefined} />
   );
   const nothing = <Empty title="Nothing Waiting for Travel Budget Approval" body="Allocations on your budget lines appear here for your approval." />;
+  // With two sections sharing one pager, an empty section may only be empty on this page.
+  const elsewhere = pager.total > rows.length;
+  const none = (title: string, body: string) => (elsewhere ? <Empty title="Nothing on This Page" body="Use the pager to see the other pages." /> : <Empty title={title} body={body} />);
   return (
     <>
       <ListToolbar
@@ -131,10 +139,10 @@ export default function BudgetApprovalsList(): JSX.Element {
       ) : sections ? (
         <>
           <Section title="Travel Budget Owner Approval" note="Allocations waiting for a budget owner's approval.">
-            {table("Allocations waiting for budget owner approval", owner, nothing, false)}
+            {table("Allocations waiting for budget owner approval", owner, none("Nothing Waiting for Travel Budget Approval", "Allocations on your budget lines appear here for your approval."), false)}
           </Section>
           <Section title="Travel Budget Special Approval" note="The line has nothing left, so these trips need a special approval from any one special approver.">
-            {table("Allocations waiting for special approval", leadership, <Empty title="Nothing Waiting for Travel Budget Special Approval" body="Allocations that go over budget appear here after the first approval." />, false)}
+            {table("Allocations waiting for special approval", leadership, none("Nothing Waiting for Travel Budget Special Approval", "Allocations that go over budget appear here after the first approval."), false)}
           </Section>
           {pager.total > pager.pageSize ? (
             <TablePagination component="div" count={pager.total} page={pager.page} rowsPerPage={pager.pageSize} rowsPerPageOptions={[pager.pageSize]} onPageChange={(_, p) => pager.onPage(p)} />
