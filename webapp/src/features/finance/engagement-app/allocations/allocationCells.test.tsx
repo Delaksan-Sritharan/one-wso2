@@ -27,7 +27,7 @@ import { TravelCell } from "./allocationCells";
 
 const held = (state: BudgetState, extra: object = {}): Allocation["budget"] => ({
   state,
-  message: { NoLine: "Budget line to be decided", PendingApproval: "Waiting for budget approval", PendingLeadership: "Waiting for leadership approval", Approved: "", Preparing: "Travel request is being prepared", Rejected: "Budget rejected" }[state],
+  message: { NoLine: "Waiting for a budget line", PendingApproval: "Waiting for budget approval", PendingLeadership: "Waiting for leadership approval", Approved: "", Preparing: "Travel request is being prepared", Rejected: "Budget rejected" }[state],
   line: state === "NoLine" ? undefined : { lineId: 7, name: "Sales: EU" },
   ...extra,
 });
@@ -66,7 +66,7 @@ describe("TravelCell budget state", () => {
   });
 
   it.each([
-    ["NoLine", "Budget Line Not Set", "Budget line to be decided"],
+    ["NoLine", "Waiting for a Budget Line", "Waiting for a budget line"],
     ["PendingApproval", "Awaiting Budget Approval", "Waiting for budget approval"],
     ["PendingLeadership", "Awaiting Special Approval", "Waiting for leadership approval"],
     ["Rejected", "Budget Rejected", "Budget rejected"],

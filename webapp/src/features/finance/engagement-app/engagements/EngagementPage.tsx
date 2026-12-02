@@ -16,6 +16,8 @@
 
 import { useState, type JSX } from "react";
 import { Navigate, useParams } from "react-router";
+import { useAllocationTypeOf } from "../api/budgetApi";
+import { InformTravelTeam } from "../budgets/InformTravelTeam";
 import { Alert, Box, Card, Table, TableBody, TableCell, TableHead, TableRow, Typography } from "@wso2/oxygen-ui";
 import RoutedTabs from "@components/routed-tabs/RoutedTabs";
 import { HttpError } from "@api/http";
@@ -234,9 +236,10 @@ export function AllocationRecords({
   );
 }
 
-function DetailsTab({ e }: { e: Engagement }): JSX.Element {
+export function DetailsTab({ e }: { e: Engagement }): JSX.Element {
   // The line of the allocation type shows once budget approval has started.
   const { budgetsEnforcing } = useEngagementAccess();
+  const typeId = useAllocationTypeOf(e.typeId, e.allocationType)?.id;
   return (
     <Box sx={{ pt: 1 }}>
       <FactsGrid
@@ -252,8 +255,9 @@ function DetailsTab({ e }: { e: Engagement }): JSX.Element {
               <>
                 Not set
                 <Typography component="span" variant="caption" color="text.secondary" sx={{ display: "block" }}>
-                  Allocations can still be added. The Travel Team will be notified to set a budget line, and travel requests will be created once it is set.
+                  Allocations that need travel cannot be added until a budget line is set.
                 </Typography>
+                {typeId ? <InformTravelTeam allocationTypeId={typeId} engagementId={e.id} /> : null}
               </>
             ),
           },

@@ -2538,6 +2538,7 @@ export const engagementServiceUrls = {
   budgetPreview: (params: EngagementQueryParams): string => ea("/budgets/preview", params),
   budgetSummary: (year?: number): string => ea("/budgets/summary", { year }),
   budgetYears: ea("/budgets/years"),
+  budgetLineRequests: ea("/budgets/line-requests"),
   budgetLines: (year?: number, includeRetired?: boolean): string => ea("/budgets/lines", { year, includeRetired: includeRetired || undefined }),
   budgetLine: (id: number): string => ea(`/budgets/lines/${id}`),
   budgetRules: ea("/budgets/allocation-type-rules"),

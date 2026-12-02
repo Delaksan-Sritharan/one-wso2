@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { type JSX } from "react";
+import { useEffect, type JSX } from "react";
 import { Alert, Box, Skeleton, Typography } from "@wso2/oxygen-ui";
 import { useDebouncedValue } from "@hooks/useDebouncedValue";
 import { useBudgetPreview, type BudgetPreview } from "../api/budgetApi";
@@ -23,6 +23,7 @@ import { utcStamp } from "../dashboard/travelCosts/costFormat";
 import { DelayedSkeleton } from "../components/EaSkeletons";
 import BudgetMeter, { BudgetLegend } from "./BudgetMeter";
 import { HowLineIsChosen } from "./BudgetHelp";
+import { InformTravelTeam } from "./InformTravelTeam";
 import { fmtDate } from "../model/format";
 import { beforeGoLive, usd } from "./budgetFormat";
 import { GoLiveHint } from "./GoLive";
@@ -44,6 +45,8 @@ export default function BudgetPreviewCard({
   endDate,
   action = "add",
   creates = true,
+  allocationTypeId,
+  onBlockedChange,
 }: {
   readonly engagementId: string;
   readonly travellerEmail: string;
@@ -53,6 +56,10 @@ export default function BudgetPreviewCard({
   readonly action?: "add" | "confirm";
   /** False for a tentative allocation: no travel request, so no budget decision yet. */
   readonly creates?: boolean;
+  /** The allocation type, so the Travel Team can be told when it has no budget line. */
+  readonly allocationTypeId?: string;
+  /** Called with true while the card says the allocation cannot be added because the type has no budget line. */
+  readonly onBlockedChange?: (blocked: boolean) => void;
 }): JSX.Element {
   const still = action === "confirm" ? "You can still confirm it." : "You can still add the allocation.";
   const dates = useDebouncedValue(`${startDate}|${endDate}`, 300);
@@ -61,6 +68,12 @@ export default function BudgetPreviewCard({
   const preview = useBudgetPreview({ engagementId, travellerEmail, startDate: start, endDate: end }, ok(start, end));
   const data = preview.data;
   const settling = dates !== `${startDate}|${endDate}`;
+  // Once budget approval has started, an allocation that needs travel cannot be added while its type has no line.
+  const blocked = Boolean(data && data.inScope && !data.notActive && data.noLine && !beforeGoLive(data.goLive) && creates);
+  useEffect(() => {
+    onBlockedChange?.(blocked);
+    return () => onBlockedChange?.(false);
+  }, [blocked, onBlockedChange]);
   return (
     <Box sx={{ gridColumn: "1 / -1", minWidth: 0, maxWidth: "100%", boxSizing: "border-box", overflowWrap: "anywhere", border: 1, borderColor: "divider", borderRadius: 1.5, p: 2 }}>
       <Typography component="h3" sx={{ fontSize: 14, fontWeight: 600, mb: 1.25 }}>
@@ -91,14 +104,14 @@ export default function BudgetPreviewCard({
       ) : (
         <>
           <GoLiveHint goLive={data.goLive} />
-          <Body p={data} asOf={preview.dataUpdatedAt} still={still} creates={creates} />
+          <Body p={data} asOf={preview.dataUpdatedAt} still={still} creates={creates} engagementId={engagementId} allocationTypeId={allocationTypeId} />
         </>
       )}
     </Box>
   );
 }
 
-function Body({ p, asOf, still, creates }: { p: BudgetPreview; asOf?: number; still: string; creates: boolean }): JSX.Element {
+function Body({ p, asOf, still, creates, engagementId, allocationTypeId }: { p: BudgetPreview; asOf?: number; still: string; creates: boolean; engagementId: string; allocationTypeId?: string }): JSX.Element {
   const docsUrl = useEngagementAccess().budgetsInfo?.docsUrl;
   // Before go-live the figures are information only: nothing is held and no owner is asked.
   const before = beforeGoLive(p.goLive);
@@ -116,13 +129,19 @@ function Body({ p, asOf, still, creates }: { p: BudgetPreview; asOf?: number; st
   if (p.noLine || !fig)
     return (
       <Box sx={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 1.5 }}>
-        <Alert severity="info">
-          {before
-            ? "The allocation type has no budget line yet. Set one before budget approval starts."
-            : creates
-            ? "This allocation type has no budget line yet. You can still add the allocation. The Travel Team will be notified to set a budget line, and the travel request will be created once it is set."
-            : "This allocation type has no budget line yet. When the allocation is confirmed, the Travel Team will be notified to set one, and the travel request will be created once it is set."}
-        </Alert>
+        {before ? (
+          <Alert severity="info">The allocation type has no budget line yet. Set one before budget approval starts.</Alert>
+        ) : creates ? (
+          <>
+            <Alert severity="warning">This allocation type has no budget line yet, so an allocation that needs travel cannot be added.</Alert>
+            {allocationTypeId ? <InformTravelTeam allocationTypeId={allocationTypeId} engagementId={engagementId} /> : null}
+          </>
+        ) : (
+          <>
+            <Alert severity="warning">This allocation type has no budget line yet, so this allocation cannot be confirmed until one is set.</Alert>
+            {allocationTypeId ? <InformTravelTeam allocationTypeId={allocationTypeId} engagementId={engagementId} /> : null}
+          </>
+        )}
         <Box><HowLineIsChosen docsUrl={docsUrl} startsOn={before ? fmtDate(p.goLive.effectiveFrom) : undefined} /></Box>
       </Box>
     );

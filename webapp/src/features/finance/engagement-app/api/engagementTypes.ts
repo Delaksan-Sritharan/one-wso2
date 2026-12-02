@@ -509,6 +509,8 @@ export interface AllocationTypeDef {
   readonly suffix?: string;
   readonly color?: string;
   readonly notifyToAllocations?: "Yes" | "No" | "";
+  /** The type's travel budget line, null when it has none, absent when budget approval has not started. */
+  readonly budgetLine?: { readonly code: string; readonly name: string } | null;
 }
 
 export interface EngagementTypeDef {

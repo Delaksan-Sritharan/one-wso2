@@ -26,6 +26,7 @@ vi.mock("@context/notifications/NotificationsContext", () => ({
   useNotifications: () => ({ showSuccess: vi.fn() }),
 }));
 vi.mock("../api/budgetApi", () => ({
+  useAllocationTypeOf: () => ({ id: "12" }),
   useBudgetPreview: () => ({
     data: undefined,
     isPending: false,

@@ -25,12 +25,25 @@ vi.mock("../api/useEngagementUserInfo", () => ({ useEngagementAccess: () => stat
 const showSuccess = vi.fn();
 vi.mock("@context/notifications/NotificationsContext", () => ({ useNotifications: () => ({ showSuccess }) }));
 const prefetch = vi.fn();
-vi.mock("../api/budgetApi", () => ({ useBudgetPreview: (...args: unknown[]) => prefetch(...args) }));
-vi.mock("../budgets/BudgetPreviewCard", () => ({
-  default: ({ creates }: { creates?: boolean }) => <p>{creates ? "Budget card, trip created" : "Budget card, no trip yet"}</p>,
-}));
+vi.mock("../api/budgetApi", () => ({ useBudgetPreview: (...args: unknown[]) => prefetch(...args), useAllocationTypeOf: () => ({ id: "12" }) }));
+vi.mock("../budgets/BudgetPreviewCard", () => {
+  // Like the real card: leaving clears the blocked state.
+  function Card({ creates, onBlockedChange, allocationTypeId }: { creates?: boolean; onBlockedChange?: (b: boolean) => void; allocationTypeId?: string }) {
+    useEffect(() => () => onBlockedChange?.(false), [onBlockedChange]);
+    return (
+    <div>
+      <p>{creates ? "Budget card, trip created" : "Budget card, no trip yet"}</p>
+      <p>{`type ${allocationTypeId}`}</p>
+      <button type="button" onClick={() => onBlockedChange?.(true)}>Make blocked</button>
+    </div>
+    );
+  }
+  return { default: Card };
+});
 
+import { useEffect } from "react";
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import { HttpError } from "@api/http";
 import type { Engagement } from "../api/engagementTypes";
 import AllocationDialog from "./AllocationDialog";
 
@@ -88,5 +101,34 @@ describe("AllocationDialog travel budget", () => {
     expect(screen.queryByText(/Budget card/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Add Allocation" }));
     expect(showSuccess).toHaveBeenCalledWith("Allocation added successfully");
+  });
+
+  it("disables Add Allocation with a reason while the card says the type has no budget line, and passes the type to the card", () => {
+    draw();
+    chooseTravel("Yes");
+    expect(screen.getByText("type 12")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Make blocked" }));
+    expect(screen.getByRole("button", { name: "Add Allocation" })).toBeDisabled();
+    expect(screen.getByText("A budget line is needed first.")).toBeInTheDocument();
+  });
+
+  it("works as usual when Travel Required is switched to No", () => {
+    draw();
+    chooseTravel("Yes");
+    fireEvent.click(screen.getByRole("button", { name: "Make blocked" }));
+    chooseTravel("No");
+    expect(screen.queryByText("A budget line is needed first.")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add Allocation" })).toBeEnabled();
+  });
+
+  it("shows the server's message and keeps the dialog open when the save is refused for a missing budget line", () => {
+    state.mutate.mockImplementation((_v: unknown, o: { onError: (e: unknown) => void }) =>
+      o.onError(new HttpError("/x", 409, JSON.stringify({ reason: "budget_line_missing", message: "This allocation type has no budget line yet. Inform the Travel Team so they can set one." }))),
+    );
+    draw();
+    chooseTravel("Yes");
+    fireEvent.click(screen.getByRole("button", { name: "Add Allocation" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("This allocation type has no budget line yet. Inform the Travel Team so they can set one.");
+    expect(screen.getByRole("button", { name: "Add Allocation" })).toBeInTheDocument();
   });
 });

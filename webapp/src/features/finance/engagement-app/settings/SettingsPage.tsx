@@ -291,7 +291,7 @@ function AllocationTypes(): JSX.Element {
   const [editing, setEditing] = useState<AllocationTypeDef | "new" | null>(null);
   const [deleting, setDeleting] = useState<AllocationTypeDef | null>(null);
   // The email about an allocation that waits for a line links here with `?allocation=`: it names the type to set the line of.
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const waitingId = budgetsOn ? params.get("allocation") : null;
   const waiting = useAllocations({ search: waitingId ?? undefined, limit: 5 }, Boolean(waitingId)).data?.items.find((a) => a.id === waitingId);
   const waitingType = waiting ? (types.data ?? []).find((t) => t.name === waiting.engagement.allocationType && t.engagementTypeId === waiting.engagement.typeId) : undefined;
@@ -305,8 +305,13 @@ function AllocationTypes(): JSX.Element {
   const ruleKindOf = (id: string): RuleKind => rules.data?.find((r) => r.allocationTypeId === id)?.ruleKind ?? "NONE";
   const q = list.search.toLowerCase();
   const typeName = (id: number) => engagementTypes.data?.find((t) => t.id === id)?.name ?? String(id);
+  // The email about an allocation type without a budget line links here with `?type=`: someone who may set the line gets its dialog, anyone else the row.
+  const typeParam = budgetsOn ? params.get("type") : null;
+  const linkedType = typeParam ? (types.data ?? []).find((t) => t.id === typeParam) : undefined;
+  const openLinked = Boolean(linkedType) && budgetAdmin && !budgetsLoading;
   const rows = (types.data ?? []).filter(
     (x) =>
+      (!typeParam || budgetAdmin || x.id === typeParam) &&
       (!typeFilter || String(x.engagementTypeId) === typeFilter) &&
       (!budgetFilter || ruleKindOf(x.id) === budgetFilter) &&
       (!q || [x.name, x.department, x.code].some((v) => (v ?? "").toLowerCase().includes(q))),
@@ -429,13 +434,24 @@ function AllocationTypes(): JSX.Element {
           empty={q || typeFilter || budgetFilter ? <Empty title="No Allocation Types Match" body="Change the search or the filter to see more." /> : <Empty title="No Allocation Types Yet" body="Add an allocation type to offer it on the engagement forms." />}
         />
       )}
-      {editing && !budgetsFailed ? (
+      {(editing || openLinked) && !budgetsFailed ? (
         <AllocationTypeDialog
-          type={editing === "new" ? undefined : editing}
+          type={editing === "new" ? undefined : (editing ?? linkedType)}
           defaultTypeId={typeFilter ? (Number(typeFilter) as EngagementTypeId) : 1}
           departments={[...new Set((types.data ?? []).map((x) => x.department).filter((d): d is string => Boolean(d)))].sort()}
-          budget={budgetsOn ? { rule: editing === "new" ? undefined : rules.data?.find((r) => r.allocationTypeId === editing.id), lines: budgetLines.data ?? [] } : undefined}
-          onClose={() => setEditing(null)}
+          budget={budgetsOn ? { rule: editing === "new" ? undefined : rules.data?.find((r) => r.allocationTypeId === (editing ?? linkedType)?.id), lines: budgetLines.data ?? [] } : undefined}
+          onClose={() => {
+            setEditing(null);
+            if (typeParam)
+              setParams(
+                (p) => {
+                  const next = new URLSearchParams(p);
+                  next.delete("type");
+                  return next;
+                },
+                { replace: true },
+              );
+          }}
         />
       ) : null}
       {deleting ? (

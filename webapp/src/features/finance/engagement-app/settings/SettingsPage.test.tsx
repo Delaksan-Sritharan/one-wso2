@@ -45,18 +45,20 @@ vi.mock("./BudgetLinesSettings", () => ({ default: () => <p>Budget lines tab</p>
 vi.mock("./LeadershipApproversSettings", () => ({ default: () => <p>Leadership tab</p> }));
 vi.mock("@context/notifications/NotificationsContext", () => ({ useNotifications: () => ({ showSuccess: vi.fn() }) }));
 
-import { fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { MemoryRouter, useLocation } from "react-router";
 import SettingsPage from "./SettingsPage";
 import type { SettingsTab } from "../engagementPaths";
 
 /** The access the server's `budgets` object gives: on from the preview stage, which is all Settings needs. */
 const access = (a: Record<string, boolean>, budgetsOn = true) => ({ ...a, budgetsOn });
 const ok = (data: unknown) => ({ data, isPending: false, isError: false, isFetching: false, refetch: vi.fn() });
+const Search = () => <p data-testid="search">{useLocation().search}</p>;
 const draw = (tab: SettingsTab = "allocation-types", url = "/settings/allocation-types") =>
   render(
     <MemoryRouter initialEntries={[url]}>
       <SettingsPage tab={tab} />
+      <Search />
     </MemoryRouter>,
   );
 
@@ -129,6 +131,45 @@ describe("Allocation types, budget line", () => {
     expect(screen.queryByText("Budget Line")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add Allocation Type" })).toBeEnabled();
     expect(screen.queryByText("Go-live hint")).not.toBeInTheDocument();
+  });
+});
+
+describe("Settings deep link ?type=", () => {
+  beforeEach(() => {
+    state.types = [
+      { id: "11", engagementTypeId: 3, name: "Pre-Sale", code: "PS" },
+      { id: "12", engagementTypeId: 3, name: "Workshop", code: "WS" },
+    ];
+  });
+
+  it("opens the edit dialog of that allocation type for someone who may set the line, and clears the parameter when it closes", () => {
+    draw("allocation-types", "/settings/allocation-types?type=12");
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("Edit Allocation Type");
+    expect(within(dialog).getByLabelText(/^Allocation Type/)).toHaveValue("Workshop");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByTestId("search")).toHaveTextContent("");
+    expect(screen.getByTestId("search").textContent).not.toContain("type=");
+  });
+
+  it("shows only that row, and no dialog, for someone who may not set the line", () => {
+    state.access = access({ allocationTypes: true, budgetAdmin: false });
+    draw("allocation-types", "/settings/allocation-types?type=12");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByText("Workshop")).toBeInTheDocument();
+    expect(screen.queryByText("Pre-Sale")).not.toBeInTheDocument();
+  });
+
+  it("keeps ?allocation= working beside it, and does nothing without the parameter", () => {
+    state.allocations = { data: { items: [{ id: "A9", engagement: { allocationType: "Pre-Sale", typeId: 3 } }] }, isError: false };
+    const { unmount } = draw("allocation-types", "/settings/allocation-types?allocation=A9");
+    expect(screen.getByText(/Allocation A9 waits for a budget line/)).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    unmount();
+    draw();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByText("Pre-Sale")).toBeInTheDocument();
   });
 });
 

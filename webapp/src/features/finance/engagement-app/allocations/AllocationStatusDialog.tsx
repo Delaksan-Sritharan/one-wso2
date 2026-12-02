@@ -15,7 +15,7 @@
 // under the License.
 
 import { useState, type JSX } from "react";
-import { Box, MenuItem, Stack, TextField } from "@wso2/oxygen-ui";
+import { Box, MenuItem, Stack, TextField, Typography } from "@wso2/oxygen-ui";
 import { useNotifications } from "@context/notifications/NotificationsContext";
 import type { Allocation, AllocationStatus } from "../api/engagementTypes";
 import { useSetAllocationStatus } from "../api/useEngagementMutations";
@@ -25,6 +25,7 @@ import { FactsGrid } from "../components/Facts";
 import { statusCreatesTrip } from "../model/allocationForm";
 import { fmtDate } from "../model/format";
 import BudgetPreviewCard from "../budgets/BudgetPreviewCard";
+import { useAllocationTypeOf } from "../api/budgetApi";
 import { withBudgetNote } from "../budgets/budgetFormat";
 import { nextAllocationStatuses } from "../model/statuses";
 
@@ -38,12 +39,16 @@ export default function AllocationStatusDialog({ allocation, onClose }: { alloca
   const notify = useNotifications();
   const { budgetStep, budgetsEnforcing } = useEngagementAccess();
   const a = allocation;
+  const typeId = useAllocationTypeOf(a.engagement.typeId, a.engagement.allocationType)?.id;
+  const [blocked, setBlocked] = useState(false);
   const trip = budgetStep && status !== "" && statusCreatesTrip(a, status);
   return (
     <EaDialog
       title="Update Allocation Status"
       subtitle={`${a.id} is ${a.status}`}
       confirmLabel="Update Status"
+      confirmDisabled={blocked}
+      extraActions={blocked ? <Typography variant="caption" color="text.secondary">A budget line is needed first.</Typography> : undefined}
       busy={save.isPending}
       error={error}
       onClose={onClose}
@@ -95,7 +100,7 @@ export default function AllocationStatusDialog({ allocation, onClose }: { alloca
         </TextField>
         {trip ? (
           <Box sx={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)" }}>
-            <BudgetPreviewCard engagementId={a.engagement.id} travellerEmail={a.consultant.email} startDate={a.start} endDate={a.end} action="confirm" />
+            <BudgetPreviewCard engagementId={a.engagement.id} travellerEmail={a.consultant.email} startDate={a.start} endDate={a.end} action="confirm" allocationTypeId={typeId} onBlockedChange={setBlocked} />
           </Box>
         ) : null}
         <TextField

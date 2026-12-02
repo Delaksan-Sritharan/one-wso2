@@ -65,3 +65,6 @@ export function gapText(c: ReadinessCheck): string {
   return text;
 }
 
+
+/** Shown for an allocation type that has no travel budget line: the same sentence wherever it appears. */
+export const NO_LINE_NOTE = "This allocation type has no travel budget line yet. Allocations that need travel cannot be added until one is set.";

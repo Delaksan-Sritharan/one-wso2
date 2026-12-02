@@ -16,11 +16,12 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const state = vi.hoisted(() => ({ q: {} as Record<string, unknown> }));
-vi.mock("../api/budgetApi", () => ({ useBudgetPreview: () => state.q }));
+const state = vi.hoisted(() => ({ q: {} as Record<string, unknown>, inform: vi.fn(), informing: false }));
+vi.mock("../api/budgetApi", () => ({ useBudgetPreview: () => state.q, useInformTravelTeam: () => ({ mutate: state.inform, isPending: state.informing }) }));
 vi.mock("../api/useEngagementUserInfo", () => ({ useEngagementAccess: () => ({}) }));
 
 import { fireEvent, render, screen } from "@testing-library/react";
+import { HttpError } from "@api/http";
 import type { BudgetPreview } from "../api/budgetApi";
 import BudgetPreviewCard from "./BudgetPreviewCard";
 
@@ -41,6 +42,8 @@ const draw = (start = "2027-02-01", action?: "add" | "confirm", creates?: boolea
   render(<BudgetPreviewCard engagementId="1" travellerEmail="a@example.com" startDate={start} endDate="2027-02-05" action={action} creates={creates} />);
 
 beforeEach(() => {
+  state.inform.mockReset();
+  state.informing = false;
   state.q = { data: undefined, isPending: true, isError: false };
 });
 
@@ -142,11 +145,67 @@ describe("BudgetPreviewCard", () => {
     expect(screen.queryByText(/add the allocation/)).not.toBeInTheDocument();
   });
 
-  it("says the budget line is to be decided when the allocation type has none", () => {
-    state.q = { data: { ...preview, line: undefined, noLine: true, warning: false }, isPending: false, isError: false };
-    draw();
-    expect(screen.getByText(/The Travel Team will be notified to set a budget line/)).toBeInTheDocument();
+  const noLine = { ...preview, line: undefined, noLine: true, warning: false, goLive: { enforcing: true } };
+  const drawNoLine = (blocked = vi.fn(), creates = true) => {
+    state.q = { data: noLine, isPending: false, isError: false };
+    render(<BudgetPreviewCard engagementId="E1" travellerEmail="a@example.com" startDate="2027-02-01" endDate="2027-02-05" creates={creates} allocationTypeId="12" onBlockedChange={blocked} />);
+    return blocked;
+  };
+
+  it("warns that the allocation cannot be added when the type has no budget line, offers Inform Travel Team, and tells the form it is blocked", () => {
+    const blocked = drawNoLine();
+    expect(screen.getByText("This allocation type has no budget line yet, so an allocation that needs travel cannot be added.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Inform Travel Team" })).toBeInTheDocument();
     expect(screen.queryByRole("meter")).not.toBeInTheDocument();
+    expect(blocked).toHaveBeenLastCalledWith(true);
+  });
+
+  it("calls the request once with the type and engagement, shows it busy, and confirms when sent", () => {
+    state.inform.mockImplementation((_v: unknown, o: { onSuccess: (r: unknown) => void }) => o.onSuccess({ sent: true }));
+    drawNoLine();
+    fireEvent.click(screen.getByRole("button", { name: "Inform Travel Team" }));
+    expect(state.inform).toHaveBeenCalledTimes(1);
+    expect(state.inform.mock.calls[0][0]).toEqual({ allocationTypeId: "12", engagementId: "E1" });
+    expect(screen.getByText("The Travel Team has been informed. You are copied on the email.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Inform Travel Team" })).not.toBeInTheDocument();
+  });
+
+  it("shows the server's message when the Travel Team was already informed", () => {
+    state.inform.mockImplementation((_v: unknown, o: { onSuccess: (r: unknown) => void }) => o.onSuccess({ sent: false, message: "The Travel Team was already informed about this allocation type." }));
+    drawNoLine();
+    fireEvent.click(screen.getByRole("button", { name: "Inform Travel Team" }));
+    expect(screen.getByText("The Travel Team was already informed about this allocation type.")).toBeInTheDocument();
+  });
+
+  it("shows the server's message on failure and leaves the button usable", () => {
+    state.inform.mockImplementation((_v: unknown, o: { onError: (e: unknown) => void }) => o.onError(new HttpError("/x", 409, JSON.stringify({ message: "This allocation type already has a budget line." }))));
+    drawNoLine();
+    fireEvent.click(screen.getByRole("button", { name: "Inform Travel Team" }));
+    expect(screen.getByText("This allocation type already has a budget line.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Inform Travel Team" })).toBeEnabled();
+  });
+
+  it("shows the button busy and disabled while the request runs", () => {
+    state.informing = true;
+    drawNoLine();
+    expect(screen.getByRole("button", { name: "Informing…" })).toBeDisabled();
+  });
+
+  it("shows no button and blocks nothing before go-live", () => {
+    state.q = { data: { ...noLine, goLive: { effectiveFrom: "2999-01-01T00:00:00Z", enforcing: false } }, isPending: false, isError: false };
+    const blocked = vi.fn();
+    const { unmount } = render(<BudgetPreviewCard engagementId="E1" travellerEmail="a@example.com" startDate="2027-02-01" endDate="2027-02-05" allocationTypeId="12" onBlockedChange={blocked} />);
+    expect(screen.queryByRole("button", { name: "Inform Travel Team" })).not.toBeInTheDocument();
+    expect(screen.getByText(/Set one before budget approval starts/)).toBeInTheDocument();
+    expect(blocked).not.toHaveBeenCalledWith(true);
+    unmount();
+  });
+
+  it("for a tentative allocation, warns that it cannot be confirmed and offers Inform Travel Team, without blocking it", () => {
+    const second = drawNoLine(vi.fn(), false);
+    expect(screen.getByText("This allocation type has no budget line yet, so this allocation cannot be confirmed until one is set.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Inform Travel Team" })).toBeInTheDocument();
+    expect(second).not.toHaveBeenCalledWith(true);
   });
 
   it("shows one calm notice when budgets are not active, with no figures", () => {

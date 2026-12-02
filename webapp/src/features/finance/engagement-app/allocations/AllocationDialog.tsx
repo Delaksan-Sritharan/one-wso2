@@ -15,7 +15,7 @@
 // under the License.
 
 import { useState, type JSX } from "react";
-import { Alert, Box, Checkbox, FormControlLabel, MenuItem, TextField } from "@wso2/oxygen-ui";
+import { Alert, Box, Checkbox, FormControlLabel, MenuItem, TextField, Typography } from "@wso2/oxygen-ui";
 import { useNotifications } from "@context/notifications/NotificationsContext";
 import { defaultOverlapsOf } from "../api/engagementHttp";
 import type { AllocationStatus, Engagement, Person, TimelineItem } from "../api/engagementTypes";
@@ -28,6 +28,7 @@ import { addDays, fmtRange } from "../model/format";
 import { defaultEnd, validateAllocation, willCreateTrip, type AllocationFormState } from "../model/allocationForm";
 import { INTERNAL_START_STATUSES } from "../model/statuses";
 import BudgetPreviewCard from "../budgets/BudgetPreviewCard";
+import { useAllocationTypeOf } from "../api/budgetApi";
 import { withBudgetNote } from "../budgets/budgetFormat";
 
 /** Add New Allocation (AddNewAllocationPopup.js), for one consultant on one engagement: the legacy fields in the legacy order. */
@@ -66,6 +67,9 @@ export default function AllocationDialog({
   const [error, setError] = useState<unknown>();
   const { budgetStep, budgetsEnforcing } = useEngagementAccess();
   const trip = willCreateTrip(f, cust);
+  const typeId = useAllocationTypeOf(e.typeId, e.allocationType)?.id;
+  // True while the Budget card says the allocation cannot be added because its type has no budget line.
+  const [blocked, setBlocked] = useState(false);
   const create = useCreateAllocation();
   const idem = useIdempotencyKey();
   // Default allocations the backend would trim or split: asked once, then resent with the go-ahead.
@@ -99,6 +103,8 @@ export default function AllocationDialog({
       error={error}
       onClose={onClose}
       confirmLabel={trim.length ? "Add Anyway" : "Add Allocation"}
+      confirmDisabled={blocked}
+      extraActions={blocked ? <Typography variant="caption" color="text.secondary">A budget line is needed first.</Typography> : undefined}
       onConfirm={() => {
         const problem = validateAllocation(f, { engStart: e.start, engEnd: e.end, needsStatus });
         if (problem) return setError(problem);
@@ -177,7 +183,7 @@ export default function AllocationDialog({
         </TextField>
         {!needsStatus ? <span /> : null}
         {budgetStep && f.travel === "Yes" ? (
-          <BudgetPreviewCard engagementId={e.id} travellerEmail={consultant.email} startDate={f.start} endDate={f.end} creates={trip} />
+          <BudgetPreviewCard engagementId={e.id} travellerEmail={consultant.email} startDate={f.start} endDate={f.end} creates={trip} allocationTypeId={typeId} onBlockedChange={setBlocked} />
         ) : null}
         <TextField
           size="small"

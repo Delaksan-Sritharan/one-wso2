@@ -33,7 +33,7 @@ export default function ApprovalChip({ status }: { readonly status: ApprovalStat
 }
 
 const STATE_LABEL: Readonly<Record<BudgetState, string>> = {
-  NoLine: "Budget Line Not Set",
+  NoLine: "Waiting for a Budget Line",
   PendingApproval: "Awaiting Budget Approval",
   PendingLeadership: "Awaiting Special Approval",
   Approved: "Budget Approved",

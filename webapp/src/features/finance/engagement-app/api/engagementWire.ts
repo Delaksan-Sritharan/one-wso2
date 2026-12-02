@@ -84,6 +84,8 @@ export interface WAllocationType {
   engagementCodeSuffix?: string | null;
   engagementTypeId: number;
   engagementTypeName: string;
+  /** Only once budget approval has started: the type's travel budget line, or null when it has none. */
+  budgetLine?: { code: string; name: string } | null;
 }
 
 export interface WReferenceData {

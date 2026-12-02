@@ -18,7 +18,8 @@
 
 import { authedDelete, authedPost, authedPut } from "@api/http";
 import { engagementServiceUrls as urls, type EngagementQueryParams } from "@config/apiConfig";
-import { useEngagementGet } from "./useEngagementApi";
+import type { AllocationTypeDef, EngagementTypeId } from "./engagementTypes";
+import { useEngagementGet, useReferenceData } from "./useEngagementApi";
 import { useEngagementAccess } from "./useEngagementUserInfo";
 import { ALLOCATION_AFFECTS, useEngagementMutation } from "./useEngagementMutations";
 
@@ -498,6 +499,20 @@ export const useSaveBudgetLine = () =>
   );
 
 export const useRetireBudgetLine = () => useEngagementMutation(({ id }: { id: number }, token) => authedDelete(urls.budgetLine(id), token), () => ALLOCATION_AFFECTS);
+
+/** The allocation type of an engagement or allocation, with its budget line once budget approval has started. */
+export const useAllocationTypeOf = (typeId: EngagementTypeId | undefined, name: string | undefined): AllocationTypeDef | undefined => {
+  const ref = useReferenceData();
+  return ref.data?.engagementTypes.find((t) => t.id === typeId)?.allocationTypes.find((a) => a.name === name);
+};
+
+/** Tells the Travel Team that an allocation type has no budget line. The caller is copied on the email. `message` is the server's, when it has one. */
+export const useInformTravelTeam = () =>
+  useEngagementMutation(
+    ({ allocationTypeId, engagementId }: { allocationTypeId: string; engagementId?: string }, token) =>
+      authedPost<{ sent?: boolean; message?: string }>(urls.budgetLineRequests, token, { allocationTypeId: Number(allocationTypeId), engagementId }),
+    () => [],
+  );
 
 /** Starts a year with a copy of the earlier year's lines, amounts, owners and approval settings. Settles once the years and lines are read again. */
 export const useStartBudgetYear = () =>

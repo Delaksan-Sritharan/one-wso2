@@ -48,6 +48,7 @@ import { HttpError } from "@api/http";
 import { CheckIcon } from "@wso2/oxygen-ui-icons-react";
 import { eaError } from "../api/engagementHttp";
 import { useUnsavedGuard } from "../components/useUnsavedGuard";
+import AllocationTypeLine from "../budgets/AllocationTypeLine";
 import { AccountSearchField, CampaignField, FundingSourcesField, LabelWithLock, SelectField } from "./formFields";
 import { CAMPAIGN_NONE, isNoCampaign } from "../model/campaign";
 
@@ -413,17 +414,20 @@ function EngagementForm({
                   <Full>{area("description", "Description", 2)}</Full>
                 </>
               )}
-              <SelectField
-                label={mkt ? "Event Type" : "Allocation Type"}
-                required
-                value={f.allocationType}
-                options={(typeDef?.allocationTypes ?? []).map((a) => a.name)}
-                disabled={isEdit && !pendingEdit}
-                lock={isEdit && !pendingEdit}
-                lockTitle="Cannot be changed after creation"
-                error={errors.allocationType}
-                onChange={(v) => set("allocationType", v)}
-              />
+              <Box>
+                <SelectField
+                  label={mkt ? "Event Type" : "Allocation Type"}
+                  required
+                  value={f.allocationType}
+                  options={(typeDef?.allocationTypes ?? []).map((a) => a.name)}
+                  disabled={isEdit && !pendingEdit}
+                  lock={isEdit && !pendingEdit}
+                  lockTitle="Cannot be changed after creation"
+                  error={errors.allocationType}
+                  onChange={(v) => set("allocationType", v)}
+                />
+                <AllocationTypeLine type={allocTypeDef} />
+              </Box>
               <TextField size="small" label="Engagement Code" value={code} slotProps={{ input: { readOnly: true, sx: { fontFamily: "monospace" } } }} />
               <SelectField
                 label={mkt ? "Event Nature" : cust ? "Engagement On-site/Off-site" : "On-site/Off-site"}

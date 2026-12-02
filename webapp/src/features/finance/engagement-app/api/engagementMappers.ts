@@ -109,6 +109,7 @@ export function allocationType(a: W.WAllocationType): V.AllocationTypeDef {
     suffix: opt(a.engagementCodeSuffix),
     color: opt(a.color),
     notifyToAllocations: notify,
+    budgetLine: a.budgetLine === undefined ? undefined : a.budgetLine,
   };
 }
 
