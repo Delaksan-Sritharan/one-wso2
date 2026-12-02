@@ -68,7 +68,7 @@ import {
   isIsacConfigured,
   otherAppUrls,
 } from "@config/apiConfig";
-import { OTHER_APP_CATEGORY, OTHER_APPS, VPN_ONLY_SUFFIX } from "@constants/otherApps";
+import { OTHER_APP_CATEGORY, OTHER_APPS, VPN_ONLY_SUFFIX, otherAppItemId } from "@constants/otherApps";
 
 /**
  * Represents a searchable app or portal entry within One App.
@@ -1530,7 +1530,7 @@ export function otherAppDirectoryEntries(
     const name = app.inOwnGroup ? app.marketplaceName : app.label;
     return [
       {
-        id: `other-app-${app.id}`,
+        id: otherAppItemId(app.id),
         title: app.vpnOnly ? `${name}${VPN_ONLY_SUFFIX}` : name,
         label: `Open ${name}`,
         hint: `${app.hint}. ${opens}.`,
