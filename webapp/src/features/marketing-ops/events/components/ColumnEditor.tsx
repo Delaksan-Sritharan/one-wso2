@@ -185,10 +185,10 @@ export default function ColumnEditor({
         out.push(`“${name}” is a pick list with no values.`);
       }
       // A cell is split on ";", "," and "|" (splitMulti), so a value holding one could
-      // never be matched: "Research;Dev" would be read as "Research" and "Dev".
-      const joined = f.data_type === "multipicklist" ? f.picklist.filter((v) => /[;|]/.test(v)) : [];
+      // never be matched: "Research, Dev" would be read as "Research" and "Dev".
+      const joined = f.data_type === "multipicklist" ? f.picklist.filter((v) => /[;,|]/.test(v)) : [];
       if (joined.length) {
-        out.push(`“${name}”: a value can't contain “;” or “|” (${joined.map((v) => `“${v}”`).join(", ")}).`);
+        out.push(`“${name}”: a value can't contain “;”, “,” or “|” (${joined.map((v) => `“${v}”`).join(", ")}).`);
       }
       const bad = f.data_type === "text" ? patternError(f.pattern) : null;
       if (bad) out.push(`“${name}”: that pattern isn't valid (${bad}).`);

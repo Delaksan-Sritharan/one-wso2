@@ -370,9 +370,11 @@ export function resetSaveTracking() {
 }
 
 export function useSaveSubmission() {
-  const { getAccessToken } = useBase();
+  const { getAccessToken, sub } = useBase();
   const qc = useQueryClient();
-  const key = (id: string) => ["marketing-ops", "events", "submission", id];
+  // The same key useSubmission reads, signed-in user included, so the copy recorded
+  // before the first save is found and a failed save can be undone.
+  const key = (id: string) => KEY.submission(id, sub);
   return useMutation({
     mutationFn: async ({
       id,

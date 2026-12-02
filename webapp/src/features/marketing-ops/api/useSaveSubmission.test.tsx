@@ -34,7 +34,8 @@ vi.mock("@asgardeo/react", () => ({ useAsgardeo: () => ({ isSignedIn: true }) })
 
 const { useSaveSubmission, resetSaveTracking } = await import("./useEvents");
 
-const KEY = ["marketing-ops", "events", "submission", "s1"];
+// The key useSubmission caches a submission under, signed-in user included.
+const KEY = ["marketing-ops", "events", "submission", "s1", "u1"];
 const rows = (name: string) => ({ tabs: { Booth: [{ name }] } }) as unknown as Payload;
 
 /** A request the test answers when it chooses. */
