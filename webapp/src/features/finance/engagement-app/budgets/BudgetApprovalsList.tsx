@@ -18,17 +18,12 @@ import { useState, type JSX } from "react";
 import { useSearchParams } from "react-router";
 import { Alert, Box, TablePagination, Typography } from "@wso2/oxygen-ui";
 import { approvalKey, useBudgetApprovals, type BudgetApprovalItem } from "../api/budgetApi";
-import EaTable, { type Column, tableState } from "../components/EaTable";
 import { Empty, Failed } from "../components/ListCard";
 import ListToolbar, { type FilterDef } from "../components/ListToolbar";
-import { Two } from "../components/StatusChips";
-import ApprovalChip from "./ApprovalChip";
-import JobLink from "../invoices/JobLink";
-import { fmtRange } from "../model/format";
 import { useListView } from "../model/useListView";
+import ApprovalRows from "./ApprovalRows";
 import DecideBudgetDialog from "./DecideBudgetDialog";
 import { GoLiveHint } from "./GoLive";
-import { usd } from "./budgetFormat";
 
 const FILTERS: FilterDef[] = [
   {
@@ -39,46 +34,6 @@ const FILTERS: FilterDef[] = [
       ["pending", "Pending"],
       ["decided", "Decided in the last 90 days"],
     ],
-  },
-];
-
-const COLUMNS: readonly Column<BudgetApprovalItem>[] = [
-  { key: "alloc", label: "Allocation", render: (t) => `#${t.allocationId}` },
-  { key: "job", label: "Job Number", render: (t) => (t.jobNumber ? <JobLink job={t.jobNumber} /> : "Not created yet") },
-  { key: "who", label: "Traveller", render: (t) => <Two main={t.travellerName} sub={t.travellerEmail} /> },
-  { key: "dest", label: "Destination", render: (t) => t.country || "—" },
-  { key: "dates", label: "Travel Dates", render: (t) => <Box component="span" sx={{ whiteSpace: "nowrap" }}>{fmtRange(t.startDate, t.endDate)}</Box> },
-  { key: "line", label: "Budget Line", render: (t) => t.lineName || "—" },
-  { key: "type", label: "Allocation Type", render: (t) => t.allocationType || "—" },
-  { key: "customer", label: "Customer", render: (t) => t.customerName || "—" },
-  { key: "by", label: "Allocated By", render: (t) => t.allocatorName || "—" },
-  {
-    key: "typical",
-    label: "Typical Cost (USD)",
-    align: "right",
-    render: (t) => {
-      const v = t.breakdown?.typicalCostUsd ?? t.typicalCostUsd;
-      return v === undefined ? "—" : usd(v);
-    },
-  },
-  {
-    key: "left",
-    label: "Line Left (USD)",
-    align: "right",
-    render: (t) => {
-      const v = t.breakdown?.leftUsd ?? t.leftUsd;
-      return v === undefined ? "—" : usd(v);
-    },
-  },
-  {
-    key: "status",
-    label: "Status",
-    render: (t) => (
-      <Two
-        main={<ApprovalChip status={t.approval.status} />}
-        sub={t.approval.status === "Rejected" ? t.approval.reason : t.approval.decidedBy}
-      />
-    ),
   },
 ];
 
@@ -112,7 +67,7 @@ export default function BudgetApprovalsList(): JSX.Element {
   const owner = rows.filter((t) => t.stage !== "LEADERSHIP");
   const leadership = rows.filter((t) => t.stage === "LEADERSHIP");
   const sections = !decided && Boolean(page?.leadership);
-  const [deciding, setDeciding] = useState<{ item: BudgetApprovalItem; decision: "Approved" | "Rejected"; review?: boolean } | null>(null);
+  const [deciding, setDeciding] = useState<BudgetApprovalItem | null>(null);
   // A link from an email names an allocation. It is asked for by itself, so it is found whatever page the list is on: pending first, then decided.
   const linkedId = params.get("allocation");
   const asked = Boolean(linkedId) && !page?.notActive;
@@ -124,7 +79,7 @@ export default function BudgetApprovalsList(): JSX.Element {
   const linkedFailed = linkedPending.isError || linkedDecided.isError;
   const linkedLoading = asked && !linkedFailed && (linkedPending.isPending || (!pendingItem && linkedPending.isSuccess && linkedDecided.isPending));
   const linked = pendingItem?.canDecide ? pendingItem : undefined;
-  const open = deciding ?? (linked ? { item: linked, decision: "Approved" as const, review: true } : null);
+  const open = deciding ?? linked ?? null;
   const close = () => {
     setDeciding(null);
     if (linkedId)
@@ -137,26 +92,9 @@ export default function BudgetApprovalsList(): JSX.Element {
         { replace: true },
       );
   };
-  const actions = (t: BudgetApprovalItem) =>
-    t.canDecide
-      ? [
-          { label: "Approve", primary: true, onClick: () => setDeciding({ item: t, decision: "Approved" }) },
-          { label: "Reject", danger: true, onClick: () => setDeciding({ item: t, decision: "Rejected" }) },
-        ]
-      : [];
   const pager = list.pager(page?.total ?? 0, query.isPlaceholderData);
-  const table = (label: string, items: readonly BudgetApprovalItem[], empty: JSX.Element, paged: boolean) => (
-    <EaTable
-      ariaLabel={label}
-      columns={COLUMNS}
-      rows={items}
-      rowKey={approvalKey}
-      {...tableState(query)}
-      pagination={paged ? list.pager(page?.total ?? 0, query.isPlaceholderData) : undefined}
-      actions={actions}
-      stickyActions
-      empty={empty}
-    />
+  const table = (label: string, items: readonly BudgetApprovalItem[], empty: JSX.Element, paged: boolean, showStatus = false) => (
+    <ApprovalRows label={label} items={items} rowKey={approvalKey} onOpen={setDeciding} empty={empty} showStatus={showStatus} loading={query.isPending} refreshing={query.isPlaceholderData} pagination={paged ? pager : undefined} />
   );
   const nothing = <Empty title="Nothing Waiting for Budget Approval" body="Allocations on your budget lines appear here for your approval." />;
   return (
@@ -171,7 +109,7 @@ export default function BudgetApprovalsList(): JSX.Element {
       {linkedId && !page?.notActive && !linkedLoading && !linked ? (
         <Section title="Linked Allocation" note={linkedRow ? (decidedItem ? `Allocation ${linkedId} is already decided.` : "You cannot decide this allocation right now.") : undefined}>
           {linkedRow ? (
-            <EaTable ariaLabel="Linked allocation" columns={COLUMNS} rows={[linkedRow]} rowKey={approvalKey} empty={null} />
+            <ApprovalRows label="Linked allocation" items={[linkedRow]} rowKey={approvalKey} onOpen={setDeciding} empty={null} showStatus />
           ) : linkedFailed ? (
             <Failed
               what="the linked allocation"
@@ -189,7 +127,7 @@ export default function BudgetApprovalsList(): JSX.Element {
       ) : page?.notActive ? (
         <Alert severity="info">Travel budgets are not active right now.</Alert>
       ) : decided ? (
-        table("Decided budget approvals", rows, <Empty title="No Decisions Yet" body="Budgets you approved or rejected in the last 90 days appear here." />, true)
+        table("Decided budget approvals", rows, <Empty title="No Decisions Yet" body="Budgets you approved or rejected in the last 90 days appear here." />, true, true)
       ) : sections ? (
         <>
           <Section title="Budget Owner Approval" note="Allocations waiting for a budget owner's approval.">
@@ -205,7 +143,7 @@ export default function BudgetApprovalsList(): JSX.Element {
       ) : (
         table("Allocations waiting for budget approval", rows, nothing, true)
       )}
-      {open ? <DecideBudgetDialog item={open.item} decision={open.decision} review={open.review} onClose={close} /> : null}
+      {open ? <DecideBudgetDialog item={open} onClose={close} /> : null}
     </>
   );
 }

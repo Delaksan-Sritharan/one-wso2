@@ -15,151 +15,177 @@
 // under the License.
 
 import { useState, type JSX } from "react";
-import { Alert, Button, Stack, TextField, Typography } from "@wso2/oxygen-ui";
+import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, TextField, Typography } from "@wso2/oxygen-ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { HttpError } from "@api/http";
+import { describeError } from "@api/errors";
 import { useNotifications } from "@context/notifications/NotificationsContext";
+import { dialogPaperSx } from "@components/confirmation-dialog/dialogPaperSx";
 import { useDecideBudgetApproval, type BudgetApprovalItem } from "../api/budgetApi";
 import { useEngagementBasis } from "../api/engagementBasis";
-import EaDialog from "../components/EaDialog";
+import { eaError } from "../api/engagementHttp";
+import { EA_SCOPE_SX } from "../components/eaStyles";
 import { FactsGrid } from "../components/Facts";
 import { fmtRange } from "../model/format";
-import { usd } from "./budgetFormat";
+import ApprovalChip from "./ApprovalChip";
+import BudgetAnswer from "./BudgetAnswer";
+
+const REJECT_NOTE = "Reject to stop it, with a reason for the person who added the allocation.";
 
 /**
- * Approve or Reject what waits for the person: the trip, the line's figures at this moment and, when the line has nothing left, that a special approval is needed too.
- * Any one owner (or special approver) decides, once, and a rejection is final, so it needs a reason. With `review` (a link from an email) the dialog opens
- * on Approve and offers Reject beside it. The server works out the figures when it records the decision. A 409 (decided already, or the allocation changed)
- * shows the server's message and refreshes the list.
+ * One popup for both approval stages. It shows the allocation's details, the budget with the answer first, and what each choice does. Approve acts at once.
+ * Reject asks for a reason in the same dialog first, with Back, so one mis-click cannot send a rejection. Any one owner (or special approver) decides, once, and
+ * a rejection is final. The server works out the figures when it records the decision. A 409 (decided already, or the allocation changed) shows the server's
+ * message and refreshes the list. For an allocation the person cannot decide, the popup is read-only.
  */
-export default function DecideBudgetDialog({
-  item,
-  decision: initial,
-  review = false,
-  onClose,
-}: {
-  readonly item: BudgetApprovalItem;
-  readonly decision: "Approved" | "Rejected";
-  readonly review?: boolean;
-  readonly onClose: () => void;
-}): JSX.Element {
+export default function DecideBudgetDialog({ item, onClose }: { readonly item: BudgetApprovalItem; readonly onClose: () => void }): JSX.Element {
   const decide = useDecideBudgetApproval();
   const notify = useNotifications();
   const queryClient = useQueryClient();
   const { key } = useEngagementBasis();
-  const [decision, setDecision] = useState(initial);
+  const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState("");
   const [error, setError] = useState<unknown>();
   // The server said it was decided already or changed: nothing more can be sent for this row.
   const [stale, setStale] = useState(false);
-  const reject = decision === "Rejected";
-  const leadership = item.stage === "LEADERSHIP";
+  const special = item.stage === "LEADERSHIP";
   const b = item.breakdown;
-  const trip = item.jobNumber ? `${item.jobNumber}, ` : "";
+  const nothingLeft = Boolean(b && (b.overBudget || b.incompleteFigures || b.leftUsd <= 0));
+  const busy = decide.isPending;
+  const message = error === undefined || error === null || error === "" ? "" : typeof error === "string" ? error : describeError(eaError(error));
+
+  const send = (decision: "Approved" | "Rejected") => {
+    if (decision === "Rejected" && !reason.trim()) return setError("Add a reason for the rejection.");
+    setError(undefined);
+    decide.mutate(
+      { item, decision, reason: decision === "Rejected" ? reason : undefined },
+      {
+        // What the server did decides the message, not the figures loaded earlier.
+        onSuccess: (outcome) => {
+          notify.showSuccess(outcome === "Rejected" ? "Budget rejected" : outcome === "PendingLeadership" ? "Budget approved. A special approval is next" : "Budget approved");
+          onClose();
+        },
+        onError: (e) => {
+          setError(e);
+          // 503: the figures are not complete yet and nothing changed, so the approver can try again. 403: the server's message says why.
+          if (e instanceof HttpError && e.status === 409) {
+            setStale(true);
+            void queryClient.invalidateQueries({ queryKey: key("budgets", "approvals") });
+          }
+        },
+      },
+    );
+  };
+
+  const instruction = !b
+    ? `Approve to record your decision. The travel request is created once every required approval is given. ${REJECT_NOTE}`
+    : !special && nothingLeft
+      ? `If you approve, a special approval is also needed before the travel request is created. ${REJECT_NOTE}`
+      : `Approve to let the travel request be created. ${REJECT_NOTE}`;
+
   return (
-    <EaDialog
-      title={reject ? "Reject Budget" : "Approve Budget"}
-      subtitle={`${trip}${item.travellerName} to ${item.country || "the destination"}, ${fmtRange(item.startDate, item.endDate)}`}
-      confirmLabel={reject ? "Reject" : "Approve"}
-      confirmColor={reject ? "error" : "primary"}
-      confirmDisabled={stale}
-      cancelLabel={stale ? "Close" : "Cancel"}
-      busy={decide.isPending}
-      error={error}
-      onClose={onClose}
-      extraActions={
-        review && !stale ? (
-          <Button color={reject ? "inherit" : "error"} onClick={() => {
-              setDecision(reject ? "Approved" : "Rejected");
-              setError(undefined);
-            }}>
-            {reject ? "Back to Approve" : "Reject"}
-          </Button>
-        ) : undefined
-      }
-      onConfirm={() => {
-        if (reject && !reason.trim()) return setError("Add a reason for the rejection.");
-        setError(undefined);
-        decide.mutate(
-          { item, decision, reason: reject ? reason : undefined },
-          {
-            // What the server did decides the message, not the figures loaded earlier.
-            onSuccess: (outcome) => {
-              notify.showSuccess(outcome === "Rejected" ? "Budget rejected" : outcome === "PendingLeadership" ? "Budget approved. A special approval is next" : "Budget approved");
-              onClose();
-            },
-            onError: (e) => {
-              setError(e);
-              // 503: the figures are not complete yet and nothing changed, so the approver can try again. 403: the server's message says why.
-              if (e instanceof HttpError && e.status === 409) {
-                setStale(true);
-                void queryClient.invalidateQueries({ queryKey: key("budgets", "approvals") });
-              }
-            },
-          },
-        );
-      }}
-    >
-      <Stack spacing={2}>
-        <FactsGrid
-          columns={3}
-          facts={[
-            { label: "Budget Line", value: item.lineName },
-            { label: "Allocation Type", value: item.allocationType },
-            { label: "Customer", value: item.customerName },
-            { label: "Allocated By", value: item.allocatorName },
-            { label: "Stage", value: leadership ? "Special Approval" : "Budget Owner Approval" },
-          ]}
-        />
-        {b ? (
+    <Dialog open fullWidth maxWidth="sm" onClose={() => (busy ? undefined : onClose())} sx={EA_SCOPE_SX} slotProps={{ paper: { sx: { ...dialogPaperSx, m: { xs: 1, sm: 4 } } } }}>
+      <DialogTitle sx={{ pb: 0.5 }}>
+        {special ? "Special Approval" : "Budget Approval"}
+        <Typography variant="body2" color="text.secondary" component="div" sx={{ mt: 0.5 }}>
+          {`${item.travellerName} to ${item.country || "the destination"}, ${fmtRange(item.startDate, item.endDate)}`}
+        </Typography>
+      </DialogTitle>
+      <DialogContent>
+        <Stack spacing={2.5} sx={{ pt: 1 }}>
+          <FactsGrid
+            columns={3}
+            facts={[
+              { label: "Allocation", value: `#${item.allocationId}` },
+              { label: "Allocation Type", value: item.allocationType },
+              { label: "Customer", value: item.customerName },
+              { label: "Destination", value: item.country },
+              { label: "Dates", value: fmtRange(item.startDate, item.endDate) },
+              { label: "Allocated By", value: item.allocatorName },
+              { label: "Job Number", value: item.jobNumber },
+            ]}
+          />
+          {b ? (
+            <>
+              <BudgetAnswer budgetUsd={b.lineBudgetUsd} spentUsd={b.spentUsd} upcomingUsd={b.upcomingUsd} leftUsd={b.leftUsd} tripUsd={b.typicalCostUsd} nothingLeft={nothingLeft} />
+              {b.note ? <Alert severity="info">{b.note}</Alert> : null}
+              {b.incompleteFigures ? <Alert severity="warning">Some costs could not be converted, so this line is treated as over budget.</Alert> : null}
+            </>
+          ) : (
+            <Alert severity="info">The line&apos;s figures could not be loaded. You can still decide.</Alert>
+          )}
+          {item.canDecide ? (
+            <>
+              <Typography variant="body2">{instruction}</Typography>
+              {rejecting ? (
+                <TextField
+                  autoFocus
+                  size="small"
+                  fullWidth
+                  required
+                  multiline
+                  minRows={2}
+                  label="Reason"
+                  value={reason}
+                  onChange={(e) => {
+                    setReason(e.target.value);
+                    setError(undefined);
+                  }}
+                  slotProps={{ htmlInput: { maxLength: 500 } }}
+                />
+              ) : null}
+            </>
+          ) : (
+            <Box sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 1 }}>
+              <ApprovalChip status={item.approval.status} />
+              <Typography variant="body2" color="text.secondary">
+                {item.approval.status === "Rejected" ? item.approval.reason : item.approval.decidedBy}
+              </Typography>
+            </Box>
+          )}
+          {message ? <Alert severity="error">{message}</Alert> : null}
+        </Stack>
+      </DialogContent>
+      <DialogActions sx={{ px: 3, py: 2, gap: 1, flexWrap: "nowrap" }}>
+        {!item.canDecide ? (
           <>
-            <FactsGrid
-              columns={3}
-              facts={[
-                { label: "Line Budget", value: usd(b.lineBudgetUsd) },
-                { label: "Spent So Far", value: usd(b.spentUsd) },
-                { label: "Upcoming Trips", value: usd(b.upcomingUsd) },
-                { label: "Awaiting Approval", value: usd(b.awaitingApprovalUsd) },
-                { label: "Left", value: usd(b.leftUsd) },
-                { label: "This Trip, Typically", value: b.typicalCostUsd === undefined ? "No past trips to compare" : usd(b.typicalCostUsd) },
-              ]}
-            />
-            {b.note ? <Alert severity="info">{b.note}</Alert> : null}
-            {b.incompleteFigures ? (
-              <Alert severity="warning">
-                {leadership
-                  ? "Some costs could not be converted, so this line is treated as over budget. This trip needs a special approval."
-                  : "Some costs could not be converted, so this line is treated as over budget. If you approve, a special approval is needed before the travel request is created."}
-              </Alert>
-            ) : b.overBudget ? (
-              <Alert severity="warning">
-                {leadership
-                  ? "This line has nothing left, so this trip needs a special approval."
-                  : "This line has nothing left. If you approve, a special approval is needed before the travel request is created."}
-              </Alert>
-            ) : null}
+            <Box sx={{ flex: 1 }} />
+            <Button size="small" variant="contained" onClick={onClose}>
+              Close
+            </Button>
+          </>
+        ) : rejecting ? (
+          <>
+            <Button
+              size="small"
+              disabled={busy}
+              onClick={() => {
+                setRejecting(false);
+                setError(undefined);
+              }}
+            >
+              Back
+            </Button>
+            <Box sx={{ flex: 1 }} />
+            <Button size="small" variant="contained" color="error" disabled={busy || stale} onClick={() => send("Rejected")}>
+              {busy ? "Rejecting…" : "Confirm Rejection"}
+            </Button>
           </>
         ) : (
-          <Alert severity="info">The line&apos;s figures could not be loaded. You can still decide.</Alert>
+          <>
+            <Button size="small" onClick={onClose} disabled={busy}>
+              {stale ? "Close" : "Cancel"}
+            </Button>
+            <Box sx={{ flex: 1 }} />
+            <Button size="small" variant="outlined" color="error" disabled={busy || stale} onClick={() => setRejecting(true)}>
+              Reject
+            </Button>
+            <Button size="small" variant="contained" disabled={busy || stale} onClick={() => send("Approved")}>
+              {busy ? "Approving…" : "Approve"}
+            </Button>
+          </>
         )}
-        <Typography variant="body2">
-          {reject
-            ? "A rejection is final. No travel request is created."
-            : leadership
-              ? "Approving creates the travel request."
-              : !b
-                ? "Approving records your decision. The travel request is created once every required approval is given."
-                : b.overBudget || b.incompleteFigures
-                  ? "Approving asks for a special approval next. The travel request is created after that."
-                  : "Approving creates the travel request."}
-        </Typography>
-        {reject ? (
-          <TextField autoFocus size="small" fullWidth required multiline minRows={2} label="Reason" value={reason} onChange={(e) => {
-            setReason(e.target.value);
-            setError(undefined);
-          }} slotProps={{ htmlInput: { maxLength: 500 } }} />
-        ) : null}
-      </Stack>
-    </EaDialog>
+      </DialogActions>
+    </Dialog>
   );
 }
