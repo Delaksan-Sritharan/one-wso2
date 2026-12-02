@@ -429,16 +429,18 @@ interface EditableControlsTableProps {
   // Lifts the "due date in the past" warning when the audit period has
   // already ended (a retrospective engagement).
   allowPastDueDate: boolean;
+  // Page lives in the parent so "Add Row" can move to the page holding the new row.
+  page: number;
+  onPageChange: (page: number) => void;
 }
 
 // Mounting every row at once is expensive (each row has ~14 MUI inputs), and a
 // CSV upload can add hundreds. Only the current page of rows is rendered.
 const EDITABLE_ROWS_PER_PAGE = 25;
 
-function EditableControlsTable({ drafts, onChange, users, auditorCandidates, teams, showPushColumn, allowPastDueDate }: EditableControlsTableProps): JSX.Element {
+function EditableControlsTable({ drafts, onChange, users, auditorCandidates, teams, showPushColumn, allowPastDueDate, page, onPageChange }: EditableControlsTableProps): JSX.Element {
   const [populationDialogId, setPopulationDialogId] = useState<string | null>(null);
   const dialogDraft = drafts.find((d) => d.localId === populationDialogId);
-  const [page, setPage] = useState(0);
   // Clamp so removing the last row of the last page does not leave an empty page.
   const lastPage = Math.max(0, Math.ceil(drafts.length / EDITABLE_ROWS_PER_PAGE) - 1);
   const currentPage = Math.min(page, lastPage);
@@ -763,7 +765,7 @@ function EditableControlsTable({ drafts, onChange, users, auditorCandidates, tea
         page={currentPage}
         rowsPerPage={EDITABLE_ROWS_PER_PAGE}
         rowsPerPageOptions={[EDITABLE_ROWS_PER_PAGE]}
-        onPageChange={(_, p) => setPage(p)}
+        onPageChange={(_, p) => onPageChange(p)}
       />
     )}
     </Paper>
@@ -1310,6 +1312,7 @@ function Step2Controls({
   const auditorCandidates = auditorCandidatesData ?? [];
   const teams = teamsData ?? [];
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [tablePage, setTablePage] = useState(0);
   // Tracks which auditId we've already seeded into drafts, so that a
   // background refetch of sourceControlsData never overwrites user edits.
   const seededForAuditId = useRef<number | null>(null);
@@ -1749,7 +1752,11 @@ function Step2Controls({
               <Button
                 size="small"
                 startIcon={<Plus size={14} />}
-                onClick={() => onDraftsChange([...drafts, blankDraft(catalogEmpty, catalogEmpty)])}
+                onClick={() => {
+                  onDraftsChange([...drafts, blankDraft(catalogEmpty, catalogEmpty)]);
+                  // Show the new row: jump to the last page, which now holds it.
+                  setTablePage(Math.floor(drafts.length / EDITABLE_ROWS_PER_PAGE));
+                }}
                 sx={{ textTransform: "none" }}
               >
                 Add Row
@@ -1764,6 +1771,8 @@ function Step2Controls({
             teams={teams}
             showPushColumn={topSource === "framework"}
             allowPastDueDate={periodEnd.length > 0 && periodEnd < todayUtcDateOnlyString()}
+            page={tablePage}
+            onPageChange={setTablePage}
           />
         </Box>
       )}
