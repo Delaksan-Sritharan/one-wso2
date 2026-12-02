@@ -76,7 +76,7 @@ describe("AllocationStatusDialog after a rejected travel budget", () => {
   const rejected = { ...allocation, status: "Rejected - Other", budget: { state: "Rejected", message: "" } } as unknown as Allocation;
 
   it("does not offer Confirmed or Confirmed - Visa Pending, and keeps the others", () => {
-    expect(options(rejected)).toEqual(["Clearance In Progress", "Allocation Cancelled"]);
+    expect(options(rejected)).toEqual(["Allocation Cancelled"]);
   });
 
   it("offers them as before when the budget was not rejected", () => {
