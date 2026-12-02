@@ -117,20 +117,21 @@ describe("entityForCountry", () => {
 });
 
 describe("NDA_ENTITY_CONFIGS", () => {
-  // Legal confirmed the Brazilian company is now an LTDA (it was an EIRELI);
-  // the name appears in the opening paragraph and under WSO2's signature.
-  it("names WSO2 Brasil as an LTDA in the NDA", () => {
-    const brasil = NDA_ENTITY_CONFIGS["WSO2 Brasil \u2014 BR"];
-    expect(brasil.entityFull).toBe("WSO2 BRASIL TECNOLOGIA E SOFTWARE LTDA");
-    expect(brasil.signatureLabel).toBe("WSO2 BRASIL TECNOLOGIA E SOFTWARE LTDA");
+  // Legal confirmed the Brazilian company is an LTDA (it was an EIRELI), now
+  // Choreo Labs; the name appears in the opening paragraph and under the signature.
+  it("names Choreo Labs Brasil as an LTDA in the NDA", () => {
+    const brasil = NDA_ENTITY_CONFIGS["Choreo Labs Brasil \u2014 BR"];
+    expect(brasil.entityFull).toBe("CHOREO LABS BRASIL TECNOLOGIA E SOFTWARE LTDA");
+    expect(brasil.signatureLabel).toBe("CHOREO LABS BRASIL TECNOLOGIA E SOFTWARE LTDA");
   });
 
-  // The UK, Singapore and South Africa companies are now Choreo Labs: the name
-  // appears in the dropdown, the opening paragraph and under the signature.
+  // The UK, Singapore, South Africa and Brazil companies are now Choreo Labs: the
+  // name appears in the dropdown, the opening paragraph and under the signature.
   it.each([
     ["Choreo Labs (UK) Ltd \u2014 UK", "Choreo Labs (UK) Ltd.", "English law"],
     ["Choreo Labs SG Pte Ltd \u2014 SG", "Choreo Labs SG Pte Ltd", "laws of Singapore"],
     ["Choreo Labs South Africa Pty Ltd \u2014 ZA", "Choreo Labs South Africa Pty Limited", "Republic of South Africa"],
+    ["Choreo Labs Brasil \u2014 BR", "CHOREO LABS BRASIL TECNOLOGIA E SOFTWARE LTDA", "laws of Brazil"],
   ])("names %s as Choreo Labs in the NDA", (key, name, law) => {
     const cfg = NDA_ENTITY_CONFIGS[key];
     expect(cfg, key).toBeDefined();
@@ -139,8 +140,9 @@ describe("NDA_ENTITY_CONFIGS", () => {
     expect(cfg.governingLaw).toContain(law);
   });
 
-  it("no longer offers the old WSO2 names for the UK, Singapore and South Africa", () => {
+  it("no longer offers the old WSO2 names for the UK, Singapore, South Africa and Brazil", () => {
     const keys = Object.keys(NDA_ENTITY_CONFIGS);
+    expect(keys).not.toContain("WSO2 Brasil \u2014 BR");
     expect(keys).not.toContain("WSO2 (UK) Ltd \u2014 UK");
     expect(keys).not.toContain("WSO2 SG Pte Ltd \u2014 SG");
     expect(keys).not.toContain("WSO2 South Africa Pty Ltd \u2014 ZA");
