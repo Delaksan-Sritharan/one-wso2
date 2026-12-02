@@ -88,10 +88,12 @@ export default function Markdown({ text }: { text: string }) {
       continue;
     }
     if (isTableRow(lines[i])) {
-      const table: string[] = [];
-      while (i < lines.length && isTableRow(lines[i])) table.push(lines[i++]);
-      if (table.length >= 2) {
-        blocks.push(<MdTable key={blocks.length} rows={table} />);
+      let end = i;
+      while (end < lines.length && isTableRow(lines[end])) end++;
+      // A single pipe line (often a table still streaming in) stays plain text.
+      if (end - i >= 2) {
+        blocks.push(<MdTable key={blocks.length} rows={lines.slice(i, end)} />);
+        i = end;
         continue;
       }
     }
