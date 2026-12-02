@@ -25,6 +25,7 @@ import EaDialog from "../components/EaDialog";
 import SearchSelect from "../components/SearchSelect";
 import { isPaidType } from "../model/engagementAccess";
 import { addDays, fmtRange } from "../model/format";
+import { END_BEFORE_START } from "../model/engagementForm";
 import { defaultEnd, validateAllocation, willCreateTrip, type AllocationFormState } from "../model/allocationForm";
 import { INTERNAL_START_STATUSES } from "../model/statuses";
 import BudgetPreviewCard from "../budgets/BudgetPreviewCard";
@@ -76,12 +77,16 @@ export default function AllocationDialog({
   const [trim, setTrim] = useState<readonly TimelineItem[]>([]);
   const notify = useNotifications();
   const set = <K extends keyof AllocationFormState>(k: K, v: AllocationFormState[K]) => setF((p) => ({ ...p, [k]: v }));
-  const date = (k: "start" | "end" | "preparationStart" | "postEngagementEnd", label: string, min?: string, max?: string) => (
+  // Dates before the start date cannot be picked as the end date, and a start moved past a chosen end shows the error at once.
+  const orderError = f.start && f.end && f.end < f.start ? END_BEFORE_START : undefined;
+  const date = (k: "start" | "end" | "preparationStart" | "postEngagementEnd", label: string, min?: string, max?: string, error?: string) => (
     <TextField
       size="small"
       type="date"
       required
       label={label}
+      error={Boolean(error)}
+      helperText={error}
       value={f[k]}
       onChange={(ev) => {
         set(k, ev.target.value);
@@ -103,7 +108,7 @@ export default function AllocationDialog({
       error={error}
       onClose={onClose}
       confirmLabel={trim.length ? "Add Anyway" : "Add Allocation"}
-      confirmDisabled={blocked}
+      confirmDisabled={blocked || Boolean(orderError)}
       extraActions={blocked ? <Typography variant="caption" color="text.secondary">A budget line is needed first.</Typography> : undefined}
       onConfirm={() => {
         const problem = validateAllocation(f, { engStart: e.start, engEnd: e.end, needsStatus });
@@ -153,7 +158,7 @@ export default function AllocationDialog({
         <TextField size="small" label="Allocation Type" value={e.allocationType} slotProps={{ input: { readOnly: true } }} />
         <TextField size="small" label="Engagement Code" value={e.code} slotProps={{ input: { readOnly: true } }} />
         {date("start", "Start Date", e.start, e.end)}
-        {date("end", "End Date", e.start, e.end)}
+        {date("end", "End Date", f.start > e.start ? f.start : e.start, e.end, orderError)}
         <FormControlLabel
           sx={{ gridColumn: "1 / -1" }}
           control={<Checkbox size="small" checked={f.hourly} onChange={(ev) => set("hourly", ev.target.checked)} />}

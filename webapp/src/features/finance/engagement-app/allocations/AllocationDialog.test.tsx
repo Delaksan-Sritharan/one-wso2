@@ -131,4 +131,24 @@ describe("AllocationDialog travel budget", () => {
     expect(screen.getByRole("dialog")).toHaveTextContent("This allocation type has no budget line yet. Inform the Travel Team so they can set one.");
     expect(screen.getByRole("button", { name: "Add Allocation" })).toBeInTheDocument();
   });
+
+  it("greys out dates before the start date for the end date, following the start date", () => {
+    draw();
+    const end = () => screen.getByLabelText(/^End Date/) as HTMLInputElement;
+    expect(end().min).toBe("2027-02-01");
+    fireEvent.change(screen.getByLabelText(/^Start Date/), { target: { value: "2027-02-03" } });
+    expect(end().min).toBe("2027-02-03");
+  });
+
+  it("shows an error under End Date and blocks Add when the start is moved after the end, without changing the end date", () => {
+    draw();
+    fireEvent.change(screen.getByLabelText(/^End Date/), { target: { value: "2027-02-02" } });
+    fireEvent.change(screen.getByLabelText(/^Start Date/), { target: { value: "2027-02-04" } });
+    expect(screen.getByText("End date cannot be before the start date.")).toBeInTheDocument();
+    expect((screen.getByLabelText(/^End Date/) as HTMLInputElement).value).toBe("2027-02-02");
+    expect(screen.getByRole("button", { name: "Add Allocation" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(/^End Date/), { target: { value: "2027-02-05" } });
+    expect(screen.queryByText("End date cannot be before the start date.")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add Allocation" })).toBeEnabled();
+  });
 });

@@ -181,7 +181,9 @@ describe("Create Engagement: the legacy checks", () => {
   });
 
   it("refuses an end date before the start", () => {
-    expect(validateForm(filled({ end: "2026-11-01" }), { edit: false, campaignRequired: false }).end).toBe("The end date is before the start date.");
+    expect(validateForm(filled({ end: "2026-11-01" }), { edit: false, campaignRequired: false }).end).toBe("End date cannot be before the start date.");
+    // The locked (paid) fields keep their own rules: no order check there.
+    expect(validateForm({ ...filled({ end: "2026-11-01" }), typeId: 2 }, { edit: false, campaignRequired: false }).end).toBeUndefined();
   });
 
   it("sends only what an edit changed, by the API's field names", () => {

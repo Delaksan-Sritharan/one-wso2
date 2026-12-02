@@ -184,6 +184,9 @@ export function subRegionLocked(o: { cust: boolean; edit: boolean; pendingEdit: 
  * `accountHasSubRegion` is false when the picked Salesforce account has no Sales Sub Region: a paid customer
  * create then needs one on the form, since it takes the account's sub region when there is one.
  */
+/** Shown under End Date when it is before the Start Date. */
+export const END_BEFORE_START = "End date cannot be before the start date.";
+
 export function validateForm(
   f: EngagementFormState,
   { edit, campaignRequired, accountHasSubRegion = true }: { edit: boolean; campaignRequired: boolean; accountHasSubRegion?: boolean },
@@ -212,7 +215,7 @@ export function validateForm(
   if (cust && paid && !edit && f.accountId && !accountHasSubRegion && !f.subRegion) x.subRegion = "Select the sales sub region.";
   if (!paid && !f.start) x.start = "Add the start date.";
   if (!paid && !f.end) x.end = "Add the end date.";
-  if (!paid && f.start && f.end && f.end < f.start) x.end = "The end date is before the start date.";
+  if (!paid && f.start && f.end && f.end < f.start) x.end = END_BEFORE_START;
   if (cust && !f.contact.trim()) x.contact = "Add the customer contact.";
   if (f.typeId === 5) {
     const total = f.funding.reduce((s, r) => s + Number(r.percentage || 0), 0);

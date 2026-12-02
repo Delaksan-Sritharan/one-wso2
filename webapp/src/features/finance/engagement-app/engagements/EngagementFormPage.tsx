@@ -31,6 +31,7 @@ import { engagementPaths } from "../engagementPaths";
 import { canApprove, canEditEngagement, canEditPending, isPaidType } from "../model/engagementAccess";
 import {
   changesOf,
+  END_BEFORE_START,
   engagementCode,
   formOf,
   inputOf,
@@ -167,6 +168,7 @@ function EngagementForm({
   const changes = isEdit ? changesOf(base, f, allocTypeDef ? Number(allocTypeDef.id) : undefined) : {};
   const changed = Object.keys(changes).length > 0;
 
+  const endError = errors.end ?? (!paid && f.start && f.end && f.end < f.start ? END_BEFORE_START : undefined);
   const set = <K extends keyof EngagementFormState>(key: K, value: EngagementFormState[K]) => {
     setF((prev) => ({ ...prev, [key]: value }));
     setErrors((prev) => (prev[key] ? { ...prev, [key]: undefined } : prev));
@@ -509,9 +511,10 @@ function EngagementForm({
                 label={<LabelWithLock label="End Date" lock={paid} />}
                 value={f.end}
                 onChange={(ev) => set("end", ev.target.value)}
-                slotProps={{ inputLabel: { shrink: true }, input: { readOnly: paid } }}
-                error={Boolean(errors.end)}
-                helperText={errors.end}
+                // Dates before the start date are greyed out, and a start moved past a chosen end shows the error at once. The locked (paid) case is untouched.
+                slotProps={{ inputLabel: { shrink: true }, input: { readOnly: paid }, htmlInput: { min: f.start || undefined } }}
+                error={Boolean(endError)}
+                helperText={endError}
               />
               {cust && !isEdit ? (
                 <Full>
