@@ -70,6 +70,9 @@ function Ask() {
   const [openError, setOpenError] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  // Bumped by every change of what's on screen (open, new chat, send), so a slow
+  // conversation load that finishes after the reader moved on is dropped.
+  const view = useRef(0);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView?.({ behavior: "smooth", block: "end" });
@@ -81,6 +84,7 @@ function Ask() {
   const send = async (prompt: string, retryOf?: number) => {
     const text = prompt.trim();
     if (!text || busy) return;
+    view.current += 1;
     setBusy(true);
     setInput("");
     setAnsweringOther(false);
@@ -109,6 +113,7 @@ function Ask() {
 
   const newChat = () => {
     if (busy) return;
+    view.current += 1;
     setMessages([]);
     setSessionId(null);
     setOpenError(null);
@@ -117,13 +122,16 @@ function Ask() {
 
   const openThread = async (id: number) => {
     if (busy) return;
+    const token = ++view.current;
     setOpenError(null);
     try {
       const thread = await api.openThread(id);
+      if (token !== view.current) return;
       setMessages(messagesFromTurns(thread.turns));
       setSessionId(thread.id);
       setThreadsOpen(false);
     } catch (e) {
+      if (token !== view.current) return;
       setOpenError(`Couldn't open that conversation. ${isacErrorMessage(e)}`);
       refreshThreads();
     }

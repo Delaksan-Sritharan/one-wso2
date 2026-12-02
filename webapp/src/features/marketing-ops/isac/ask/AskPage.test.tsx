@@ -140,6 +140,42 @@ describe("ISAC Ask AI", () => {
     await waitFor(() => expect(m.stream).toHaveBeenLastCalledWith(expect.objectContaining({ prompt: "Use APAC" }), expect.any(Function)));
   });
 
+  it("shows only the conversation opened last, even if an earlier one loads later", async () => {
+    m.threads = {
+      sessions: [
+        { id: 1, title: "Slow one", turns: 1, updated_at: null },
+        { id: 2, title: "Fast one", turns: 1, updated_at: null },
+      ],
+      retention_days: 30,
+    };
+    let finishSlow: (v: unknown) => void = () => {};
+    m.openThread
+      .mockImplementationOnce(() => new Promise((resolve) => (finishSlow = resolve)))
+      .mockResolvedValueOnce({ id: 2, turns: [{ id: "b", prompt: "Fast one", answer: "Fast answer.", rating: null, steps: [] }] });
+    renderPage();
+    await userEvent.click(screen.getAllByText("Slow one")[0]);
+    await userEvent.click(screen.getAllByText("Fast one")[0]);
+    expect(await screen.findByText("Fast answer.")).toBeInTheDocument();
+
+    finishSlow({ id: 1, turns: [{ id: "a", prompt: "Slow one", answer: "Slow answer.", rating: null, steps: [] }] });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(screen.queryByText("Slow answer.")).not.toBeInTheDocument();
+    expect(screen.getByText("Fast answer.")).toBeInTheDocument();
+  });
+
+  it("keeps a new chat empty when an earlier conversation finishes loading", async () => {
+    m.threads = { sessions: [{ id: 1, title: "Slow one", turns: 1, updated_at: null }], retention_days: 30 };
+    let finishSlow: (v: unknown) => void = () => {};
+    m.openThread.mockImplementationOnce(() => new Promise((resolve) => (finishSlow = resolve)));
+    renderPage();
+    await userEvent.click(screen.getAllByText("Slow one")[0]);
+    await userEvent.click(screen.getAllByRole("button", { name: "New chat" })[0]);
+    finishSlow({ id: 1, turns: [{ id: "a", prompt: "Slow one", answer: "Slow answer.", rating: null, steps: [] }] });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(screen.queryByText("Slow answer.")).not.toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Ask ISAC" })).toBeInTheDocument();
+  });
+
   it("reopens a saved conversation and asks before deleting one", async () => {
     m.threads = { sessions: [{ id: 4, title: "Banks in Europe", turns: 1, updated_at: null }], retention_days: 30 };
     m.openThread.mockResolvedValueOnce({
