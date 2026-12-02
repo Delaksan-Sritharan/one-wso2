@@ -139,9 +139,12 @@ export function useRestoreRejectedReview(parCycleId: number | undefined) {
   });
 }
 
+// Admin View's Bulk Reminders: the employee reminder, or the 360° reminder.
+export type BulkReminderKind = "employee" | "360";
+
 export function useSendBulkReminder() {
   const getAccessToken = useAccessToken();
-  return useMutation<void, Error, "employee">({
+  return useMutation<void, Error, BulkReminderKind>({
     mutationFn: async (kind) => {
       const accessToken = await getAccessToken();
       await authedPatch<void>(parServiceUrls.parBulkReminder(kind), accessToken, {}, digiopsHeaders());

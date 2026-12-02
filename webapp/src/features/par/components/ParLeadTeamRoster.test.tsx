@@ -22,7 +22,6 @@ let rosters: { details: Partial<ParRatingMinimal>[] }[];
 vi.mock("../api/useLeadTeams", () => ({
   useParTeamsDetails: () => ({ isLoading: false, isError: false, data: rosters }),
 }));
-vi.mock("../api/useLeadReminders", () => ({ useSend360Reminder: () => ({ mutate: vi.fn(), isPending: false }) }));
 const ratingMutateAsync = vi.fn();
 const refreshAfterRatingUpdates = vi.fn();
 vi.mock("../api/useLeadRatingUpdate", () => ({
@@ -143,5 +142,11 @@ describe("ParLeadTeamRoster", () => {
     render(<ParLeadTeamRoster cycle={cycle} teams={[PLATFORM]} onOpenReview={() => {}} />);
     expect(screen.getByText("Corporate / PLATFORM / RELIABILITY")).toBeInTheDocument();
     expect(screen.queryByRole("columnheader", { name: "Team" })).not.toBeInTheDocument();
+  });
+
+  it("has no 360° reminder for a lead to send: PAR admins send it from Bulk Reminders", () => {
+    render(<ParLeadTeamRoster cycle={cycle} teams={[PLATFORM, FIELD_OPS]} onOpenReview={() => {}} />);
+    expect(screen.getByRole("button", { name: "Sync an Employee" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /360° Reminder/ })).not.toBeInTheDocument();
   });
 });
