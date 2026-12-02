@@ -337,9 +337,42 @@ export function useUpdateSubmissionMeta() {
 // Deliberately does NOT invalidate the open submission's query. Doing so would refetch
 // the payload the user is actively editing and stomp on their in-flight changes; the
 // list is refreshed instead, since row_count and updated_at are what it shows.
+//
+// Saves of one submission can overlap (a debounced save, then a flush, then one sent on
+// leaving), and their answers can come back in any order. The open submission is cached
+// with staleTime Infinity (see useSubmission), so whatever the cache ends up holding is
+// what a reopened screen starts from, and its next save writes that back. So the cache
+// follows the NEWEST save started, and these are kept per submission, outside any one
+// screen, because a screen's save can still be in flight after it closes:
+//   started    the number of the newest save started;
+//   confirmed  the newest save the server accepted, and its payload;
+//   failed     the newest save started has failed.
+interface SaveTrack {
+  started: number;
+  confirmed: number;
+  payload?: Payload;
+  failed: boolean;
+}
+const saves = new Map<string, SaveTrack>();
+
+function saveTrack(id: string) {
+  let track = saves.get(id);
+  if (!track) {
+    track = { started: 0, confirmed: 0, failed: false };
+    saves.set(id, track);
+  }
+  return track;
+}
+
+/** Test hook: forget every save, as a page reload would. */
+export function resetSaveTracking() {
+  saves.clear();
+}
+
 export function useSaveSubmission() {
   const { getAccessToken } = useBase();
   const qc = useQueryClient();
+  const key = (id: string) => ["marketing-ops", "events", "submission", id];
   return useMutation({
     mutationFn: async ({
       id,
@@ -365,22 +398,45 @@ export function useSaveSubmission() {
     // would otherwise rebuild its rows from the copy before that save, and its next save
     // would put the old rows back.
     onMutate: ({ id, payload }) => {
-      qc.setQueriesData<SubmissionFull>(
-        { queryKey: ["marketing-ops", "events", "submission", id] },
-        (old) => (old ? { ...old, payload } : old),
-      );
+      const track = saveTrack(id);
+      // What the server holds, before any save of this session: the copy it was loaded with.
+      if (!track.confirmed && track.payload === undefined) {
+        track.payload = qc.getQueryData<SubmissionFull>(key(id))?.payload;
+      }
+      const seq = ++track.started;
+      track.failed = false;
+      qc.setQueriesData<SubmissionFull>({ queryKey: key(id) }, (old) => (old ? { ...old, payload } : old));
+      return { seq };
     },
-    onSuccess: (saved, { id, payload }) => {
-      // The open submission is cached with staleTime Infinity (see useSubmission), so
-      // nothing refreshes it on its own. Before this, the cache kept the EMPTY payload it
-      // was first loaded with: upload, go back, reopen — and the screen asked for the file
-      // again, though the server had every row. Written in from what was just saved rather
-      // than refetched, so a refetch can never land on top of edits made since.
-      qc.setQueriesData<SubmissionFull>(
-        { queryKey: ["marketing-ops", "events", "submission", id] },
-        (old) => (old ? { ...old, ...saved, payload } : old),
-      );
+    onSuccess: (saved, { id, payload }, context) => {
+      const track = saveTrack(id);
+      const seq = context?.seq ?? 0;
+      // An older save answering after a newer one was accepted changes nothing.
+      if (seq > track.confirmed) {
+        track.confirmed = seq;
+        track.payload = payload;
+        // Only the newest save started owns the cached rows. While a newer one is in
+        // flight, the cache already holds its payload; once it has failed, this is the
+        // newest the server has.
+        if (seq === track.started || track.failed) {
+          qc.setQueriesData<SubmissionFull>(
+            { queryKey: key(id) },
+            (old) => (old ? { ...old, ...saved, payload } : old),
+          );
+        }
+      }
       return qc.invalidateQueries({ queryKey: ["marketing-ops", "events", "submissions"] });
+    },
+    // The newest save failed: the cache goes back to what the server last accepted, so a
+    // reopened screen doesn't start from rows the server never got. The screen that made
+    // the edits still has them and says the save failed.
+    onError: (_e, { id }, context) => {
+      const track = saveTrack(id);
+      if (context?.seq !== track.started) return;
+      track.failed = true;
+      if (track.payload === undefined) return;
+      const payload = track.payload;
+      qc.setQueriesData<SubmissionFull>({ queryKey: key(id) }, (old) => (old ? { ...old, payload } : old));
     },
   });
 }
