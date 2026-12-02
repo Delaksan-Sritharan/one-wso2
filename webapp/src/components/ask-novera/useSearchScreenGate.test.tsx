@@ -18,12 +18,20 @@ import { renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // The gate decides only while the Engagement App backend URL is set; set it before the app code loads, as config.js does.
+// NetSuite is restricted to one group, as other-apps.js may set it.
 vi.hoisted(() => {
   window.config = {
     ...(window.config ?? {}),
     ONE_WSO2_ENGAGEMENT_APP_BACKEND_URL: "https://engagement.example.test",
+    ONE_WSO2_OTHER_APP_GROUPS: { netsuite: ["finance-team"] },
   } as Window["config"];
 });
+
+// The person's token groups.
+const identity = vi.hoisted(() => ({
+  current: { ready: true, groups: [] as string[], error: undefined as string | undefined, retry: () => undefined },
+}));
+vi.mock("@hooks/useAsgardeoGroups", () => ({ useAsgardeoGroups: () => identity.current }));
 
 const userInfo = vi.hoisted(() => ({
   calls: [] as boolean[],
@@ -46,6 +54,7 @@ describe("useSearchScreenGate", () => {
   beforeEach(() => {
     userInfo.calls = [];
     userInfo.result = { data: undefined, isError: false };
+    identity.current = { ready: true, groups: [], error: undefined, retry: () => undefined };
   });
 
   it("keeps Engagement App screens out until /user-info answers, then follows the answer", () => {
@@ -70,5 +79,28 @@ describe("useSearchScreenGate", () => {
   it("leaves every other screen to the usual rules", () => {
     const { result } = renderHook(() => useSearchScreenGate(true));
     expect(result.current("finance-cc-new")).toBeUndefined();
+  });
+
+  it("shows a linked app restricted to some groups only to their members", () => {
+    identity.current = { ...identity.current, groups: ["everyone"] };
+    const { result, rerender } = renderHook(() => useSearchScreenGate(true));
+    expect(result.current("other-app-netsuite")).toBe(false);
+    identity.current = { ...identity.current, groups: ["everyone", "finance-team"] };
+    rerender();
+    expect(result.current("other-app-netsuite")).toBe(true);
+  });
+
+  it("keeps a restricted linked app out while the groups are read, and when they can't be", () => {
+    identity.current = { ...identity.current, ready: false, groups: ["finance-team"] };
+    const { result, rerender } = renderHook(() => useSearchScreenGate(true));
+    expect(result.current("other-app-netsuite")).toBe(false);
+    identity.current = { ...identity.current, ready: true, error: "Couldn't read your group memberships." };
+    rerender();
+    expect(result.current("other-app-netsuite")).toBe(false);
+  });
+
+  it("leaves a linked app with no groups to the usual rules", () => {
+    const { result } = renderHook(() => useSearchScreenGate(true));
+    expect(result.current("other-app-salesforce")).toBeUndefined();
   });
 });
