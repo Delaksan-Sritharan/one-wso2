@@ -57,6 +57,10 @@ describe("page links", () => {
 });
 
 describe("toCsv", () => {
+  it("defuses a formula hidden behind a leading line break, tab or carriage return", () => {
+    expect(toCsv([{ a: "\n=1+1", b: "\t=1+1", c: "\r=1+1" }])).toBe("a,b,c\n\"'\n=1+1\",'\t=1+1,\"'\r=1+1\"");
+  });
+
   it("quotes commas and quotes, joins lists, and defuses formulas", () => {
     expect(toCsv([{ name: 'Acme, "Inc"', tags: ["a", "b"], note: "=SUM(A1)", _filled: { x: 1 } }])).toBe(
       'name,tags,note\n"Acme, ""Inc""",a; b,\'=SUM(A1)',

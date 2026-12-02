@@ -184,8 +184,8 @@ export function toCsv(items: Item[]): string {
   const cell = (v: unknown): string => {
     if (v === null || v === undefined) return "";
     let s = Array.isArray(v) ? v.map(String).join("; ") : typeof v === "object" ? JSON.stringify(v) : String(v);
-    if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    if (/^[=+\-@\t\r\n]/.test(s)) s = `'${s}`;
+    return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   return [keys.map(cell).join(","), ...items.map((it) => keys.map((k) => cell(it[k])).join(","))].join("\n");
 }
