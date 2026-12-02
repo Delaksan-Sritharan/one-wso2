@@ -26,9 +26,10 @@ import {
 import { useBankingAdminFlags } from "../useBankingAdminFlags";
 
 /**
- * Guards one tab's route. BankingAdminRoute already keeps out anyone who is
- * neither a People Ops nor a Finance admin; this is the finer split within
- * that — Change Requests is People-Ops-only. A tab the caller can't see is
+ * Guards one tab's route. BankingAdminRoute already keeps out anyone who
+ * holds none of this section's roles; this is the finer split within that —
+ * Change Requests is People-Ops-only, and a read-only report viewer may open
+ * Report alone. A tab the caller can't see is
  * not merely absent from the bar — reaching its URL directly redirects to
  * whichever tab they may see instead. Same pattern Claim Approval's own
  * ClaimApprovalTabRoute already uses for its gateId.

@@ -62,6 +62,13 @@ const COLUMNS: BankAccountsTableColumn[] = [
   fieldColumn("branchName", "Branch Name"),
   EFFECTIVE_MONTH_COLUMN,
   ACCOUNT_TYPE_COLUMN,
+  // When the change was actually made, as opposed to the month it takes
+  // effect. Shown by default, unlike the detail set below: the Start/End
+  // Date filters above already narrow a Search by this field, and a result
+  // set bounded by a date nobody can see on the row is how a change gets
+  // checked against the wrong letter. Null until a row has been written by
+  // the current backend, so it can render blank.
+  fieldColumn("createdOn", "Created On"),
   // A Search can select several statuses at once, or none, and the rows
   // that come back are then indistinguishable in the file — a deactivated
   // account reads exactly like a live one. Closed set, so its filter

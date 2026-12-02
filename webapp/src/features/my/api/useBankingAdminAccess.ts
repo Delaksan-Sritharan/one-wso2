@@ -20,9 +20,15 @@ import { bankingBackendUrl } from "@config/apiConfig";
 import { useBankingPrivileges } from "./useBankingPrivileges";
 
 // Who may reach the Banking admin screens (Change Requests, Report, Employee
-// Operations, Admin): a People Ops or Finance admin, per the same
-// GET /employee-privileges the employee gate (useBankingAccess) already
-// reads.
+// Operations, Admin): a People Ops or Finance admin, or a report viewer, per
+// the same GET /employee-privileges the employee gate (useBankingAccess)
+// already reads.
+//
+// A report viewer belongs here even though they are not an admin: this gate
+// decides whether the section exists at all (the rail entry and the
+// /banking/admin route), and refusing them here would hide Banking before
+// canSeeBankingAdminTab ever gets to grant them the one tab they may open.
+// Which tabs they then see is that function's job, not this one's.
 //
 // Deliberately the OPPOSITE default from useBankingAccess in every case
 // where the real answer isn't known yet — backend not configured, the
@@ -56,9 +62,10 @@ export function useBankingAdminAccess(enabled = true): BankingAdminAccess {
   if (privileges.isError) {
     const status = privileges.error instanceof HttpError ? privileges.error.status : undefined;
     // No banking role at all (403), or the privileges route doesn't exist
-    // yet (404 / no status at all): both read as "not an admin", never as
+    // yet (404 / no status at all): both read as "no access", never as
     // "let them in" — unlike useBankingAccess, a rollout gap here must not
-    // default to showing admin screens to everyone.
+    // default to showing admin screens to everyone. That covers a backend
+    // too old to report isReportViewer as well: absent, not true.
     if (status === 403 || status === undefined || status === 404) {
       return { canSee: false, isResolving: false, isError: false, retry };
     }
@@ -72,7 +79,11 @@ export function useBankingAdminAccess(enabled = true): BankingAdminAccess {
   }
 
   return {
-    canSee: Boolean(privileges.data?.isPeopleOperationsAdmin || privileges.data?.isFinanceAdmin),
+    canSee: Boolean(
+      privileges.data?.isPeopleOperationsAdmin ||
+        privileges.data?.isFinanceAdmin ||
+        privileges.data?.isReportViewer,
+    ),
     isResolving: false,
     isError: false,
     retry,

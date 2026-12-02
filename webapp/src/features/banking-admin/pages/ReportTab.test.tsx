@@ -82,6 +82,11 @@ describe("ReportTab", () => {
     expect(screen.getByText("Effective Month")).toBeInTheDocument();
     expect(screen.getByText("jane@wso2.com")).toBeInTheDocument();
     expect(screen.getByText("Colombo")).toBeInTheDocument();
+    // The date the Start/End Date filters bound a Search by, so it is on the
+    // row rather than behind the Columns panel: a change has to be checked
+    // against the right letter.
+    expect(screen.getByText("Created On")).toBeInTheDocument();
+    expect(screen.getByText("2026-09-01")).toBeInTheDocument();
   });
 
   it("renders the beneficiary city for a consultancy account and a dash when it is unset", () => {

@@ -1285,8 +1285,10 @@ export default function App() {
               Finance path prefixes, same reason Due Diligence's own routes
               do above: a screen reachable from two different rails can't
               itself live under either one's own prefix. BankingAdminRoute
-              is the "any admin at all" gate; BankingAdminTabRoute is the
-              finer per-tab split (Change Requests is People-Ops-only). */}
+              is the "holds one of this section's roles" gate;
+              BankingAdminTabRoute is the finer per-tab split (Change Requests
+              is People-Ops-only, and a read-only report viewer gets Report
+              alone). */}
           <Route
             path="banking/admin"
             element={
@@ -1304,10 +1306,16 @@ export default function App() {
                 </BankingAdminTabRoute>
               }
             />
+            {/* "report", not "either-admin": both admins still reach it, and a
+                read-only report viewer reaches this tab alone. Each gateId here
+                must match that segment's entry in BANKING_ADMIN_TABS — the tab
+                bar reads the table and these routes do not, so a mismatch shows
+                a tab that its own route then refuses, and the index redirect
+                into it never settles. */}
             <Route
               path="report"
               element={
-                <BankingAdminTabRoute gateId="either-admin">
+                <BankingAdminTabRoute gateId="report">
                   <ReportTab />
                 </BankingAdminTabRoute>
               }

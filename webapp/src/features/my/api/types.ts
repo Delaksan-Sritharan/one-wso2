@@ -223,6 +223,10 @@ export interface BankingPrivileges {
   isEmployee: boolean;
   isPeopleOperationsAdmin: boolean;
   isFinanceAdmin: boolean;
+  // A read-only role: it opens the Report tab and nothing else. It never
+  // implies either admin flag, so holding it alone must not be read as
+  // "is an admin" anywhere — see canSeeBankingAdminTab.
+  isReportViewer: boolean;
 }
 
 // One `customLocationMap` entry: for an employee whose work location is

@@ -17,9 +17,14 @@
 import { describe, expect, it } from "vitest";
 import { canSeeBankingAdminTab, firstAllowedBankingAdminTab } from "./bankingAdminTabs";
 
-const peopleOpsOnly = { isPeopleOperationsAdmin: true, isFinanceAdmin: false };
-const financeOnly = { isPeopleOperationsAdmin: false, isFinanceAdmin: true };
-const neither = { isPeopleOperationsAdmin: false, isFinanceAdmin: false };
+const peopleOpsOnly = { isPeopleOperationsAdmin: true, isFinanceAdmin: false, isReportViewer: false };
+const financeOnly = { isPeopleOperationsAdmin: false, isFinanceAdmin: true, isReportViewer: false };
+const neither = { isPeopleOperationsAdmin: false, isFinanceAdmin: false, isReportViewer: false };
+const reportViewerOnly = {
+  isPeopleOperationsAdmin: false,
+  isFinanceAdmin: false,
+  isReportViewer: true,
+};
 
 describe("canSeeBankingAdminTab", () => {
   it("shows a people-ops-admin tab only to a People Ops admin", () => {
@@ -32,6 +37,18 @@ describe("canSeeBankingAdminTab", () => {
     expect(canSeeBankingAdminTab("either-admin", financeOnly)).toBe(true);
     expect(canSeeBankingAdminTab("either-admin", neither)).toBe(false);
   });
+
+  it("still shows the report tab to both admins", () => {
+    expect(canSeeBankingAdminTab("report", peopleOpsOnly)).toBe(true);
+    expect(canSeeBankingAdminTab("report", financeOnly)).toBe(true);
+    expect(canSeeBankingAdminTab("report", neither)).toBe(false);
+  });
+
+  it("shows the report tab, and only that tab, to a read-only report viewer", () => {
+    expect(canSeeBankingAdminTab("report", reportViewerOnly)).toBe(true);
+    expect(canSeeBankingAdminTab("either-admin", reportViewerOnly)).toBe(false);
+    expect(canSeeBankingAdminTab("people-ops-admin", reportViewerOnly)).toBe(false);
+  });
 });
 
 describe("firstAllowedBankingAdminTab", () => {
@@ -43,7 +60,11 @@ describe("firstAllowedBankingAdminTab", () => {
     expect(firstAllowedBankingAdminTab(financeOnly)?.segment).toBe("report");
   });
 
-  it("is undefined for a caller with neither admin flag", () => {
+  it("is Report for a read-only report viewer, the only tab they can see", () => {
+    expect(firstAllowedBankingAdminTab(reportViewerOnly)?.segment).toBe("report");
+  });
+
+  it("is undefined for a caller with no banking admin flag at all", () => {
     expect(firstAllowedBankingAdminTab(neither)).toBeUndefined();
   });
 });
