@@ -96,6 +96,7 @@ export default function DecideBudgetDialog({ item, onClose }: { readonly item: B
           <FactsGrid
             columns={3}
             facts={[
+              { label: "Traveller", value: item.travellerEmail },
               { label: "Allocation", value: `#${item.allocationId}` },
               { label: "Allocation Type", value: item.allocationType },
               { label: "Customer", value: item.customerName },

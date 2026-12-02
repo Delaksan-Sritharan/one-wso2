@@ -101,7 +101,7 @@ export default function ApprovalRows({
                   sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", md: cols }, columnGap: 2, rowGap: 0.75, alignItems: "center", px: 2, py: 1.5, borderTop: 1, borderColor: "divider", cursor: "pointer", fontSize: 13, minWidth: 0, "&:hover": { bgcolor: "action.hover" }, "&:focus-visible": { outline: "2px solid", outlineColor: "primary.main", outlineOffset: -2 } }}
                 >
                   <Box role="cell" sx={{ minWidth: 0 }}>
-                    <PersonTwo name={t.travellerName} email={t.travellerEmail} />
+                    <PersonTwo name={t.travellerName} email={t.travellerEmail} sub={t.travellerEmail} />
                   </Box>
                   <Box role="cell" sx={{ minWidth: 0, overflowWrap: "anywhere" }}>{`${t.country || "—"} · ${fmtRange(t.startDate, t.endDate)}`}</Box>
                   <Box role="cell" sx={{ minWidth: 0, overflowWrap: "anywhere" }}>{t.lineName || "—"}</Box>
