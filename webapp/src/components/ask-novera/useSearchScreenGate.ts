@@ -21,20 +21,28 @@ import { ENGAGEMENT_ITEM_IDS } from "@constants/engagementApps";
 import { useEngagementUserInfo } from "@features/finance/engagement-app/api/useEngagementUserInfo";
 import { engagementCanSee } from "@features/finance/engagement-app/api/useEngagementRailGate";
 import { engagementAccess } from "@features/finance/engagement-app/model/engagementAccess";
+import { OTHER_APP_RESTRICTED_ITEM_IDS } from "@constants/otherApps";
+import { useOtherAppsGate } from "@hooks/useOtherAppsGate";
 import type { ScreenGate } from "./appSearch";
 
 /**
  * The search's view of the screens whose app decides access in its own backend, as the rail does: the Engagement
  * App's rows follow its /user-info (legacy Allocations and Travel privileges), not `requires`. Asked only while
- * there is something to search (`enabled`); until it answers, those rows stay out, as in the rail.
+ * there is something to search (`enabled`); until it answers, those rows stay out, as in the rail. Linked apps that
+ * ONE_WSO2_OTHER_APP_GROUPS restricts follow the person's token groups, as in the rail.
  */
 export function useSearchScreenGate(enabled: boolean): ScreenGate {
   const configured = isEngagementAppBackendConfigured();
   const active = enabled && configured;
   const info = useEngagementUserInfo(active);
   const data = active && !info.isError ? info.data : undefined;
+  const otherApps = useOtherAppsGate();
+  const otherAppsCanSee = otherApps.canSee;
   return useMemo<ScreenGate>(() => {
     const access = engagementAccess(data);
-    return (id) => (configured && ENGAGEMENT_ITEM_IDS.has(id) ? Boolean(data) && engagementCanSee(id, access) : undefined);
-  }, [configured, data]);
+    return (id) => {
+      if (OTHER_APP_RESTRICTED_ITEM_IDS.has(id)) return otherAppsCanSee(id);
+      return configured && ENGAGEMENT_ITEM_IDS.has(id) ? Boolean(data) && engagementCanSee(id, access) : undefined;
+    };
+  }, [configured, data, otherAppsCanSee]);
 }
