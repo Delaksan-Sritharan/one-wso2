@@ -105,6 +105,9 @@ export interface DirectoryEntry {
 // Declared before DIRECTORY_CATALOG, whose initializer reads them through
 // otherAppDirectoryEntries.
 /** Text appended to an external tool's search hint. */
+/** The CSM Portal's own search entry. It stands for the "csm" other app, whose groups also decide it. */
+export const CSM_DIRECTORY_ENTRY_ID = "csm-portal";
+
 const OPENS_IN_NEW_TAB_HINT = "Opens in a new tab";
 
 /** Text appended to the search hint of a tool reachable only on the VPN. */
@@ -1392,7 +1395,7 @@ export const DIRECTORY_CATALOG: readonly DirectoryEntry[] = [
 
   // --- Customer Success & Support ---
   {
-    id: "csm-portal",
+    id: CSM_DIRECTORY_ENTRY_ID,
     title: "Customer Success Management (CSM)",
     label: "Open CSM",
     hint: "Access enterprise customer support tickets, SLA tracking, and accounts",
@@ -1557,7 +1560,7 @@ export function isDirectoryEntryPermitted(
   entry: DirectoryEntry,
   userCaps?: Set<Capability>,
 ): boolean {
-  if (entry.id === "csm-portal" && !isCsmConfigured() && !isCsmRemoteConfigured()) {
+  if (entry.id === CSM_DIRECTORY_ENTRY_ID && !isCsmConfigured() && !isCsmRemoteConfigured()) {
     return false;
   }
   if (entry.id === "mops-isac" && !isIsacConfigured()) {
