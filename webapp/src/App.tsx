@@ -166,6 +166,7 @@ import {
   EventsReviewPage,
 } from "@features/marketing-ops/events/pages/EventsPages";
 import { eventPlatformRoutes } from "@features/marketing-ops/event-platform/routes";
+import IsacAskPage from "@features/marketing-ops/isac/ask/AskPage";
 import IsacDashboardPage from "@features/marketing-ops/isac/dashboard/DashboardPage";
 import IsacLeadsPage from "@features/marketing-ops/isac/leads/LeadsPage";
 import IsacLeadDetailPage from "@features/marketing-ops/isac/leads/LeadDetailPage";
@@ -1144,6 +1145,7 @@ export default function App() {
                 element={<Navigate to="/marketing-ops/isac/dashboard" replace />}
               />
               <Route path="marketing-ops/isac/dashboard" element={<IsacDashboardPage />} />
+              <Route path="marketing-ops/isac/ask" element={<IsacAskPage />} />
               <Route path="marketing-ops/isac/leads" element={<IsacLeadsPage />} />
               <Route
                 path="marketing-ops/isac/leads/:leadId"

@@ -116,6 +116,12 @@ const ISAC_APP: MenuApp = {
       path: "/marketing-ops/isac/dashboard",
     },
     {
+      id: "mops-isac-ask",
+      label: "Ask AI",
+      desc: "Ask about accounts, people or intent in plain words; ISAC searches and shows the results.",
+      path: "/marketing-ops/isac/ask",
+    },
+    {
       id: "mops-isac-leads",
       label: "Leads",
       desc: "Every lead with its funnel stage, region and enrichment state; filter, export and enrich them.",
