@@ -1,0 +1,65 @@
+// Copyright (c) 2026 WSO2 LLC. (https://www.wso2.com).
+//
+// WSO2 LLC. licenses this file to you under the Apache License,
+// Version 2.0 (the "License"); you may not use this file except
+// in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing,
+// software distributed under the License is distributed on an
+// "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+// KIND, either express or implied.  See the License for the
+// specific language governing permissions and limitations
+// under the License.
+
+import { describe, expect, it } from "vitest";
+import { columnsFor, companyUrl, leadUrl, toCsv } from "./askColumns";
+
+describe("columnsFor", () => {
+  it("uses the backend's columns when it sends them", () => {
+    const cols = columnsFor({ tool: "x", items: [{ a: 1 }], columns: [{ key: "a", label: "A", type: "number" }] });
+    expect(cols.map((c) => [c.label, c.type, c.get({ a: 7 })])).toEqual([["A", "number", 7]]);
+  });
+
+  it("uses the kind's columns for a search", () => {
+    expect(columnsFor({ tool: "search_people", items: [] }).map((c) => c.label)).toEqual([
+      "Name",
+      "Title",
+      "Seniority",
+      "Company",
+      "Source",
+      "Location",
+    ]);
+  });
+
+  it("works columns out from the rows otherwise, leaving ids and nested objects out", () => {
+    const cols = columnsFor({
+      tool: "x",
+      kind: "custom",
+      items: [{ id: 1, company_id: 2, deal_score: 40, tags: ["a"], meta: { x: 1 }, website_url: "a.com" }],
+    });
+    expect(cols.map((c) => [c.label, c.type])).toEqual([
+      ["Deal Score", "score"],
+      ["Tags", "tags"],
+      ["Website Url", "url"],
+    ]);
+  });
+});
+
+describe("page links", () => {
+  it("links leads inside One and only ISAC rows to ISAC records", () => {
+    expect(leadUrl({ source: "isac", id: 7 })).toBe("/marketing-ops/isac/leads/7");
+    expect(leadUrl({ source: "apollo", id: 7 })).toBeNull();
+    expect(companyUrl({ source: "apollo", company_id: 3 })).toBeNull();
+  });
+});
+
+describe("toCsv", () => {
+  it("quotes commas and quotes, joins lists, and defuses formulas", () => {
+    expect(toCsv([{ name: 'Acme, "Inc"', tags: ["a", "b"], note: "=SUM(A1)", _filled: { x: 1 } }])).toBe(
+      'name,tags,note\n"Acme, ""Inc""",a; b,\'=SUM(A1)',
+    );
+  });
+});
