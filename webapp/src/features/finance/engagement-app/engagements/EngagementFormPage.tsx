@@ -287,7 +287,8 @@ function EngagementForm({
       chips={e ? <RequestStatusChip status={e.requestStatus} /> : undefined}
       subtitle={e ? `${e.id}, ${e.typeName}` : cust ? "Fields with a lock are filled from Salesforce." : undefined}
     >
-      <Card variant="outlined" sx={{ p: { xs: 2, sm: 3 }, maxWidth: 960 }}>
+      {/* A locked field is for reading only: a click does not focus or outline it. A long locked text still scrolls. */}
+      <Card variant="outlined" sx={{ p: { xs: 2, sm: 3 }, maxWidth: 960, "& .MuiInputBase-readOnly:not(.MuiInputBase-multiline)": { pointerEvents: "none" } }}>
         {ref.isError ? (
           <Failed what="the dropdown lists" error={ref.error} onRetry={() => void ref.refetch()} retrying={ref.isFetching} />
         ) : null}
