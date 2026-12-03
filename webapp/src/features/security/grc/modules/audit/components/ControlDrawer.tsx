@@ -56,6 +56,7 @@ import {
 } from "@wso2/oxygen-ui-icons-react";
 import { Fragment, useEffect, useRef, useState, type JSX } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import ConfirmCheckboxDialog from "@features/security/grc/modules/audit/components/ConfirmCheckboxDialog";
 import ControlStatusChip from "@features/security/grc/modules/audit/components/ControlStatusChip";
 import UserAvatar from "@features/security/grc/modules/audit/components/UserAvatar";
 import { formatAuditDate } from "@features/security/grc/modules/audit/utils/format";
@@ -758,6 +759,7 @@ function PopulationReviewCard({
   const review = usePopulationReview();
   const validate = usePopulationValidate();
   const mutation = mode === "review" ? review : validate;
+  const [confirmApprove, setConfirmApprove] = useState(false);
 
   const title = mode === "review" ? "Population Internal Review" : "Population Auditor Validation";
   const description = mode === "review"
@@ -784,7 +786,7 @@ function PopulationReviewCard({
           disableElevation
           disabled={mutation.isPending}
           startIcon={mutation.isPending ? <CircularProgress size={15} color="inherit" /> : <CheckCircle2 size={15} />}
-          onClick={() => decide("APPROVE")}
+          onClick={() => setConfirmApprove(true)}
           sx={{ textTransform: "none", fontWeight: 600, bgcolor: color, color: "#fff", "&:hover": { bgcolor: hoverColor } }}
         >
           Approve
@@ -802,6 +804,15 @@ function PopulationReviewCard({
       {mutation.isError && (
         <Alert severity="error" sx={{ mt: 1, fontSize: "0.8rem" }}>{(mutation.error as Error).message}</Alert>
       )}
+      <ConfirmCheckboxDialog
+        open={confirmApprove}
+        title="Approve population?"
+        message="Are you sure you want to approve this population? The control will move to the next phase."
+        checkboxLabel="I confirm I want to approve this population"
+        confirmLabel="Approve"
+        onConfirm={() => decide("APPROVE")}
+        onClose={() => setConfirmApprove(false)}
+      />
     </SectionCard>
   );
 }
@@ -894,6 +905,7 @@ function SampleUploadCard({
   function removeFile(idx: number) {
     setFiles((prev) => prev.filter((_, i) => i !== idx));
   }
+  const [confirmSubmit, setConfirmSubmit] = useState(false);
   function handleSubmit() {
     submitSample.mutate(
       { auditId, controlId, files, note },
@@ -983,7 +995,7 @@ function SampleUploadCard({
           disableElevation
           disabled={(files.length === 0 && note.trim() === "" && existingFiles.length === 0) || busy}
           startIcon={submitSample.isPending ? <CircularProgress size={15} color="inherit" /> : <FileUp size={15} />}
-          onClick={handleSubmit}
+          onClick={editMode ? handleSubmit : () => setConfirmSubmit(true)}
           sx={{ textTransform: "none", fontWeight: 600 }}
         >
           {submitSample.isPending ? (editMode ? "Updating…" : "Submitting…") : (editMode ? "Update Sample" : "Submit Sample")}
@@ -1000,6 +1012,15 @@ function SampleUploadCard({
           </Button>
         )}
       </Box>
+      <ConfirmCheckboxDialog
+        open={confirmSubmit}
+        title="Submit sample?"
+        message="Are you sure you want to submit this sample? It will be sent to the team for evidence collection."
+        checkboxLabel="I confirm I want to submit this sample"
+        confirmLabel="Submit"
+        onConfirm={handleSubmit}
+        onClose={() => setConfirmSubmit(false)}
+      />
     </SectionCard>
   );
 }
@@ -1569,6 +1590,7 @@ export default function ControlDrawer({ control, open, onClose }: ControlDrawerP
   // control can tell the drawer has since moved to another.
   const openControlIdRef = useRef<number | null>(null);
   const [overrideTarget, setOverrideTarget] = useState<ControlStatus | null>(null);
+  const [confirmApprove, setConfirmApprove] = useState<"review" | "validate" | null>(null);
 
   // Reset to the Overview tab whenever a different control is opened, so the
   // drawer doesn't retain the previous control's active tab. Syncing tab state to
@@ -1578,6 +1600,7 @@ export default function ControlDrawer({ control, open, onClose }: ControlDrawerP
     setTab(0);
     setEvidenceChangedWarning(false);
     setEvidenceRefreshError(null);
+    setConfirmApprove(null);
   }, [control?.id]);
 
   // Clear any pending override dialog target and mutation state whenever the
@@ -2033,7 +2056,7 @@ export default function ControlDrawer({ control, open, onClose }: ControlDrawerP
                   disableElevation
                   disabled={reviewEvidence.isPending || isCheckingEvidence}
                   startIcon={reviewEvidence.isPending || isCheckingEvidence ? <CircularProgress size={15} color="inherit" /> : <CheckCircle2 size={15} />}
-                  onClick={() => void handleEvidenceDecision(control, "APPROVE")}
+                  onClick={() => setConfirmApprove("review")}
                   sx={{ textTransform: "none", fontWeight: 600, bgcolor: "#b45309", color: "#fff", "&:hover": { bgcolor: "#92400e" } }}
                 >
                   Approve
@@ -2069,6 +2092,15 @@ export default function ControlDrawer({ control, open, onClose }: ControlDrawerP
               {reviewEvidence.isError && (
                 <Alert severity="error" sx={{ mt: 1, fontSize: "0.8rem" }}>{(reviewEvidence.error as Error).message}</Alert>
               )}
+              <ConfirmCheckboxDialog
+                open={confirmApprove === "review"}
+                title="Approve evidence?"
+                message="Are you sure you want to approve? The evidence will move on to auditor validation."
+                checkboxLabel="I confirm I want to approve this evidence"
+                confirmLabel="Approve"
+                onConfirm={() => void handleEvidenceDecision(control, "APPROVE")}
+                onClose={() => setConfirmApprove(null)}
+              />
             </SectionCard>
             )}
 
@@ -2088,10 +2120,7 @@ export default function ControlDrawer({ control, open, onClose }: ControlDrawerP
                   disableElevation
                   disabled={validateEvidence.isPending}
                   startIcon={validateEvidence.isPending ? <CircularProgress size={15} color="inherit" /> : <CheckCircle2 size={15} />}
-                  onClick={() => validateEvidence.mutate(
-                    { auditId: control.auditId, controlId: control.id, decision: "APPROVE" },
-                    { onSuccess: (data) => applyServerStatus(control, data.status as ControlStatus) },
-                  )}
+                  onClick={() => setConfirmApprove("validate")}
                   sx={{ textTransform: "none", fontWeight: 600, bgcolor: "#7c3aed", color: "#fff", "&:hover": { bgcolor: "#6d28d9" } }}
                 >
                   Approve
@@ -2112,6 +2141,18 @@ export default function ControlDrawer({ control, open, onClose }: ControlDrawerP
               {validateEvidence.isError && (
                 <Alert severity="error" sx={{ mt: 1, fontSize: "0.8rem" }}>{(validateEvidence.error as Error).message}</Alert>
               )}
+              <ConfirmCheckboxDialog
+                open={confirmApprove === "validate"}
+                title="Approve evidence?"
+                message="Are you sure you want to approve? This validates the evidence for this control."
+                checkboxLabel="I confirm I want to approve this evidence"
+                confirmLabel="Approve"
+                onConfirm={() => validateEvidence.mutate(
+                  { auditId: control.auditId, controlId: control.id, decision: "APPROVE" },
+                  { onSuccess: (data) => applyServerStatus(control, data.status as ControlStatus) },
+                )}
+                onClose={() => setConfirmApprove(null)}
+              />
             </SectionCard>
             )}
 

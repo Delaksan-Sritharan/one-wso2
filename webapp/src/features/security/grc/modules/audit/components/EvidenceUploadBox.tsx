@@ -20,6 +20,7 @@ import { useRef, useState, type JSX } from "react";
 import { useSubmitEvidence } from "@features/security/grc/modules/audit/api/useSubmitEvidence";
 import { useAddEvidenceFiles } from "@features/security/grc/modules/audit/api/useAddEvidenceFiles";
 import { useSubmitPopulation } from "@features/security/grc/modules/audit/api/useSubmitPopulation";
+import ConfirmCheckboxDialog from "@features/security/grc/modules/audit/components/ConfirmCheckboxDialog";
 import { useAuditPrivileges } from "@features/security/grc/modules/audit/hooks/useAuditPrivileges";
 import { AuditPrivilege } from "@features/security/grc/modules/audit/privileges";
 
@@ -82,6 +83,7 @@ export default function EvidenceUploadBox({
   const [dragOver, setDragOver] = useState(false);
   const [attestation, setAttestation] = useState("");
   const [skipAiValidation, setSkipAiValidation] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   // dragenter/dragleave also fire when the cursor crosses child elements, so
   // count them or the highlight flickers once file rows live inside the box.
@@ -303,11 +305,21 @@ export default function EvidenceUploadBox({
         disableElevation
         startIcon={busy ? <CircularProgress size={15} color="inherit" /> : <FileUp size={15} />}
         disabled={submitDisabled}
-        onClick={handleSubmit}
+        // "Add Files" only appends to a round already submitted, so it is not a phase submission.
+        onClick={evidenceMode === "append" && phase === "evidence" ? handleSubmit : () => setConfirmOpen(true)}
         sx={{ textTransform: "none", fontWeight: 600 }}
       >
         {busy ? "Uploading…" : buttonLabel}
       </Button>
+      <ConfirmCheckboxDialog
+        open={confirmOpen}
+        title={`${buttonLabel}?`}
+        message={`Are you sure you want to ${buttonLabel.toLowerCase()}? This moves the control to the next phase.`}
+        checkboxLabel="I confirm I want to proceed"
+        confirmLabel={buttonLabel}
+        onConfirm={handleSubmit}
+        onClose={() => setConfirmOpen(false)}
+      />
     </Box>
   );
 }
