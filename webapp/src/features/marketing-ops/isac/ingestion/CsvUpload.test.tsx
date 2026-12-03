@@ -15,44 +15,67 @@
 // under the License.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpError } from "@api/http";
 import CsvUpload from "./CsvUpload";
+import { useCsvUploadState } from "./csvUploadState";
 
-const m = vi.hoisted(() => ({
-  upload: { mutate: vi.fn(), reset: vi.fn(), isPending: false, error: null as unknown },
-  imports: {} as Record<number, unknown>,
-}));
-vi.mock("./useIngestion", () => ({
-  useUploadCsv: () => m.upload,
-  useDataImport: (id: number | null) => {
-    if (id === null) return { data: undefined, isPending: false, isError: false };
-    const found = m.imports[id];
-    return found instanceof Error
-      ? { data: undefined, isPending: false, isError: true, error: found }
-      : { data: found, isPending: false, isError: false };
-  },
-}));
+// Like the real query: changing an import re-renders whoever reads it.
+const m = vi.hoisted(() => {
+  const listeners = new Set<() => void>();
+  const store = {
+    upload: { mutateAsync: vi.fn() },
+    imports: {} as Record<number, unknown>,
+    subscribe: (l: () => void) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+    setImport: (id: number, value: unknown) => {
+      store.imports = { ...store.imports, [id]: value };
+      listeners.forEach((l) => l());
+    },
+  };
+  return store;
+});
+vi.mock("./useIngestion", async () => {
+  const { useSyncExternalStore } = await import("react");
+  return {
+    useUploadCsv: () => m.upload,
+    useDataImport: (id: number | null) => {
+      const found = useSyncExternalStore(m.subscribe, () => (id === null ? undefined : m.imports[id]));
+      if (id === null) return { data: undefined, isPending: false, isError: false };
+      return found instanceof Error
+        ? { data: undefined, isPending: false, isError: true, error: found }
+        : { data: found, isPending: false, isError: false };
+    },
+  };
+});
+
+// The page owns the state; `open` stands in for the section being expanded.
+function Page({ open = true }: { open?: boolean }) {
+  const state = useCsvUploadState();
+  return open ? <CsvUpload state={state} /> : null;
+}
 
 const csv = (name = "leads.csv") => new File(["a,b\n1,2\n"], name, { type: "text/csv" });
 const choose = (file: File) => fireEvent.change(screen.getByTestId("csv-input"), { target: { files: [file] } });
 
 beforeEach(() => {
-  m.upload.mutate = vi.fn((_v, opts?: { onSuccess?: (id: number) => void }) => opts?.onSuccess?.(5));
+  m.upload.mutateAsync = vi.fn(async () => 5);
   m.imports = {};
 });
 
 describe("CsvUpload", () => {
   it("refuses a file that isn't a CSV", () => {
-    render(<CsvUpload />);
+    render(<Page />);
     choose(new File(["x"], "leads.xlsx"));
     expect(screen.getByText("Only .csv files are accepted.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Upload CSV" })).toBeDisabled();
   });
 
   it("sends a G2 file with its product", async () => {
-    render(<CsvUpload />);
+    render(<Page />);
     await userEvent.click(screen.getByLabelText("Data source"));
     await userEvent.click(screen.getByRole("option", { name: "G2 account intent" }));
     await userEvent.click(screen.getByLabelText("G2 product"));
@@ -60,30 +83,30 @@ describe("CsvUpload", () => {
     const file = csv("g2.csv");
     choose(file);
     await userEvent.click(screen.getByRole("button", { name: "Upload CSV" }));
-    expect(m.upload.mutate).toHaveBeenCalledWith(
-      { endpoint: "g2-account-intent", file, product: "WSO2 Identity Platform" },
-      expect.anything(),
-    );
+    expect(m.upload.mutateAsync).toHaveBeenCalledWith({
+      endpoint: "g2-account-intent",
+      file,
+      product: "WSO2 Identity Platform",
+    });
   });
 
   it("keeps the source locked until the import it started finishes", async () => {
     m.imports[5] = { id: 5, status: "processing", rows_imported: 300, error_msg: null, file_name: "leads.csv" };
-    const { rerender } = render(<CsvUpload />);
+    render(<Page />);
     choose(csv());
     await userEvent.click(screen.getByRole("button", { name: "Upload CSV" }));
     expect(screen.getByLabelText("Data source")).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByText("Wait for the current import to finish.")).toBeInTheDocument();
     expect(screen.getByText("Processing… 300 rows so far")).toBeInTheDocument();
 
-    m.imports[5] = { id: 5, status: "done", rows_imported: 900, error_msg: null, file_name: "leads.csv" };
-    rerender(<CsvUpload />);
+    act(() => m.setImport(5, { id: 5, status: "done", rows_imported: 900, error_msg: null, file_name: "leads.csv" }));
     expect(screen.getByLabelText("Data source")).not.toHaveAttribute("aria-disabled");
     expect(screen.getByText(/rows imported/)).toHaveTextContent("900 rows imported");
   });
 
   it("keeps blocking a re-upload when progress can't be read, until tracking is stopped", async () => {
     m.imports[5] = new HttpError("/data-imports/5", 502, "");
-    render(<CsvUpload />);
+    render(<Page />);
     choose(csv());
     await userEvent.click(screen.getByRole("button", { name: "Upload CSV" }));
     expect(screen.getByText(/its progress couldn't be read/)).toBeInTheDocument();
@@ -96,12 +119,41 @@ describe("CsvUpload", () => {
     expect(screen.getByLabelText("Data source")).not.toHaveAttribute("aria-disabled");
   });
 
-  it("reports a partial import with its row errors", async () => {
-    m.imports[5] = { id: 5, status: "partial", rows_imported: 1200, error_msg: "Row 7: bad date", file_name: "leads.csv" };
-    render(<CsvUpload />);
+  it("still shows an accepted import after the section is collapsed and reopened", async () => {
+    m.imports[5] = { id: 5, status: "processing", rows_imported: 300, error_msg: null, file_name: "leads.csv" };
+    const { rerender } = render(<Page />);
+    await userEvent.click(screen.getByLabelText("Data source"));
+    await userEvent.click(screen.getByRole("option", { name: "Certifications" }));
     choose(csv());
     await userEvent.click(screen.getByRole("button", { name: "Upload CSV" }));
-    expect(m.upload.mutate.mock.calls[0][0].product).toBeUndefined();
+    expect(await screen.findByText("Processing… 300 rows so far")).toBeInTheDocument();
+
+    rerender(<Page open={false} />);
+    act(() => m.setImport(5, { id: 5, status: "partial", rows_imported: 800, error_msg: "Row 2: no email", file_name: "leads.csv" }));
+    rerender(<Page />);
+    expect(screen.getByLabelText("Data source")).toHaveTextContent("Certifications");
+    expect(screen.getByText(/rows imported/)).toHaveTextContent("800 rows imported (some rows had errors)");
+    await userEvent.click(screen.getByRole("button", { name: "Show errors" }));
+    expect(screen.getByText("Row 2: no email")).toBeVisible();
+  });
+
+  it("shows an upload that ISAC refused", async () => {
+    m.upload.mutateAsync = vi.fn(async () => {
+      throw new HttpError("/upload/sf-customers", 415, JSON.stringify({ detail: "Only .csv files are accepted" }));
+    });
+    render(<Page />);
+    choose(csv());
+    await userEvent.click(screen.getByRole("button", { name: "Upload CSV" }));
+    expect(await screen.findByText("Upload failed. Only .csv files are accepted")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Upload CSV" })).toBeEnabled();
+  });
+
+  it("reports a partial import with its row errors", async () => {
+    m.imports[5] = { id: 5, status: "partial", rows_imported: 1200, error_msg: "Row 7: bad date", file_name: "leads.csv" };
+    render(<Page />);
+    choose(csv());
+    await userEvent.click(screen.getByRole("button", { name: "Upload CSV" }));
+    expect(m.upload.mutateAsync.mock.calls[0][0].product).toBeUndefined();
     expect(screen.getByText(/rows imported/)).toHaveTextContent("1,200 rows imported (some rows had errors)");
     await userEvent.click(screen.getByRole("button", { name: "Show errors" }));
     expect(screen.getByText("Row 7: bad date")).toBeVisible();

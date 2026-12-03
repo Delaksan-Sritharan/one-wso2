@@ -19,6 +19,7 @@ import { Accordion, AccordionDetails, AccordionSummary, Stack, Typography } from
 import { ChevronDown } from "@wso2/oxygen-ui-icons-react";
 import IsacShell from "../components/IsacShell";
 import CsvUpload from "./CsvUpload";
+import { useCsvUploadState } from "./csvUploadState";
 import DailySync from "./DailySync";
 import ManualSync from "./ManualSync";
 import { useIsacIsAdmin } from "./useIngestion";
@@ -36,6 +37,7 @@ export default function IsacIngestionPage() {
 
 function Ingestion() {
   const isAdmin = useIsacIsAdmin();
+  const csv = useCsvUploadState();
   return (
     <Stack spacing={2}>
       <DailySync isAdmin={isAdmin} />
@@ -43,13 +45,13 @@ function Ingestion() {
         <ManualSync isAdmin={isAdmin} />
       </Fold>
       <Fold title="CSV upload" hint="Last resort: upload a CSV when a source's API sync is unavailable.">
-        <CsvUpload />
+        <CsvUpload state={csv} />
       </Fold>
     </Stack>
   );
 }
 
-// Closed sections aren't mounted, so they don't poll.
+// Closed sections aren't mounted, so they don't poll; what must outlive a collapse lives above.
 function Fold({ title, hint, children }: { title: string; hint: string; children: ReactNode }) {
   return (
     <Accordion variant="outlined" disableGutters slotProps={{ transition: { unmountOnExit: true } }}>

@@ -30,34 +30,45 @@ import {
 } from "@wso2/oxygen-ui";
 import { FileUp } from "@wso2/oxygen-ui-icons-react";
 import { isacErrorMessage } from "../lib/isacError";
+import type { CsvStateHandle } from "./csvUploadState";
 import { CSV_SOURCES, formatBytes, G2_PRODUCTS, type CsvSource } from "./syncFormat";
 import { useDataImport, useUploadCsv } from "./useIngestion";
 
 // ISAC refuses anything larger.
 const MAX_BYTES = 50 * 1024 * 1024;
 
-// Held above the keyed panel, so changing the source can't drop an import in flight.
-function useCsvImport() {
-  const [importId, setImportId] = useState<number | null>(null);
+function useCsvImport({ value, update }: CsvStateHandle) {
   const upload = useUploadCsv();
-  const imp = useDataImport(importId);
+  const imp = useDataImport(value.importId);
   const status = imp.data?.status;
   // In progress until a final status is read, even if a progress read fails.
   const finished = status !== undefined && ["done", "partial", "failed"].includes(status);
-  const processing = importId !== null && !finished;
-  const clear = () => {
-    upload.reset();
-    setImportId(null);
+  const processing = value.importId !== null && !finished;
+  const clear = () => update({ importId: null, uploadError: null });
+  // Resolves even if the section is collapsed mid-upload.
+  const start = (args: { endpoint: string; file: File; product?: string }) => {
+    update({ uploading: true, uploadError: null, importId: null });
+    upload.mutateAsync(args).then(
+      (importId) => update({ uploading: false, importId }),
+      (uploadError: unknown) => update({ uploading: false, uploadError }),
+    );
   };
-  return { upload, imp, setImportId, processing, busy: upload.isPending || processing, clear };
+  return {
+    imp,
+    processing,
+    uploading: value.uploading,
+    uploadError: value.uploadError,
+    busy: value.uploading || processing,
+    clear,
+    start,
+  };
 }
 
 type CsvImport = ReturnType<typeof useCsvImport>;
 
-export default function CsvUpload() {
-  const [key, setKey] = useState(CSV_SOURCES[0].key);
-  const [product, setProduct] = useState(G2_PRODUCTS[0]);
-  const job = useCsvImport();
+export default function CsvUpload({ state }: { state: CsvStateHandle }) {
+  const { key, product } = state.value;
+  const job = useCsvImport(state);
   const source = CSV_SOURCES.find((s) => s.key === key)!;
   const isG2 = key === "g2-intent";
   const lockedHint = job.busy ? "Wait for the current import to finish." : undefined;
@@ -70,7 +81,7 @@ export default function CsvUpload() {
           helperText={lockedHint}
           onChange={(e) => {
             job.clear();
-            setKey(e.target.value);
+            state.update({ key: e.target.value });
           }}
           sx={{ minWidth: 240 }}
         >
@@ -85,7 +96,7 @@ export default function CsvUpload() {
             disabled={job.busy}
             onChange={(e) => {
               job.clear();
-              setProduct(e.target.value);
+              state.update({ product: e.target.value });
             }}
             sx={{ minWidth: 220 }}
           >
@@ -109,7 +120,7 @@ function UploadPanel({ source, product, job }: { source: CsvSource; product?: st
   const [fileError, setFileError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const [showErrors, setShowErrors] = useState(false);
-  const { upload, imp, processing, busy } = job;
+  const { imp, processing, busy } = job;
   const status = imp.data?.status;
 
   const pick = (f: File | null | undefined) => {
@@ -136,7 +147,7 @@ function UploadPanel({ source, product, job }: { source: CsvSource; product?: st
 
   const send = () => {
     if (!file) return;
-    upload.mutate({ endpoint: source.endpoint, file, product }, { onSuccess: job.setImportId });
+    job.start({ endpoint: source.endpoint, file, product });
   };
 
   return (
@@ -224,7 +235,7 @@ function UploadPanel({ source, product, job }: { source: CsvSource; product?: st
           disabled={!file || busy}
           onClick={send}
         >
-          {upload.isPending ? "Uploading…" : processing ? "Processing…" : "Upload CSV"}
+          {job.uploading ? "Uploading…" : processing ? "Processing…" : "Upload CSV"}
         </Button>
       </Box>
 
@@ -238,7 +249,7 @@ function UploadPanel({ source, product, job }: { source: CsvSource; product?: st
       )}
 
       {fileError && <Alert severity="error">{fileError}</Alert>}
-      {upload.error && <Alert severity="error">Upload failed. {isacErrorMessage(upload.error)}</Alert>}
+      {job.uploadError != null && <Alert severity="error">Upload failed. {isacErrorMessage(job.uploadError)}</Alert>}
       {imp.isError && !imp.data && (
         <Alert
           severity="warning"
