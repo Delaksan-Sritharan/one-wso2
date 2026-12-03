@@ -109,14 +109,14 @@ export default function BudgetPreviewCard({
   const still = action === "confirm" ? "You can still confirm it." : "You can still add the allocation.";
   const dates = useDebouncedValue(`${startDate}|${endDate}`, 300);
   const [start, end] = dates.split("|");
-  const ok = (a: string, b: string) => DATE.test(a) && DATE.test(b) && b >= a;
-  const preview = useBudgetPreview({ engagementId, travellerEmail, startDate: start, endDate: end }, ok(start, end));
+  const isValidRange = (a: string, b: string) => DATE.test(a) && DATE.test(b) && b >= a;
+  const preview = useBudgetPreview({ engagementId, travellerEmail, startDate: start, endDate: end }, isValidRange(start, end));
   const data = preview.data;
   const settling = dates !== `${startDate}|${endDate}`;
   // Once budget approval has started, an allocation that needs travel cannot be added while its type has no line.
   const noLine = Boolean(data && data.inScope && !data.notActive && data.noLine && !beforeGoLive(data.goLive) && creates);
   // While the budget is still being read (or the dates just changed), the save waits too: the answer decides whether it may go ahead.
-  const checking = creates && ok(start, end) && !preview.isError && (settling || (!data && Boolean(preview.isFetching)));
+  const checking = creates && isValidRange(start, end) && !preview.isError && (settling || (!data && Boolean(preview.isFetching)));
   const blocked = noLine || checking;
   useEffect(() => {
     onBlockedChange?.(blocked, checking && !noLine);
@@ -133,7 +133,7 @@ export default function BudgetPreviewCard({
           <Typography sx={{ fontSize: 13, color: "text.secondary" }}>{data.line.name}</Typography>
         ) : null}
       </Box>
-      {!ok(startDate, endDate) ? (
+      {!isValidRange(startDate, endDate) ? (
         <Typography variant="body2" color="text.secondary">
           Choose valid dates to see the travel budget.
         </Typography>

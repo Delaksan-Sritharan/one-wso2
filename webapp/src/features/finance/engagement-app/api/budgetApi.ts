@@ -34,7 +34,7 @@ const MINUTE = 60 * 1000;
  * Whether a budget read may ask: only for what the server says is on. `"on"` reads (summary, lines, rules, leadership, readiness) work from the
  * preview stage, `"enforcing"` reads (preview, approvals) only from go-live. With no `budgets` from the server nothing asks.
  */
-const useGate = (level: "on" | "enforcing", enabled: boolean): boolean => {
+const useBudgetReadAllowed = (level: "on" | "enforcing", enabled: boolean): boolean => {
   const a = useEngagementAccess();
   return enabled && (level === "enforcing" ? a.budgetsEnforcing : a.budgetsOn);
 };
@@ -47,23 +47,23 @@ export interface PreviewParams {
 }
 
 export const useBudgetPreview = (params: PreviewParams, enabled: boolean) =>
-  useEngagementGet(["budgets", "preview", params], urls.budgetPreview({ ...params }), budgetPreview, { enabled: useGate("enforcing", enabled), staleTime: MINUTE });
+  useEngagementGet(["budgets", "preview", params], urls.budgetPreview({ ...params }), budgetPreview, { enabled: useBudgetReadAllowed("enforcing", enabled), staleTime: MINUTE });
 
 export const useBudgetSummary = (year?: number, enabled = true) =>
-  useEngagementGet(["budgets", "summary", year], urls.budgetSummary(year), budgetSummary, { enabled: useGate("on", enabled), staleTime: MINUTE });
+  useEngagementGet(["budgets", "summary", year], urls.budgetSummary(year), budgetSummary, { enabled: useBudgetReadAllowed("on", enabled), staleTime: MINUTE });
 
 /** The years that have budget lines (the backend sends each as an object with its dates), and the years a budget admin may start now. */
 export const useBudgetYears = (enabled = true) =>
-  useEngagementGet(["budgets", "years"], urls.budgetYears, (w: WBudgetYears) => budgetYears(w), { enabled: useGate("on", enabled), staleTime: MINUTE });
+  useEngagementGet(["budgets", "years"], urls.budgetYears, (w: WBudgetYears) => budgetYears(w), { enabled: useBudgetReadAllowed("on", enabled), staleTime: MINUTE });
 
 export const useBudgetLines = (year?: number, includeRetired = false, enabled = true) =>
   useEngagementGet(["budgets", "lines", year, includeRetired], urls.budgetLines(year, includeRetired), (w: { lines: WBudgetLine[] }) => w.lines.map(budgetLine), {
-    enabled: useGate("on", enabled),
+    enabled: useBudgetReadAllowed("on", enabled),
     staleTime: 5 * MINUTE,
   });
 
 export const useAllocationTypeRules = (enabled = true) =>
-  useEngagementGet(["budgets", "rules"], urls.budgetRules, (w: { rules: WRule[] }) => w.rules.map(allocationTypeRule), { enabled: useGate("on", enabled), staleTime: 5 * MINUTE });
+  useEngagementGet(["budgets", "rules"], urls.budgetRules, (w: { rules: WRule[] }) => w.rules.map(allocationTypeRule), { enabled: useBudgetReadAllowed("on", enabled), staleTime: 5 * MINUTE });
 
 // ---------------------------------------------------------------- approvals
 
@@ -72,7 +72,7 @@ export const useAllocationTypeRules = (enabled = true) =>
  */
 export const useBudgetApprovals = (params: EngagementQueryParams, enabled = true) =>
   useEngagementGet(["budgets", "approvals", params], urls.budgetApprovals(params), (w: WBudgetApprovalPage) => budgetApprovalPage(w), {
-    enabled: useGate("enforcing", enabled),
+    enabled: useBudgetReadAllowed("enforcing", enabled),
     keepPrevious: true,
     staleTime: MINUTE,
   });
@@ -82,7 +82,7 @@ export const useBudgetApprovals = (params: EngagementQueryParams, enabled = true
 /** The people who approve an allocation whose line has nothing left, after its owners. */
 export const useSpecialApprovers = (enabled = true) =>
   useEngagementGet(["budgets", "leadership-approvers"], urls.budgetLeadershipApprovers, (w: { emails: string[] }): readonly string[] => w.emails ?? [], {
-    enabled: useGate("on", enabled),
+    enabled: useBudgetReadAllowed("on", enabled),
     staleTime: MINUTE,
   });
 
@@ -99,7 +99,7 @@ export interface BudgetLineInput {
   readonly holderEmails?: readonly string[];
   readonly amountUsd: number;
   readonly sortOrder: number;
-  /** Left out by an older build: the line keeps its switch. */
+  /** Left out keeps the line's current setting. */
   readonly approvalRequired?: boolean;
   readonly status?: "Active" | "Retired";
 }
@@ -175,4 +175,4 @@ export const useDecideBudgetApproval = () =>
   );
 
 export const useBudgetReadiness = (enabled = true) =>
-  useEngagementGet(["budgets", "readiness"], urls.budgetReadiness, (w: WBudgetReadiness) => budgetReadiness(w), { enabled: useGate("on", enabled), staleTime: MINUTE });
+  useEngagementGet(["budgets", "readiness"], urls.budgetReadiness, (w: WBudgetReadiness) => budgetReadiness(w), { enabled: useBudgetReadAllowed("on", enabled), staleTime: MINUTE });

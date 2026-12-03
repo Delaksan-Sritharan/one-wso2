@@ -23,6 +23,7 @@ import { n0, plural } from "../model/format";
 import BudgetHolders from "./BudgetHolders";
 import { InfoTip } from "./BudgetHelp";
 import { usdWhole } from "./budgetFormat";
+import { useListView } from "../model/useListView";
 import { partColor, toneText, type ModeTheme } from "./budgetColors";
 import { groupLines, usageState, usedOf, type LineGroup, type UsageState } from "./overviewModel";
 
@@ -33,7 +34,7 @@ import { groupLines, usageState, usedOf, type LineGroup, type UsageState } from 
 const percentText = (n: number): string => (n > 0 && n < 1 ? "less than 1%" : `${n > 100 ? Math.ceil(n) : Math.floor(n)}%`);
 const usedFigure = (f: { readonly spentUsd: number; readonly upcomingUsd: number }): string => (usedOf(f) > 0 ? n0(usedOf(f)) : "—");
 const spentColor = partColor("spent");
-const upcomingColor = partColor("committed");
+const upcomingColor = partColor("upcoming");
 const stateColor = (state: UsageState) => (state === "over" ? toneText("error") : state === "nearly" ? toneText("warning") : undefined);
 
 /** A bar for what is used. Normal splits spent from upcoming trips. From 80% it takes the warning colour, above 100% the error colour. Any use shows at least a sliver. */
@@ -275,8 +276,12 @@ function Notices({ summary }: { readonly summary: BudgetSummary }): JSX.Element 
 /** The year's travel budgets: three headline cards, then the budget lines grouped by function. A group or a line opens in place. */
 export default function BudgetOverview({ summary, showAwaiting = true }: { readonly summary?: BudgetSummary; readonly showAwaiting?: boolean }): JSX.Element {
   const faceOf = usePeopleFaces();
-  const [nearOnly, setNearOnly] = useState(false);
-  const [query, setQuery] = useState("");
+  // The search and the near-or-over filter are in the address, so a refresh or a shared link keeps them (`year` stays untouched).
+  const list = useListView("budget-lines");
+  const nearOnly = list.filters.near === "1";
+  const setNearOnly = (on: boolean) => list.setFilters({ ...list.filters, ...(on ? { near: "1" } : { near: "" }) });
+  const query = list.search;
+  const setQuery = list.setSearch;
   // Groups and lines the person has flipped from their starting state.
   const [flipped, setFlipped] = useState<ReadonlySet<string>>(new Set());
   // A new search or filter starts the groups afresh, so a group the person toggled earlier does not stay shut over a match.

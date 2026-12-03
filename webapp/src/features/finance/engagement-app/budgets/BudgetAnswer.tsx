@@ -35,7 +35,7 @@ function Bar({ budget, spent, upcoming, trip, over }: { budget: number; spent: n
       ) : (
         <>
           {seg(s, "spent")}
-          {seg(u, "committed")}
+          {seg(u, "upcoming")}
           {seg(t, "trip")}
         </>
       )}
@@ -104,7 +104,7 @@ export default function BudgetAnswer({ budgetUsd, spentUsd, upcomingUsd, leftUsd
         <Bar budget={budgetUsd} spent={spentUsd} upcoming={upcomingUsd} trip={trip} over={nothingLeft} />
         <Box sx={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 1.25, mt: 1.5 }}>
           <Stat label="Spent so far" value={n0(spentUsd)} part="spent" />
-          <Stat label="Upcoming trips" value={n0(upcomingUsd)} part="committed" />
+          <Stat label="Upcoming trips" value={n0(upcomingUsd)} part="upcoming" />
           <Stat label="This trip" value={tripText === undefined ? "—" : `about ${n0(trip ?? 0)}`} part="trip" />
           <Stat label="Budget" value={n0(budgetUsd)} />
         </Box>

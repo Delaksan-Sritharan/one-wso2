@@ -19,7 +19,7 @@ import { CHART_SERIES_1, seriesColor, type ChartSeriesColor } from "@components/
 // Spent so far is blue, upcoming trips green and this trip amber, three hues checked for colour-blind separation and contrast in both modes. Red is kept for the over part. The amber is deeper than the warning alert's yellow.
 export const SERIES = {
   spent: CHART_SERIES_1,
-  committed: { light: "#0b7a5a", dark: "#1f9a74" },
+  upcoming: { light: "#0b7a5a", dark: "#1f9a74" },
   trip: { light: "#d97706", dark: "#d97706" },
 } as const satisfies Record<string, ChartSeriesColor>;
 

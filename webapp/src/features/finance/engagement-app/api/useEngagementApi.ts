@@ -63,12 +63,14 @@ export function useEngagementGet<TWire, TView>(
     expectForbidden?: boolean;
     /** Ask again every few seconds while the answer is "preparing", for up to 15 minutes. */
     pollWhilePreparing?: boolean;
-    /** Ask again every 30 seconds while the answer says something is still being prepared (an allocation's budget step). */
+    /** Ask again every 30 seconds while the answer says something is still being prepared (an allocation's budget step), for up to 15 minutes. */
     pollWhile?: (wire: TWire) => boolean;
   } = {},
 ): UseQueryResult<TView, Error> {
   const { getToken, ready, key, sub, subState, retryIdentity } = useEngagementBasis();
   const preparingSince = useRef<{ url: string; at: number } | null>(null);
+  // When `pollWhile` first said yes, so a row that stays unfinished does not keep the page asking for as long as it is open.
+  const pollingSince = useRef<number | null>(null);
   const query = useQuery<TWire, Error, TView>({
     queryKey: key(...parts),
     queryFn: async () => {
@@ -102,7 +104,15 @@ export function useEngagementGet<TWire, TView>(
     refetchOnMount: true,
     gcTime: CACHE_TIME,
     retry: pollWhilePreparing ? (count, error) => !isPreparing(error) && httpRetry(count, error) : httpRetry,
-    refetchInterval: (q) => (pollWhilePreparing && isPreparing(q.state.error) ? PREPARING_POLL_MS : q.state.data !== undefined && pollWhile?.(q.state.data) ? 30_000 : false),
+    refetchInterval: (q) => {
+      if (pollWhilePreparing && isPreparing(q.state.error)) return PREPARING_POLL_MS;
+      if (q.state.data === undefined || !pollWhile?.(q.state.data)) {
+        pollingSince.current = null;
+        return false;
+      }
+      pollingSince.current ??= Date.now();
+      return Date.now() - pollingSince.current >= PREPARING_GIVE_UP_MS ? false : 30_000;
+    },
     // Keep the previous result (its total, for the pager) while the next page loads, the table showing a skeleton meanwhile; never another subject's rows (key[1] is the subject).
     placeholderData: keepPrevious ? (previous, previousQuery) => (previousQuery?.queryKey[1] === sub ? previous : undefined) : undefined,
   });

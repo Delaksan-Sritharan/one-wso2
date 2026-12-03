@@ -20,12 +20,12 @@ import { describeError } from "@api/errors";
 import { eaError } from "../api/engagementHttp";
 import { useInformTravelTeam } from "../api/budgetApi";
 
-/** "Inform Travel Team": tells them once, then says so. A refused request shows the server's message and leaves the button usable. */
+/** "Inform Travel Team": tells them once, then says so. A refused request (`sent` false) shows the server's message, or that the email was not sent, in a warning. */
 export function InformTravelTeam({ allocationTypeId, engagementId }: { readonly allocationTypeId: string; readonly engagementId?: string }): JSX.Element {
   const inform = useInformTravelTeam();
-  const [done, setDone] = useState<string>();
+  const [done, setDone] = useState<{ readonly text: string; readonly refused: boolean }>();
   const [error, setError] = useState<unknown>();
-  if (done) return <Alert severity="success">{done}</Alert>;
+  if (done) return <Alert severity={done.refused ? "warning" : "success"}>{done.text}</Alert>;
   return (
     <>
       {error ? <Alert severity="error">{describeError(eaError(error))}</Alert> : null}
@@ -39,7 +39,12 @@ export function InformTravelTeam({ allocationTypeId, engagementId }: { readonly 
           inform.mutate(
             { allocationTypeId, engagementId },
             {
-              onSuccess: (r) => setDone(r?.sent === false && r.message ? r.message : "The Travel Team has been informed. You are copied on the email."),
+              onSuccess: (r) =>
+                setDone(
+                  r?.sent === false
+                    ? { text: r.message || "The email to the Travel Team was not sent.", refused: true }
+                    : { text: "The Travel Team has been informed. You are copied on the email.", refused: false },
+                ),
               onError: setError,
             },
           );

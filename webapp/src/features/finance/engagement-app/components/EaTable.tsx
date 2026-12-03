@@ -127,7 +127,7 @@ export default function EaTable<T>({
   readonly ariaLabel: string;
   /** Inside a card (a dashboard widget): no box of its own, labels and figures kept on one line. */
   readonly bare?: boolean;
-  /** Show every action as its icon in the row, with its label as the tooltip, instead of a button and a menu. */
+  /** Show every action as its icon in the row, with its label as the tooltip (the label itself when it has no icon), instead of a button and a menu. */
   readonly iconActions?: boolean;
 }): JSX.Element {
   const slow = useAfterDelay(refreshing);
@@ -266,7 +266,7 @@ export default function EaTable<T>({
                               <Tooltip key={a.label} title={a.label}>
                                 <span>
                                   <IconButton size="small" aria-label={a.label} color={a.danger ? "error" : "default"} disabled={a.disabled} onClick={a.onClick}>
-                                    {a.icon}
+                                    {a.icon ?? a.label}
                                   </IconButton>
                                 </span>
                               </Tooltip>

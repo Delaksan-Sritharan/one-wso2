@@ -22,8 +22,11 @@ import { fmtRange } from "../model/format";
 import ApprovalChip from "./ApprovalChip";
 import { usdWhole } from "./budgetFormat";
 
-/** What one row shows: the traveller, the trip, the budget line and the estimated cost. The rest is in the popup. */
-const wide = (status: boolean) => `minmax(0, 1.7fr) minmax(0, 1.7fr) minmax(0, 1.2fr) minmax(0, 1fr)${status ? " minmax(0, 1.1fr)" : ""} 96px`;
+/**
+ * The `grid-template-columns` of a row and of its header: the traveller, the trip, the budget line, the estimated cost, the decision when `status` is
+ * true, and the Review button. The rest of an approval is in the popup.
+ */
+const rowColumns = (status: boolean) => `minmax(0, 1.7fr) minmax(0, 1.7fr) minmax(0, 1.2fr) minmax(0, 1fr)${status ? " minmax(0, 1.1fr)" : ""} 96px`;
 
 export interface RowsPager {
   readonly page: number;
@@ -58,7 +61,7 @@ export default function ApprovalRows({
   readonly pagination?: RowsPager;
 }): JSX.Element {
   if (!loading && items.length === 0) return <>{empty}</>;
-  const cols = wide(showStatus);
+  const cols = rowColumns(showStatus);
   const head = (text: string, right = false) => (
     <Box role="columnheader" sx={{ textAlign: right ? "right" : undefined }}>
       {text}

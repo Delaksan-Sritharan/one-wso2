@@ -105,12 +105,13 @@ describe("Allocation types, who is notified", () => {
 });
 
 describe("Allocation types, budget line", () => {
-  it("shows the failed state with a retry, not 'Not set', when the rules or lines cannot be read, and opens no dialog", () => {
+  it("shows the failed notice above the types, with the budget cells unknown rather than 'Not set', and opens no dialog", () => {
     state.rules = { data: undefined, isPending: false, isError: true, error: new Error("no"), isFetching: false, refetch: vi.fn() };
     draw();
     expect(screen.getByText(/the budget lines/i)).toBeInTheDocument();
     expect(screen.queryByText("Not set")).not.toBeInTheDocument();
-    expect(screen.queryByRole("table", { name: "Allocation types" })).not.toBeInTheDocument();
+    expect(screen.getByRole("table", { name: "Allocation types" })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Edit" })[0]).toBeDisabled();
     expect(screen.getByRole("button", { name: "Add Allocation Type" })).toBeDisabled();
   });
 

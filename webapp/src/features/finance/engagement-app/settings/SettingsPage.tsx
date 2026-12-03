@@ -347,7 +347,7 @@ function AllocationTypes(): JSX.Element {
             key: "budget",
             label: "Budget Line",
             render: (x: AllocationTypeDef) =>
-              rules.isPending || budgetLines.isPending ? <Skeleton variant="text" width={90} sx={{ fontSize: 13 }} /> : ruleText(rules.data?.find((r) => r.allocationTypeId === x.id), budgetLines.data),
+              budgetsFailed ? "—" : rules.isPending || budgetLines.isPending ? <Skeleton variant="text" width={90} sx={{ fontSize: 13 }} /> : ruleText(rules.data?.find((r) => r.allocationTypeId === x.id), budgetLines.data),
           },
         ]
       : []),
@@ -414,7 +414,8 @@ function AllocationTypes(): JSX.Element {
           }}
           retrying={rules.isFetching || budgetLines.isFetching}
         />
-      ) : types.isError ? (
+      ) : null}
+      {types.isError ? (
         <Failed what="the allocation types" error={types.error} onRetry={() => void types.refetch()} retrying={types.isFetching} />
       ) : (
         <EaTable
@@ -426,9 +427,9 @@ function AllocationTypes(): JSX.Element {
           rowKey={(x) => x.id}
           {...tableState(types)}
           iconActions
-          onRowClick={budgetsLoading ? undefined : (x) => setEditing(x)}
+          onRowClick={budgetsLoading || budgetsFailed ? undefined : (x) => setEditing(x)}
           actions={(x) => [
-            { label: "Edit", icon: <PencilIcon size={16} />, disabled: budgetsLoading, onClick: () => setEditing(x) },
+            { label: "Edit", icon: <PencilIcon size={16} />, disabled: budgetsLoading || budgetsFailed, onClick: () => setEditing(x) },
             ...(lineOnly ? [] : [{ label: "Delete", icon: <Trash2Icon size={16} />, danger: true, onClick: () => setDeleting(x) }]),
           ]}
           empty={q || typeFilter || budgetFilter ? <Empty title="No Allocation Types Match" body="Change the search or the filter to see more." /> : <Empty title="No Allocation Types Yet" body="Add an allocation type to offer it on the engagement forms." />}
