@@ -1,0 +1,73 @@
+// Copyright (c) 2026 WSO2 LLC. (https://www.wso2.com).
+//
+// WSO2 LLC. licenses this file to you under the Apache License,
+// Version 2.0 (the "License"); you may not use this file except
+// in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing,
+// software distributed under the License is distributed on an
+// "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+// KIND, either express or implied.  See the License for the
+// specific language governing permissions and limitations
+// under the License.
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import CsvUpload from "./CsvUpload";
+
+const m = vi.hoisted(() => ({
+  upload: { mutate: vi.fn(), reset: vi.fn(), isPending: false, error: null as unknown },
+  imports: {} as Record<number, unknown>,
+}));
+vi.mock("./useIngestion", () => ({
+  useUploadCsv: () => m.upload,
+  useDataImport: (id: number | null) =>
+    id === null ? { data: undefined, isPending: false, isError: false } : { data: m.imports[id], isPending: false, isError: false },
+}));
+
+const csv = (name = "leads.csv") => new File(["a,b\n1,2\n"], name, { type: "text/csv" });
+const choose = (file: File) => fireEvent.change(screen.getByTestId("csv-input"), { target: { files: [file] } });
+
+beforeEach(() => {
+  m.upload.mutate = vi.fn((_v, opts?: { onSuccess?: (id: number) => void }) => opts?.onSuccess?.(5));
+  m.imports = {};
+});
+
+describe("CsvUpload", () => {
+  it("refuses a file that isn't a CSV", () => {
+    render(<CsvUpload />);
+    choose(new File(["x"], "leads.xlsx"));
+    expect(screen.getByText("Only .csv files are accepted.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Upload CSV" })).toBeDisabled();
+  });
+
+  it("sends a G2 file with its product", async () => {
+    render(<CsvUpload />);
+    await userEvent.click(screen.getByLabelText("Data source"));
+    await userEvent.click(screen.getByRole("option", { name: "G2 account intent" }));
+    await userEvent.click(screen.getByLabelText("G2 product"));
+    await userEvent.click(screen.getByRole("option", { name: "Identity Platform" }));
+    const file = csv("g2.csv");
+    choose(file);
+    await userEvent.click(screen.getByRole("button", { name: "Upload CSV" }));
+    expect(m.upload.mutate).toHaveBeenCalledWith(
+      { endpoint: "g2-account-intent", file, product: "WSO2 Identity Platform" },
+      expect.anything(),
+    );
+  });
+
+  it("reports a partial import with its row errors", async () => {
+    m.imports[5] = { id: 5, status: "partial", rows_imported: 1200, error_msg: "Row 7: bad date", file_name: "leads.csv" };
+    render(<CsvUpload />);
+    choose(csv());
+    await userEvent.click(screen.getByRole("button", { name: "Upload CSV" }));
+    expect(m.upload.mutate.mock.calls[0][0].product).toBeUndefined();
+    expect(screen.getByText(/rows imported/)).toHaveTextContent("1,200 rows imported (some rows had errors)");
+    await userEvent.click(screen.getByRole("button", { name: "Show errors" }));
+    expect(screen.getByText("Row 7: bad date")).toBeVisible();
+  });
+});

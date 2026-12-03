@@ -127,6 +127,12 @@ const ISAC_APP: MenuApp = {
       desc: "Every lead with its funnel stage, region and enrichment state; filter, export and enrich them.",
       path: "/marketing-ops/isac/leads",
     },
+    {
+      id: "mops-isac-ingestion",
+      label: "Data Ingestion",
+      desc: "The daily sync, a sync of one source on demand, and CSV upload when a source's API is down.",
+      path: "/marketing-ops/isac/ingestion",
+    },
   ],
 };
 
