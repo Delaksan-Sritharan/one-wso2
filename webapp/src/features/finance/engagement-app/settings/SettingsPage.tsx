@@ -355,7 +355,7 @@ function AllocationTypes(): JSX.Element {
   return (
     <>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-          Engagement emails go to the Allocations group, to the reporting lead of the person who raised the engagement, or to no one, as chosen for each allocation type.
+          Engagement emails go to the Allocations group, to the reporting lead of the person who raised the engagement, or to no one (then only the person who made the change gets the email), as chosen for each allocation type.
       </Typography>
       {budgetsOn ? <ServerGoLiveHint /> : null}
       {waitingId ? (
