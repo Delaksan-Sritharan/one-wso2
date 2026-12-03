@@ -15,7 +15,7 @@
 // under the License.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Link, MemoryRouter, Outlet, Routes, useLocation, useOutlet } from "react-router";
 
@@ -25,6 +25,7 @@ const mounts = vi.hoisted(() => ({ claims: 0 }));
 vi.mock("./components/RewardsShell", () => ({ default: () => <Outlet /> }));
 vi.mock("./pages/ActivitiesPage", () => ({ default: () => <h1>Activities page</h1> }));
 vi.mock("./pages/NewClaimPage", () => ({ default: () => <h1>New claim page</h1> }));
+vi.mock("./components/ClaimDrawerRoute", () => ({ default: () => <aside aria-label="Claim drawer" /> }));
 vi.mock("./pages/MyClaimsPage", async () => {
   const { useEffect } = await import("react");
   return {
@@ -129,12 +130,15 @@ describe("rewardsRoutes", () => {
     expect(page).toHaveAttribute("data-child-route", "none");
   });
 
-  it("renders nothing for the claim until the drawer is plugged in", async () => {
+  it("opens the claim drawer in the page's outlet at /rewards/claims/:claimNo, and only there", async () => {
     renderAt("/rewards/claims/RW-0012");
     const page = await screen.findByRole("region", { name: "My claims page" });
-    expect(page).toHaveAttribute("data-child-route", "open");
-    // Only the page's own heading and links: the child route adds nothing to it.
-    expect(page.querySelector("*:not(h1):not(a)")).toBeNull();
+    expect(await within(page).findByLabelText("Claim drawer")).toBeInTheDocument();
+
+    cleanup();
+    renderAt("/rewards/claims");
+    const list = await screen.findByRole("region", { name: "My claims page" });
+    expect(within(list).queryByLabelText("Claim drawer")).not.toBeInTheDocument();
   });
 
   it("gives /rewards/claims/new no child route, because it is not a claim", async () => {

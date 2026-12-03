@@ -24,16 +24,9 @@ import {
   type EvidenceUploads,
   type UploadItem,
 } from "../api/useEvidenceUpload";
+import { formatFileSize } from "../util/fileSize";
 
-const KB = 1024;
-const MB = KB * KB;
-
-/** A size as a file list shows it: "312 KB", "1.2 MB". */
-function sizeLabel(bytes: number): string {
-  if (bytes < KB) return `${bytes} B`;
-  if (bytes < MB) return `${Math.round(bytes / KB)} KB`;
-  return `${(bytes / MB).toFixed(1)} MB`;
-}
+const MB = 1024 * 1024;
 
 /** What a row's status says for each state of its upload; a failed row has its alert instead. */
 const STATUS_TEXT: Readonly<Record<UploadItem["status"], string>> = {
@@ -73,7 +66,7 @@ function FileRow({ item, disabled, onRemove, onRetry }: FileRowProps): JSX.Eleme
         {item.name}
       </Typography>
       <Typography variant="caption" color="text.secondary">
-        {sizeLabel(item.size)}
+        {formatFileSize(item.size)}
       </Typography>
       {/*
         Always in the row, so a screen reader announces the change of its text: a live region that is inserted

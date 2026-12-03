@@ -15,8 +15,9 @@
 // under the License.
 
 import { useMutation, useQueryClient, type UseMutationResult } from "@tanstack/react-query";
-import { authedPost } from "@api/http";
+import { HttpError, authedPost } from "@api/http";
 import { rewardsServiceUrls } from "@config/apiConfig";
+import { errorCodeOf } from "../util/rewardsError";
 import { useRewardsBasis } from "./rewardsBasis";
 import type { RewardsClaim, RewardsCreateClaim } from "./rewardsTypes";
 
@@ -46,5 +47,38 @@ export function useSubmitClaim(): UseMutationResult<RewardsClaim, Error, Rewards
       void client.invalidateQueries({ queryKey: key("claims") });
       void client.invalidateQueries({ queryKey: key("limits") });
     },
+  });
+}
+
+/** True for the withdrawal's 409 `state_conflict`: the claim is no longer waiting, so it was decided first. */
+export function isStateConflict(err: unknown): boolean {
+  return err instanceof HttpError && err.status === 409 && errorCodeOf(err) === "state_conflict";
+}
+
+/**
+ * Withdraw a waiting claim (POST /claims/{claimNo}/withdrawal). It never retries by itself.
+ *
+ * Success and a 409 `state_conflict` (the claim was decided first) both mean the claim is not what the drawer
+ * shows, so both mark its detail, the claims lists and every year of limits stale. The answer is NOT copied into
+ * the detail cache, for the reason {@link useSubmitClaim} gives: the drawer asks again, and gets fresh file URLs.
+ * The mutation settles only once the claim's own refetch has, so the drawer never shows a stale Withdraw button
+ * after the dialog has closed; the lists and the limits refetch behind it without being waited for. Any other
+ * failure changes nothing.
+ *
+ * @param claimNo - The claim to withdraw, such as "RW-0012"
+ */
+export function useWithdrawClaim(claimNo: string): UseMutationResult<RewardsClaim | null, Error, void> {
+  const { getToken, key } = useRewardsBasis();
+  const client = useQueryClient();
+  const refresh = (): Promise<void> => {
+    void client.invalidateQueries({ queryKey: key("claims") });
+    void client.invalidateQueries({ queryKey: key("limits") });
+    return client.invalidateQueries({ queryKey: key("claim", claimNo) });
+  };
+  return useMutation<RewardsClaim | null, Error, void>({
+    // Any 2xx is a withdrawn claim. The answer is not used, so nothing here depends on its body.
+    mutationFn: async () => authedPost<RewardsClaim>(rewardsServiceUrls.claimWithdrawal(claimNo), await getToken(), {}),
+    onSuccess: refresh,
+    onError: (err) => (isStateConflict(err) ? refresh() : undefined),
   });
 }

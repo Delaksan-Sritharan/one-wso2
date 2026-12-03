@@ -37,11 +37,14 @@ vi.mock("@config/previewFeatures", () => ({ isPreviewEnabled: () => true }));
 vi.mock("@config/apiConfig", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@config/apiConfig")>()),
   isRewardsBackendConfigured: () => true,
-  rewardsServiceUrls: { claims: "https://rewards.example/v1/claims" },
+  rewardsServiceUrls: {
+    claims: "https://rewards.example/v1/claims",
+    claimWithdrawal: (claimNo: string) => `https://rewards.example/v1/claims/${encodeURIComponent(claimNo)}/withdrawal`,
+  },
 }));
 
 const { HttpError } = await import("@api/http");
-const { useSubmitClaim } = await import("./useClaimMutations");
+const { useSubmitClaim, useWithdrawClaim } = await import("./useClaimMutations");
 
 const body: RewardsCreateClaim = {
   clientRequestId: "6f1c0e5e-6a1d-4b0e-9a8e-0f6c2a3d9b11",
@@ -146,5 +149,88 @@ describe("useSubmitClaim", () => {
       await result.current.mutateAsync(body).catch(() => undefined);
     });
     await waitFor(() => expect(result.current.isError).toBe(true));
+  });
+});
+
+describe("useWithdrawClaim", () => {
+  const withdrawn = claim({ claimNo: "RW-0012", status: "WITHDRAWN" });
+  const conflict = () =>
+    new HttpError(
+      "https://rewards.example/v1/claims/RW-0012/withdrawal",
+      409,
+      JSON.stringify({ message: "The claim is no longer waiting", errorCode: "state_conflict" }),
+    );
+
+  beforeEach(() => {
+    authedPost.mockReset().mockResolvedValue(withdrawn);
+  });
+
+  it("POSTs to the claim's withdrawal with the access token and gives back the claim", async () => {
+    const { result } = renderHook(() => useWithdrawClaim("RW-0012"), { wrapper: providerFor(seededClient()) });
+    let answer: unknown;
+    await act(async () => {
+      answer = await result.current.mutateAsync();
+    });
+    expect(authedPost).toHaveBeenCalledTimes(1);
+    expect(authedPost).toHaveBeenCalledWith("https://rewards.example/v1/claims/RW-0012/withdrawal", "access-token", {});
+    expect(answer).toBe(withdrawn);
+  });
+
+  it("marks the claim's detail, the claims lists and the limits stale", async () => {
+    const client = seededClient();
+    const { result } = renderHook(() => useWithdrawClaim("RW-0012"), { wrapper: providerFor(client) });
+    await act(async () => {
+      await result.current.mutateAsync();
+    });
+    expect(isStale(client, "claim", "RW-0012")).toBe(true);
+    expect(isStale(client, "claims", { status: "" })).toBe(true);
+    expect(isStale(client, "limits", 2026)).toBe(true);
+    expect(isStale(client, "catalog")).toBe(false);
+  });
+
+  it("does not copy the answer into the detail cache, whose files must carry fresh URLs", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { result } = renderHook(() => useWithdrawClaim("RW-0012"), { wrapper: providerFor(client) });
+    await act(async () => {
+      await result.current.mutateAsync();
+    });
+    expect(client.getQueryCache().findAll({ queryKey: ["rewards", "user-1", "claim"] })).toHaveLength(0);
+  });
+
+  it("marks the same things stale when the claim was decided first (409 state_conflict)", async () => {
+    authedPost.mockReset().mockRejectedValue(conflict());
+    const client = seededClient();
+    const { result } = renderHook(() => useWithdrawClaim("RW-0012"), { wrapper: providerFor(client) });
+    await act(async () => {
+      await result.current.mutateAsync().catch(() => undefined);
+    });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(isStale(client, "claim", "RW-0012")).toBe(true);
+    expect(isStale(client, "claims", { status: "" })).toBe(true);
+    expect(isStale(client, "limits", 2026)).toBe(true);
+  });
+
+  it("marks nothing stale on any other failure", async () => {
+    authedPost
+      .mockReset()
+      .mockRejectedValue(new HttpError("https://rewards.example/v1/claims/RW-0012/withdrawal", 503, "{}"));
+    const client = seededClient();
+    const { result } = renderHook(() => useWithdrawClaim("RW-0012"), { wrapper: providerFor(client) });
+    await act(async () => {
+      await result.current.mutateAsync().catch(() => undefined);
+    });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(isStale(client, "claim", "RW-0012")).toBe(false);
+    expect(isStale(client, "claims", { status: "" })).toBe(false);
+    expect(isStale(client, "limits", 2026)).toBe(false);
+  });
+
+  it("does not retry a failed withdrawal", async () => {
+    authedPost.mockReset().mockRejectedValue(new TypeError("Failed to fetch"));
+    const { result } = renderHook(() => useWithdrawClaim("RW-0012"), { wrapper: providerFor(seededClient()) });
+    await act(async () => {
+      await result.current.mutateAsync().catch(() => undefined);
+    });
+    expect(authedPost).toHaveBeenCalledTimes(1);
   });
 });

@@ -16,7 +16,7 @@
 
 import { describe, expect, it } from "vitest";
 import { claimSummary } from "../testing/fixtures";
-import { claimsViewCodec, isClaimNumber, STATUS_FILTERS, statusLabel, whereItStands } from "./claimView";
+import { approverLabel, claimsViewCodec, isClaimNumber, STATUS_FILTERS, statusLabel, whereItStands } from "./claimView";
 
 /** A moment at noon on the viewer's own calendar date, so a test reads the same in every timezone. */
 const noon = (year: number, month: number, day: number): string => new Date(year, month - 1, day, 12).toISOString();
@@ -186,5 +186,30 @@ describe("isClaimNumber", () => {
   it("refuses what is not there", () => {
     expect(isClaimNumber(undefined)).toBe(false);
     expect(isClaimNumber(null)).toBe(false);
+  });
+});
+
+describe("approverLabel", () => {
+  it("names the lead", () => {
+    expect(approverLabel({ kind: "LEAD", name: "Nimal Perera", house: null })).toBe("Your lead, Nimal Perera");
+    expect(approverLabel({ kind: "LEAD", name: null, house: null })).toBe("Your lead");
+  });
+
+  it("names the House whose organizer, or People Operations, decides", () => {
+    expect(approverLabel({ kind: "HOUSE_OR_PEOPLE_OPS", name: null, house: "Phoenix" })).toBe(
+      "The Phoenix organizer or People Operations",
+    );
+    expect(approverLabel({ kind: "HOUSE_OR_PEOPLE_OPS", name: null, house: null })).toBe(
+      "Your House organizer or People Operations",
+    );
+  });
+
+  it("names the organizer", () => {
+    expect(approverLabel({ kind: "ORGANIZER", name: "Amaya Silva", house: null })).toBe("Organizer, Amaya Silva");
+    expect(approverLabel({ kind: "ORGANIZER", name: null, house: null })).toBe("Organizer");
+  });
+
+  it("says People Operations", () => {
+    expect(approverLabel({ kind: "PEOPLE_OPS", name: null, house: null })).toBe("People Operations");
   });
 });

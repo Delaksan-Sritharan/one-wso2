@@ -90,6 +90,25 @@ function waitingFor(approver: RewardsClaimApprover): string {
   }
 }
 
+/**
+ * Who reviews a claim, as the drawer's Approver row names them: "Your lead, Nimal Perera", "Organizer, Amaya Silva",
+ * "The Phoenix organizer or People Operations" or "People Operations". Never an email.
+ */
+export function approverLabel(approver: RewardsClaimApprover): string {
+  switch (approver.kind) {
+    case "LEAD":
+      return approver.name ? `Your lead, ${approver.name}` : "Your lead";
+    case "HOUSE_OR_PEOPLE_OPS":
+      return approver.house
+        ? `The ${approver.house} organizer or People Operations`
+        : "Your House organizer or People Operations";
+    case "ORGANIZER":
+      return approver.name ? `Organizer, ${approver.name}` : "Organizer";
+    case "PEOPLE_OPS":
+      return "People Operations";
+  }
+}
+
 /** A timestamp as the date it is written on screen: "14 Feb 2027". */
 const dayOf = (instant: string): string => formatDate(instantDate(instant));
 

@@ -63,6 +63,16 @@ export function instantDate(instant: string): string {
 }
 
 /**
+ * A timestamp from the backend as the date and the time on the viewer's own clock: "3 Mar 2027, 09:05". The
+ * date is the one {@link instantDate} gives. Anything that is not a timestamp comes back as it was given.
+ */
+export function formatInstant(instant: string): string {
+  const moment = new Date(instant);
+  if (Number.isNaN(moment.getTime())) return instant;
+  return `${formatDate(browserToday(moment))}, ${two(moment.getHours())}:${two(moment.getMinutes())}`;
+}
+
+/**
  * A civil date moved by whole days ("2026-12-31" and 1 is "2027-01-01"). It is worked out in UTC, so no timezone
  * or daylight-saving change can move it by an hour into the neighbouring day. Anything that is not a real date
  * comes back as it was given.

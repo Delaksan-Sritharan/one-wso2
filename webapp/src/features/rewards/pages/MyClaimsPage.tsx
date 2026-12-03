@@ -15,7 +15,7 @@
 // under the License.
 
 import { useEffect, useState, type JSX } from "react";
-import { Link as RouterLink, Outlet, useSearchParams } from "react-router";
+import { Link as RouterLink, Outlet, useOutlet, useSearchParams } from "react-router";
 import {
   alpha,
   Alert,
@@ -53,7 +53,9 @@ const TABLE_MIN_WIDTH = 820;
  * list stays where it is. `?sent=RW-0012` is what the New claim page leaves behind: it is announced once.
  */
 export default function MyClaimsPage(): JSX.Element {
-  useDocumentTitle("My claims · Rewards");
+  // While a claim is open its drawer names the tab. Naming it here too would leave the tab unnamed once the drawer
+  // closes: the drawer gives the base title back as it goes, and this effect would not run again to restore it.
+  useDocumentTitle(useOutlet() ? undefined : "My claims · Rewards");
   const sent = useSentBanner();
   const { view, setView } = useUrlViewState(claimsViewCodec);
   const claims = useClaims(view.status);

@@ -23,6 +23,8 @@ import RewardsShell from "./components/RewardsShell";
 const ActivitiesPage = lazy(() => import("./pages/ActivitiesPage"));
 const NewClaimPage = lazy(() => import("./pages/NewClaimPage"));
 const MyClaimsPage = lazy(() => import("./pages/MyClaimsPage"));
+// The claim drawer is not a page: it opens over My claims, so it has no skeleton of its own while it loads.
+const ClaimDrawerRoute = lazy(() => import("./components/ClaimDrawerRoute"));
 
 const deferred = (page: ReactNode) => (
   <Suspense fallback={<Skeleton variant="rectangular" height={260} sx={{ borderRadius: 1.5 }} />}>{page}</Suspense>
@@ -36,8 +38,7 @@ const deferred = (page: ReactNode) => (
  * `claims/new` is a static segment, so it wins over `claims/:claimNo`. A claim
  * number opens that claim over My claims through the page's outlet: the list is
  * one route, so it stays mounted (and keeps its filter and scroll) while claims
- * open and close. The `:claimNo` route renders nothing until the claim drawer
- * is plugged in there.
+ * open and close. The `:claimNo` route is the claim drawer.
  */
 export const rewardsRoutes = (
   <Route path="rewards" element={<RewardsShell />}>
@@ -45,7 +46,14 @@ export const rewardsRoutes = (
     <Route path="activities" element={deferred(<ActivitiesPage />)} />
     <Route path="claims/new" element={deferred(<NewClaimPage />)} />
     <Route path="claims" element={deferred(<MyClaimsPage />)}>
-      <Route path=":claimNo" element={null} />
+      <Route
+        path=":claimNo"
+        element={
+          <Suspense fallback={null}>
+            <ClaimDrawerRoute />
+          </Suspense>
+        }
+      />
     </Route>
   </Route>
 );

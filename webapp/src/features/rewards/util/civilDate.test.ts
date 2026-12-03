@@ -15,7 +15,7 @@
 // under the License.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { addDays, browserToday, dateBounds, formatDate, instantDate, yearOf } from "./civilDate";
+import { addDays, browserToday, dateBounds, formatDate, formatInstant, instantDate, yearOf } from "./civilDate";
 
 describe("formatDate", () => {
   it("writes a civil date as day, short month and year", () => {
@@ -191,5 +191,22 @@ describe("dateBounds", () => {
 
   it("treats a negative window as no window", () => {
     expect(dateBounds("2026-12-01", -5, "2027-03-02").min).toBe("2026-12-01");
+  });
+});
+
+describe("formatInstant", () => {
+  it("writes a timestamp as the date and the time on the viewer's own clock", () => {
+    expect(formatInstant(new Date(2027, 0, 29, 10, 12).toISOString())).toBe("29 Jan 2027, 10:12");
+    expect(formatInstant(new Date(2027, 1, 6, 16, 40).toISOString())).toBe("6 Feb 2027, 16:40");
+  });
+
+  it("pads the hour and the minute, and counts midnight as 00:00", () => {
+    expect(formatInstant(new Date(2027, 2, 3, 9, 5).toISOString())).toBe("3 Mar 2027, 09:05");
+    expect(formatInstant(new Date(2027, 2, 3, 0, 0).toISOString())).toBe("3 Mar 2027, 00:00");
+  });
+
+  it("hands back what is not a timestamp", () => {
+    expect(formatInstant("soon")).toBe("soon");
+    expect(formatInstant("")).toBe("");
   });
 });
