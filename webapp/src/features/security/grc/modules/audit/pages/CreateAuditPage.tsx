@@ -247,7 +247,7 @@ function draftToRequest(d: DraftControl): AddControlRequest {
 }
 
 // ── CSV parsing ───────────────────────────────────────────────────────────────
-// Parsing/validation lives in utils/controlCsv.ts (unit tested); this only
+// Parsing/validation lives in utils/createAuditCsv.ts (unit tested); this only
 // turns each parsed row into an editable draft.
 // A blank due_date / population_due_date is left "" here and defaulted to the
 // audit period end by the import handler (which has that date in scope).
