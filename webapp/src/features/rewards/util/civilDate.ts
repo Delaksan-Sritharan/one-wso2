@@ -53,6 +53,16 @@ export function browserToday(now: Date = new Date()): string {
 }
 
 /**
+ * A timestamp from the backend ("2027-03-01T23:30:00Z") as the civil date the viewer's calendar shows at that
+ * moment, so a claim sent at 23:30 UTC reads as sent on the 2nd in Sri Lanka. Anything that is not a timestamp
+ * comes back as it was given. Pass the result to {@link formatDate} to write it on screen.
+ */
+export function instantDate(instant: string): string {
+  const moment = new Date(instant);
+  return Number.isNaN(moment.getTime()) ? instant : browserToday(moment);
+}
+
+/**
  * A civil date moved by whole days ("2026-12-31" and 1 is "2027-01-01"). It is worked out in UTC, so no timezone
  * or daylight-saving change can move it by an hour into the neighbouring day. Anything that is not a real date
  * comes back as it was given.

@@ -34,14 +34,18 @@ const deferred = (page: ReactNode) => (
  * mounts this only while the `rewards` preview flag is on.
  *
  * `claims/new` is a static segment, so it wins over `claims/:claimNo`. A claim
- * number opens My claims with that claim's details over the list.
+ * number opens that claim over My claims through the page's outlet: the list is
+ * one route, so it stays mounted (and keeps its filter and scroll) while claims
+ * open and close. The `:claimNo` route renders nothing until the claim drawer
+ * is plugged in there.
  */
 export const rewardsRoutes = (
   <Route path="rewards" element={<RewardsShell />}>
     <Route index element={<Navigate to="activities" replace />} />
     <Route path="activities" element={deferred(<ActivitiesPage />)} />
     <Route path="claims/new" element={deferred(<NewClaimPage />)} />
-    <Route path="claims" element={deferred(<MyClaimsPage />)} />
-    <Route path="claims/:claimNo" element={deferred(<MyClaimsPage />)} />
+    <Route path="claims" element={deferred(<MyClaimsPage />)}>
+      <Route path=":claimNo" element={null} />
+    </Route>
   </Route>
 );

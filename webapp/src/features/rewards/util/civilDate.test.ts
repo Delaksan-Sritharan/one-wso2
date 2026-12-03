@@ -15,7 +15,7 @@
 // under the License.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { addDays, browserToday, dateBounds, formatDate, yearOf } from "./civilDate";
+import { addDays, browserToday, dateBounds, formatDate, instantDate, yearOf } from "./civilDate";
 
 describe("formatDate", () => {
   it("writes a civil date as day, short month and year", () => {
@@ -86,6 +86,35 @@ describe("browserToday", () => {
   it("pads a single-digit month and day", () => {
     process.env.TZ = "UTC";
     expect(browserToday(new Date("2027-01-05T12:00:00Z"))).toBe("2027-01-05");
+  });
+});
+
+describe("instantDate", () => {
+  const originalTz = process.env.TZ;
+  afterEach(() => {
+    if (originalTz === undefined) delete process.env.TZ;
+    else process.env.TZ = originalTz;
+  });
+
+  // 23:30 UTC on 1 March is already the 2nd in Sri Lanka and still the 1st in New York.
+  it.each([
+    ["Asia/Colombo", "2027-03-02"],
+    ["America/New_York", "2027-03-01"],
+    ["UTC", "2027-03-01"],
+  ])("is the date on the viewer's wall at that moment in %s", (tz, expected) => {
+    process.env.TZ = tz;
+    expect(instantDate("2027-03-01T23:30:00Z")).toBe(expected);
+  });
+
+  it("reads a timestamp with an offset or fractional seconds", () => {
+    process.env.TZ = "UTC";
+    expect(instantDate("2027-03-01T12:00:00.123456Z")).toBe("2027-03-01");
+    expect(instantDate("2027-03-01T23:30:00-05:00")).toBe("2027-03-02");
+  });
+
+  it("hands back what is not a timestamp", () => {
+    expect(instantDate("")).toBe("");
+    expect(instantDate("soon")).toBe("soon");
   });
 });
 
