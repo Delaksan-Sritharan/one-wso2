@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import {
   Alert,
@@ -57,6 +57,7 @@ import {
   ISAC_COMPANY_CSV,
   PERSON_CSV,
   personKey,
+  readMode,
   readSearch,
   toCsv,
   writeSearch,
@@ -95,7 +96,8 @@ const rowKey = (tab: SearchTab, r: Row) => (tab === "companies" ? companyKey(r a
 function SearchScreen() {
   const [sp, setSp] = useSearchParams();
   const committed = readSearch(sp);
-  const [draft, setDraft] = useState<Draft>(() => committed ?? { tab: "companies", source: "isac", filters: defaultFilters() });
+  // Before a search, the URL still holds the tab and source picked.
+  const [draft, setDraft] = useState<Draft>(() => committed ?? { ...readMode(sp), filters: defaultFilters() });
   const { tab, source, filters } = draft;
   const results = useProspectSearch(committed);
   const facets = useProspectFacets();
@@ -107,8 +109,16 @@ function SearchScreen() {
     setDraft(next);
     setSp(writeSearch({ ...next, page }), { replace: true });
   };
+  const [prompt, setPrompt] = useState("");
+  const [ai, setAi] = useState<ProspectAiParse | null>(null);
+  const aiParse = useProspectAiParse();
+  // Bumped on every start-over, so an AI answer for the previous mode is dropped.
+  const aiTicket = useRef(0);
+
   // Switching tab or source starts over: the other rail filters on different things.
   const startOver = (next: Draft) => {
+    aiTicket.current += 1;
+    aiParse.reset();
     setDraft(next);
     setAi(null);
     setSp(new URLSearchParams({ ...(next.tab !== "companies" && { tab: next.tab }), ...(next.source !== "isac" && { source: next.source }) }), {
@@ -122,16 +132,15 @@ function SearchScreen() {
     if (canSearch) run(draft);
   };
 
-  const [prompt, setPrompt] = useState("");
-  const [ai, setAi] = useState<ProspectAiParse | null>(null);
-  const aiParse = useProspectAiParse();
   const askAi = () => {
     const text = prompt.trim();
     if (!text || aiParse.isPending) return;
+    const ticket = aiTicket.current;
     aiParse.mutate(
       { prompt: text, tab, source },
       {
         onSuccess: (r) => {
+          if (ticket !== aiTicket.current) return;
           setAi(r);
           run({ tab: r.tab, source: r.source, filters: filtersFromAi(r.tab, r.filters, defaultFilters()) });
         },
@@ -140,7 +149,6 @@ function SearchScreen() {
   };
   const reset = () => {
     setPrompt("");
-    aiParse.reset();
     startOver({ tab, source, filters: defaultFilters() });
   };
 

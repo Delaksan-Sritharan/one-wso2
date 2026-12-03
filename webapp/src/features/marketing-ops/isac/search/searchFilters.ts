@@ -302,9 +302,16 @@ export function writeSearch(s: SearchState, now = new Date()): URLSearchParams {
 }
 
 /** The search in the URL, or null when none has been run. Anything malformed falls back to the default. */
+/** The tab and source in the URL, whether or not a search has run. */
+export function readMode(params: URLSearchParams): { tab: SearchTab; source: SearchSource } {
+  return {
+    tab: params.get("tab") === "people" ? "people" : "companies",
+    source: params.get("source") === "apollo" ? "apollo" : "isac",
+  };
+}
+
 export function readSearch(params: URLSearchParams, now = new Date()): SearchState | null {
-  const tab: SearchTab = params.get("tab") === "people" ? "people" : "companies";
-  const source: SearchSource = params.get("source") === "apollo" ? "apollo" : "isac";
+  const { tab, source } = readMode(params);
   const raw = params.get("f");
   if (raw === null) return null;
   let parsed: unknown;
@@ -437,8 +444,11 @@ export function promoteBody(p: ProspectPerson) {
 export const EXPORT_CAP = 1000;
 export const EXPORT_PAGE = 100;
 
+// A text cell starting like a formula is prefixed with ' so a spreadsheet shows it as text.
+const FORMULA_START = /^[=+\-@\t\r]/;
 const csvCell = (v: unknown) => {
-  const s = v == null ? "" : String(v);
+  const raw = v == null ? "" : String(v);
+  const s = typeof v === "string" && FORMULA_START.test(raw) ? `'${raw}` : raw;
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 

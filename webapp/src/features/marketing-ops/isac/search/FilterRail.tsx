@@ -78,17 +78,20 @@ function Combo({
   options,
   onChange,
   helper,
+  freeSolo = true,
 }: {
   label: string;
   values: string[];
   options: string[];
   onChange: (v: string[]) => void;
   helper?: string;
+  /** False when ISAC matches the values exactly, so only the options listed work. */
+  freeSolo?: boolean;
 }) {
   return (
     <Autocomplete
       multiple
-      freeSolo
+      freeSolo={freeSolo}
       disableCloseOnSelect
       size="small"
       limitTags={3}
@@ -344,6 +347,7 @@ export default function FilterRail({
             label="Regions"
             values={f.personRegions}
             options={WSO2_REGIONS}
+            freeSolo={false}
             onChange={(personRegions) => {
               const personLocations = pruneCountries(regionMap, personRegions, f.personLocations);
               onChange({ personRegions, personLocations, personStates: pruneStates(subdivisions, personLocations, f.personStates) });

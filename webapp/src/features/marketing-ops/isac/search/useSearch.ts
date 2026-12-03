@@ -184,6 +184,7 @@ export function useApolloBulkAdd(onAdded: (key: string, id: number | null) => vo
   }, []);
 
   const start = async (rows: { key: string; row: Row }[], tab: SearchTab) => {
+    if (rows.length === 0) return;
     let ok = 0;
     let failed = 0;
     setRun({ done: 0, total: rows.length, ok, failed, running: true });

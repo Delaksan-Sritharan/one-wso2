@@ -27,6 +27,7 @@ import {
   monthBounds,
   peoplePayload,
   personKey,
+  readMode,
   readSearch,
   toCsv,
   writeSearch,
@@ -105,6 +106,11 @@ describe("the search in the URL", () => {
     expect(readSearch(qs, NOW)).toEqual({ ...state, filters: f({ titles: ["CTO"] }) });
   });
 
+  it("keeps the tab and source picked before any search", () => {
+    expect(readMode(new URLSearchParams("tab=people&source=apollo"))).toEqual({ tab: "people", source: "apollo" });
+    expect(readMode(new URLSearchParams("tab=evil"))).toEqual({ tab: "companies", source: "isac" });
+  });
+
   it("is null before a search, and ignores anything malformed", () => {
     expect(readSearch(new URLSearchParams("tab=people"), NOW)).toBeNull();
     const bad = readSearch(new URLSearchParams({ f: '{"name":5,"ranges":["1,10",2],"evil":"x"}', page: "-1" }), NOW);
@@ -140,6 +146,11 @@ describe("rows and export", () => {
 
   it("quotes CSV cells that need it", () => {
     expect(toCsv([{ a: 'Say "hi", ok', b: null }], ["a", "b"])).toBe('a,b\n"Say ""hi"", ok",');
+  });
+
+  it("keeps a formula-like text cell as text, and numbers as they are", () => {
+    expect(toCsv([{ a: '=HYPERLINK("http://x",A1)', b: -5 }], ["a", "b"])).toBe('a,b\n"\'=HYPERLINK(""http://x"",A1)",-5');
+    expect(toCsv([{ a: "@sum", b: "+1" }], ["a", "b"])).toBe("a,b\n'@sum,'+1");
   });
 
   it("estimates credits per row", () => {

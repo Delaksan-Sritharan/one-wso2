@@ -16,7 +16,7 @@
 
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import type { SearchState } from "./searchFilters";
@@ -145,6 +145,40 @@ describe("Advanced Search", () => {
     expect(m.ai.mutate).toHaveBeenCalledWith({ prompt: "CTOs in Germany", tab: "companies", source: "isac" }, expect.anything());
     expect(last()).toMatchObject({ tab: "people", source: "apollo", filters: expect.objectContaining({ titles: ["CTO"] }) });
     expect(screen.getByText("CTOs in Germany")).toBeInTheDocument();
+  });
+
+  it("reopens on the tab and source picked, before any search", () => {
+    open("?tab=people&source=apollo");
+    expect(last()).toBeNull();
+    expect(screen.getByRole("button", { name: "People" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Apollo (live)" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByLabelText("Search by name")).toBeInTheDocument();
+  });
+
+  it("drops an AI answer that arrives after the source changed", async () => {
+    let answer: ((r: unknown) => void) | undefined;
+    m.ai.mutate = vi.fn((_body, opts?: { onSuccess?: (r: unknown) => void }) => {
+      answer = opts?.onSuccess;
+    });
+    open();
+    await userEvent.type(screen.getByLabelText("Describe who you need"), "banks{Enter}");
+    await userEvent.click(screen.getByRole("button", { name: "Apollo (live)" }));
+    expect(m.ai.reset).toHaveBeenCalled();
+    act(() => answer?.({ tab: "companies", source: "isac", filters: { name: "Bank" }, explanation: "Banks" }));
+    expect(last()).toBeNull();
+    expect(screen.queryByText("Banks")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Search Apollo" })).toBeInTheDocument();
+  });
+
+  it("takes only the listed regions for people in ISAC", async () => {
+    open("?tab=people");
+    await userEvent.click(screen.getByRole("button", { name: "Region" }));
+    await userEvent.type(screen.getByRole("combobox", { name: "Regions" }), "EMEA{Enter}");
+    expect(screen.queryByRole("button", { name: "EMEA" })).not.toBeInTheDocument();
+    await userEvent.clear(screen.getByRole("combobox", { name: "Regions" }));
+    await userEvent.type(screen.getByRole("combobox", { name: "Regions" }), "APAC");
+    await userEvent.click(screen.getByRole("option", { name: "APAC" }));
+    expect(screen.getByRole("button", { name: "APAC" })).toBeInTheDocument();
   });
 
   it("starts over when the source changes, and reruns when a chip is removed", async () => {
