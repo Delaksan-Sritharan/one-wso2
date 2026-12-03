@@ -22,6 +22,7 @@ import { employee } from "../testing/fixtures";
 
 const authedGet = vi.fn();
 const env = vi.hoisted(() => ({
+  retryIdentity: vi.fn(),
   signedIn: true,
   configured: true,
   flag: true,
@@ -39,7 +40,7 @@ vi.mock("@asgardeo/react", () => ({ useAsgardeo: () => ({ isSignedIn: env.signed
 vi.mock("@hooks/useAccessToken", () => ({ useAccessToken: () => async () => "access-token" }));
 vi.mock("@hooks/useAsgardeoSub", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@hooks/useAsgardeoSub")>()),
-  useAsgardeoSub: () => ({ state: env.sub, retry: vi.fn() }),
+  useAsgardeoSub: () => ({ state: env.sub, retry: env.retryIdentity }),
 }));
 vi.mock("@config/previewFeatures", () => ({ isPreviewEnabled: () => env.flag }));
 vi.mock("@config/apiConfig", async (importOriginal) => ({
@@ -72,6 +73,7 @@ const SEARCH = "https://rewards.example/v1/employees";
 
 beforeEach(() => {
   authedGet.mockReset().mockResolvedValue(found);
+  env.retryIdentity.mockReset();
   env.signedIn = true;
   env.configured = true;
   env.flag = true;
@@ -173,6 +175,27 @@ describe("useEmployeeSearch", () => {
     expect(result.current.data).toEqual(kamal);
     finishSecond(kamala);
     await waitFor(() => expect(result.current.data).toEqual(kamala));
+  });
+
+  it("asks nothing before the identity is known, and shows loading meanwhile", async () => {
+    env.sub = { status: "loading" };
+    const { result } = renderHook(() => useEmployeeSearch("kamal"), { wrapper: providerFor(newClient()) });
+    await pause(400);
+    expect(authedGet).not.toHaveBeenCalled();
+    expect(result.current.isLoading).toBe(true);
+  });
+
+  it("shows a failed identity as its error, and refetch retries the identity", async () => {
+    env.sub = { status: "error", message: "Signed in, but the identity token has no `sub` claim." };
+    const { result } = renderHook(() => useEmployeeSearch("kamal"), { wrapper: providerFor(newClient()) });
+    await pause(400);
+    expect(authedGet).not.toHaveBeenCalled();
+    expect(result.current.isError).toBe(true);
+    expect(result.current.error?.message).toMatch(/no `sub` claim/);
+    await act(async () => {
+      await result.current.refetch();
+    });
+    expect(env.retryIdentity).toHaveBeenCalledTimes(1);
   });
 
   it("asks nothing while the preview flag is off", async () => {

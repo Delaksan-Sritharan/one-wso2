@@ -14,11 +14,12 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import type { RewardsCatalogActivity, RewardsCreateClaim } from "../api/rewardsTypes";
+import type { RewardsCatalog, RewardsCatalogActivity, RewardsCreateClaim } from "../api/rewardsTypes";
+import { claimableCategories, findActivity } from "./catalogView";
 import { dateBounds, formatDate, yearOf } from "./civilDate";
 import { messageForCode, type RewardsMessageValues } from "./rewardsError";
 
-/** What the New claim form holds. The three pickers steer the form; only `activityId` is sent. */
+/** What the New claim form holds. The three pickers steer the form; the request carries the picked activity's id. */
 export interface ClaimFormValues {
   categoryId: string;
   subcategoryId: string;
@@ -158,14 +159,14 @@ export function validateClaim(values: ClaimFormValues, context: ClaimFormContext
 }
 
 /**
- * The POST /claims body for a form that passed {@link validateClaim}. The activity decides what is sent: an event
- * name only for a hackathon and an organizer only for an activity that takes one, whatever was typed before the
- * activity changed. The note and the links are trimmed and blank link rows are left out.
+ * The POST /claims body for a form that passed {@link validateClaim}. The activity decides what is sent: its id,
+ * an event name only for a hackathon and an organizer only for an activity that takes one, whatever was typed
+ * before the activity changed. The note and the links are trimmed and blank link rows are left out.
  *
  * @param values - The form
  * @param uploadIds - The ids of the finished uploads, and only those
  * @param clientRequestId - The id made once per form; a retry sends the same one
- * @param activity - The picked activity
+ * @param activity - The picked activity, whose id is the one sent: the form's own `activityId` only picks it
  */
 export function toRequest(
   values: ClaimFormValues,
@@ -176,7 +177,7 @@ export function toRequest(
   const organizerEmail = values.organizerEmail?.trim();
   return {
     clientRequestId,
-    activityId: values.activityId,
+    activityId: activity.id,
     dateCompleted: values.dateCompleted,
     note: values.note.trim(),
     walletAddress: values.walletAddress,
@@ -185,4 +186,51 @@ export function toRequest(
     ...(activity.takesOrganizer && organizerEmail ? { organizerEmail } : {}),
     ...(takesEventName(activity) ? { eventName: values.eventName.trim() } : {}),
   };
+}
+
+/**
+ * What the form starts on: the activity of `?activity=` when the catalog has it and it can be claimed, else the
+ * first activity there is to claim (the first category's first sub-category's first), and nothing when there is
+ * none. An unknown id and an automatic activity (tenure) are ignored, as the address may be stale or typed.
+ *
+ * @param catalog - The whole catalog
+ * @param prefill - The `?activity=` of the address, or null when it has none
+ */
+export function initialClaimValues(catalog: RewardsCatalog, prefill: string | null): ClaimFormValues {
+  const found = prefill ? findActivity(catalog, prefill) : undefined;
+  const wanted = found && !found.activity.automatic ? found : undefined;
+  const category = wanted?.category ?? claimableCategories(catalog)[0];
+  const subcategory = wanted?.subcategory ?? category?.subcategories[0];
+  const activity = wanted?.activity ?? subcategory?.activities[0];
+  return {
+    categoryId: category?.id ?? "",
+    subcategoryId: subcategory?.id ?? "",
+    activityId: activity?.id ?? "",
+    dateCompleted: "",
+    note: "",
+    walletAddress: "",
+    links: [],
+    organizerEmail: null,
+    eventName: "",
+  };
+}
+
+/**
+ * The form field a backend error code belongs on, or undefined when it is about no one field (or about a field
+ * the picked activity's form does not show: `organizer_not_allowed` and `event_name_not_allowed` name an
+ * organizer or an event name the form never offered it). The codes of POST /claims' 400 rules, by their family:
+ * `date_*`, `note_*`, `evidence_*`, `organizer_*`, `event_name_*`, `invalid_link` and `too_many_*`.
+ *
+ * @param code - The `errorCode` of the refusal; undefined for a plain 400, which names its field in its message
+ */
+export function claimFieldOf(code: string | undefined): keyof ClaimFormErrors | undefined {
+  if (!code) return undefined;
+  if (code === "organizer_not_allowed" || code === "event_name_not_allowed") return undefined;
+  if (code.startsWith("date_")) return "dateCompleted";
+  if (code.startsWith("note_")) return "note";
+  if (code === "invalid_link" || code === "too_many_links") return "links";
+  if (code.startsWith("evidence_") || code === "too_many_files") return "evidence";
+  if (code.startsWith("organizer_")) return "organizerEmail";
+  if (code.startsWith("event_name_")) return "eventName";
+  return undefined;
 }

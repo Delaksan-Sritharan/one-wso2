@@ -17,6 +17,7 @@
 import { keepPreviousData, useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { authedGet } from "@api/http";
 import { rewardsServiceUrls } from "@config/apiConfig";
+import { foldIdentityError } from "@hooks/useAsgardeoSub";
 import { useDebouncedValue } from "@hooks/useDebouncedValue";
 import { rewardsRetry } from "../util/rewardsError";
 import { useRewardsBasis } from "./rewardsBasis";
@@ -33,17 +34,18 @@ const STALE_MS = 5 * 60_000;
  * It waits until typing has paused for 300 ms and until there are three characters, so a burst of typing is one
  * request and nothing shorter is ever sent. The answer is kept by the trimmed query. While a longer query loads
  * the people of the one before stay on show, so a list never flashes empty between terms. Cutting the query
- * short again drops them at once.
+ * short again drops them at once. A failed identity lookup shows as this query's error, as it does for the other
+ * Rewards queries.
  *
  * @param q - What is typed in the search box
  */
 export function useEmployeeSearch(q: string): UseQueryResult<readonly RewardsEmployee[], Error> {
-  const { getToken, ready, key } = useRewardsBasis();
+  const { getToken, ready, key, subState, retryIdentity } = useRewardsBasis();
   const typed = q.trim();
   const settled = useDebouncedValue(typed, DEBOUNCE_MS);
   const long = typed.length >= EMPLOYEE_SEARCH_MIN_LENGTH && settled.length >= EMPLOYEE_SEARCH_MIN_LENGTH;
   const term = long ? settled : "";
-  return useQuery<readonly RewardsEmployee[], Error>({
+  const query = useQuery<readonly RewardsEmployee[], Error>({
     queryKey: key("employees", term),
     queryFn: async () =>
       authedGet<RewardsEmployee[]>(`${rewardsServiceUrls.employees}?q=${encodeURIComponent(term)}`, await getToken()),
@@ -52,4 +54,5 @@ export function useEmployeeSearch(q: string): UseQueryResult<readonly RewardsEmp
     staleTime: STALE_MS,
     retry: rewardsRetry,
   });
+  return foldIdentityError(query, subState, retryIdentity);
 }

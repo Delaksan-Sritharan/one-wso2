@@ -54,11 +54,11 @@ function file(name: string, type: string, size = 1_024): File {
 const pdf = (name = "certificate.pdf", size?: number) => file(name, "application/pdf", size);
 
 /** What the New claim page does with the hook: it owns it, hands it to the field and reads the three counts. */
-function Harness({ error }: { error?: string }) {
+function Harness({ error, disabled }: { error?: string; disabled?: boolean }) {
   const uploads = useEvidenceUpload();
   return (
     <>
-      <EvidenceField uploads={uploads} error={error} />
+      <EvidenceField uploads={uploads} error={error} disabled={disabled} />
       <output data-testid="done">{JSON.stringify(uploads.doneIds)}</output>
       <output data-testid="counts">{`${uploads.pending}/${uploads.failed}`}</output>
     </>
@@ -365,5 +365,44 @@ describe("EvidenceField", () => {
     await user().upload(picker(), pdf("<img src=x onerror=alert(1)>.pdf"));
     expect(await screen.findByText("<img src=x onerror=alert(1)>.pdf")).toBeInTheDocument();
     expect(document.querySelector("img")).toBeNull();
+  });
+
+  describe("while disabled, as the claim is being sent", () => {
+    /** The field with files in it: one that finished and one that failed, so Remove and Retry both show. */
+    async function withFiles(disabled: boolean) {
+      http.authedPostForm
+        .mockReset()
+        .mockResolvedValueOnce(evidenceUpload({ id: "id-a" }))
+        .mockRejectedValueOnce(storeDown());
+      const view = render(<Harness disabled={false} />);
+      await user().upload(picker(), [pdf("a.pdf"), pdf("broken.pdf")]);
+      await waitFor(() => expect(counts()).toBe("0/1"));
+      view.rerender(<Harness disabled={disabled} />);
+      return view;
+    }
+
+    it("disables Browse, the file chooser, and Remove and Retry on every row", async () => {
+      await withFiles(true);
+      expect(screen.getByRole("button", { name: "Browse for files" })).toBeDisabled();
+      expect(picker()).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Remove a.pdf" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Remove broken.pdf" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Retry broken.pdf" })).toBeDisabled();
+    });
+
+    it("takes no files dropped on the zone", async () => {
+      render(<Harness disabled />);
+      const zone = screen.getByText(/Drop files here or/).closest("div") as HTMLElement;
+      fireEvent.drop(zone, { dataTransfer: { files: [pdf("dropped.pdf")] } });
+      expect(http.authedPostForm).not.toHaveBeenCalled();
+      expect(screen.queryByText("dropped.pdf")).not.toBeInTheDocument();
+    });
+
+    it("is not disabled unless told to be", async () => {
+      await withFiles(false);
+      expect(screen.getByRole("button", { name: "Browse for files" })).toBeEnabled();
+      expect(screen.getByRole("button", { name: "Remove a.pdf" })).toBeEnabled();
+      expect(screen.getByRole("button", { name: "Retry broken.pdf" })).toBeEnabled();
+    });
   });
 });

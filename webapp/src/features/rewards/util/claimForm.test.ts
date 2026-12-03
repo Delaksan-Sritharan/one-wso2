@@ -15,8 +15,16 @@
 // under the License.
 
 import { describe, expect, it } from "vitest";
-import { activity, employee, hackathonActivity, wallet } from "../testing/fixtures";
-import { isValidHttpsLink, toRequest, validateClaim, type ClaimFormContext, type ClaimFormValues } from "./claimForm";
+import { activity, catalog, employee, fullCatalog, hackathonActivity, wallet } from "../testing/fixtures";
+import {
+  claimFieldOf,
+  initialClaimValues,
+  isValidHttpsLink,
+  toRequest,
+  validateClaim,
+  type ClaimFormContext,
+  type ClaimFormValues,
+} from "./claimForm";
 
 const REQUEST_ID = "6f1c0e5e-6a1d-4b0e-9a8e-0f6c2a3d9b11";
 
@@ -327,6 +335,11 @@ describe("toRequest", () => {
     });
   });
 
+  it("sends the id of the activity it was given, whatever the form's own activity id says", () => {
+    const body = toRequest(values({ activityId: "external-certification" }), ids, REQUEST_ID, hackathonActivity());
+    expect(body.activityId).toBe("hackathon-win");
+  });
+
   it("leaves out the pickers that only steer the form", () => {
     const body = toRequest(values(), ids, REQUEST_ID, activity());
     expect(body).not.toHaveProperty("categoryId");
@@ -375,5 +388,100 @@ describe("toRequest", () => {
     const copy = structuredClone(form);
     toRequest(form, ids, REQUEST_ID, activity());
     expect(form).toEqual(copy);
+  });
+});
+
+describe("claimFieldOf", () => {
+  it.each([
+    ["date_before_launch", "dateCompleted"],
+    ["date_in_future", "dateCompleted"],
+    ["date_outside_window", "dateCompleted"],
+    ["note_required", "note"],
+    ["note_too_long", "note"],
+    ["invalid_link", "links"],
+    ["too_many_links", "links"],
+    ["organizer_not_found", "organizerEmail"],
+    ["organizer_is_self", "organizerEmail"],
+    ["evidence_required", "evidence"],
+    ["evidence_not_usable", "evidence"],
+    ["too_many_files", "evidence"],
+    ["event_name_required", "eventName"],
+    ["event_name_too_long", "eventName"],
+  ])("puts %s on the %s field", (code, field) => {
+    expect(claimFieldOf(code)).toBe(field);
+  });
+
+  it.each([
+    // The field these two name is not on the form for the picked activity, so there is nothing to mark.
+    "organizer_not_allowed",
+    "event_name_not_allowed",
+    // Not about one field.
+    "limit_reached",
+    "event_already_claimed",
+    "wallet_not_owned",
+    "no_wallet",
+    "not_active_employee",
+    "hr_unavailable",
+    "activity_inactive",
+    "activity_not_claimable",
+    "some_future_code",
+  ])("puts %s on no field", (code) => {
+    expect(claimFieldOf(code)).toBeUndefined();
+  });
+
+  it("puts a plain 400, which has no code, on no field", () => {
+    expect(claimFieldOf(undefined)).toBeUndefined();
+  });
+});
+
+describe("initialClaimValues", () => {
+  const blank = { dateCompleted: "", note: "", walletAddress: "", links: [], organizerEmail: null, eventName: "" };
+
+  it("starts on the first activity there is to claim, with everything else blank", () => {
+    expect(initialClaimValues(fullCatalog(), null)).toEqual({
+      ...blank,
+      categoryId: "house",
+      subcategoryId: "house-roles",
+      activityId: "house-role",
+    });
+  });
+
+  it("starts on the activity the address names, with the category and sub-category it sits in", () => {
+    expect(initialClaimValues(fullCatalog(), "hackathon-win")).toEqual({
+      ...blank,
+      categoryId: "learning",
+      subcategoryId: "hackathons",
+      activityId: "hackathon-win",
+    });
+  });
+
+  it.each([
+    ["one the shelf does not have", "no-such-activity"],
+    ["an automatic one, which nobody claims", "tenure-anniversary"],
+    ["an empty one", ""],
+    ["none", null],
+  ])("starts on the first activity for %s", (_what, prefill) => {
+    expect(initialClaimValues(fullCatalog(), prefill)).toMatchObject({
+      categoryId: "house",
+      subcategoryId: "house-roles",
+      activityId: "house-role",
+    });
+  });
+
+  it("skips an automatic category in front of the claimable ones", () => {
+    const shelf = catalog();
+    const [learning, tenure] = shelf.categories;
+    const first = initialClaimValues({ ...shelf, categories: [tenure, learning] }, null);
+    expect(first.categoryId).toBe("learning");
+  });
+
+  it("starts on nothing when there is nothing to claim", () => {
+    const onlyTenure = catalog().categories.filter((c) => c.id === "tenure");
+    expect(initialClaimValues(catalog({ categories: onlyTenure }), null)).toEqual({
+      ...blank,
+      categoryId: "",
+      subcategoryId: "",
+      activityId: "",
+    });
   });
 });

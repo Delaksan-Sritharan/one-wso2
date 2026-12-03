@@ -17,6 +17,7 @@
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { authedGet } from "@api/http";
 import { rewardsServiceUrls } from "@config/apiConfig";
+import { foldIdentityError } from "@hooks/useAsgardeoSub";
 import { rewardsRetry } from "../util/rewardsError";
 import { useRewardsBasis } from "./rewardsBasis";
 import type { RewardsLimit } from "./rewardsTypes";
@@ -34,9 +35,9 @@ const LAST_YEAR = 2100;
  * @param year - The calendar year of the date completed
  */
 export function useLimits(year: number): UseQueryResult<readonly RewardsLimit[], Error> {
-  const { getToken, ready, key } = useRewardsBasis();
+  const { getToken, ready, key, subState, retryIdentity } = useRewardsBasis();
   const inRange = Number.isInteger(year) && year >= FIRST_YEAR && year <= LAST_YEAR;
-  return useQuery<readonly RewardsLimit[], Error>({
+  const query = useQuery<readonly RewardsLimit[], Error>({
     queryKey: key("limits", year),
     queryFn: async () => authedGet<RewardsLimit[]>(`${rewardsServiceUrls.limits}?year=${year}`, await getToken()),
     enabled: ready && inRange,
@@ -44,4 +45,5 @@ export function useLimits(year: number): UseQueryResult<readonly RewardsLimit[],
     refetchOnMount: "always",
     retry: rewardsRetry,
   });
+  return foldIdentityError(query, subState, retryIdentity);
 }

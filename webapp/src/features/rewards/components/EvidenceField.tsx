@@ -37,12 +37,13 @@ function sizeLabel(bytes: number): string {
 
 interface FileRowProps {
   readonly item: UploadItem;
+  readonly disabled: boolean;
   readonly onRemove: () => void;
   readonly onRetry: () => void;
 }
 
 /** One file: its name and size, how its upload stands, and Remove (and Retry when it failed). */
-function FileRow({ item, onRemove, onRetry }: FileRowProps): JSX.Element {
+function FileRow({ item, disabled, onRemove, onRetry }: FileRowProps): JSX.Element {
   const failed = item.status === "failed";
   return (
     <Box
@@ -77,7 +78,7 @@ function FileRow({ item, onRemove, onRetry }: FileRowProps): JSX.Element {
           Uploaded
         </Typography>
       ) : null}
-      <IconButton size="small" aria-label={`Remove ${item.name}`} onClick={onRemove}>
+      <IconButton size="small" aria-label={`Remove ${item.name}`} disabled={disabled} onClick={onRemove}>
         <XIcon size={16} aria-hidden="true" />
       </IconButton>
       {item.status === "uploading" ? (
@@ -88,7 +89,7 @@ function FileRow({ item, onRemove, onRetry }: FileRowProps): JSX.Element {
           <Typography role="alert" variant="caption" color="error">
             {item.error}
           </Typography>
-          <Button size="small" aria-label={`Retry ${item.name}`} onClick={onRetry}>
+          <Button size="small" aria-label={`Retry ${item.name}`} disabled={disabled} onClick={onRetry}>
             Retry
           </Button>
         </Box>
@@ -102,6 +103,8 @@ interface EvidenceFieldProps {
   readonly uploads: EvidenceUploads;
   /** The form's message about the evidence, such as "Add at least one file or link." */
   readonly error?: ReactNode;
+  /** True while the claim is being sent: nothing can be added, removed or retried, so what is sent is what is shown. */
+  readonly disabled?: boolean;
 }
 
 /**
@@ -109,7 +112,7 @@ interface EvidenceFieldProps {
  * when it failed and Remove. A file that cannot be taken (wrong kind, over 5 MB, a fourth) is named with the
  * reason and nothing is sent for it.
  */
-export default function EvidenceField({ uploads, error }: EvidenceFieldProps): JSX.Element {
+export default function EvidenceField({ uploads, error, disabled = false }: EvidenceFieldProps): JSX.Element {
   const input = useRef<HTMLInputElement>(null);
   const hintId = useId();
   const [over, setOver] = useState(false);
@@ -126,7 +129,7 @@ export default function EvidenceField({ uploads, error }: EvidenceFieldProps): J
   const drop = (e: DragEvent<HTMLElement>) => {
     e.preventDefault();
     setOver(false);
-    take(e.dataTransfer.files);
+    if (!disabled) take(e.dataTransfer.files);
   };
 
   return (
@@ -159,6 +162,7 @@ export default function EvidenceField({ uploads, error }: EvidenceFieldProps): J
             variant="text"
             aria-label="Browse for files"
             aria-describedby={hintId}
+            disabled={disabled}
             onClick={() => input.current?.click()}
             sx={{ minWidth: 0, p: 0, verticalAlign: "baseline", textDecoration: "underline", fontWeight: 600 }}
           >
@@ -175,6 +179,7 @@ export default function EvidenceField({ uploads, error }: EvidenceFieldProps): J
           accept={EVIDENCE_ACCEPT}
           hidden
           aria-label="Choose evidence files"
+          disabled={disabled}
           onChange={pick}
         />
       </Box>
@@ -197,6 +202,7 @@ export default function EvidenceField({ uploads, error }: EvidenceFieldProps): J
             <FileRow
               key={item.localId}
               item={item}
+              disabled={disabled}
               onRemove={() => uploads.remove(item.localId)}
               onRetry={() => uploads.retry(item.localId)}
             />
