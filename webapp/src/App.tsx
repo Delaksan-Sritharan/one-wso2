@@ -1380,8 +1380,10 @@ export default function App() {
               Finance path prefixes, same reason Due Diligence's own routes
               do above: a screen reachable from two different rails can't
               itself live under either one's own prefix. BankingAdminRoute
-              is the "any admin at all" gate; BankingAdminTabRoute is the
-              finer per-tab split (Change Requests is People-Ops-only). */}
+              is the "holds one of this section's roles" gate;
+              BankingAdminTabRoute is the finer per-tab split (Change Requests
+              is People-Ops-only, and a read-only report viewer gets Report
+              alone). */}
           <Route
             path="banking/admin"
             element={
@@ -1394,15 +1396,23 @@ export default function App() {
             <Route
               path="change-requests"
               element={
-                <BankingAdminTabRoute gateId="people-ops-admin">
+                <BankingAdminTabRoute segment="change-requests">
                   <ChangeRequestsTab />
                 </BankingAdminTabRoute>
               }
             />
+            {/* Report is the one tab a read-only report viewer may open; both
+                admins still reach it too. Each route passes only its own
+                `segment` and BankingAdminTabRoute looks the gate up in
+                BANKING_ADMIN_TABS, the same table the tab bar reads — one
+                source of truth on purpose. When the gate was named here as
+                well the two could disagree, and a tab the bar offered but its
+                own route refused sent the index redirect into a loop that
+                never settled. */}
             <Route
               path="report"
               element={
-                <BankingAdminTabRoute gateId="either-admin">
+                <BankingAdminTabRoute segment="report">
                   <ReportTab />
                 </BankingAdminTabRoute>
               }
@@ -1410,7 +1420,7 @@ export default function App() {
             <Route
               path="employee-operations"
               element={
-                <BankingAdminTabRoute gateId="either-admin">
+                <BankingAdminTabRoute segment="employee-operations">
                   <EmployeeOperationsTab />
                 </BankingAdminTabRoute>
               }
@@ -1418,7 +1428,7 @@ export default function App() {
             <Route
               path="admin"
               element={
-                <BankingAdminTabRoute gateId="either-admin">
+                <BankingAdminTabRoute segment="admin">
                   <AdminTab />
                 </BankingAdminTabRoute>
               }
