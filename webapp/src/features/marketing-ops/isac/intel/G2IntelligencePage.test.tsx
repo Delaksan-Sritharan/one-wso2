@@ -24,6 +24,8 @@ import IsacG2IntelligencePage from "./G2IntelligencePage";
 const m = vi.hoisted(() => ({
   alertArgs: [] as [number, string][],
   analyticsArgs: [] as string[],
+  alertsStale: false,
+  trendsStale: false,
 }));
 vi.mock("../components/IsacShell", () => ({ default: ({ children }: { children: ReactNode }) => <>{children}</> }));
 // jsdom can't measure a container, so charts get a fixed size.
@@ -54,7 +56,7 @@ const ALERTS = {
 vi.mock("./useIntel", () => ({
   useCompetitiveAlerts: (days: number, product: string) => {
     m.alertArgs.push([days, product]);
-    return { data: ALERTS, isPending: false, isError: false, isPlaceholderData: false };
+    return { data: ALERTS, isPending: false, isError: false, isPlaceholderData: m.alertsStale };
   },
   useCompetitiveTrends: () => ({
     data: {
@@ -64,6 +66,7 @@ vi.mock("./useIntel", () => ({
       competitor_vs_wso2: { both_viewing: 223, competitor_only: 2919, total: 3142 },
     },
     isError: false,
+    isPlaceholderData: m.trendsStale,
   }),
   useG2SignalAnalytics: (product: string) => {
     m.analyticsArgs.push(product);
@@ -102,6 +105,8 @@ const open = (qs = "") =>
   );
 
 beforeEach(() => {
+  m.alertsStale = false;
+  m.trendsStale = false;
   m.alertArgs = [];
   m.analyticsArgs = [];
 });
@@ -159,5 +164,20 @@ describe("G2 Intelligence", () => {
       },
       { timeout: 4000 },
     );
+  });
+
+  it("won't draft an email from the previous window's alerts while the new ones load", () => {
+    m.alertsStale = true;
+    open();
+    const churn = screen.getByRole("heading", { name: "Customer churn risk (2)" }).closest(".MuiPaper-root") as HTMLElement;
+    const draft = within(churn).getByRole("button", { name: "Draft alert email" });
+    expect(draft).toHaveAttribute("aria-disabled", "true");
+    expect(draft).not.toHaveAttribute("href");
+  });
+
+  it("dims the view while the trends are still the previous window's", () => {
+    m.trendsStale = true;
+    open();
+    expect(screen.getByText("Last 30 days").closest(".MuiStack-root")).toHaveStyle({ opacity: "0.6" });
   });
 });

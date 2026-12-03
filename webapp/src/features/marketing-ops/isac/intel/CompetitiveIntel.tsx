@@ -99,7 +99,7 @@ export default function CompetitiveIntel({ days, product }: { days: number; prod
   const pageUrl = `${window.location.origin}${window.location.pathname}`;
 
   return (
-    <Stack spacing={2} sx={{ opacity: alerts.isPlaceholderData ? 0.6 : 1 }}>
+    <Stack spacing={2} sx={{ opacity: alerts.isPlaceholderData || trends.isPlaceholderData ? 0.6 : 1 }}>
       <Paper variant="outlined" sx={{ p: 1.5, display: "flex", flexWrap: "wrap", gap: 3, alignItems: "baseline" }}>
         <Typography variant="caption" color="text.secondary">
           Last {days} days
@@ -131,10 +131,16 @@ export default function CompetitiveIntel({ days, product }: { days: number; prod
                     size="small"
                     startIcon={<Mail size={14} />}
                     component="a"
-                    href={(() => {
-                      const e = alertEmail(group, days, g.category, pageUrl);
-                      return gmailDraftUrl(e.subject, e.body);
-                    })()}
+                    // While the previous window's alerts are still shown, a draft would mislabel them.
+                    disabled={alerts.isPlaceholderData}
+                    href={
+                      alerts.isPlaceholderData
+                        ? undefined
+                        : (() => {
+                            const e = alertEmail(group, days, g.category, pageUrl);
+                            return gmailDraftUrl(e.subject, e.body);
+                          })()
+                    }
                     target="_blank"
                     rel="noopener noreferrer"
                   >

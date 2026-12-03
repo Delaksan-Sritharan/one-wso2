@@ -159,7 +159,10 @@ const EMAIL: Record<AlertCategory, { tag: string; noun: string; intro: string; t
   },
 };
 
-/** The subject and body ISAC drafts for a group of alerts, riskiest first. */
+// The whole draft travels in Gmail's compose URL, which fails when too long.
+export const MAX_EMAIL_ALERTS = 15;
+
+/** The subject and body ISAC drafts for a group of alerts, riskiest first, listing at most MAX_EMAIL_ALERTS. */
 export function alertEmail(alerts: CompetitiveAlert[], days: number, category: AlertCategory, pageUrl: string) {
   const cfg = EMAIL[category];
   const plural = alerts.length > 1;
@@ -173,7 +176,8 @@ export function alertEmail(alerts: CompetitiveAlert[], days: number, category: A
     "Here are the details:",
     "",
   ];
-  byRisk(alerts).forEach(({ alert: c, risk }, i) => {
+  const ranked = byRisk(alerts);
+  ranked.slice(0, MAX_EMAIL_ALERTS).forEach(({ alert: c, risk }, i) => {
     const views = c.compare_views + c.competitor_views;
     lines.push(`${i + 1}. ${c.company}${c.domain ? ` (${c.domain})` : ""}`);
     lines.push(`   Risk level: ${risk.level.toUpperCase()} | Product: ${shortProduct(c.product)} | Buying stage: ${c.stage || "N/A"}`);
@@ -184,6 +188,9 @@ export function alertEmail(alerts: CompetitiveAlert[], days: number, category: A
     }
     lines.push("");
   });
+  if (ranked.length > MAX_EMAIL_ALERTS) {
+    lines.push(`...and ${ranked.length - MAX_EMAIL_ALERTS} more, listed on the dashboard: ${pageUrl}`, "");
+  }
   lines.push("What we'd suggest:", ...cfg.actions.map((a) => `- ${a}`), "");
   lines.push("Let us know if you need any competitive battlecards, talking points, or additional context for these conversations.", "");
   lines.push("Best,", "WSO2 Marketing Intelligence", "", "---", "Source: G2 Buyer Intent Signals via ISAC", `Full dashboard: ${pageUrl}`);

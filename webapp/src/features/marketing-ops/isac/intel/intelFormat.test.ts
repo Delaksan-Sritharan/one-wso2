@@ -15,7 +15,7 @@
 // under the License.
 
 import { describe, expect, it } from "vitest";
-import { alertEmail, assessRisk, byRisk, competitorsFor, gmailDraftUrl, monthLabel, relativeDate } from "./intelFormat";
+import { MAX_EMAIL_ALERTS, alertEmail, assessRisk, byRisk, competitorsFor, gmailDraftUrl, monthLabel, relativeDate } from "./intelFormat";
 import type { CompetitiveAlert } from "./intelTypes";
 
 const NOW = Date.parse("2026-12-03T12:00:00Z");
@@ -73,6 +73,21 @@ describe("alert email", () => {
     expect(e.body).toContain("2 of your existing WSO2 customers have been actively evaluating competitor products on G2 in the last 30 days.");
     expect(e.body.indexOf("1. Loud")).toBeLessThan(e.body.indexOf("2. Quiet"));
     expect(e.body).toContain("Full dashboard: https://one.example/marketing-ops/isac/g2-intelligence");
+  });
+
+  it("lists at most the riskiest few, says how many more, and keeps the Gmail link short", () => {
+    const many = [
+      ...Array.from({ length: 39 }, (_, i) => alert({ company: `Co ${i}`, domain: `co${i}.example.com`, competitor_views: i })),
+      alert({ company: "Top", stage: "decision", competitor_views: 9, signals: 4 }),
+    ];
+    const e = alertEmail(many, 30, "churn", "https://one.example/g2");
+    expect(e.subject).toContain("40 WSO2 Churn Risks");
+    expect(e.body).toContain("40 of your existing WSO2 customers");
+    expect(e.body).toContain(`${MAX_EMAIL_ALERTS}. Co`);
+    expect(e.body).not.toContain(`${MAX_EMAIL_ALERTS + 1}. Co`);
+    expect(e.body).toContain(`...and ${40 - MAX_EMAIL_ALERTS} more, listed on the dashboard: https://one.example/g2`);
+    expect(e.body).toContain("1. Top");
+    expect(gmailDraftUrl(e.subject, e.body).length).toBeLessThan(8000);
   });
 
   it("only opens a Gmail compose window, with the draft encoded", () => {
