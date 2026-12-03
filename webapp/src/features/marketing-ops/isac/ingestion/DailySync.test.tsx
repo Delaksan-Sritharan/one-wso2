@@ -17,6 +17,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { HttpError } from "@api/http";
 import type { SyncCycle } from "./ingestionTypes";
 import DailySync from "./DailySync";
 
@@ -24,7 +25,8 @@ const m = vi.hoisted(() => {
   const mutation = () => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false, error: null as unknown });
   return {
     cycles: { full: null, lead: null } as Record<string, unknown>,
-    schedule: { enabled: true, hour: 5, minute: 0, timezone: "Asia/Kolkata", next_run: null },
+    schedule: { enabled: true, hour: 5, minute: 0, timezone: "Asia/Kolkata", next_run: null } as unknown,
+    scheduleQuery: null as Record<string, unknown> | null,
     startFull: mutation(),
     startLead: mutation(),
     save: mutation(),
@@ -33,7 +35,7 @@ const m = vi.hoisted(() => {
 });
 vi.mock("./useIngestion", () => ({
   useSyncCycle: (kind: string) => ({ data: m.cycles[kind], isPending: false, isError: false, isFetching: false, refetch: vi.fn() }),
-  useSyncSchedule: () => ({ data: m.schedule }),
+  useSyncSchedule: () => m.scheduleQuery ?? { data: m.schedule },
   useStartCycle: (kind: string) => (kind === "full" ? m.startFull : m.startLead),
   useSaveSyncSchedule: () => m.save,
   useResetSync: () => m.reset,
@@ -63,6 +65,7 @@ function cycle(over: Partial<SyncCycle> = {}): SyncCycle {
 
 beforeEach(() => {
   m.cycles = { full: cycle(), lead: null };
+  m.scheduleQuery = null;
   for (const mut of [m.startFull, m.startLead, m.save, m.reset]) {
     mut.mutate = vi.fn();
     mut.error = null;
@@ -128,6 +131,22 @@ describe("DailySync", () => {
     render(<DailySync isAdmin />);
     expect(screen.getByText(/No scheduled sync has run yet/)).toBeInTheDocument();
     expect(screen.getByText("No lead sync has run yet.")).toBeInTheDocument();
+  });
+
+  it("says when the schedule can't be loaded, offers Retry, and keeps Run full sync", async () => {
+    const refetch = vi.fn();
+    m.scheduleQuery = {
+      data: undefined,
+      isError: true,
+      isFetching: false,
+      error: new HttpError("/sync/schedule", 500, JSON.stringify({ detail: "Database unavailable" })),
+      refetch,
+    };
+    render(<DailySync isAdmin />);
+    expect(screen.getByText("Couldn't load the daily schedule. Database unavailable")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(refetch).toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Run full sync now" })).toBeEnabled();
   });
 
   it("saves an edited schedule as hour and minute", async () => {

@@ -122,6 +122,16 @@ function ScheduleBar({ isAdmin, cycleRunning }: { isAdmin: boolean; cycleRunning
             </span>
           </Tooltip>
         )}
+        {!s && schedule.isError && (
+          <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }} useFlexGap>
+            <Typography variant="body2" color="error.main">
+              Couldn't load the daily schedule. {isacErrorMessage(schedule.error)}
+            </Typography>
+            <Button size="small" onClick={() => void schedule.refetch()} disabled={schedule.isFetching}>
+              {schedule.isFetching ? "Retrying…" : "Retry"}
+            </Button>
+          </Stack>
+        )}
         {s && (
           <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }} useFlexGap>
             <Clock size={16} aria-hidden />
