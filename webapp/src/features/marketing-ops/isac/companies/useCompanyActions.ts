@@ -154,7 +154,8 @@ export function useRevealEstimate() {
   });
 }
 
-export function useRevealContacts(companyId: number) {
+/** Contacts can span companies (Ask AI's discovered people); each one's list is refreshed. */
+export function useRevealContacts(companyId: number | number[]) {
   const { getAccessToken } = useBase();
   const qc = useQueryClient();
   return useMutation({
@@ -163,7 +164,9 @@ export function useRevealContacts(companyId: number) {
         await authedPost<IsacRevealResult>(urls.contactRevealBulk, await getAccessToken(), { contact_ids: contactIds }),
         "reveal result",
       ),
-    onSettled: () => void qc.invalidateQueries({ queryKey: [...ROOT, "contacts", companyId] }),
+    onSettled: () => {
+      for (const id of Array.isArray(companyId) ? companyId : [companyId]) void qc.invalidateQueries({ queryKey: [...ROOT, "contacts", id] });
+    },
   });
 }
 

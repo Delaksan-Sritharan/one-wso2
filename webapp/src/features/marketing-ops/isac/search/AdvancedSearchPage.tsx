@@ -257,7 +257,7 @@ function SearchScreen() {
     if (!committed) return;
     setExporting(true);
     try {
-      const all = await fetchAll(committed, () => undefined);
+      const all = await fetchAll(committed, (n) => setProgress(`Fetching… ${n.toLocaleString()} so far`));
       const csv =
         committed.tab === "companies"
           ? toCsv(all as ProspectCompany[], committed.source === "isac" ? ISAC_COMPANY_CSV : COMPANY_CSV)
@@ -268,6 +268,7 @@ function SearchScreen() {
       setMsg(`CSV export failed. ${isacErrorMessage(e)}`);
     } finally {
       setExporting(false);
+      setProgress(null);
     }
   };
   const saveApolloList = async (name: string) => {
@@ -431,6 +432,7 @@ function SearchScreen() {
             <ResultsExport
               companies={shown.tab === "companies"}
               busy={exporting || listSaving}
+              progress={exporting ? progress : null}
               onCsv={() => void exportCsv()}
               onApolloList={() => setListOpen(true)}
             />
@@ -587,11 +589,14 @@ function SearchScreen() {
 function ResultsExport({
   companies,
   busy,
+  progress,
   onCsv,
   onApolloList,
 }: {
   companies: boolean;
   busy: boolean;
+  /** How far a running export has got, e.g. "Fetching… 300 so far". */
+  progress: string | null;
   onCsv: () => void;
   onApolloList: () => void;
 }) {
@@ -611,7 +616,7 @@ function ResultsExport({
         onClick={(e) => setAnchor(e.currentTarget)}
         aria-haspopup="menu"
       >
-        {busy ? "Exporting…" : "Export"}
+        <span role="status">{busy ? (progress ?? "Exporting…") : "Export"}</span>
       </Button>
       <Menu anchorEl={anchor} open={anchor !== null} onClose={() => setAnchor(null)}>
         <MenuItem onClick={pick(onCsv)}>

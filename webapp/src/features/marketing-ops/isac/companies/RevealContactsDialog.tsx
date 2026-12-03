@@ -36,7 +36,7 @@ import {
 } from "@wso2/oxygen-ui";
 import { SOURCE_LABEL } from "../leads/historyEvents";
 import { isacErrorMessage } from "../lib/isacError";
-import type { IsacRevealEstimate } from "./companyTypes";
+import type { IsacRevealEstimate, IsacRevealResult } from "./companyTypes";
 import { useRevealContacts, useRevealEstimate } from "./useCompanyActions";
 
 type ChipColor = "success" | "warning" | "error" | "default";
@@ -72,13 +72,16 @@ export default function RevealContactsDialog({
   companyId,
   contactIds,
   onEstimate,
+  onRevealed,
   onClose,
 }: {
   open: boolean;
-  companyId: number;
+  /** The contacts' company, or companies when they span several. */
+  companyId: number | number[];
   contactIds: number[];
   /** Lets the panel adopt ISAC's per-run cap. */
   onEstimate: (estimate: IsacRevealEstimate) => void;
+  onRevealed?: (result: IsacRevealResult) => void;
   onClose: (revealed: boolean) => void;
 }) {
   const estimate = useRevealEstimate();
@@ -196,7 +199,11 @@ export default function RevealContactsDialog({
             <Button
               variant="contained"
               disabled={!est || ready.length === 0 || reveal.isPending}
-              onClick={() => reveal.mutate(ready.map((i) => i.contact_id))}
+              onClick={() => {
+                const ids = ready.map((i) => i.contact_id);
+                if (onRevealed) reveal.mutate(ids, { onSuccess: onRevealed });
+                else reveal.mutate(ids);
+              }}
             >
               {reveal.isPending
                 ? "Revealing…"

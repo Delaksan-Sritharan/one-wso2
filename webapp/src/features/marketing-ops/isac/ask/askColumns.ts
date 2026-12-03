@@ -27,6 +27,8 @@ export interface Column {
   label: string;
   type: CellType;
   get: (it: Item) => unknown;
+  /** The field behind the column, when there is one: lets an enriched table mark what enrichment filled. */
+  key?: string;
 }
 
 export interface LinkValue {
@@ -155,9 +157,18 @@ function inferColumns(items: Item[]): Column[] {
 /** Columns to show: the backend's hint, else the kind's defaults, else inferred from the rows. */
 export function columnsFor(block: RowsBlock): Column[] {
   if (block.columns?.length) {
-    return block.columns.map((c) => ({ label: c.label, type: (c.type as CellType) || "text", get: (it: Item) => it[c.key] }));
+    return block.columns.map((c) => ({ label: c.label, type: (c.type as CellType) || "text", get: (it: Item) => it[c.key], key: c.key }));
   }
   return KIND_COLUMNS[blockKind(block)] ?? inferColumns(block.items);
+}
+
+const PROVIDER_NAMES: Record<string, string> = { apollo: "Apollo", zoominfo: "ZoomInfo" };
+
+/** Which provider filled this cell of an enriched upload, if one did. */
+export function filledBy(it: Item, key?: string): string | null {
+  const filled = it._filled as Record<string, string> | undefined;
+  const p = key && filled ? filled[key] : undefined;
+  return p ? (PROVIDER_NAMES[p] ?? p) : null;
 }
 
 /** Adds the ISAC page addresses to each row, for the CSV. */
