@@ -43,7 +43,7 @@ const isAutomatic = (category: RewardsCatalogCategory): boolean =>
  * (`?category=learning&sub=hackathons`), so a link to "Learning › Hackathons" works.
  */
 export default function ActivitiesPage(): JSX.Element {
-  useDocumentTitle("Activities");
+  useDocumentTitle("Activities · Rewards");
   const catalog = useCatalog();
 
   return (

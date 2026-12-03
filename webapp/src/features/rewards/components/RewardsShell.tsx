@@ -63,7 +63,7 @@ function RewardsAccessGate(): JSX.Element {
     return (
       <Box>
         <PageTitle label={NAME} />
-        <Stack direction="row" spacing={1.25} sx={{ alignItems: "center", mt: 2 }}>
+        <Stack role="status" direction="row" spacing={1.25} sx={{ alignItems: "center", mt: 2 }}>
           <CircularProgress size={16} />
           <Typography variant="body2" color="text.secondary">
             Checking your {NAME} access…

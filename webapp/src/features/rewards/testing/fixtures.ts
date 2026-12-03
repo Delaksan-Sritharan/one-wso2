@@ -85,15 +85,15 @@ export function activity(overrides: Partial<RewardsCatalogActivity> = {}): Rewar
   };
 }
 
-/** The hackathon activity: an event group, so a claim names the event. */
+/** The hackathon activity as the backend seeds it: People Ops approves, and an event group names the event. */
 export function hackathonActivity(overrides: Partial<RewardsCatalogActivity> = {}): RewardsCatalogActivity {
   return activity({
     id: "hackathon-win",
     name: "Win a hackathon",
-    coins: 50,
+    coins: 10,
     maxPerYear: null,
-    approver: "ORGANIZER_OR_PEOPLE_OPS",
-    takesOrganizer: true,
+    approver: "PEOPLE_OPS",
+    takesOrganizer: false,
     eventGroup: "hackathon",
     ...overrides,
   });
@@ -113,25 +113,22 @@ export function automaticActivity(overrides: Partial<RewardsCatalogActivity> = {
   });
 }
 
-/** Learning, Community and Tenure, one activity each. */
+/** Learning (a certification and a hackathon) and Tenure, placed as the backend seeds them. */
 export function catalog(overrides: Partial<RewardsCatalog> = {}): RewardsCatalog {
   const categories: RewardsCatalogCategory[] = [
     {
       id: "learning",
       name: "Learning",
-      caption: "Courses and certifications",
-      subcategories: [{ id: "certifications", name: "Certifications", activities: [activity()] }],
-    },
-    {
-      id: "community",
-      name: "Community",
-      caption: "Events and contests",
-      subcategories: [{ id: "hackathons", name: "Hackathons", activities: [hackathonActivity()] }],
+      caption: "Certifications, hackathons",
+      subcategories: [
+        { id: "certifications", name: "Certifications", activities: [activity()] },
+        { id: "hackathons", name: "Hackathons", activities: [hackathonActivity()] },
+      ],
     },
     {
       id: "tenure",
       name: "Tenure",
-      caption: "Added for you",
+      caption: "Added automatically",
       subcategories: [{ id: "anniversaries", name: "Anniversaries", activities: [automaticActivity()] }],
     },
   ];
@@ -159,8 +156,8 @@ function seeded(
 }
 
 /**
- * The whole catalog as the backend seeds it (design-spec section 4): six categories, fifteen sub-categories and
- * sixteen activities, with the seed's ids, captions and limits. Tenure is added automatically and cannot be claimed.
+ * The whole catalog as the backend seeds it: six categories, fifteen sub-categories and sixteen activities,
+ * with the seed's ids, captions and limits. Tenure is added automatically and cannot be claimed.
  */
 export function fullCatalog(overrides: Partial<RewardsCatalog> = {}): RewardsCatalog {
   const categories: RewardsCatalogCategory[] = [

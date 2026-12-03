@@ -90,7 +90,7 @@ describe("the Rewards access ladder", () => {
   it("holds the page, and redirects nothing, while access is being checked", () => {
     state.me = { ...state.me, data: undefined, isPending: true };
     open("/rewards");
-    expect(screen.getByText("Checking your Rewards access…")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Checking your Rewards access…");
     expect(screen.getByTestId("where").textContent).toBe("/rewards");
     expect(screen.queryByText("Activities page")).toBeNull();
   });

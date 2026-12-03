@@ -85,7 +85,7 @@ describe("the Activities page", () => {
     renderPage();
     expect(screen.getByRole("heading", { level: 1, name: "Activities" })).toBeInTheDocument();
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
-    expect(document.title).toMatch(/^Activities/);
+    expect(document.title).toMatch(/^Activities · Rewards/);
     expect(screen.getByRole("link", { name: "New claim" })).toHaveAttribute("href", "/rewards/claims/new");
     await screen.findByRole("heading", { level: 2 });
   });

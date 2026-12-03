@@ -15,9 +15,19 @@
 // under the License.
 
 import type { JSX } from "react";
+import { Alert, Box } from "@wso2/oxygen-ui";
 import { PageTitle } from "@components/perspective-landing/PerspectiveLanding";
+import { useDocumentTitle } from "@hooks/useDocumentTitle";
 
 /** The caller's claims and where each stands; a claim number in the URL opens its details. */
 export default function MyClaimsPage(): JSX.Element {
-  return <PageTitle label="My claims" />;
+  useDocumentTitle("My claims · Rewards");
+  return (
+    <Box>
+      <PageTitle label="My claims" />
+      <Alert severity="info" sx={{ mt: 1.5 }}>
+        This page is coming in the next update.
+      </Alert>
+    </Box>
+  );
 }

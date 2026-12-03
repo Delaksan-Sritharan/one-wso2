@@ -15,11 +15,10 @@
 // under the License.
 
 // Wire types of the ONE_WSO2_REWARDS_BACKEND_URL backend, as its OpenAPI document
-// (apps/rewards/backend/openapi.yaml in wso2-coin) describes them. Dates are
-// "YYYY-MM-DD" strings and timestamps are ISO-8601 strings. Coin amounts are
-// whole coins, except wallet balances, which arrive as decimal strings so no
-// precision is lost. The backend never returns an email address of anyone but
-// the caller and the people an organizer search finds.
+// describes them. Dates are "YYYY-MM-DD" strings and timestamps are ISO-8601
+// strings. Coin amounts are whole coins, except wallet balances, which arrive as
+// decimal strings so no precision is lost. The backend never returns an email
+// address of anyone but the caller and the people an organizer search finds.
 
 /** The body of every error response. Clients branch on `errorCode`, never on `message`. */
 export interface RewardsErrorBody {

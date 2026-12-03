@@ -3118,6 +3118,7 @@ export const rewardsServiceUrls = {
   evidenceFile: (id: string): string => `${rewardsBackendUrl}/evidence/${encodeURIComponent(id)}`,
   /** GET lists the caller's claims; POST sends one. */
   claims: `${rewardsBackendUrl}/claims`,
+  /** One of the caller's claims, whole, with its evidence and history. */
   claim: (claimNo: string): string => `${rewardsBackendUrl}/claims/${encodeURIComponent(claimNo)}`,
   /** POST withdraws a waiting claim. */
   claimWithdrawal: (claimNo: string): string =>
