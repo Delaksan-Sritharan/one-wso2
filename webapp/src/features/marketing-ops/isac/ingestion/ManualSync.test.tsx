@@ -24,6 +24,7 @@ import ManualSync from "./ManualSync";
 
 const m = vi.hoisted(() => ({
   active: {} as Record<string, string>,
+  states: {} as Record<string, Record<string, unknown>>,
   runs: {} as Record<string, unknown>,
   watched: [] as [string, string | null][],
   start: { mutate: vi.fn(), isPending: false, error: null as unknown },
@@ -31,7 +32,8 @@ const m = vi.hoisted(() => ({
 }));
 vi.mock("./useIngestion", () => ({
   useActiveRuns: () => ({ data: m.active }),
-  useSourceState: () => ({ data: { last_sync: "2026-12-01", last_sync_at: null }, isPending: false }),
+  useSourceState: (source: string) =>
+    m.states[source] ?? { data: { last_sync: "2026-12-01", last_sync_at: null }, isPending: false, isSuccess: true, isError: false },
   useSourceRun: (source: string, runId: string | null) => {
     m.watched.push([source, runId]);
     return runId ? { data: m.runs[runId], isPending: false, isError: false } : { data: undefined, isPending: false, isError: false };
@@ -48,6 +50,7 @@ const now = () => new Date().toISOString();
 
 beforeEach(() => {
   m.active = {};
+  m.states = {};
   m.runs = {};
   m.watched = [];
   m.start = { mutate: vi.fn(), isPending: false, error: null };
@@ -109,6 +112,24 @@ describe("ManualSync", () => {
     wrap(<ManualSync isAdmin />);
     await userEvent.click(screen.getByRole("button", { name: "Full re-sync…" }));
     expect(screen.getByText(/ISAC resumes it automatically from the last saved page/)).toBeInTheDocument();
+  });
+
+  it("doesn't call a source never synced when its state can't be read", async () => {
+    const refetch = vi.fn();
+    m.states.reo = {
+      data: undefined,
+      isPending: false,
+      isSuccess: false,
+      isError: true,
+      isFetching: false,
+      error: new HttpError("/sync/reo/state", 503, ""),
+      refetch,
+    };
+    m.states.certifications = { data: { last_sync: null, last_sync_at: null }, isPending: false, isSuccess: true, isError: false };
+    wrap(<ManualSync isAdmin={false} />);
+    expect(screen.getAllByText("Never synced")).toHaveLength(1);
+    await userEvent.click(screen.getByText("Couldn't load the last sync · Retry"));
+    expect(refetch).toHaveBeenCalled();
   });
 
   it("shows why ISAC refused to start", () => {

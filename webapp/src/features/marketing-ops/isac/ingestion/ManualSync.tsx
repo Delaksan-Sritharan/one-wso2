@@ -114,9 +114,19 @@ function SourceRow({ source, activeRunId, isAdmin }: { source: SyncSource; activ
             <Chip size="small" variant="outlined" color="warning" label="Syncing…" />
           ) : last ? (
             <Chip size="small" variant="outlined" color="success" label={`Last synced ${formatWhen(last)}`} />
-          ) : state.isPending ? null : (
+          ) : state.isError ? (
+            <Tooltip title={isacErrorMessage(state.error)}>
+              <Chip
+                size="small"
+                variant="outlined"
+                color="error"
+                label={state.isFetching ? "Retrying…" : "Couldn't load the last sync · Retry"}
+                onClick={state.isFetching ? undefined : () => void state.refetch()}
+              />
+            </Tooltip>
+          ) : state.isSuccess ? (
             <Chip size="small" variant="outlined" label="Never synced" />
-          )}
+          ) : null}
         </Box>
         <Button
           size="small"
