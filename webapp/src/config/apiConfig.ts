@@ -1649,6 +1649,9 @@ export const isacServiceUrls = {
   askRating: (sessionId: number, turnId: string) =>
     `${isacBackendUrl}/ask/sessions/${sessionId}/turns/${encodeURIComponent(turnId)}/rating`,
   askResolve: `${isacBackendUrl}/ask/resolve`,
+  askEnrichCsv: `${isacBackendUrl}/ask/enrich-csv`,
+  askAccountContacts: `${isacBackendUrl}/ask/account-contacts`,
+  askDiscoverContacts: `${isacBackendUrl}/ask/account-contacts/discover`,
   dashboard: `${isacBackendUrl}/dashboard`,
   trends: `${isacBackendUrl}/trends/overview`,
   myFollows: `${isacBackendUrl}/users/me/follows`,

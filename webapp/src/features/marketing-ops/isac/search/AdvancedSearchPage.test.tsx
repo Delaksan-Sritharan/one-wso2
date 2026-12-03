@@ -31,6 +31,7 @@ const m = vi.hoisted(() => ({
   importCompany: null as unknown as ReturnType<typeof mutation>,
   promote: null as unknown as ReturnType<typeof mutation>,
   bulkStart: vi.fn(),
+  fetchAll: vi.fn(),
 }));
 vi.mock("../components/IsacShell", () => ({ default: ({ children }: { children: ReactNode }) => <>{children}</> }));
 vi.mock("./useSearch", () => ({
@@ -45,7 +46,7 @@ vi.mock("./useSearch", () => ({
   useImportCompany: () => m.importCompany,
   usePromotePerson: () => m.promote,
   useApolloBulkAdd: () => ({ run: null, start: m.bulkStart, dismiss: vi.fn() }),
-  useFetchAllProspects: () => vi.fn(),
+  useFetchAllProspects: () => m.fetchAll,
   useSaveApolloList: () => vi.fn(),
 }));
 vi.mock("../api/useIsac", () => ({
@@ -88,6 +89,7 @@ beforeEach(() => {
   m.importCompany = mutation();
   m.promote = mutation();
   m.bulkStart = vi.fn();
+  m.fetchAll = vi.fn();
 });
 
 describe("Advanced Search", () => {
@@ -134,6 +136,18 @@ describe("Advanced Search", () => {
     expect(m.bulkStart).not.toHaveBeenCalled();
     await userEvent.click(within(dialog).getByRole("button", { name: "Add 2" }));
     expect(m.bulkStart).toHaveBeenCalledWith([expect.objectContaining({ key: "acme.com" }), expect.objectContaining({ key: "globex.com" })], "companies");
+  });
+
+  it("counts the rows as a CSV export fetches them", async () => {
+    m.items = [company({ id: 7 })];
+    m.fetchAll = vi.fn((_state, onProgress: (n: number) => void) => {
+      onProgress(300);
+      return new Promise(() => undefined);
+    });
+    open(`?f=${encodeURIComponent('{"name":"Acme"}')}`);
+    await userEvent.click(screen.getByRole("button", { name: "Export" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: /CSV/ }));
+    expect(await screen.findByRole("button", { name: "Fetching… 300 so far" })).toBeDisabled();
   });
 
   it("turns a description into filters and searches with them", async () => {

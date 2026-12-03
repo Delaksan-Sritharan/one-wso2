@@ -56,6 +56,7 @@ import type {
   IsacSyncRun,
 } from "./isacTypes";
 import type { AskEvent, StoredThread, ThreadList } from "../ask/askTypes";
+import type { AskUploadResult, DiscoverResult } from "../ask/askUpload";
 import { readSseFrames } from "../ask/askStream";
 
 const ROOT = ["isac"] as const;
@@ -193,6 +194,29 @@ export function useIsacAskApi() {
           { tool, input, ...(cap ? { cap } : {}) },
         ),
         "results",
+      ),
+    // A CSV to enrich (spends credits; the caller confirms first) or an account list to
+    // find who ISAC holds there (free). Multipart, so the browser sets the boundary.
+    upload: async (mode: "enrich" | "contacts", file: File) => {
+      const url = mode === "enrich" ? urls.askEnrichCsv : urls.askAccountContacts;
+      const body = new FormData();
+      body.append("file", file);
+      const res = await fetchWithReauth(url, { method: "POST", body }, await getAccessToken());
+      if (!res.ok) throw new HttpError(url, res.status, await res.text().catch(() => ""));
+      return (await res.json()) as AskUploadResult;
+    },
+    // Free: who ZoomInfo and Apollo have at the accounts, without contact details.
+    discover: async (accounts: { name?: string; domain?: string }[]) =>
+      required(await authedPost<DiscoverResult>(urls.askDiscoverContacts, await getAccessToken(), { accounts }), "contacts"),
+    // Saves discovered people to their account, so they can be revealed.
+    saveContacts: async (companyId: number, contacts: Record<string, unknown>[], totalAvailable: unknown) =>
+      required(
+        await authedPost<{ saved: { id: number }[] }>(urls.contactSave, await getAccessToken(), {
+          company_id: companyId,
+          contacts,
+          total_available: totalAvailable ?? null,
+        }),
+        "saved contacts",
       ),
     // POST /ask and read its server-sent events until the stream ends. Never
     // replayed on a 401 (fetchWithReauth), so a question is never asked twice.

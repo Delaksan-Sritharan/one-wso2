@@ -65,10 +65,14 @@ describe("applyAskEvent", () => {
   it("adds result tables, questions and proposed actions", () => {
     let m = applyAskEvent(answer(), { type: "rows", tool: "search_people", items: [{ id: 1 }], total: 40 });
     m = applyAskEvent(m, { type: "question", question: "Which region?", options: [{ label: "APAC" }] });
-    m = applyAskEvent(m, { type: "action", action: "enrich_leads" });
+    m = applyAskEvent(m, { type: "action", action: "enrich_leads", target: "leads", ids: [4, "x", 9], count: 2, total: 2, labels: ["Kim"], skipped_optout: 1 });
     expect(m.rows[0]).toMatchObject({ tool: "search_people", total: 40, items: [{ id: 1 }] });
     expect(m.question).toEqual({ question: "Which region?", options: [{ label: "APAC" }], allow_other: true });
-    expect(m.actions).toEqual(["enrich_leads"]);
+    expect(m.actions).toEqual([
+      { action: "enrich_leads", name: "", total: 2, will_save: 0, filters: {}, target: "leads", ids: [4, 9], count: 2, labels: ["Kim"], skipped_optout: 1 },
+    ]);
+    m = applyAskEvent(m, { type: "action", action: "save_apollo_list", name: "APAC banks", total: 300, will_save: 200, filters: { region: "APAC" }, target: "evil" });
+    expect(m.actions?.[1]).toMatchObject({ action: "save_apollo_list", name: "APAC banks", total: 300, will_save: 200, filters: { region: "APAC" }, target: undefined });
   });
 
   it("falls back to the final payload when nothing streamed, and records the turn id", () => {

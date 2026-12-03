@@ -37,7 +37,7 @@ import { saveBlob } from "../../events/lib/download";
 import { useIsacAskApi } from "../api/useIsac";
 import { isacErrorMessage } from "../lib/isacError";
 import { httpUrl } from "../lib/leadFormat";
-import { type CellType, type LinkValue, blockKind, columnsFor, kindLabel, toCsv, withPageLinks } from "./askColumns";
+import { type CellType, type LinkValue, blockKind, columnsFor, filledBy, kindLabel, toCsv, withPageLinks } from "./askColumns";
 import type { RowsBlock } from "./askTypes";
 
 // A big account can hold thousands of people; the CSV always has them all.
@@ -51,6 +51,7 @@ function download(name: string, items: Record<string, unknown>[], kind?: string)
 }
 
 const fileName = (block: RowsBlock, all = false) =>
+  (!all && block.filename) ||
   `isac-ask-${kindLabel(block).replace(/\s+/g, "-")}${all ? "-all" : ""}-${Date.now()}.csv`;
 
 export default function ResultsTable({ block }: { block: RowsBlock }) {
@@ -128,11 +129,21 @@ export default function ResultsTable({ block }: { block: RowsBlock }) {
           <TableBody>
             {block.items.slice(0, MAX_ROWS).map((it, ri) => (
               <TableRow key={ri} hover>
-                {columns.map((c) => (
-                  <TableCell key={c.label} sx={{ maxWidth: 260 }}>
-                    <Cell type={c.type} value={c.get(it)} />
-                  </TableCell>
-                ))}
+                {columns.map((c) => {
+                  const by = filledBy(it, c.key);
+                  const cell = <Cell type={c.type} value={c.get(it)} />;
+                  return (
+                    <TableCell key={c.label} sx={{ maxWidth: 260, ...(by && { bgcolor: "action.selected" }) }}>
+                      {by ? (
+                        <Tooltip title={`Filled by ${by}`} arrow describeChild>
+                          <span>{cell}</span>
+                        </Tooltip>
+                      ) : (
+                        cell
+                      )}
+                    </TableCell>
+                  );
+                })}
               </TableRow>
             ))}
           </TableBody>

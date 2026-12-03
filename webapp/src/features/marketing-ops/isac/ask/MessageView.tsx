@@ -15,13 +15,14 @@
 // under the License.
 
 import { useState } from "react";
-import { Alert, Avatar, Box, Button, CircularProgress, IconButton, Link, Typography } from "@wso2/oxygen-ui";
+import { Alert, Avatar, Box, Button, CircularProgress, IconButton, Typography } from "@wso2/oxygen-ui";
 import { Search, Sparkles, ThumbsDown, ThumbsUp } from "@wso2/oxygen-ui-icons-react";
 import { isacErrorMessage } from "../lib/isacError";
-import { isacPageUrl } from "../lib/isacLinks";
-import type { ChatMessage, TraceStep } from "./askTypes";
+import { ContactSourceCard, DiscoveredContacts } from "./AccountContacts";
+import type { ChatMessage, RowsBlock, TraceStep } from "./askTypes";
 import { TOOL_LABELS, stepFilters, stepOutcome } from "./askLabels";
 import Markdown from "./Markdown";
+import ProposalCards from "./ProposalCards";
 import ResultsTable from "./ResultsTable";
 
 export default function MessageView({
@@ -29,12 +30,15 @@ export default function MessageView({
   onRate,
   onRetry,
   onShowResults,
+  onAddRows,
 }: {
   msg: ChatMessage;
   onRate: (msg: ChatMessage, value: 1 | -1) => void;
   /** Absent while another answer is on its way. */
   onRetry?: (msg: ChatMessage) => void;
   onShowResults: (msgId: number, step: TraceStep) => Promise<void>;
+  /** Adds a table to this answer, as the contact-source choice does. */
+  onAddRows: (msgId: number, block: RowsBlock) => void;
 }) {
   if (msg.role === "user") {
     return (
@@ -49,7 +53,6 @@ export default function MessageView({
   }
 
   const steps = msg.steps.filter((s) => s.tool !== "ask_user");
-  const confirmInIsac = isacPageUrl("/copilot");
   return (
     <Box sx={{ display: "flex", gap: 1.5, mb: 2.5 }}>
       <Avatar sx={{ width: 30, height: 30, bgcolor: "action.selected", color: "primary.main" }}>
@@ -72,25 +75,9 @@ export default function MessageView({
           </Typography>
         )}
         {msg.restored && <RestoredResults msg={msg} onShow={onShowResults} />}
-        {msg.rows.map((r, i) => (
-          <ResultsTable key={i} block={r} />
-        ))}
-        {(msg.actions?.length ?? 0) > 0 && (
-          <Alert severity="info" sx={{ mt: 1.5 }}>
-            ISAC suggested an action (enrichment or an Apollo list). Confirming it isn't available here yet
-            {confirmInIsac ? (
-              <>
-                {"; "}
-                <Link href={confirmInIsac} target="_blank" rel="noopener noreferrer">
-                  ask in ISAC
-                </Link>{" "}
-                to run it.
-              </>
-            ) : (
-              "."
-            )}
-          </Alert>
-        )}
+        {msg.contactChoice && <ContactSourceCard choice={msg.contactChoice} onAddRows={(b) => onAddRows(msg.id, b)} />}
+        {msg.rows.map((r, i) => (r.kind === "discovered_contacts" ? <DiscoveredContacts key={i} block={r} /> : <ResultsTable key={i} block={r} />))}
+        {!!msg.actions?.length && !msg.streaming && <ProposalCards actions={msg.actions} />}
         {msg.error && (
           <Alert
             severity="error"
