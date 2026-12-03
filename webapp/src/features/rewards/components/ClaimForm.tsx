@@ -122,9 +122,11 @@ export default function ClaimForm({ me, catalog, prefill }: ClaimFormProps): JSX
   // then the evidence field is still locked for the send and cannot take focus.
   const focusNext = useRef<ErrorField | null>(null);
 
-  // One id for the form, sent again by every retry and replaced only after the backend took the claim.
+  // The id of the claim being sent, made once on mount. A retry of the same claim sends it again; it is replaced
+  // after a 2xx, and before a send whose body is not the one last tried (see `send`).
   const [firstRequestId] = useState(() => crypto.randomUUID());
   const requestId = useRef(firstRequestId);
+  const lastAttempt = useRef<string | null>(null);
 
   const uploads = useEvidenceUpload();
   const wallets = useWallets();
@@ -146,6 +148,20 @@ export default function ClaimForm({ me, catalog, prefill }: ClaimFormProps): JSX
   const blocked = sending || uploads.pending > 0 || limitUsed;
 
   const { min, max } = dateBounds(catalog.launchDate, catalog.claimWindowDays, today);
+  const clearServerError = (field: ErrorField) => setServerError((error) => (error?.field === field ? null : error));
+
+  // What the backend said about the wallet or the files is about the list and the files it was sent with. When
+  // either changes (Check again brings wallets back, a file is removed or added) the message no longer describes
+  // the form, so it goes. State that follows a change is adjusted during the render, as React documents.
+  const walletKey = (wallets.data ?? []).map((w) => w.walletAddress).join(",");
+  const evidenceKey = uploads.items.map((item) => `${item.localId}:${item.status}`).join(",");
+  const [seen, setSeen] = useState({ walletKey, evidenceKey });
+  if (seen.walletKey !== walletKey || seen.evidenceKey !== evidenceKey) {
+    setSeen({ walletKey, evidenceKey });
+    if (seen.walletKey !== walletKey) clearServerError("walletAddress");
+    if (seen.evidenceKey !== evidenceKey) clearServerError("evidence");
+  }
+
   // Nothing is checked until an activity is picked: its rules are the ones that apply.
   const clientErrors = activity
     ? claimErrors(
@@ -170,8 +186,6 @@ export default function ClaimForm({ me, catalog, prefill }: ClaimFormProps): JSX
     return submitted || left || typed ? clientErrors[field] : undefined;
   }
 
-  const clearServerError = (field: ErrorField) => setServerError((error) => (error?.field === field ? null : error));
-
   function focusField(field: ErrorField) {
     const host = formRef.current?.querySelector(`[data-field="${field}"]`);
     host?.querySelector<HTMLElement>(FOCUSABLE)?.focus();
@@ -188,6 +202,8 @@ export default function ClaimForm({ me, catalog, prefill }: ClaimFormProps): JSX
     setValue("subcategoryId", subcategoryId);
     setValue("activityId", activityId);
     setServerError(null);
+    // A notice was about the activity and the year it was sent for, such as a used limit.
+    setNotice(null);
   }
 
   function pickCategory(id: string) {
@@ -235,13 +251,23 @@ export default function ClaimForm({ me, catalog, prefill }: ClaimFormProps): JSX
       focusField(broken);
       return;
     }
-    sendClaim.mutate(toRequest(values, uploads.doneIds, requestId.current, activity), {
-      onSuccess: (claim) => {
-        requestId.current = crypto.randomUUID();
-        void navigate(rewardsPaths.claims({ sent: claim.claimNo }));
+    const request = toRequest(values, uploads.doneIds, requestId.current, activity);
+    // The same body as the last send is a retry of that claim, which may have arrived, so it keeps its id and the
+    // backend answers it with the claim it made. Any other body is another claim and must not be taken for it.
+    const attempt = JSON.stringify({ ...request, clientRequestId: undefined });
+    if (lastAttempt.current !== null && lastAttempt.current !== attempt) requestId.current = crypto.randomUUID();
+    lastAttempt.current = attempt;
+    sendClaim.mutate(
+      { ...request, clientRequestId: requestId.current },
+      {
+        onSuccess: (claim) => {
+          requestId.current = crypto.randomUUID();
+          lastAttempt.current = null;
+          void navigate(rewardsPaths.claims({ sent: claim.claimNo }));
+        },
+        onError: onFailure,
       },
-      onError: onFailure,
-    });
+    );
   }
 
   const onSubmit = (event: FormEvent) => {
@@ -386,6 +412,9 @@ export default function ClaimForm({ me, catalog, prefill }: ClaimFormProps): JSX
                 onChange={(e) => {
                   field.onChange(e.target.value);
                   clearServerError("dateCompleted");
+                  // The year of the date decides a limit and which hackathons were claimed before.
+                  clearServerError("eventName");
+                  setNotice(null);
                 }}
                 onBlur={field.onBlur}
                 error={Boolean(dateError)}

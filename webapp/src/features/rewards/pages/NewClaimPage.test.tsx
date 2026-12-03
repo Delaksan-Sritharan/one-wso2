@@ -818,6 +818,110 @@ describe("NewClaimPage", () => {
       expect(second.clientRequestId).toBe(first.clientRequestId);
     });
 
+    describe("the clientRequestId after a failed send", () => {
+      const networkError = () => new TypeError("Failed to fetch");
+      const ids = () => http.authedPost.mock.calls.map((c) => c[2].clientRequestId as string);
+
+      /** A form whose first send is lost on the way, with the second answered. */
+      async function afterLostSend() {
+        http.authedPost.mockReset().mockRejectedValueOnce(networkError()).mockResolvedValue(claim());
+        const user = renderPage(CERT);
+        await formReady();
+        await fillValid(user);
+        await user.click(submit());
+        await screen.findByText(/We couldn't reach Rewards\./);
+        return user;
+      }
+
+      it("is kept by a Retry that changes nothing", async () => {
+        const user = await afterLostSend();
+        await user.click(screen.getByRole("button", { name: "Retry" }));
+        await waitFor(() => expect(where()).toBe("/rewards/claims?sent=RW-0012"));
+        expect(new Set(ids()).size).toBe(1);
+      });
+
+      it("is kept when only whitespace around the note changes, which the body does not carry", async () => {
+        const user = await afterLostSend();
+        await user.type(note(), "   ");
+        await user.click(submit());
+        await waitFor(() => expect(where()).toBe("/rewards/claims?sent=RW-0012"));
+        expect(new Set(ids()).size).toBe(1);
+      });
+
+      it("is replaced when the note changes before the next send", async () => {
+        const user = await afterLostSend();
+        await user.type(note(), " I use it every day.");
+        await user.click(submit());
+        await waitFor(() => expect(where()).toBe("/rewards/claims?sent=RW-0012"));
+        const [first, second] = ids();
+        expect(second).not.toBe(first);
+        expect(second).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+        expect(http.authedPost.mock.calls[1][2].note).toBe("Passed the exam on the first attempt. I use it every day.");
+      });
+
+      it.each([
+        ["the date", () => setDate("2026-12-03")],
+        [
+          "a link",
+          async (user: ReturnType<typeof userEvent.setup>) => {
+            await user.type(screen.getByLabelText("Link 1"), "/a");
+          },
+        ],
+        [
+          "the evidence",
+          async (user: ReturnType<typeof userEvent.setup>) => {
+            await user.upload(chooser(), pdf());
+            await screen.findByText("Uploaded");
+          },
+        ],
+      ])("is replaced when %s is changed before the next send", async (_what, change) => {
+        const user = await afterLostSend();
+        await change(user);
+        await user.click(submit());
+        await waitFor(() => expect(where()).toBe("/rewards/claims?sent=RW-0012"));
+        const [first, second] = ids();
+        expect(second).not.toBe(first);
+      });
+
+      it("is replaced when another activity is picked, and then kept by the retry after that", async () => {
+        http.authedPost
+          .mockReset()
+          .mockRejectedValueOnce(networkError())
+          .mockRejectedValueOnce(networkError())
+          .mockResolvedValue(claim());
+        const user = renderPage(CERT);
+        await formReady();
+        await fillValid(user);
+        await user.click(submit());
+        await screen.findByText(/We couldn't reach Rewards\./);
+        await pick(user, "Category", "Culture");
+        await user.click(submit());
+        await waitFor(() => expect(http.authedPost).toHaveBeenCalledTimes(2));
+        await user.click(await screen.findByRole("button", { name: "Retry" }));
+        await waitFor(() => expect(where()).toBe("/rewards/claims?sent=RW-0012"));
+        const [first, second, third] = ids();
+        expect(second).not.toBe(first);
+        expect(third).toBe(second);
+      });
+
+      it("is replaced after a 2xx, and not made again for each press", async () => {
+        const made = vi.spyOn(crypto, "randomUUID");
+        try {
+          const user = renderPage(CERT);
+          await formReady();
+          // One for the form, made on mount.
+          expect(made).toHaveBeenCalledTimes(1);
+          await fillValid(user);
+          await user.click(submit());
+          await waitFor(() => expect(where()).toBe("/rewards/claims?sent=RW-0012"));
+          expect(made).toHaveBeenCalledTimes(2);
+          expect(http.authedPost.mock.calls[0][2].clientRequestId).toBe(made.mock.results[0].value);
+        } finally {
+          made.mockRestore();
+        }
+      });
+    });
+
     describe("when the backend refuses it", () => {
       it.each([
         [
@@ -994,7 +1098,7 @@ describe("NewClaimPage", () => {
         expect(screen.queryByText(/activity_inactive/)).not.toBeInTheDocument();
       });
 
-      it("keeps what was typed, so the claimant can fix it and send again", async () => {
+      it("keeps what was typed, so the claimant can fix it and send again, under a new id", async () => {
         http.authedPost
           .mockReset()
           .mockRejectedValueOnce(failure(400, { message: "Server words.", errorCode: "invalid_link" }))
@@ -1010,7 +1114,109 @@ describe("NewClaimPage", () => {
         await user.click(submit());
         await waitFor(() => expect(where()).toBe("/rewards/claims?sent=RW-0012"));
         const [first, second] = http.authedPost.mock.calls.map((c) => c[2]);
-        expect(second.clientRequestId).toBe(first.clientRequestId);
+        expect(second.clientRequestId).not.toBe(first.clientRequestId);
+        expect(second.links).toEqual(["https://example.com/badge/123x"]);
+      });
+
+      describe("a message that no longer describes the form is gone", () => {
+        it("the no-wallet message does not outlive the card: Check again brings the form back clean", async () => {
+          http.authedPost
+            .mockReset()
+            .mockRejectedValue(failure(409, { message: "No wallet.", errorCode: "no_wallet" }));
+          const user = renderPage(CERT);
+          await formReady();
+          await fillValid(user);
+          server.wallets = [];
+          await user.click(submit());
+          await screen.findByRole("heading", { level: 2, name: "You need a wallet to claim coins" });
+
+          server.wallets = [wallet()];
+          await user.click(screen.getByRole("button", { name: "Check again" }));
+          await formReady();
+          expect(screen.queryByText("You need a wallet to claim coins.")).not.toBeInTheDocument();
+          expect(combo("Wallet")).toBeValid();
+        });
+
+        it("the wallet message stays while the wallet list is the same, and goes when it changes", async () => {
+          http.authedPost
+            .mockReset()
+            .mockRejectedValue(failure(403, { message: "Not yours.", errorCode: "wallet_not_owned" }));
+          const user = renderPage(CERT);
+          await formReady();
+          await fillValid(user);
+          await user.click(submit());
+          const message = "That wallet isn't one of yours any more. Pick another.";
+          await screen.findByText(message);
+          await waitFor(() => expect(calls(rewardsServiceUrls.wallets)).toHaveLength(2));
+          expect(screen.getByText(message)).toBeInTheDocument();
+
+          // The caller got a second wallet: the list is not the one the message was about.
+          const second = wallet({ walletAddress: "0x2222222222222222222222222222222222222222", defaultWallet: false });
+          server.wallets = [wallet(), second];
+          await client.refetchQueries({ queryKey: ["rewards", "sam", "wallets"] });
+          await waitFor(() => expect(screen.queryByText(message)).not.toBeInTheDocument());
+        });
+
+        it("the evidence message goes when the file is removed", async () => {
+          http.authedPost
+            .mockReset()
+            .mockRejectedValue(failure(400, { message: "An upload is too old.", errorCode: "evidence_not_usable" }));
+          const user = renderPage(CERT);
+          await formReady();
+          setDate("2026-12-02");
+          await user.click(note());
+          await user.paste("Passed.");
+          await user.upload(chooser(), pdf());
+          await screen.findByText("Uploaded");
+          await user.click(submit());
+          await screen.findByText("An upload is too old.");
+
+          await user.click(screen.getByRole("button", { name: "Remove certificate.pdf" }));
+          expect(screen.queryByText("An upload is too old.")).not.toBeInTheDocument();
+        });
+
+        it("the evidence message goes when another file is added", async () => {
+          http.authedPost
+            .mockReset()
+            .mockRejectedValue(failure(400, { message: "An upload is too old.", errorCode: "evidence_not_usable" }));
+          const user = renderPage(CERT);
+          await formReady();
+          setDate("2026-12-02");
+          await user.click(note());
+          await user.paste("Passed.");
+          await user.upload(chooser(), pdf());
+          await screen.findByText("Uploaded");
+          await user.click(submit());
+          await screen.findByText("An upload is too old.");
+
+          await user.upload(chooser(), pdf("second.pdf"));
+          await waitFor(() => expect(screen.queryByText("An upload is too old.")).not.toBeInTheDocument());
+        });
+
+        /** The default activity has a limit of one, which the form believes is free; the backend says it is not. */
+        async function afterLimitRefusal() {
+          http.authedPost
+            .mockReset()
+            .mockRejectedValue(failure(409, { message: "Limit used.", errorCode: "limit_reached" }));
+          const user = renderPage();
+          await formReady();
+          await fillValid(user);
+          await user.click(submit());
+          await screen.findByText("Limit used.");
+          return user;
+        }
+
+        it("the limit notice goes when another activity is picked", async () => {
+          const user = await afterLimitRefusal();
+          await pick(user, "Sub-category", "Wins");
+          expect(screen.queryByText("Limit used.")).not.toBeInTheDocument();
+        });
+
+        it("the limit notice goes when the date changes, which may be to another year", async () => {
+          await afterLimitRefusal();
+          setDate("2027-01-02");
+          expect(screen.queryByText("Limit used.")).not.toBeInTheDocument();
+        });
       });
     });
   });
