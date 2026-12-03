@@ -111,6 +111,11 @@ function ReoLeadRow({ companyId, lead: l }: { companyId: number; lead: IsacReoLe
             {[l.job_title, l.email, l.activity_score && `Activity: ${l.activity_score}`].filter(Boolean).join(" · ")}
           </Typography>
         </Box>
+        {l.reo_score != null && (
+          <Tooltip title="Reo score" describeChild>
+            <Chip size="small" color="secondary" variant="outlined" label={l.reo_score} />
+          </Tooltip>
+        )}
         {links.map(([label, href]) => (
           <Link key={label} href={href} target="_blank" rel="noopener noreferrer" underline="hover" variant="caption">
             {label}

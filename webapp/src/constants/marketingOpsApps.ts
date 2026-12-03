@@ -134,6 +134,18 @@ const ISAC_APP: MenuApp = {
       path: "/marketing-ops/isac/leads",
     },
     {
+      id: "mops-isac-reo-leads",
+      label: "Reo Leads",
+      desc: "Developer and buyer leads from Reo.dev, kept apart from your leads until you promote them.",
+      path: "/marketing-ops/isac/reo-leads",
+    },
+    {
+      id: "mops-isac-g2-intelligence",
+      label: "G2 Intelligence",
+      desc: "Companies evaluating competitors on G2, ranked by churn risk, and how they engage with WSO2 there.",
+      path: "/marketing-ops/isac/g2-intelligence",
+    },
+    {
       id: "mops-isac-ingestion",
       label: "Data Ingestion",
       desc: "The daily sync, a sync of one source on demand, and CSV upload when a source's API is down.",
