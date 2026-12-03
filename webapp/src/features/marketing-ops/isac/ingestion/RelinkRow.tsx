@@ -134,7 +134,7 @@ export default function RelinkRow({ activeRunId, isAdmin }: { activeRunId: strin
         {live && <LinearProgress sx={{ height: 2 }} />}
         {r?.status === "interrupted" && (
           <Typography variant="caption" color="warning.main">
-            Interrupted by a restart. ISAC is retrying it…
+            Interrupted by a restart. ISAC will mark it failed; run it again.
           </Typography>
         )}
         {counts.length > 0 && (

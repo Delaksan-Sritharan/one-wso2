@@ -23,13 +23,15 @@ export interface SyncSource {
   group: string;
   /** Offers the admin-only full re-pull (POST /sync/{source}/full). */
   full?: boolean;
+  /** ISAC relaunches an interrupted run itself (backend/app/sync/retry_sweeper.py). */
+  autoRetry?: boolean;
 }
 
 export const SYNC_SOURCES: readonly SyncSource[] = [
   { source: "sf-accounts", label: "Accounts", unit: "accounts", group: "Salesforce" },
-  { source: "sf-leads", label: "Leads", unit: "leads", group: "Salesforce", full: true },
+  { source: "sf-leads", label: "Leads", unit: "leads", group: "Salesforce", full: true, autoRetry: true },
   { source: "certifications", label: "Certifications", unit: "certs", group: "Salesforce" },
-  { source: "g2", label: "G2 signals", unit: "signals", group: "G2 intent" },
+  { source: "g2", label: "G2 signals", unit: "signals", group: "G2 intent", autoRetry: true },
   { source: "linkedin-job-title", label: "By job title", unit: "rows", group: "LinkedIn" },
   { source: "linkedin-company", label: "By company", unit: "rows", group: "LinkedIn" },
   { source: "linkedin-campaigns", label: "Campaigns", unit: "campaigns", group: "LinkedIn" },

@@ -94,6 +94,23 @@ describe("ManualSync", () => {
     expect(m.start.mutate).toHaveBeenCalledWith({ source: "sf-leads", full: true }, expect.anything());
   });
 
+  it("says ISAC retries an interrupted run only for sources it really retries", () => {
+    m.active = { sf_leads: "r3", reo: "r4" };
+    m.runs = {
+      r3: { run_id: "r3", status: "interrupted", error: null },
+      r4: { run_id: "r4", status: "interrupted", error: null },
+    };
+    wrap(<ManualSync isAdmin={false} />);
+    expect(screen.getByText("Interrupted by a restart. ISAC is retrying it…")).toBeInTheDocument();
+    expect(screen.getByText("Interrupted by a restart. ISAC will mark it failed; sync it again.")).toBeInTheDocument();
+  });
+
+  it("tells an admin a full re-sync resumes by itself after a restart", async () => {
+    wrap(<ManualSync isAdmin />);
+    await userEvent.click(screen.getByRole("button", { name: "Full re-sync…" }));
+    expect(screen.getByText(/ISAC resumes it automatically from the last saved page/)).toBeInTheDocument();
+  });
+
   it("shows why ISAC refused to start", () => {
     m.start.error = new HttpError("/sync/reo", 409, JSON.stringify({ error: "Reo sync is already running." }));
     wrap(<ManualSync isAdmin={false} />);

@@ -173,7 +173,9 @@ function SourceRow({ source, activeRunId, isAdmin }: { source: SyncSource; activ
         )}
         {status === "interrupted" && (
           <Typography variant="caption" color="warning.main">
-            Interrupted by a restart. ISAC is retrying it…
+            {source.autoRetry
+              ? "Interrupted by a restart. ISAC is retrying it…"
+              : "Interrupted by a restart. ISAC will mark it failed; sync it again."}
           </Typography>
         )}
         {status === "done" && (
@@ -236,7 +238,9 @@ function FullResyncDialog({
             again when you come back.
           </Typography>
           <Typography variant="body2">
-            If it's interrupted, start it again: it continues from the last saved page. The nightly sync isn't affected.
+            If a restart interrupts it, ISAC resumes it automatically from the last saved page. Only if it fails after
+            repeated restarts do you need to start it again, and it still continues from where it stopped. The nightly
+            sync isn't affected.
           </Typography>
           {error && <Alert severity="error">{error}</Alert>}
         </Stack>
