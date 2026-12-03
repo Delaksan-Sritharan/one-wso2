@@ -323,7 +323,7 @@ export default function RequestSummary({
       <Section title="Requester" onEdit={edit(1)} action={requesterAction}>
         <Row label="Requester" value={view.requester.name} />
         <Row label="Email" value={view.requester.email} />
-        <Row label="Team lead (for approval)" value={view.teamLead ? joined(view.teamLead.name, view.teamLead.email) : ""} optional />
+        <Row label="Team lead (for approval)" value={view.teamLead ? joined(...new Set([view.teamLead.name, view.teamLead.email])) : ""} optional />
         <Row label="Additional approvers" value={view.additionalApprovers.join("\n")} optional />
       </Section>
 
