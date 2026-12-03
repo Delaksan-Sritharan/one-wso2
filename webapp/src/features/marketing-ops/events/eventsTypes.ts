@@ -211,6 +211,15 @@ export interface PushFailure {
 }
 
 /** How pushing a list to Salesforce went. */
+/** How far a push under way has got: the step, and done of total within it (new leads
+ *  created, or campaign memberships written). `leads`: how many are on the list. */
+export interface PushProgress {
+  stage: "checking" | "finding" | "creating" | "adding";
+  done: number;
+  total: number;
+  leads: number;
+}
+
 export interface PushResult {
   /** null: not pushed yet. "partial": some leads failed (Retry). "failed": the push
    *  couldn't run at all; `error` says why. */
@@ -233,7 +242,7 @@ export interface PushResult {
     | "failed"
     | "merged",
     number
-  >> & { owner_found?: boolean };
+  >> & { owner_found?: boolean; progress?: PushProgress };
   error: string | null;
   /** The leads that failed, at most 200. */
   failed: PushFailure[];

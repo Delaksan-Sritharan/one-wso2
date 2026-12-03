@@ -126,6 +126,7 @@ import { describeEventsError } from "../lib/serverError";
 import { normaliseSdr, sdrOwnerProblem } from "../lib/sdrOwner";
 import { eventDateProblem } from "../lib/eventDate";
 import { EVENTS_LOADING, LEAVE_MS, primaryBtn, quietBtn, tint, useToneColors } from "./eventsStyles";
+import { useWarnBeforeUnload } from "../lib/useWarnBeforeUnload";
 
 // One submission, from the RMM's side.
 //
@@ -266,6 +267,8 @@ function Workspace({
   const [thinking, setThinking] = useState(false);
   const [checkingTitles, setCheckingTitles] = useState(false);
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">("idle");
+  // Edits not yet saved, or a save on its way: a reload or a closed tab would lose them.
+  useWarnBeforeUnload(saveState === "saving");
   const [error, setError] = useState<string | null>(null);
   const [problems, setProblems] = useState<Problem[] | null>(null);
   /** Whether every problem automatic review raised is one an admin may overrule. */

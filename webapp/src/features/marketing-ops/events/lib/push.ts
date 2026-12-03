@@ -16,7 +16,7 @@
 
 // Wording for the push-to-Salesforce panel (PushPanel).
 
-import type { PushResult } from "../eventsTypes";
+import type { PushProgress, PushResult } from "../eventsTypes";
 
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -59,3 +59,37 @@ export function nothingWentIn(s: PushResult["summary"]): boolean {
 /** How many failed leads the panel lists before "Show all": a campaign missing a
  *  status fails every lead, and a 300-row list shouldn't bury the page. */
 export const FAILED_SHOWN = 10;
+
+export type StepState = "done" | "current" | "todo";
+
+export interface PushStep {
+  label: string;
+  state: StepState;
+  /** "25 of 30", on the step under way when it goes in batches. */
+  detail?: string;
+}
+
+const STEPS: { stage: PushProgress["stage"]; label: string; from: number; to: number }[] = [
+  { stage: "checking", label: "Checking the campaign", from: 0, to: 5 },
+  { stage: "finding", label: "Finding who's already in Salesforce", from: 5, to: 15 },
+  { stage: "creating", label: "Creating new leads", from: 15, to: 55 },
+  { stage: "adding", label: "Adding them to the campaign", from: 55, to: 100 },
+];
+
+/** The push's steps, each done, under way or still to come, and how far it is overall
+ *  (0–100). Without progress (a server that doesn't report it, or the first moment of a
+ *  push) every step is still to come and the percent is null: the screen shows it as
+ *  under way without a figure. */
+export function pushSteps(p: PushProgress | undefined): { steps: PushStep[]; percent: number | null } {
+  const at = p ? STEPS.findIndex((s) => s.stage === p.stage) : -1;
+  const steps = STEPS.map((s, i): PushStep => {
+    const state: StepState = at < 0 || i > at ? "todo" : i < at ? "done" : "current";
+    const batched = s.stage === "creating" || s.stage === "adding";
+    const detail = state === "current" && batched && p && p.total > 0 ? `${p.done} of ${p.total}` : undefined;
+    return { label: s.label, state, detail };
+  });
+  if (!p || at < 0) return { steps, percent: null };
+  const s = STEPS[at];
+  const part = p.total > 0 ? Math.min(p.done / p.total, 1) : 0;
+  return { steps, percent: Math.round(s.from + (s.to - s.from) * part) };
+}

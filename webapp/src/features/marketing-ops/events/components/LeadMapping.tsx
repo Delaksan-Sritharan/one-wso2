@@ -52,6 +52,7 @@ import {
 import { ConfirmDialog, Count, Panel, WorkspaceHead } from "./EventsUi";
 import LeadMappingTable from "./LeadMappingTable";
 import { fieldLabel, primaryBtn, quietBtn } from "./eventsStyles";
+import { useWarnBeforeUnload } from "../lib/useWarnBeforeUnload";
 
 // The mapping, and everything it did, on one screen.
 //
@@ -121,6 +122,8 @@ export default function LeadMapping({
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  // Creating the list and saving its rows: a reload now would cut that off.
+  useWarnBeforeUnload(submitting);
   const [submitError, setSubmitError] = useState<string | null>(null);
   /** The mapping the submission's rows were last written from, to tell whether they're
    *  out of date. */

@@ -23,11 +23,12 @@
 // before the push existed was never sent: it says so and offers to send it.
 
 import { useState } from "react";
-import { Alert, Box, Button, CircularProgress, Stack, Typography } from "@wso2/oxygen-ui";
-import { Download, RefreshCwIcon } from "@wso2/oxygen-ui-icons-react";
+import { Alert, Box, Button, CircularProgress, LinearProgress, Stack, Typography } from "@wso2/oxygen-ui";
+import { CheckCircle2, Download, RefreshCwIcon } from "@wso2/oxygen-ui-icons-react";
 import { useDownloadFailedLeads, usePushResult, useRetryPush } from "../../api/useEvents";
 import { describeEventsError } from "../lib/serverError";
-import { FAILED_SHOWN, nothingWentIn, plural, pushSummary } from "../lib/push";
+import { FAILED_SHOWN, nothingWentIn, plural, pushSteps, pushSummary } from "../lib/push";
+import type { PushProgress } from "../eventsTypes";
 import { quietBtn } from "./eventsStyles";
 
 export default function PushPanel({
@@ -124,14 +125,7 @@ export default function PushPanel({
     );
   }
 
-  if (r.status === "pushing") {
-    return (
-      <Stack direction="row" spacing={1} sx={{ alignItems: "center", mt: 2 }} role="status">
-        <CircularProgress size={16} />
-        <Typography sx={{ fontSize: 13 }}>Sending the leads to Salesforce…</Typography>
-      </Stack>
-    );
-  }
+  if (r.status === "pushing") return <Pushing progress={r.summary.progress} />;
 
   const failedCount = r.summary.failed ?? r.failed.length;
   const ownerNote =
@@ -201,6 +195,72 @@ export default function PushPanel({
           )}
         </Box>
       )}
+    </Box>
+  );
+}
+
+/** A push under way: each step, the batch it's on and how far overall. The page asks
+ *  the server every few seconds. The push runs on the server, so leaving the page,
+ *  reloading or closing it doesn't stop it. */
+function Pushing({ progress }: { progress?: PushProgress }) {
+  const { steps, percent } = pushSteps(progress);
+  const leads = progress?.leads;
+  return (
+    <Box sx={{ mt: 2, p: 1.75, border: 1, borderColor: "divider", borderRadius: 1.5, maxWidth: 560 }}>
+      <Stack direction="row" spacing={1} sx={{ alignItems: "center" }} role="status" aria-live="polite">
+        <CircularProgress size={16} />
+        <Typography sx={{ fontSize: 13.5, fontWeight: 700 }}>
+          Sending {leads ? plural(leads, "lead") : "the leads"} to Salesforce…
+          {percent !== null && ` ${percent}%`}
+        </Typography>
+      </Stack>
+      <LinearProgress
+        variant={percent === null ? "indeterminate" : "determinate"}
+        value={percent ?? undefined}
+        aria-label="Sent to Salesforce so far"
+        sx={{ mt: 1.25, mb: 1.5, height: 6, borderRadius: 3 }}
+      />
+      <Box component="ol" aria-label="Steps" sx={{ m: 0, p: 0, listStyle: "none" }}>
+        {steps.map((step) => (
+          <Stack
+            component="li"
+            key={step.label}
+            direction="row"
+            spacing={1}
+            aria-current={step.state === "current" ? "step" : undefined}
+            sx={{ alignItems: "center", py: 0.35 }}
+          >
+            <Box sx={{ width: 16, display: "flex", justifyContent: "center", flexShrink: 0, color: "success.main" }}>
+              {step.state === "done" ? (
+                <CheckCircle2 size={15} />
+              ) : step.state === "current" ? (
+                <CircularProgress size={12} />
+              ) : (
+                <Box sx={{ width: 7, height: 7, borderRadius: "50%", bgcolor: "action.disabled" }} />
+              )}
+            </Box>
+            <Typography
+              sx={{
+                fontSize: 13,
+                fontWeight: step.state === "current" ? 700 : 400,
+                color: step.state === "todo" ? "text.disabled" : "text.primary",
+              }}
+            >
+              {step.label}
+              {step.detail && (
+                <Box component="span" sx={{ color: "text.secondary", fontWeight: 400 }}>
+                  {" "}
+                  · {step.detail}
+                </Box>
+              )}
+            </Typography>
+          </Stack>
+        ))}
+      </Box>
+      <Typography sx={{ fontSize: 12.5, color: "text.secondary", mt: 1.25 }}>
+        This carries on in Salesforce even if you leave or close this page. Come back to this
+        list to see how it went.
+      </Typography>
     </Box>
   );
 }

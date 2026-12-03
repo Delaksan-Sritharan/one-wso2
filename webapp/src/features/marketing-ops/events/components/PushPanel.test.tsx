@@ -45,6 +45,20 @@ describe("PushPanel", () => {
     expect(screen.getByRole("status").textContent).toMatch(/Sending the leads to Salesforce/);
   });
 
+  it("shows the step a push is on, its batch and how far overall", () => {
+    result = {
+      ...base,
+      status: "pushing",
+      summary: { progress: { stage: "creating", done: 25, total: 50, leads: 80 } },
+    };
+    render(<PushPanel id="s1" approved />);
+    expect(screen.getByRole("status").textContent).toBe("Sending 80 leads to Salesforce… 35%");
+    expect(screen.getByRole("progressbar", { name: "Sent to Salesforce so far" }).getAttribute("aria-valuenow")).toBe("35");
+    const current = screen.getByRole("listitem", { current: "step" });
+    expect(current.textContent).toBe("Creating new leads · 25 of 50");
+    expect(screen.getByText(/carries on in Salesforce even if you leave or close this page/)).toBeTruthy();
+  });
+
   it("offers to send a list approved before the push existed", () => {
     result = base;
     render(<PushPanel id="s1" approved />);
