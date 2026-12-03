@@ -134,6 +134,12 @@ const ISAC_APP: MenuApp = {
       path: "/marketing-ops/isac/leads",
     },
     {
+      id: "mops-isac-advanced-search",
+      label: "Advanced Search",
+      desc: "Find companies and people in ISAC's intent data or Apollo's live database, and add new ones to ISAC.",
+      path: "/marketing-ops/isac/advanced-search",
+    },
+    {
       id: "mops-isac-reo-leads",
       label: "Reo Leads",
       desc: "Developer and buyer leads from Reo.dev, kept apart from your leads until you promote them.",

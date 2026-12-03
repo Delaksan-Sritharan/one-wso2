@@ -1729,6 +1729,14 @@ export const isacServiceUrls = {
   g2CompetitiveAlerts: (params: URLSearchParams) => isacQuery("/g2/competitive-alerts", params),
   g2CompetitiveTrends: (params: URLSearchParams) => isacQuery("/g2/competitive-trends", params),
   g2SignalsAnalytics: (params: URLSearchParams) => isacQuery("/g2/signals-analytics", params),
+  // Advanced Search: ISAC's own data or Apollo's live database.
+  prospectFacets: `${isacBackendUrl}/prospect-search/facets`,
+  prospectAiParse: `${isacBackendUrl}/prospect-search/ai-parse`,
+  prospectCompanies: `${isacBackendUrl}/prospect-search/companies`,
+  prospectPeople: `${isacBackendUrl}/prospect-search/people`,
+  prospectSaveApolloList: `${isacBackendUrl}/prospect-search/save-apollo-list`,
+  prospectImportCompany: `${isacBackendUrl}/prospect-search/import-company`,
+  prospectPromotePerson: `${isacBackendUrl}/prospect-search/promote-person`,
   upload: (endpoint: string) => `${isacBackendUrl}/upload/${endpoint}`,
   dataImport: (importId: number) => `${isacBackendUrl}/data-imports/${importId}`,
 };

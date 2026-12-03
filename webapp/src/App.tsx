@@ -176,6 +176,7 @@ import IsacReoLeadsPage from "@features/marketing-ops/isac/intel/ReoLeadsPage";
 import IsacSignalDataPage from "@features/marketing-ops/isac/signals/SignalDataPage";
 import IsacLeadsPage from "@features/marketing-ops/isac/leads/LeadsPage";
 import IsacLeadDetailPage from "@features/marketing-ops/isac/leads/LeadDetailPage";
+import IsacAdvancedSearchPage from "@features/marketing-ops/isac/search/AdvancedSearchPage";
 import {
   CrmUploadPipelinesPage,
   CrmUploadRecordsPage,
@@ -1171,6 +1172,7 @@ export default function App() {
                 path="marketing-ops/isac/leads/:leadId/history"
                 element={<IsacLeadDetailPage tab="history" />}
               />
+              <Route path="marketing-ops/isac/advanced-search" element={<IsacAdvancedSearchPage />} />
               <Route path="marketing-ops/isac/reo-leads" element={<IsacReoLeadsPage />} />
               <Route path="marketing-ops/isac/g2-intelligence" element={<IsacG2IntelligencePage />} />
               <Route path="marketing-ops/isac/ingestion" element={<IsacIngestionPage />} />

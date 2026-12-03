@@ -15,7 +15,17 @@
 // under the License.
 
 import { describe, expect, it } from "vitest";
-import { allCountries, countryInRegion, countryOptions, stateOptions } from "./geo";
+import {
+  allCountries,
+  countriesForRegions,
+  countryInRegion,
+  countryOptions,
+  pruneCountries,
+  pruneStates,
+  splitRegions,
+  stateOptions,
+  statesForCountries,
+} from "./geo";
 
 const REGIONS = {
   "North America": ["United States", "Canada"],
@@ -67,5 +77,23 @@ describe("stateOptions", () => {
   it("offers none for a country without a state list, or with nothing picked", () => {
     expect(stateOptions(STATES, REGIONS, "", "Germany")).toEqual([]);
     expect(stateOptions(STATES, REGIONS, "", "")).toEqual([]);
+  });
+});
+
+describe("multi-select geography", () => {
+  it("splits a mixed pick into regions and countries", () => {
+    expect(splitRegions(REGIONS, ["europe", "India", "Canada"])).toEqual({ regions: ["europe"], countries: ["India", "Canada"] });
+  });
+
+  it("offers the picked regions' countries, or every country", () => {
+    expect(countriesForRegions(REGIONS, ["Europe"])).toEqual(["France", "Germany"]);
+    expect(countriesForRegions(REGIONS, ["EMEA"])).toEqual(allCountries(REGIONS));
+  });
+
+  it("drops countries and states the new pick leaves out", () => {
+    expect(pruneCountries(REGIONS, ["Europe"], ["Germany", "Canada"])).toEqual(["Germany"]);
+    expect(pruneCountries(REGIONS, [], ["Canada"])).toEqual(["Canada"]);
+    expect(statesForCountries(STATES, ["Canada", "Germany"])).toEqual(["Ontario"]);
+    expect(pruneStates(STATES, ["Canada"], ["Ontario", "Texas"])).toEqual(["Ontario"]);
   });
 });
