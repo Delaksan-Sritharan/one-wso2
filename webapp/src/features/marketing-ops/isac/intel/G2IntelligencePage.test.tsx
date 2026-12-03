@@ -16,7 +16,7 @@
 
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router";
 import IsacG2IntelligencePage from "./G2IntelligencePage";
@@ -26,11 +26,16 @@ const m = vi.hoisted(() => ({
   analyticsArgs: [] as string[],
 }));
 vi.mock("../components/IsacShell", () => ({ default: ({ children }: { children: ReactNode }) => <>{children}</> }));
-// Charts measure their container, which jsdom can't; their data is covered elsewhere.
-vi.mock("recharts", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("recharts")>()),
-  ResponsiveContainer: () => null,
-}));
+// jsdom can't measure a container, so charts get a fixed size.
+vi.mock("recharts", async (importOriginal) => {
+  const recharts = await importOriginal<typeof import("recharts")>();
+  const { cloneElement } = await import("react");
+  return {
+    ...recharts,
+    ResponsiveContainer: ({ children }: { children: React.ReactElement<{ width?: number; height?: number }> }) =>
+      cloneElement(children, { width: 600, height: 300 }),
+  };
+});
 
 const base = { compare_views: 0, signals: 0, activity_intensity: 5, last_seen: null, also_viewing_wso2: false, is_customer: false, is_prospect: false, is_lost: false, sf_owner: null, domain: null, product: "WSO2 API Platform" };
 const ALERTS = {
@@ -51,7 +56,15 @@ vi.mock("./useIntel", () => ({
     m.alertArgs.push([days, product]);
     return { data: ALERTS, isPending: false, isError: false, isPlaceholderData: false };
   },
-  useCompetitiveTrends: () => ({ data: { days: 30, by_product: [], monthly_trend: [], competitor_vs_wso2: { both_viewing: 1, competitor_only: 3, total: 4 } }, isError: false }),
+  useCompetitiveTrends: () => ({
+    data: {
+      days: 30,
+      by_product: [{ product: "WSO2 API Platform", competitor_views: 1273, comparison_views: 40, signals: 5, companies: 9 }],
+      monthly_trend: [],
+      competitor_vs_wso2: { both_viewing: 223, competitor_only: 2919, total: 3142 },
+    },
+    isError: false,
+  }),
   useG2SignalAnalytics: (product: string) => {
     m.analyticsArgs.push(product);
     return {
@@ -97,7 +110,8 @@ describe("G2 Intelligence", () => {
   it("groups competitor evaluations, riskiest first, with the metric strip", () => {
     open();
     expect(m.alertArgs[m.alertArgs.length - 1]).toEqual([30, ""]);
-    expect(screen.getByText("25%")).toBeInTheDocument();
+    expect(screen.getByText("7%")).toBeInTheDocument();
+    expect(screen.getByText("223 comparing / 2,919 competitor-only")).toBeInTheDocument();
     const churn = screen.getByRole("heading", { name: "Customer churn risk (2)" }).closest(".MuiPaper-root") as HTMLElement;
     const names = within(churn).getAllByText(/ Co$/).map((n) => n.textContent);
     expect(names).toEqual(["Hot Co", "Calm Co"]);
@@ -132,5 +146,18 @@ describe("G2 Intelligence", () => {
   it("ignores a time window it doesn't offer", () => {
     open("?days=999");
     expect(m.alertArgs[m.alertArgs.length - 1]).toEqual([30, ""]);
+  });
+
+  it("writes each bar's value on the bar, not only on hover", async () => {
+    const { container } = open();
+    // The values appear once the bars finish animating in.
+    await waitFor(
+      () => {
+        const labels = [...container.querySelectorAll(".recharts-label-list text")].map((t) => t.textContent);
+        expect(labels).toContain("1,273");
+        expect(labels).toContain("5");
+      },
+      { timeout: 4000 },
+    );
   });
 });

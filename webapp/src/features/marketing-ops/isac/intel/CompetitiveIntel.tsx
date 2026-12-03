@@ -15,7 +15,7 @@
 // under the License.
 
 import { useState } from "react";
-import { Area, AreaChart, Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis } from "recharts";
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, LabelList, Legend, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis } from "recharts";
 import {
   Box,
   Button,
@@ -108,7 +108,14 @@ export default function CompetitiveIntel({ days, product }: { days: number; prod
         <Figure value={d.customer_count} label="churn risk" color="error.main" />
         <Figure value={d.prospect_count} label="prospects" color="warning.main" />
         <Figure value={d.lost_count} label="win-back" color="secondary.main" />
-        {wso2Pct !== null && <Figure value={`${wso2Pct}%`} label="still viewing WSO2" color="success.main" />}
+        {wso2Pct !== null && vs && (
+          <Figure
+            value={`${wso2Pct}%`}
+            label="still viewing WSO2"
+            color="success.main"
+            sub={`${vs.both_viewing.toLocaleString()} comparing / ${vs.competitor_only.toLocaleString()} competitor-only`}
+          />
+        )}
       </Paper>
 
       {GROUPS.map((g) => {
@@ -289,6 +296,8 @@ function Landscape({ alerts, trends }: { alerts: CompetitiveAlert[]; trends: Ret
   const maxStage = Math.max(1, ...stages.map(([, n]) => n));
   const top = [...alerts].sort((x, y) => y.activity_intensity - x.activity_intensity).slice(0, 8);
   const axis = { tick: { fill: chrome.tick, fontSize: 11 }, stroke: chrome.line };
+  // Each bar's value written past its end, as ISAC does, not only on hover.
+  const barValue = { position: "right" as const, fill: chrome.tick, fontSize: 11, formatter: (v: unknown) => (typeof v === "number" && v ? v.toLocaleString() : "") };
 
   return (
     <Stack spacing={2}>
@@ -308,14 +317,20 @@ function Landscape({ alerts, trends }: { alerts: CompetitiveAlert[]; trends: Ret
             </Typography>
           ) : (
             <ResponsiveContainer width="100%" height={trends.data.by_product.length * 52 + 40}>
-              <BarChart data={trends.data.by_product.map((p) => ({ ...p, name: shortProduct(p.product).replace(" Platform", "") }))} layout="vertical">
+              <BarChart
+                data={trends.data.by_product.map((p) => ({ ...p, name: shortProduct(p.product).replace(" Platform", "") }))}
+                layout="vertical"
+                margin={{ right: 50 }}
+              >
                 <CartesianGrid stroke={chrome.line} horizontal={false} />
                 <XAxis type="number" {...axis} />
                 <YAxis type="category" dataKey="name" width={90} {...axis} />
                 <ChartTooltip />
                 <Legend />
                 <Bar dataKey="comparison_views" stackId="a" fill={orange} name="Comparison views" />
-                <Bar dataKey="competitor_views" stackId="a" fill={red} name="Competitor views" />
+                <Bar dataKey="competitor_views" stackId="a" fill={red} name="Competitor views">
+                  <LabelList dataKey="competitor_views" {...barValue} />
+                </Bar>
               </BarChart>
             </ResponsiveContainer>
           )}
@@ -376,11 +391,17 @@ function Landscape({ alerts, trends }: { alerts: CompetitiveAlert[]; trends: Ret
             </Typography>
           ) : (
             <ResponsiveContainer width="100%" height={top.length * 30 + 20}>
-              <BarChart data={top.map((a) => ({ name: a.company.length > 22 ? `${a.company.slice(0, 20)}…` : a.company, intensity: a.activity_intensity }))} layout="vertical">
+              <BarChart
+                data={top.map((a) => ({ name: a.company.length > 22 ? `${a.company.slice(0, 20)}…` : a.company, intensity: a.activity_intensity }))}
+                layout="vertical"
+                margin={{ right: 40 }}
+              >
                 <XAxis type="number" hide />
                 <YAxis type="category" dataKey="name" width={150} {...axis} />
                 <ChartTooltip />
-                <Bar dataKey="intensity" name="Intensity" fill={red} />
+                <Bar dataKey="intensity" name="Intensity" fill={red}>
+                  <LabelList dataKey="intensity" {...barValue} />
+                </Bar>
               </BarChart>
             </ResponsiveContainer>
           )}
