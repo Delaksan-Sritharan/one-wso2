@@ -14,11 +14,11 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Accordion, AccordionDetails, AccordionSummary, Card, Chip, ComplexSelect, Divider, Grid, Skeleton, Stack, Typography } from "@wso2/oxygen-ui";
 import { ChevronDownIcon } from "@wso2/oxygen-ui-icons-react";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
-import { useLeaveEmployees } from "@features/leave/api/useLeaveData";
+import { useEmployeeThumbnails } from "../api/useEmployeeThumbnails";
 import { formatLegacyCycleName } from "../util/parLegacyHistory";
 import { useParRating } from "../api/useParData";
 import { useParShowsPar2 } from "../api/useReview360";
@@ -80,11 +80,7 @@ export default function ParEmployeeHistoryView({
   // relationships entirely; `enabled: false` here is defense-in-depth, not
   // the actual security boundary, which lives in the backend.
   const legacyHistory = useParLegacyHistory(employeeEmail, false);
-  const thumbnails = useLeaveEmployees();
-  const thumbnailByEmail = useMemo(
-    () => new Map(thumbnails.data?.map((e) => [e.workEmail, e.employeeThumbnail]) ?? []),
-    [thumbnails.data],
-  );
+  const thumbnailOf = useEmployeeThumbnails();
 
   const [cycleSelection, setCycleSelection] = useState<CycleSelection>({ kind: "none" });
 
@@ -188,7 +184,7 @@ export default function ParEmployeeHistoryView({
       {showLegacyDetails && selectedLegacyRecord && (
         <ParLegacyRecordDetail
           record={selectedLegacyRecord}
-          thumbnail={thumbnailByEmail.get(employeeEmail)}
+          thumbnail={thumbnailOf(employeeEmail)}
         />
       )}
 
@@ -199,7 +195,7 @@ export default function ParEmployeeHistoryView({
               <Grid size="auto">
                 <ParPersonAvatar
                   variant="rounded"
-                  src={thumbnailByEmail.get(employeeEmail)}
+                  src={thumbnailOf(employeeEmail)}
                   sx={{ width: "3rem", height: "3rem", borderRadius: 3 }}
                 >
                   {employeeName.charAt(0).toUpperCase()}

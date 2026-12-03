@@ -31,7 +31,7 @@ import {
 } from "@wso2/oxygen-ui";
 import { ArrowLeftIcon } from "@wso2/oxygen-ui-icons-react";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
-import { useLeaveEmployees } from "@features/leave/api/useLeaveData";
+import { useEmployeeThumbnails } from "../api/useEmployeeThumbnails";
 import { useParRating } from "../api/useParData";
 import { useParShowsPar2 } from "../api/useReview360";
 import ParLeadReviewPanel from "./ParLeadReviewPanel";
@@ -59,7 +59,7 @@ export default function ParLeadReviewTabs({
   const rating = useParRating(cycle.parCycleId, employeeEmail);
   const par2 = useParShowsPar2(cycle.parCycleId);
   const { showsPar2 } = par2;
-  const thumbnails = useLeaveEmployees();
+  const thumbnailOf = useEmployeeThumbnails();
   const [tab, setTab] = useState(0);
   const [historyOpen, setHistoryOpen] = useState(false);
 
@@ -73,7 +73,7 @@ export default function ParLeadReviewTabs({
   ) : (
     <Skeleton variant="rectangular" height={260} sx={{ borderRadius: 1.5 }} />
   );
-  const thumbnail = thumbnails.data?.find((e) => e.workEmail === employeeEmail)?.employeeThumbnail;
+  const thumbnail = thumbnailOf(employeeEmail);
   // The employee's own org path, not the list tab's drill-down trail.
   const orgPath = [rating.data?.parBusinessUnit, rating.data?.parDepartment, rating.data?.parTeam, rating.data?.parSubTeam]
     .filter(Boolean)

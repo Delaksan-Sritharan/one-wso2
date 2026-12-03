@@ -18,7 +18,7 @@ import { useCallback, useMemo, useState } from "react";
 import { Box, Button, Card, Chip, DataGrid, IconButton, InputAdornment, Link, Skeleton, Stack, Tab, Tabs, TextField, Tooltip, Typography } from "@wso2/oxygen-ui";
 import { ArrowLeftIcon, ArrowRightIcon, EyeIcon, SearchIcon, UserIcon, UsersIcon } from "@wso2/oxygen-ui-icons-react";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
-import { useLeaveEmployees } from "@features/leave/api/useLeaveData";
+import { useEmployeeThumbnails } from "../api/useEmployeeThumbnails";
 import { useLegacyParHistoryByCycles } from "../api/useParAdmin";
 import { useParLegacyHistory } from "../api/useLeadHistory";
 import { formatShortDate } from "../util/parDate";
@@ -138,13 +138,8 @@ export default function ParAdminLegacyCycleView({
 }) {
   const history = useLegacyParHistoryByCycles(storedCycleNames);
   const hasSpecialRatings = legacyCycleListHasSpecialRatings(cycleName);
-  // Leave's employee directory is used for avatars only (the legacy table has
-  // no photos), same deviation ParOrgTeamRoster.tsx/ParLeadTeamRoster.tsx make.
-  const employees = useLeaveEmployees();
-  const employeeByEmail = useMemo(
-    () => new Map(employees.data?.map((e) => [e.workEmail, e]) ?? []),
-    [employees.data],
-  );
+  // Photos from the employee directory: these records have none.
+  const thumbnailFor = useEmployeeThumbnails();
 
   const [selection, setSelection] = useState<Selection>({ level: "groups" });
   // The roster/grouping fetch above is summary-only (see
@@ -201,7 +196,6 @@ export default function ParAdminLegacyCycleView({
     setRosterSearchText("");
     setSelection({ level: "roster", group });
   }, []);
-  const thumbnailFor = useCallback((email: string) => employeeByEmail.get(email)?.employeeThumbnail, [employeeByEmail]);
   const openRecord = useCallback((record: ParLegacyHistory) => setSelection({ level: "record", record }), []);
 
   // Every grid below must get a referentially-stable rows/columns array, or
@@ -432,7 +426,7 @@ export default function ParAdminLegacyCycleView({
         ) : openedFullRecord ? (
           <ParLegacyRecordDetail
             record={openedFullRecord}
-            thumbnail={employeeByEmail.get(record.employeeEmail)?.employeeThumbnail}
+            thumbnail={thumbnailFor(record.employeeEmail)}
           />
         ) : (
           <ParEmptyState text="Couldn't find this employee's full legacy record." />

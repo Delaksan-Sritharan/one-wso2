@@ -39,7 +39,7 @@ import { CalendarIcon, CopyIcon, EyeIcon, PencilIcon, SearchIcon } from "@wso2/o
 import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { describeError } from "@api/errors";
 import { useNotifications } from "@context/notifications/NotificationsContext";
-import { useLeaveEmployees } from "@features/leave/api/useLeaveData";
+import { useEmployeeThumbnails } from "../api/useEmployeeThumbnails";
 import { useMeProfile } from "@features/my/api/useMeProfile";
 import { useParTeamsDetails } from "../api/useLeadTeams";
 import { useLeadRatingUpdate, useRefreshAfterRatingUpdates } from "../api/useLeadRatingUpdate";
@@ -164,11 +164,7 @@ export default function ParLeadTeamRoster({
     [leaderResults.data],
   );
   // No org-wide employee directory of our own — reuses Leave's for avatars.
-  const employees = useLeaveEmployees();
-  const thumbnailByEmail = useMemo(
-    () => new Map(employees.data?.map((e) => [e.workEmail, e.employeeThumbnail]) ?? []),
-    [employees.data],
-  );
+  const thumbnailOf = useEmployeeThumbnails();
 
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
@@ -311,7 +307,7 @@ export default function ParLeadTeamRoster({
             }}
           >
             <ParPersonAvatar
-              src={thumbnailByEmail.get(params.row.parEmployeeEmail) || undefined}
+              src={thumbnailOf(params.row.parEmployeeEmail)}
               sx={{ mr: 1.5, height: "2.2rem", width: "2.2rem" }}
             >
               {params.row.parEmployeeName.charAt(0).toUpperCase()}

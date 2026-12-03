@@ -31,7 +31,7 @@ import {
 } from "@wso2/oxygen-ui";
 import { ArrowLeftIcon, HistoryIcon, PencilIcon, SearchIcon } from "@wso2/oxygen-ui-icons-react";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
-import { useLeaveEmployees } from "@features/leave/api/useLeaveData";
+import { useEmployeeThumbnails } from "../api/useEmployeeThumbnails";
 import { useParTeamDetails } from "../api/useLeadTeams";
 import { useParShowsPar2 } from "../api/useReview360";
 import { cycleSurvey, useLeadership360Results, useLeadership360Surveys } from "../api/useLeadership360";
@@ -58,11 +58,7 @@ export default function ParOrgTeamRoster({
   const details = useParTeamDetails(cycle.parCycleId, team.parTeamId);
   // No org-wide employee directory of our own — reuses Leave's for avatars,
   // same deviation ParLeadTeamRoster.tsx already makes.
-  const employees = useLeaveEmployees();
-  const thumbnailByEmail = useMemo(
-    () => new Map(employees.data?.map((e) => [e.workEmail, e.employeeThumbnail]) ?? []),
-    [employees.data],
-  );
+  const thumbnailOf = useEmployeeThumbnails();
 
   // Members in the leadership team get Leadership 360° feedback, not PAR 360°: how many responded
   // to the cycle's survey shows instead, as in the lead's own roster.
@@ -118,7 +114,7 @@ export default function ParOrgTeamRoster({
           sx={{ cursor: "pointer", display: "flex", alignItems: "center", height: "100%" }}
         >
           <ParPersonAvatar
-            src={thumbnailByEmail.get(params.row.parEmployeeEmail) || undefined}
+            src={thumbnailOf(params.row.parEmployeeEmail)}
             sx={{ mr: 1.5, height: "2.2rem", width: "2.2rem" }}
           >
             {params.row.parEmployeeName.charAt(0).toUpperCase()}

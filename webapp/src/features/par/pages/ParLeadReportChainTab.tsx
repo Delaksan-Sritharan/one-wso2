@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import {
   Alert,
   Box,
@@ -38,7 +38,7 @@ import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { describeError } from "@api/errors";
 import { useMeProfile } from "@features/my/api/useMeProfile";
 import { useNotifications } from "@context/notifications/NotificationsContext";
-import { useLeaveEmployees } from "@features/leave/api/useLeaveData";
+import { useEmployeeThumbnails } from "../api/useEmployeeThumbnails";
 import { formatShortDate } from "../util/parDate";
 import { useActiveParCycle } from "../api/useParData";
 import { useParReportLevels } from "../api/useLeadReports";
@@ -73,11 +73,7 @@ export default function ParLeadReportChainTab() {
   const reports = useParReportLevels(cycle?.parCycleId, currentEmail);
   const { showSuccess, showError } = useNotifications();
   // No org-wide employee directory of our own — reuses Leave's for avatars.
-  const thumbnails = useLeaveEmployees();
-  const thumbnailByEmail = useMemo(
-    () => new Map(thumbnails.data?.map((e) => [e.workEmail, e.employeeThumbnail]) ?? []),
-    [thumbnails.data],
-  );
+  const thumbnailOf = useEmployeeThumbnails();
 
   const [searchQuery, setSearchQuery] = useState("");
   const [showLeadsOnly, setShowLeadsOnly] = useState(false);
@@ -146,7 +142,7 @@ export default function ParLeadReportChainTab() {
             sx={{ cursor: "pointer", display: "flex", alignItems: "center", width: "fit-content" }}
           >
             <ParPersonAvatar
-              src={thumbnailByEmail.get(params.row.parEmployeeEmail) || undefined}
+              src={thumbnailOf(params.row.parEmployeeEmail)}
               sx={{ mr: 1.5, height: "2.2rem", width: "2.2rem" }}
             >
               {params.row.parEmployeeName.charAt(0).toUpperCase()}

@@ -37,8 +37,9 @@ vi.mock("../api/useLeadership360", () => ({
   useLeadership360Surveys: () => ({ data: undefined }),
   useLeadership360Results: () => ({ data: undefined }),
 }));
+// The directory writes Maya's address with capitals PAR doesn't: her photo is still found.
 vi.mock("@features/leave/api/useLeaveData", () => ({
-  useLeaveEmployees: () => ({ data: [{ workEmail: "maya@example.com", employeeThumbnail: "https://photos.test/maya.jpg" }] }),
+  useLeaveEmployees: () => ({ data: [{ workEmail: "Maya@Example.com", employeeThumbnail: "https://photos.test/maya.jpg" }] }),
 }));
 vi.mock("@features/my/api/useMeProfile", () => ({
   useMeProfile: () => ({ data: { userInfo: { workEmail: "lead@example.com" } } }),

@@ -48,6 +48,17 @@ describe("ParPersonAvatar", () => {
     expect(photo()).toHaveAttribute("src", "https://photos.test/ada-3.jpg");
   });
 
+  it("tries an address again when it comes back, though it failed before", () => {
+    const { rerender } = render(<ParPersonAvatar src="https://photos.test/ada.jpg">A</ParPersonAvatar>);
+    fireEvent.error(photo()!);
+    rerender(<ParPersonAvatar src="https://photos.test/ada-2.jpg">A</ParPersonAvatar>);
+    fireEvent.load(photo()!);
+    rerender(<ParPersonAvatar src="https://photos.test/ada.jpg">A</ParPersonAvatar>);
+    expect(photo()).toHaveAttribute("src", "https://photos.test/ada.jpg");
+    expect(photo()).toHaveStyle({ opacity: "0" });
+    expect(screen.getByText("A")).toBeInTheDocument();
+  });
+
   it("is the initials alone without a photo", () => {
     render(<ParPersonAvatar src={undefined}>A</ParPersonAvatar>);
     expect(photo()).toBeNull();

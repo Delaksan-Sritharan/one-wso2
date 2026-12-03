@@ -18,7 +18,7 @@ import { useState } from "react";
 import { Box, DataGrid, IconButton, Skeleton, Stack, Tooltip, Typography } from "@wso2/oxygen-ui";
 import { EyeIcon, HistoryIcon, PencilIcon } from "@wso2/oxygen-ui-icons-react";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
-import { useLeaveEmployees } from "@features/leave/api/useLeaveData";
+import { useEmployeeThumbnails } from "../api/useEmployeeThumbnails";
 import { useParAdminParticipants, useParAllRatings } from "../api/useParAdmin";
 import { ParGridSearch, ParGridToolbar } from "./parGridToolbar";
 import ParEmptyState from "./ParEmptyState";
@@ -41,7 +41,7 @@ export default function ParOrgEmployeeViewTab({
 }) {
   const participants = useParAdminParticipants(cycle.parCycleId);
   const ratings = useParAllRatings(cycle.parCycleId);
-  const employees = useLeaveEmployees();
+  const thumbnailOf = useEmployeeThumbnails();
   const [searchText, setSearchText] = useState("");
   const [historyTarget, setHistoryTarget] = useState<{ email: string; name: string } | undefined>(undefined);
 
@@ -61,7 +61,6 @@ export default function ParOrgEmployeeViewTab({
     return <ParEmptyState text="No employees found" />;
   }
 
-  const thumbnailByEmail = new Map(employees.data?.map((e) => [e.workEmail, e.employeeThumbnail]) ?? []);
   const leadStatusByEmail = new Map((ratings.data ?? []).map((r) => [r.parEmployeeEmail, r.parLeadStatus]));
   const filteredRows = searchText
     ? rows.filter(
@@ -79,7 +78,7 @@ export default function ParOrgEmployeeViewTab({
       renderCell: (params) => (
         <Box sx={{ display: "flex", alignItems: "center", height: "100%" }}>
           <ParPersonAvatar
-            src={thumbnailByEmail.get(params.row.workEmail) || undefined}
+            src={thumbnailOf(params.row.workEmail)}
             sx={{ mr: 2, height: "2.2rem", width: "2.2rem" }}
           >
             {params.row.employeeName.charAt(0).toUpperCase()}

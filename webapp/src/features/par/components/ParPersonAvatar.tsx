@@ -47,10 +47,13 @@ export default function ParPersonAvatar({
 // so a long list only fetches the ones in view, and `no-referrer` because the photos are Google-hosted and
 // can refuse a request that names the page.
 export function ParPersonPhoto({ src }: { src: string | undefined }) {
-  // Which address has loaded, and which failed: neither carries over when the address changes.
-  const [loaded, setLoaded] = useState<string>();
-  const [failed, setFailed] = useState<string>();
-  if (!src || failed === src) return null;
+  // Each address gets its own attempt, so one that failed before is tried again when it comes back.
+  return src ? <Photo key={src} src={src} /> : null;
+}
+
+function Photo({ src }: { src: string }) {
+  const [state, setState] = useState<"loading" | "loaded" | "failed">("loading");
+  if (state === "failed") return null;
   return (
     <Box
       component="img"
@@ -58,15 +61,15 @@ export function ParPersonPhoto({ src }: { src: string | undefined }) {
       alt=""
       referrerPolicy="no-referrer"
       loading="lazy"
-      onLoad={() => setLoaded(src)}
-      onError={() => setFailed(src)}
+      onLoad={() => setState("loaded")}
+      onError={() => setState("failed")}
       sx={{
         position: "absolute",
         inset: 0,
         width: "100%",
         height: "100%",
         objectFit: "cover",
-        opacity: loaded === src ? 1 : 0,
+        opacity: state === "loaded" ? 1 : 0,
         transition: "opacity 150ms",
       }}
     />
