@@ -27,7 +27,11 @@ const reviewers: Par360Reviewer[] = [
 vi.mock("@features/my/api/useMeProfile", () => ({
   useMeProfile: () => ({ data: { userInfo: { workEmail: "lead@example.com" } } }),
 }));
-vi.mock("@features/leave/api/useLeaveData", () => ({ useLeaveEmployees: () => ({ data: [] }) }));
+vi.mock("@features/leave/api/useLeaveData", () => ({
+  useLeaveEmployees: () => ({
+    data: [{ workEmail: "sam@example.com", firstName: "Sam", lastName: "Perera", employeeThumbnail: "https://photos.test/sam.jpg" }],
+  }),
+}));
 vi.mock("../api/usePar360", () => ({
   useReviewers: () => ({ data: reviewers, isLoading: false, isError: false }),
   useRequestReviewers: () => ({ mutate: vi.fn(), isPending: false }),
@@ -49,5 +53,15 @@ describe("ParLead360ReviewsTab", () => {
     expect(within(row("Maya Fernando")).getByText("Lead")).toBeInTheDocument();
     expect(within(row("Jordan Silva")).getByText("Voluntary")).toBeInTheDocument();
     expect(screen.queryByText("Offered")).not.toBeInTheDocument();
+  });
+
+  it("shows each reviewer's initial, with their photo over it when they have one", () => {
+    render(<ParLead360ReviewsTab cycle={cycle} employeeEmail="alex@example.com" leadStatus="DRAFT" leadStatusKnown structured />);
+    const sam = screen.getByText("Sam Perera").closest("tr")!.querySelector(".MuiAvatar-root")!;
+    expect(sam).toHaveTextContent(/^S$/);
+    expect(sam.querySelector("img")).toHaveAttribute("src", "https://photos.test/sam.jpg");
+    const maya = screen.getByText("Maya Fernando").closest("tr")!.querySelector(".MuiAvatar-root")!;
+    expect(maya).toHaveTextContent(/^M$/);
+    expect(maya.querySelector("img")).toBeNull();
   });
 });

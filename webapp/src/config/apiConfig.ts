@@ -406,10 +406,6 @@ export const parServiceUrls = {
   // GET .../teams/{teamId} — one team's roster (ParTeamDetails.details).
   parTeamDetails: (parCycleId: number, parTeamId: number) =>
     `${parBackendUrl}/par-cycles/${parCycleId}/teams/${parTeamId}`,
-  // PATCH .../reminders/schedule-360-reminders — no body; scoped to the
-  // calling lead's own reports server-side (isLeadInActiveParCycle), not a
-  // global send. MultiTeamSummary.tsx's "Send 360° Reminder" button.
-  parSchedule360Reminders: () => `${parBackendUrl}/reminders/schedule-360-reminders`,
   // GET .../special-rating-groups-quota?leadEmail= — SpecialRatingAllocationView's
   // own fetchQuotaGroupRatings. Non-admin callers may only pass their own
   // email (enforced server-side); leadEmail stays a required param here
@@ -473,9 +469,10 @@ export const parServiceUrls = {
     `${parBackendUrl}/par-cycles/${parCycleId}/employees/${encodeURIComponent(workEmail)}/sync`,
   // Restoring a rejected review reuses par360Review's PATCH above, called
   // here on the reviewee's behalf by an admin — no separate endpoint.
-  // Distinct from parSchedule360Reminders above (a different resource,
-  // gated on isLeadInActiveParCycle, scoped to the caller's own reports).
-  parBulkReminder: (kind: "employee") =>
+  // PATCH .../reminders/schedule-{employee|360}-reminders — no body; PAR
+  // admins only. "360" reminds every reviewer in the open cycle who hasn't
+  // submitted the 360° feedback asked of them.
+  parBulkReminder: (kind: "employee" | "360") =>
     `${parBackendUrl}/reminders/schedule-${kind}-reminders`,
   // GET every distinct legacy (pre-par-app) cycle, org-wide — the History
   // tab's merged cycle list, admin-gated the same way as the per-employee
