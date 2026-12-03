@@ -16,8 +16,8 @@
 
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
-import { Box, Button, CircularProgress, MenuItem, Pagination, Snackbar, TextField, Typography } from "@wso2/oxygen-ui";
-import { Bell, BellRing } from "@wso2/oxygen-ui-icons-react";
+import { Alert, Box, Button, CircularProgress, MenuItem, Pagination, Snackbar, TextField, Typography } from "@wso2/oxygen-ui";
+import { Bell, BellRing, WandSparkles, X } from "@wso2/oxygen-ui-icons-react";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { isacServiceUrls as urls } from "@config/apiConfig";
 import { useAccessToken } from "@hooks/useAccessToken";
@@ -29,6 +29,7 @@ import { ExportMenu, SearchBox } from "../leads/LeadFilterBar";
 import { exportMessage } from "../lib/exportMessage";
 import { countryInRegion, countryOptions, stateOptions } from "../lib/geo";
 import { isacErrorMessage } from "../lib/isacError";
+import { CompanyBulkProgress, ConfirmCompanyBulkEnrich } from "./CompanyBulkEnrich";
 import CompanyPipeline from "./CompanyPipeline";
 import CompanyTable from "./CompanyTable";
 import {
@@ -43,6 +44,7 @@ import {
   type CompanyFilters,
 } from "./companyFilters";
 import { useIsacCompanies, useIsacCompanyCounts } from "./useCompanies";
+import { MAX_COMPANY_BULK, useCompanyBulkRun, useStartCompanyBulkEnrich } from "./useCompanyActions";
 
 const REGIONS = ["APAC", "Europe", "North America", "Latin America", "Africa", "Middle East"];
 const SELECT_SX = { minWidth: 150 } as const;
@@ -61,7 +63,8 @@ export default function IsacCompaniesPage() {
 function CompaniesScreen() {
   const [sp, setSp] = useSearchParams();
   const filters = readCompanyFilters(sp);
-  const companies = useIsacCompanies(companyListParams(filters));
+  const listParams = companyListParams(filters);
+  const companies = useIsacCompanies(listParams);
   const counts = useIsacCompanyCounts(companyCountParams(filters));
   const regionMap = useIsacRegionMap();
   const subdivisions = useIsacSubdivisions();
@@ -99,6 +102,43 @@ function CompaniesScreen() {
   const rows = companies.data?.items ?? [];
   const listSearch = sp.toString();
 
+  // A selection belongs to the list it was made on: a new page or filter starts empty
+  // (adjusted during render, not in an effect). While the next list loads, the table
+  // shows the previous rows, so ticking is held until the new ones arrive.
+  const listKey = listParams.toString();
+  const [selection, setSelection] = useState<{ key: string; ids: Set<number> }>({ key: listKey, ids: new Set() });
+  if (selection.key !== listKey) setSelection({ key: listKey, ids: new Set() });
+  const selected = selection.key === listKey ? selection.ids : new Set<number>();
+  const selectionLocked = companies.isPlaceholderData;
+  const toggle = (id: number) => {
+    if (selectionLocked) return;
+    const next = new Set(selected);
+    if (!next.delete(id)) next.add(id);
+    setSelection({ key: listKey, ids: next });
+  };
+  const toggleAll = () => {
+    if (selectionLocked) return;
+    const allOnPage = rows.length > 0 && rows.every((r) => selected.has(r.id));
+    setSelection({ key: listKey, ids: allOnPage ? new Set() : new Set(rows.slice(0, MAX_COMPANY_BULK).map((r) => r.id)) });
+  };
+  const clearSelection = () => setSelection({ key: listKey, ids: new Set() });
+
+  const [confirmBulk, setConfirmBulk] = useState(false);
+  const [bulkRunId, setBulkRunId] = useState<string | null>(null);
+  const startBulk = useStartCompanyBulkEnrich();
+  const bulkRun = useCompanyBulkRun(bulkRunId);
+  // A failed poll means the run's state is unknown, so it doesn't hold back a new run.
+  const bulkRunning = bulkRunId !== null && !bulkRun.isError && (bulkRun.data?.status ?? "running") === "running";
+  const runBulk = () =>
+    startBulk.mutate(Array.from(selected), {
+      onSuccess: (r) => {
+        setConfirmBulk(false);
+        clearSelection();
+        setBulkRunId(r.run_id);
+      },
+      onError: () => setConfirmBulk(false),
+    });
+
   return (
     <Box>
       {counts.isError && !counts.data ? (
@@ -125,6 +165,27 @@ function CompaniesScreen() {
         onExport={(format) => void exportCsv(format)}
       />
 
+      {startBulk.isError && (
+        <Alert severity="error" onClose={() => startBulk.reset()} sx={{ mb: 2 }}>
+          Couldn't start the bulk enrichment. {isacErrorMessage(startBulk.error)}
+        </Alert>
+      )}
+      {bulkRunId !== null && <CompanyBulkProgress run={bulkRun.data} error={bulkRun.error} onDismiss={() => setBulkRunId(null)} />}
+      {selected.size > 0 && (
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, mb: 1, px: 1.5, py: 0.75, borderRadius: 1.5, bgcolor: "action.selected" }}>
+          <Typography variant="body2" sx={{ fontWeight: 600 }}>
+            {selected.size} selected
+          </Typography>
+          <Box sx={{ flex: 1 }} />
+          <Button size="small" startIcon={<X size={16} />} onClick={clearSelection}>
+            Clear
+          </Button>
+          <Button size="small" variant="contained" startIcon={<WandSparkles size={16} />} disabled={bulkRunning} onClick={() => setConfirmBulk(true)}>
+            Enrich selected
+          </Button>
+        </Box>
+      )}
+
       <Typography variant="body2" color="text.secondary" sx={{ mb: 1, fontVariantNumeric: "tabular-nums" }}>
         {companies.isPending ? "Loading companies…" : `${total.toLocaleString()} companies`}
       </Typography>
@@ -141,7 +202,14 @@ function CompaniesScreen() {
         </Typography>
       ) : (
         <Box sx={{ opacity: companies.isPlaceholderData ? 0.6 : 1 }}>
-          <CompanyTable rows={rows} listSearch={listSearch} />
+          <CompanyTable
+            rows={rows}
+            listSearch={listSearch}
+            selected={selected}
+            selectionDisabled={selectionLocked}
+            onToggle={toggle}
+            onToggleAll={toggleAll}
+          />
         </Box>
       )}
 
@@ -159,6 +227,13 @@ function CompaniesScreen() {
         </Box>
       )}
 
+      <ConfirmCompanyBulkEnrich
+        open={confirmBulk}
+        count={selected.size}
+        starting={startBulk.isPending}
+        onCancel={() => setConfirmBulk(false)}
+        onConfirm={runBulk}
+      />
       <Snackbar open={exportMsg !== null} autoHideDuration={6000} onClose={() => setExportMsg(null)} message={exportMsg} />
     </Box>
   );

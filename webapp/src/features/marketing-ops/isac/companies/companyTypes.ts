@@ -187,3 +187,160 @@ export interface IsacFollowStatus {
   following: boolean;
   follower_count: number;
 }
+
+/** One field of POST /company-enrichment/preview. */
+export interface IsacCompanyPreviewField {
+  field: string;
+  label: string;
+  current_value: unknown;
+  new_value: unknown;
+  new_display: unknown;
+  source: string | null;
+  confidence: string | null;
+  has_current: boolean;
+  has_new: boolean;
+  is_conflict: boolean;
+  is_new_only: boolean;
+  all_proposals?: { source: string; value: unknown; confidence?: string }[];
+}
+
+export interface IsacCompanyPreview {
+  fields: IsacCompanyPreviewField[];
+  source_errors: { source: string; status: string }[];
+}
+
+/** A contact as POST /contact-enrichment/discover finds it, before it is saved. */
+export interface IsacDiscoveredContact {
+  first_name: string;
+  last_name?: string | null;
+  job_title?: string | null;
+  source: string;
+  external_id?: string | null;
+  has_email?: boolean;
+  has_phone?: boolean;
+  has_direct_phone?: boolean | null;
+  has_mobile_phone?: boolean | null;
+  seniority?: string | null;
+  match_confidence?: number | null;
+  email_status?: string | null;
+  direct_phone_do_not_call?: boolean | null;
+  mobile_phone_do_not_call?: boolean | null;
+  last_refreshed_at?: string | null;
+}
+
+/** POST /contact-enrichment/discover. "cached" means a discovery ran recently and none was made. */
+export interface IsacDiscoverResult {
+  status: string;
+  contacts: IsacDiscoveredContact[];
+  total_available?: number | null;
+  provider_totals?: Record<string, number>;
+}
+
+/** A saved contact, ranked best-first. Email and phones stay empty until revealed. */
+export interface IsacContact {
+  id: number;
+  first_name: string | null;
+  last_name: string | null;
+  job_title: string | null;
+  source: string | null;
+  email: string | null;
+  phone: string | null;
+  mobile_phone: string | null;
+  linkedin_url: string | null;
+  has_email: boolean;
+  has_direct_phone: boolean;
+  has_mobile_phone: boolean;
+  match_confidence: number | null;
+  direct_phone_do_not_call: boolean | null;
+  mobile_phone_do_not_call: boolean | null;
+}
+
+/** GET /contact-enrichment/company/{id}. */
+export interface IsacCompanyContacts {
+  has_domain: boolean;
+  cooldown: { cached: boolean; days_ago?: number; days_remaining?: number };
+  discovery: { total_available: number | null; provider_totals: Record<string, number> };
+  credits: { zoominfo_remaining: number | null; as_of: string | null };
+  contacts: IsacContact[];
+  total: number;
+}
+
+export type RevealEstimateStatus = "ready" | "already_revealed" | "opted_out" | "no_provider" | "over_limit";
+
+/** POST /contact-enrichment/reveal/estimate: what a reveal would cost, before anything is spent. */
+export interface IsacRevealEstimate {
+  items: {
+    contact_id: number;
+    name: string;
+    provider: string | null;
+    credits: number;
+    status: RevealEstimateStatus | string;
+    expect: { email: boolean; direct_phone: boolean; mobile_phone: boolean };
+    do_not_call: boolean;
+  }[];
+  total_credits: number;
+  by_provider: Record<string, number>;
+  max_per_run: number;
+  credits: { zoominfo_remaining: number | null; as_of: string | null };
+  warnings: string[];
+}
+
+/** POST /contact-enrichment/reveal/bulk. */
+export interface IsacRevealResult {
+  run_id: string;
+  results: {
+    contact_id: number;
+    status: string;
+    provider: string | null;
+    credits_used: number;
+    message?: string | null;
+    contact?: Pick<IsacContact, "email" | "phone" | "mobile_phone"> | null;
+  }[];
+  total_credits_used: number;
+  revealed: number;
+  credits: { zoominfo_remaining: number | null };
+}
+
+/** GET /company-enrichment/progressive/{run_id}. */
+export interface IsacCompanyBulkRun {
+  status: string;
+  done?: number;
+  total?: number;
+  error?: string | null;
+}
+
+export interface IsacReoAccount {
+  id: number;
+  reo_account_id: string;
+  raw_company_name: string | null;
+  account_domain: string | null;
+  active_developers_count: number | null;
+  developer_activity: string | null;
+  customer_fit: string | null;
+  reo_score: number | null;
+  segment_name: string | null;
+  developer_funnel: string | null;
+  preferred_technology: string | null;
+  reo_account_link: string | null;
+}
+
+export interface IsacReoLead {
+  id: number;
+  first_name: string | null;
+  last_name: string | null;
+  email: string | null;
+  job_title: string | null;
+  linkedin_url: string | null;
+  github_url: string | null;
+  activity_score: string | null;
+  reo_developer_link: string | null;
+  status: string;
+  promoted_lead_id: number | null;
+}
+
+/** GET /reo/company/{id}. */
+export interface IsacCompanyReo {
+  company_id: number;
+  accounts: IsacReoAccount[];
+  leads: IsacReoLead[];
+}

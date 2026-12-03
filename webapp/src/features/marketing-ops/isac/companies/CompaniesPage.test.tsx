@@ -26,6 +26,8 @@ const m = vi.hoisted(() => ({
   listParams: [] as Record<string, string>[],
   list: {} as Record<string, unknown>,
   counts: {} as Record<string, unknown>,
+  startBulk: { mutate: vi.fn(), reset: vi.fn(), isPending: false, isError: false, error: null as unknown },
+  bulkRun: {} as Record<string, unknown>,
 }));
 vi.mock("../components/IsacShell", () => ({ default: ({ children }: { children: ReactNode }) => <>{children}</> }));
 vi.mock("@hooks/useAccessToken", () => ({ useAccessToken: () => async () => "token" }));
@@ -33,6 +35,11 @@ vi.mock("../api/useIsac", () => ({
   useIsacRegionMap: () => ({ data: { APAC: ["India", "Sri Lanka"] } }),
   useIsacSubdivisions: () => ({ data: {} }),
   fetchIsacExport: vi.fn(),
+}));
+vi.mock("./useCompanyActions", () => ({
+  MAX_COMPANY_BULK: 200,
+  useStartCompanyBulkEnrich: () => m.startBulk,
+  useCompanyBulkRun: (runId: string | null) => (runId ? m.bulkRun : { data: undefined, isError: false }),
 }));
 vi.mock("./useCompanies", () => ({
   useIsacCompanies: (params: URLSearchParams) => {
@@ -72,6 +79,8 @@ const last = () => m.listParams[m.listParams.length - 1];
 
 beforeEach(() => {
   m.listParams = [];
+  m.startBulk = { mutate: vi.fn(), reset: vi.fn(), isPending: false, isError: false, error: null };
+  m.bulkRun = { data: { status: "running", done: 1, total: 2 }, isError: false };
   m.list = {
     data: { items: [ACME], total: 120, page: 1, page_size: 50, pages: 3 },
     isPending: false,
@@ -140,5 +149,26 @@ describe("Companies", () => {
     open("?q=nothing");
     expect(screen.getByText("No companies match these filters.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Export/ })).toBeDisabled();
+  });
+
+  it("enriches the selected companies only after a confirmation, and follows the run", async () => {
+    m.startBulk.mutate = vi.fn((_ids: number[], opts?: { onSuccess?: (r: { run_id: string }) => void }) => opts?.onSuccess?.({ run_id: "r1" }));
+    open();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Select Acme" }));
+    expect(screen.getByText("1 selected")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Enrich selected" }));
+    expect(m.startBulk.mutate).not.toHaveBeenCalled();
+    expect(screen.getByText(/empty fields only/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Run enrichment" }));
+    expect(m.startBulk.mutate).toHaveBeenCalledWith([7], expect.anything());
+    expect(screen.getByText(/Enriching companies… 1 of 2/)).toBeInTheDocument();
+    expect(screen.queryByText("1 selected")).not.toBeInTheDocument();
+  });
+
+  it("starts a new page or filter with nothing selected", async () => {
+    open();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Select Acme" }));
+    await userEvent.click(screen.getByRole("button", { name: /21 Pursue/ }));
+    expect(screen.queryByText("1 selected")).not.toBeInTheDocument();
   });
 });

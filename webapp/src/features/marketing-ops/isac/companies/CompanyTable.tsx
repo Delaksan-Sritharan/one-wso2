@@ -16,6 +16,7 @@
 
 import {
   Box,
+  Checkbox,
   LinearProgress,
   Link,
   Table,
@@ -42,12 +43,39 @@ const HEADERS: { label: string; tip?: string }[] = [
   { label: "Sources", tip: "Which sources have signals: G2, LinkedIn, Pardot, Certifications" },
 ];
 
-export default function CompanyTable({ rows, listSearch }: { rows: IsacCompany[]; listSearch: string }) {
+export default function CompanyTable({
+  rows,
+  listSearch,
+  selected,
+  selectionDisabled = false,
+  onToggle,
+  onToggleAll,
+}: {
+  rows: IsacCompany[];
+  listSearch: string;
+  selected: ReadonlySet<number>;
+  /** True while these rows are the previous list's, shown as the next one loads. */
+  selectionDisabled?: boolean;
+  onToggle: (id: number) => void;
+  onToggleAll: () => void;
+}) {
+  const all = rows.length > 0 && rows.every((r) => selected.has(r.id));
+  const some = rows.some((r) => selected.has(r.id));
   return (
     <TableContainer sx={{ border: 1, borderColor: "divider", borderRadius: 1.5 }}>
       <Table size="small" aria-label="Companies">
         <TableHead>
           <TableRow>
+            <TableCell padding="checkbox">
+              <Checkbox
+                size="small"
+                checked={all}
+                indeterminate={some && !all}
+                disabled={selectionDisabled}
+                onChange={onToggleAll}
+                slotProps={{ input: { "aria-label": "Select every company on this page" } }}
+              />
+            </TableCell>
             {HEADERS.map((h) => (
               <TableCell key={h.label} sx={{ fontWeight: 600, whiteSpace: "nowrap" }}>
                 {h.tip ? (
@@ -63,7 +91,14 @@ export default function CompanyTable({ rows, listSearch }: { rows: IsacCompany[]
         </TableHead>
         <TableBody>
           {rows.map((c) => (
-            <CompanyRow key={c.id} company={c} listSearch={listSearch} />
+            <CompanyRow
+              key={c.id}
+              company={c}
+              listSearch={listSearch}
+              selected={selected.has(c.id)}
+              selectionDisabled={selectionDisabled}
+              onToggle={() => onToggle(c.id)}
+            />
           ))}
         </TableBody>
       </Table>
@@ -71,13 +106,34 @@ export default function CompanyTable({ rows, listSearch }: { rows: IsacCompany[]
   );
 }
 
-function CompanyRow({ company: c, listSearch }: { company: IsacCompany; listSearch: string }) {
+function CompanyRow({
+  company: c,
+  listSearch,
+  selected,
+  selectionDisabled,
+  onToggle,
+}: {
+  company: IsacCompany;
+  listSearch: string;
+  selected: boolean;
+  selectionDisabled: boolean;
+  onToggle: () => void;
+}) {
   const details = [c.domain, c.industry, c.region].filter(Boolean).join(" · ");
   const trend = c.score_trend === "up" ? "▲" : c.score_trend === "down" ? "▼" : "";
   const trendTip = trend ? `, ${c.score_trend} ${Math.abs(c.intent_delta ?? 0)} points in 7 days` : "";
 
   return (
-    <TableRow hover>
+    <TableRow hover selected={selected}>
+      <TableCell padding="checkbox">
+        <Checkbox
+          size="small"
+          checked={selected}
+          disabled={selectionDisabled}
+          onChange={onToggle}
+          slotProps={{ input: { "aria-label": `Select ${c.canonical_name}` } }}
+        />
+      </TableCell>
       <TableCell sx={{ maxWidth: 360 }}>
         <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, minWidth: 0 }}>
           <Link

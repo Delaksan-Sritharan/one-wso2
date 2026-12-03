@@ -29,6 +29,31 @@ const m = vi.hoisted(() => ({
   setFollow: { mutate: vi.fn(), isPending: false, isError: false, error: null as unknown },
   engagement: {} as Record<string, unknown>,
   engagementArgs: [] as [number, string, string][],
+  reo: {} as Record<string, unknown>,
+  contacts: {} as Record<string, unknown>,
+  lookup: {} as Record<string, unknown>,
+  apply: {} as Record<string, unknown>,
+  exclusion: {} as Record<string, unknown>,
+  sync: {} as Record<string, unknown>,
+  estimate: {} as Record<string, unknown>,
+  reveal: {} as Record<string, unknown>,
+  promote: {} as Record<string, unknown>,
+}));
+const mutation = () => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false, isError: false, error: null, data: undefined as unknown });
+vi.mock("./useCompanyActions", () => ({
+  useIsacCompanyReo: () => m.reo,
+  useIsacCompanyContacts: () => m.contacts,
+  useLookUpCompanyEnrichment: () => m.lookup,
+  useApplyCompanyEnrichment: () => m.apply,
+  useSetAdExclusion: () => m.exclusion,
+  useSyncCompanyToSalesforce: () => m.sync,
+  useRevealEstimate: () => m.estimate,
+  useRevealContacts: () => m.reveal,
+  usePromoteReoLead: () => m.promote,
+}));
+vi.mock("../api/useIsac", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../api/useIsac")>()),
+  useIsacSyncRun: (runId: string | null) => (runId ? { data: { status: "done", counts: { queued: 1 } }, isError: false } : { data: undefined, isError: false }),
 }));
 vi.mock("../components/IsacShell", () => ({ default: ({ children }: { children: ReactNode }) => <>{children}</> }));
 vi.mock("../lib/isacLinks", () => ({ isacCompanyUrl: (id: number) => `https://isac.example/companies/${id}` }));
@@ -98,7 +123,22 @@ beforeEach(() => {
   m.setFollow = { mutate: vi.fn(), isPending: false, isError: false, error: null };
   m.engagement = { data: ENGAGEMENT, isPending: false, isError: false, isPlaceholderData: false };
   m.engagementArgs = [];
+  m.reo = { data: { company_id: 7, accounts: [], leads: [] }, isSuccess: true, isError: false };
+  m.contacts = { data: CONTACTS, isPending: false, isError: false };
+  for (const k of ["lookup", "apply", "exclusion", "sync", "estimate", "reveal", "promote"] as const) m[k] = mutation();
 });
+
+const CONTACTS = {
+  has_domain: true,
+  cooldown: { cached: true, days_ago: 3, days_remaining: 27 },
+  discovery: { total_available: 40, provider_totals: { apollo: 40 } },
+  credits: { zoominfo_remaining: 120, as_of: null },
+  total: 2,
+  contacts: [
+    { id: 11, first_name: "Kim", last_name: "Park", job_title: "CTO", source: "apollo", email: null, phone: null, mobile_phone: null, linkedin_url: null, has_email: true, has_direct_phone: false, has_mobile_phone: true, match_confidence: 91, direct_phone_do_not_call: null, mobile_phone_do_not_call: true },
+    { id: 12, first_name: "Lee", last_name: "Ray", job_title: "VP", source: "zoominfo", email: "lee@acme.com", phone: null, mobile_phone: null, linkedin_url: null, has_email: true, has_direct_phone: false, has_mobile_phone: false, match_confidence: 70, direct_phone_do_not_call: null, mobile_phone_do_not_call: null },
+  ],
+};
 
 describe("company page", () => {
   it("shows the company, its links out and the way back to the list", () => {
@@ -106,9 +146,12 @@ describe("company page", () => {
     expect(screen.getByRole("heading", { name: "Acme" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Companies" })).toHaveAttribute("href", "/marketing-ops/isac/companies?stage=pursue");
     expect(screen.getByRole("link", { name: "acme.com" })).toHaveAttribute("href", "https://acme.com");
-    expect(screen.getByRole("link", { name: "Open in ISAC" })).toHaveAttribute("href", "https://isac.example/companies/7");
+    expect(screen.queryByRole("link", { name: "Open in ISAC" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open in Salesforce" })).toHaveAttribute("href", expect.stringContaining("001A"));
     expect(screen.getByRole("tab", { name: "Source data (4)" })).toHaveAttribute("href", "/marketing-ops/isac/companies/7/sources?back=stage%3Dpursue");
+    expect(screen.getByRole("tab", { name: "Contacts (2)" })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /Developer intent/ })).not.toBeInTheDocument();
+    expect(screen.getAllByText("Software")).toHaveLength(2);
   });
 
   it("summarises the company, with who filled each field and its leads' journey", () => {
@@ -167,5 +210,94 @@ describe("company page", () => {
   it("shows the company's history", () => {
     open("/marketing-ops/isac/companies/7/history", "history");
     expect(screen.getByText("company history 7")).toBeInTheDocument();
+  });
+
+  it("enriches the company: looks it up, then applies only the ticked fields", async () => {
+    m.lookup = {
+      ...mutation(),
+      mutate: vi.fn(),
+      data: {
+        discovery: "saved",
+        savedContacts: 3,
+        preview: {
+          source_errors: [],
+          fields: [
+            { field: "industry", label: "Industry", current_value: "Software", new_value: "SaaS", new_display: "SaaS", source: "apollo", confidence: "high", has_current: true, has_new: true, is_conflict: true, is_new_only: false, all_proposals: [{ source: "apollo", value: "SaaS" }] },
+            { field: "founded_year", label: "Founded", current_value: null, new_value: 1999, new_display: 1999, source: "ai", confidence: "medium", has_current: false, has_new: true, is_conflict: false, is_new_only: true, all_proposals: [{ source: "ai", value: 1999 }] },
+          ],
+        },
+      },
+    };
+    (m.lookup.mutate as ReturnType<typeof vi.fn>).mockImplementation((_v, opts) => opts?.onSuccess?.(m.lookup.data));
+    open("/marketing-ops/isac/companies/7");
+    await userEvent.click(screen.getByRole("button", { name: "Enrich company" }));
+    expect(m.lookup.mutate).toHaveBeenCalledWith({ hasDomain: true }, expect.anything());
+    expect(screen.getByText("Found and saved 3 contacts. Reveal them on the Contacts tab.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Apply 1 field" }));
+    expect(m.apply.mutate).toHaveBeenCalledWith([{ field: "founded_year", value: 1999, source: "ai" }], expect.anything());
+  });
+
+  it("excludes the company from ads", async () => {
+    open("/marketing-ops/isac/companies/7");
+    await userEvent.click(screen.getByRole("button", { name: "Exclude from ads" }));
+    expect(m.exclusion.mutate).toHaveBeenCalledWith(true);
+  });
+
+  it("syncs an enriched company to Salesforce only after a confirmation", async () => {
+    (m.sync.mutate as ReturnType<typeof vi.fn>).mockImplementation((_v, opts) => opts?.onSuccess?.("run-1"));
+    m.profile = { data: { ...PROFILE, enrichment_status: "enriched" }, isPending: false, isError: false, isFetching: false };
+    open("/marketing-ops/isac/companies/7");
+    await userEvent.click(screen.getByRole("button", { name: "Sync to Salesforce" }));
+    expect(m.sync.mutate).not.toHaveBeenCalled();
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Sync to Salesforce" }));
+    expect(m.sync.mutate).toHaveBeenCalled();
+    expect(screen.getByText("Queued to Salesforce: 1 record.")).toBeInTheDocument();
+  });
+
+  it("reveals only the contacts the estimate marks ready, for the credits it shows", async () => {
+    const estimate = {
+      items: [{ contact_id: 11, name: "Kim Park", provider: "apollo", credits: 2, status: "ready", expect: { email: true, direct_phone: false, mobile_phone: true }, do_not_call: true }],
+      total_credits: 2,
+      by_provider: { apollo: 2 },
+      max_per_run: 10,
+      credits: { zoominfo_remaining: 120, as_of: null },
+      warnings: [],
+    };
+    m.estimate = { ...mutation(), data: estimate, mutate: vi.fn((_ids, opts) => opts?.onSuccess?.(estimate)) };
+    open("/marketing-ops/isac/companies/7/contacts", "contacts");
+    expect(screen.getByText("Discovered 3 days ago")).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Select Kim Park" })).toBeEnabled();
+    expect(screen.queryByRole("checkbox", { name: "Select Lee Ray" })).not.toBeInTheDocument();
+    expect(screen.getByText("lee@acme.com")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("checkbox", { name: "Select Kim Park" }));
+    await userEvent.click(screen.getByRole("button", { name: "Reveal selected (1)" }));
+    expect(m.estimate.mutate).toHaveBeenCalledWith([11], expect.anything());
+    expect(m.reveal.mutate).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Reveal 1 contact (2 credits)" }));
+    expect(m.reveal.mutate).toHaveBeenCalledWith([11]);
+  });
+
+  it("shows Reo.dev intent when there is some, and promotes a developer", async () => {
+    m.reo = {
+      data: {
+        company_id: 7,
+        accounts: [{ id: 1, reo_account_id: "r1", raw_company_name: "Acme", account_domain: "acme.com", active_developers_count: 4, developer_activity: "High", customer_fit: "Good", reo_score: 80, segment_name: "APIs", developer_funnel: "Building", preferred_technology: "WSO2 APIM, Kafka", reo_account_link: "https://reo.dev/a/1" }],
+        leads: [{ id: 5, first_name: "Dev", last_name: "One", email: "d@acme.com", job_title: "Engineer", linkedin_url: null, github_url: "javascript:alert(1)", activity_score: "9", reo_developer_link: null, status: "new", promoted_lead_id: null }],
+      },
+      isSuccess: true,
+      isError: false,
+    };
+    open("/marketing-ops/isac/companies/7/reo", "reo");
+    expect(screen.getByRole("tab", { name: "Developer intent (1)" })).toBeInTheDocument();
+    expect(screen.getByText("Funnel: Building")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "GitHub" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Promote to lead" }));
+    expect(m.promote.mutate).toHaveBeenCalledWith(5, expect.anything());
+  });
+
+  it("sends a Reo link for a company without Reo data to Overview", () => {
+    open("/marketing-ops/isac/companies/7/reo", "reo");
+    expect(screen.getByText("High")).toBeInTheDocument();
   });
 });

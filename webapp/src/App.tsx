@@ -1156,7 +1156,9 @@ export default function App() {
                 path="marketing-ops/isac/companies/:companyId/engagement"
                 element={<IsacCompanyDetailPage tab="engagement" />}
               />
+              <Route path="marketing-ops/isac/companies/:companyId/contacts" element={<IsacCompanyDetailPage tab="contacts" />} />
               <Route path="marketing-ops/isac/companies/:companyId/sources" element={<IsacCompanyDetailPage tab="sources" />} />
+              <Route path="marketing-ops/isac/companies/:companyId/reo" element={<IsacCompanyDetailPage tab="reo" />} />
               <Route path="marketing-ops/isac/companies/:companyId/history" element={<IsacCompanyDetailPage tab="history" />} />
               <Route path="marketing-ops/isac/leads" element={<IsacLeadsPage />} />
               <Route

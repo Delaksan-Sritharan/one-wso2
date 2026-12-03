@@ -185,7 +185,7 @@ export interface IsacLeadSyncState {
 /** GET /crm-sync/{run_id}. */
 export interface IsacSyncRun {
   status: string;
-  counts?: { queued?: number; skipped?: number; failed?: number };
+  counts?: { queued?: number; skipped?: number; failed?: number; deduplicated?: number };
 }
 
 /** GET /dashboard. */
