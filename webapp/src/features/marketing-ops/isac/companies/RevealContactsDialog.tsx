@@ -175,7 +175,11 @@ export default function RevealContactsDialog({
                 {w}
               </Alert>
             ))}
-            {reveal.isError && <Alert severity="error">Reveal failed; no contacts were updated. {isacErrorMessage(reveal.error)}</Alert>}
+            {reveal.isError && (
+              <Alert severity="error">
+                Couldn't confirm the reveal result. Check the refreshed contacts before retrying. {isacErrorMessage(reveal.error)}
+              </Alert>
+            )}
           </Stack>
         ) : null}
       </DialogContent>

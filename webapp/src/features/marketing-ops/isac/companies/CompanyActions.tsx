@@ -95,24 +95,27 @@ function SyncToSalesforce({ companyId, companyName }: { companyId: number; compa
   const [confirming, setConfirming] = useState(false);
   const [runId, setRunId] = useState<string | null>(null);
   const run = useIsacSyncRun(runId);
-  const running = runId !== null && !run.isError && (run.data?.status ?? "running") === "running";
+  // Only a status other than "running" ends the run; a failed poll leaves it unresolved.
+  const status = run.data?.status;
+  const finished = status !== undefined && status !== "running";
+  const running = runId !== null && !finished;
   const counts = run.data?.counts ?? {};
 
   const result =
     runId === null
       ? null
-      : run.isError && !run.data
-        ? { severity: "warning" as const, text: `Sent, but the sync's progress couldn't be read. ${isacErrorMessage(run.error)}` }
-        : running
-          ? null
-          : run.data?.status === "failed"
-            ? { severity: "error" as const, text: "The Salesforce sync failed." }
-            : {
-                severity: "success" as const,
-                text: `Queued to Salesforce: ${counts.queued ?? 0} record${counts.queued === 1 ? "" : "s"}${
-                  counts.deduplicated ? `, ${counts.deduplicated} deduplicated` : ""
-                }${counts.failed ? `, ${counts.failed} failed` : ""}.`,
-              };
+      : finished
+        ? status === "failed"
+          ? { severity: "error" as const, text: "The Salesforce sync failed." }
+          : {
+              severity: "success" as const,
+              text: `Queued to Salesforce: ${counts.queued ?? 0} record${counts.queued === 1 ? "" : "s"}${
+                counts.deduplicated ? `, ${counts.deduplicated} deduplicated` : ""
+              }${counts.failed ? `, ${counts.failed} failed` : ""}.`,
+            }
+        : run.isError
+          ? { severity: "warning" as const, text: `Sent, but its progress couldn't be read. ${isacErrorMessage(run.error)}` }
+          : null;
 
   return (
     <Box sx={{ display: "flex", flexDirection: "column", alignItems: "flex-end" }}>
@@ -126,7 +129,18 @@ function SyncToSalesforce({ companyId, companyName }: { companyId: number; compa
         {running ? "Syncing…" : "Sync to Salesforce"}
       </Button>
       {result && (
-        <Alert severity={result.severity} onClose={() => setRunId(null)} sx={{ mt: 0.5, py: 0 }}>
+        <Alert
+          severity={result.severity}
+          onClose={() => setRunId(null)}
+          action={
+            !finished ? (
+              <Button color="inherit" size="small" disabled={run.isFetching} onClick={() => void run.refetch()}>
+                Retry
+              </Button>
+            ) : undefined
+          }
+          sx={{ mt: 0.5, py: 0 }}
+        >
           {result.text}
         </Alert>
       )}

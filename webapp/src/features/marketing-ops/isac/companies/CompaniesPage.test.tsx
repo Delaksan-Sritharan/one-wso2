@@ -171,4 +171,25 @@ describe("Companies", () => {
     await userEvent.click(screen.getByRole("button", { name: /21 Pursue/ }));
     expect(screen.queryByText("1 selected")).not.toBeInTheDocument();
   });
+
+  it("keeps a selected stage's chip, to clear it, when its count drops to zero", async () => {
+    m.counts = { data: { funnel: { known: 10, restricted: 0 } }, isPending: false, isError: false };
+    open("?stage=restricted");
+    const chip = screen.getByRole("button", { name: "+ 0 restricted" });
+    await userEvent.click(chip);
+    expect(last().funnel_filter).toBeUndefined();
+  });
+
+  it("says when bulk progress can't be read, keeping the last count and offering Retry", async () => {
+    m.startBulk.mutate = vi.fn((_ids: number[], opts?: { onSuccess?: (r: { run_id: string }) => void }) => opts?.onSuccess?.({ run_id: "r1" }));
+    const refetch = vi.fn();
+    m.bulkRun = { data: { status: "running", done: 1, total: 2 }, isError: true, error: new HttpError("/progressive/r1", 503, ""), isFetching: false, refetch };
+    open();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Select Acme" }));
+    await userEvent.click(screen.getByRole("button", { name: "Enrich selected" }));
+    await userEvent.click(screen.getByRole("button", { name: "Run enrichment" }));
+    expect(screen.getByText(/progress couldn't be read \(last seen 1 of 2\)/)).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("button", { name: "Retry" }));
+    expect(refetch).toHaveBeenCalled();
+  });
 });

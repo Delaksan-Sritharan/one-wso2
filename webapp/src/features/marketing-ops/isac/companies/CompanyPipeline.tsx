@@ -57,7 +57,7 @@ export default function CompanyPipeline({
         <Stack direction="row" spacing={0.75}>
           {["unqualified", "restricted"].map(
             (s) =>
-              n(s) > 0 && (
+              (n(s) > 0 || selected === s) && (
                 <Tooltip key={s} title={STAGE_TIPS[s]} describeChild>
                   <Chip
                     size="small"

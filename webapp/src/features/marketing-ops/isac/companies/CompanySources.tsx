@@ -91,7 +91,6 @@ const G2_INTENT: Columns = [
 
 export default function CompanySources({ profile: p }: { profile: IsacCompanyProfile }) {
   const sc = p.source_counts;
-  const limit = p.section_limit ?? 0;
   const sections: [title: string, count: number, columns: Columns, rows: SourceRecord[]][] = [
     ["Salesforce accounts", sc.sf_accounts, SF, p.sf_accounts],
     ["Certifications", sc.certifications, CERTS, p.certifications],
@@ -105,7 +104,7 @@ export default function CompanySources({ profile: p }: { profile: IsacCompanyPro
   return (
     <>
       {sections.map(([title, count, columns, rows]) => (
-        <SourceSection key={title} title={title} count={count} columns={columns} rows={rows} limit={limit} />
+        <SourceSection key={title} title={title} count={count} columns={columns} rows={rows} />
       ))}
     </>
   );
@@ -116,16 +115,14 @@ function SourceSection({
   count,
   columns,
   rows,
-  limit,
 }: {
   title: string;
   count: number;
   columns: Columns;
   rows: SourceRecord[];
-  limit: number;
 }) {
-  // ISAC sends at most `limit` newest rows; the count is the true total.
-  const truncated = limit > 0 && rows.length === limit && count > rows.length;
+  // The count is the true total, so fewer rows than that means ISAC sent only the newest.
+  const truncated = count > rows.length;
   return (
     <Accordion variant="outlined" disableGutters defaultExpanded={count > 0} sx={{ mb: 1 }}>
       <AccordionSummary expandIcon={<ChevronDown size={18} />}>

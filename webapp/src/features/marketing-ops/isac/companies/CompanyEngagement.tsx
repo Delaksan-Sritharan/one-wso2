@@ -51,8 +51,10 @@ export default function CompanyEngagement({ companyId }: { companyId: number }) 
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const badRange = Boolean(from && to && from > to);
-  // A reversed range matches nothing, so it is never sent; the last good answer stays.
-  const engagement = useIsacCompanyEngagement(companyId, badRange ? "" : from, badRange ? "" : to);
+  // A reversed range is never sent: the last accepted period stays in use (adjusted during render).
+  const [applied, setApplied] = useState({ from, to });
+  if (!badRange && (applied.from !== from || applied.to !== to)) setApplied({ from, to });
+  const engagement = useIsacCompanyEngagement(companyId, applied.from, applied.to);
   const ranged = Boolean(from || to);
 
   if (engagement.isPending) return <CircularProgress size={22} />;

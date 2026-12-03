@@ -16,7 +16,7 @@
 
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { HttpError } from "@api/http";
@@ -38,6 +38,7 @@ const m = vi.hoisted(() => ({
   estimate: {} as Record<string, unknown>,
   reveal: {} as Record<string, unknown>,
   promote: {} as Record<string, unknown>,
+  syncRun: {} as Record<string, unknown>,
 }));
 const mutation = () => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false, isError: false, error: null, data: undefined as unknown });
 vi.mock("./useCompanyActions", () => ({
@@ -53,7 +54,7 @@ vi.mock("./useCompanyActions", () => ({
 }));
 vi.mock("../api/useIsac", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api/useIsac")>()),
-  useIsacSyncRun: (runId: string | null) => (runId ? { data: { status: "done", counts: { queued: 1 } }, isError: false } : { data: undefined, isError: false }),
+  useIsacSyncRun: (runId: string | null) => (runId ? m.syncRun : { data: undefined, isError: false }),
 }));
 vi.mock("../components/IsacShell", () => ({ default: ({ children }: { children: ReactNode }) => <>{children}</> }));
 vi.mock("../lib/isacLinks", () => ({ isacCompanyUrl: (id: number) => `https://isac.example/companies/${id}` }));
@@ -125,6 +126,7 @@ beforeEach(() => {
   m.engagementArgs = [];
   m.reo = { data: { company_id: 7, accounts: [], leads: [] }, isSuccess: true, isError: false };
   m.contacts = { data: CONTACTS, isPending: false, isError: false };
+  m.syncRun = { data: { status: "done", counts: { queued: 1 } }, isError: false, isFetching: false, refetch: vi.fn() };
   for (const k of ["lookup", "apply", "exclusion", "sync", "estimate", "reveal", "promote"] as const) m[k] = mutation();
 });
 
@@ -299,5 +301,66 @@ describe("company page", () => {
   it("sends a Reo link for a company without Reo data to Overview", () => {
     open("/marketing-ops/isac/companies/7/reo", "reo");
     expect(screen.getByText("High")).toBeInTheDocument();
+  });
+
+  it("treats an id too big to be a number as missing, not loading", () => {
+    m.profile = { data: undefined, isPending: true, isError: false };
+    open(`/marketing-ops/isac/companies/${"9".repeat(400)}`);
+    expect(screen.getByText("This company doesn't exist in ISAC.")).toBeInTheDocument();
+  });
+
+  it("counts snapshots in the source total, and notes a capped section without section_limit", () => {
+    m.profile = {
+      data: { ...PROFILE, section_limit: undefined, source_counts: { ...PROFILE.source_counts, pardot_leads: 5, pardot_snapshots: 1 }, pardot_snapshots: [{ id: 9, snapshot_date: "2026-11-01" }] },
+      isPending: false,
+      isError: false,
+      isFetching: false,
+    };
+    open("/marketing-ops/isac/companies/7/sources", "sources");
+    expect(screen.getByRole("tab", { name: "Source data (8)" })).toBeInTheDocument();
+    expect(screen.getByText("Showing the newest 2 of 5.")).toBeInTheDocument();
+  });
+
+  it("keeps a sync unresolved, and the button locked, when a poll fails", async () => {
+    (m.sync.mutate as ReturnType<typeof vi.fn>).mockImplementation((_v, opts) => opts?.onSuccess?.("run-1"));
+    const refetch = vi.fn();
+    m.syncRun = { data: { status: "running" }, isError: true, isFetching: false, error: new HttpError("/crm-sync/run-1", 503, ""), refetch };
+    m.profile = { data: { ...PROFILE, enrichment_status: "enriched" }, isPending: false, isError: false, isFetching: false };
+    open("/marketing-ops/isac/companies/7");
+    await userEvent.click(screen.getByRole("button", { name: "Sync to Salesforce" }));
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Sync to Salesforce" }));
+    expect(screen.queryByText(/Queued to Salesforce/)).not.toBeInTheDocument();
+    expect(screen.getByText(/its progress couldn't be read/)).toBeInTheDocument();
+    // Waits for the confirmation to finish closing.
+    expect(await screen.findByRole("button", { name: "Syncing…" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(refetch).toHaveBeenCalled();
+  });
+
+  it("keeps the last valid LinkedIn period while the range is reversed", async () => {
+    open("/marketing-ops/isac/companies/7/engagement", "engagement");
+    await userEvent.type(screen.getByLabelText("From"), "2026-01-01");
+    await userEvent.type(screen.getByLabelText("To"), "2026-01-31");
+    fireEvent.change(screen.getByLabelText("From"), { target: { value: "2026-02-15" } });
+    expect(screen.getAllByText(/From must be on or before To/).length).toBeGreaterThan(0);
+    expect(m.engagementArgs[m.engagementArgs.length - 1]).toEqual([7, "2026-01-01", "2026-01-31"]);
+  });
+
+  it("doesn't claim a failed reveal changed nothing", async () => {
+    const estimate = {
+      items: [{ contact_id: 11, name: "Kim Park", provider: "apollo", credits: 2, status: "ready", expect: { email: true, direct_phone: false, mobile_phone: false }, do_not_call: false }],
+      total_credits: 2,
+      by_provider: { apollo: 2 },
+      max_per_run: 10,
+      credits: { zoominfo_remaining: null, as_of: null },
+      warnings: [],
+    };
+    m.estimate = { ...mutation(), data: estimate, mutate: vi.fn((_ids, opts) => opts?.onSuccess?.(estimate)) };
+    m.reveal = { ...mutation(), isError: true, error: new HttpError("/reveal/bulk", 504, "") };
+    open("/marketing-ops/isac/companies/7/contacts", "contacts");
+    await userEvent.click(screen.getByRole("checkbox", { name: "Select Kim Park" }));
+    await userEvent.click(screen.getByRole("button", { name: "Reveal selected (1)" }));
+    expect(screen.getByText(/Couldn't confirm the reveal result. Check the refreshed contacts before retrying./)).toBeInTheDocument();
+    expect(screen.queryByText(/no contacts were updated/)).not.toBeInTheDocument();
   });
 });

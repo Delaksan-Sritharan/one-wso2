@@ -127,8 +127,8 @@ function CompaniesScreen() {
   const [bulkRunId, setBulkRunId] = useState<string | null>(null);
   const startBulk = useStartCompanyBulkEnrich();
   const bulkRun = useCompanyBulkRun(bulkRunId);
-  // A failed poll means the run's state is unknown, so it doesn't hold back a new run.
-  const bulkRunning = bulkRunId !== null && !bulkRun.isError && (bulkRun.data?.status ?? "running") === "running";
+  // Running until a status says otherwise; a failed poll leaves it unresolved, and dismissing releases it.
+  const bulkRunning = bulkRunId !== null && (bulkRun.data?.status ?? "running") === "running";
   const runBulk = () =>
     startBulk.mutate(Array.from(selected), {
       onSuccess: (r) => {
@@ -170,7 +170,15 @@ function CompaniesScreen() {
           Couldn't start the bulk enrichment. {isacErrorMessage(startBulk.error)}
         </Alert>
       )}
-      {bulkRunId !== null && <CompanyBulkProgress run={bulkRun.data} error={bulkRun.error} onDismiss={() => setBulkRunId(null)} />}
+      {bulkRunId !== null && (
+        <CompanyBulkProgress
+          run={bulkRun.data}
+          error={bulkRun.error}
+          retrying={bulkRun.isFetching}
+          onRetry={() => void bulkRun.refetch()}
+          onDismiss={() => setBulkRunId(null)}
+        />
+      )}
       {selected.size > 0 && (
         <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, mb: 1, px: 1.5, py: 0.75, borderRadius: 1.5, bgcolor: "action.selected" }}>
           <Typography variant="body2" sx={{ fontWeight: 600 }}>

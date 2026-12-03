@@ -60,22 +60,37 @@ export function ConfirmCompanyBulkEnrich({
 export function CompanyBulkProgress({
   run,
   error,
+  retrying,
+  onRetry,
   onDismiss,
 }: {
   run: IsacCompanyBulkRun | undefined;
   error: unknown;
+  retrying: boolean;
+  onRetry: () => void;
   onDismiss: () => void;
 }) {
-  if (error && !run) {
-    return (
-      <Alert severity="warning" onClose={onDismiss} sx={{ mb: 2 }}>
-        The enrichment started, but its progress couldn't be read. {isacErrorMessage(error)}
-      </Alert>
-    );
-  }
   const done = run?.done ?? 0;
   const total = run?.total ?? 0;
   const status = run?.status ?? "running";
+  // A failed poll of an unfinished run: say so, keep the last count, offer Retry.
+  if (error && status === "running") {
+    return (
+      <Alert
+        severity="warning"
+        onClose={onDismiss}
+        action={
+          <Button color="inherit" size="small" disabled={retrying} onClick={onRetry}>
+            Retry
+          </Button>
+        }
+        sx={{ mb: 2 }}
+      >
+        The enrichment is running, but its progress couldn't be read
+        {total > 0 ? ` (last seen ${done.toLocaleString()} of ${total.toLocaleString()})` : ""}. {isacErrorMessage(error)}
+      </Alert>
+    );
+  }
   if (status === "running") {
     return (
       <Alert severity="info" sx={{ mb: 2 }}>

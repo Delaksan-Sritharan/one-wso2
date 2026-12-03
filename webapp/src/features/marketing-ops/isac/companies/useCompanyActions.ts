@@ -113,15 +113,23 @@ export function useLookUpCompanyEnrichment(id: number) {
       if (found.length === 0) {
         return { preview, savedContacts: 0, discovery: discovered.d?.status === "cached" ? "cached" : "none" };
       }
-      await authedPost(urls.contactSave, token, {
-        company_id: id,
-        contacts: found.map(toSaved),
-        total_available: discovered.d?.total_available ?? null,
-        provider_totals: discovered.d?.provider_totals ?? {},
-      });
+      try {
+        await authedPost(urls.contactSave, token, {
+          company_id: id,
+          contacts: found.map(toSaved),
+          total_available: discovered.d?.total_available ?? null,
+          provider_totals: discovered.d?.provider_totals ?? {},
+        });
+      } catch (err) {
+        return { preview, savedContacts: null, discovery: "failed", discoveryError: `Saving the contacts failed. ${isacErrorMessage(err)}` };
+      }
       return { preview, savedContacts: found.length, discovery: "saved" };
     },
-    onSettled: () => void qc.invalidateQueries({ queryKey: [...ROOT, "contacts", id] }),
+    // The profile carries the Contacts tab's count.
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: [...ROOT, "contacts", id] });
+      void qc.invalidateQueries({ queryKey: [...ROOT, "profile", id] });
+    },
   });
 }
 

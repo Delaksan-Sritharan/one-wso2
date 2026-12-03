@@ -51,7 +51,7 @@ export default function IsacCompanyDetailPage({ tab }: { tab: CompanyTab }) {
 
 function CompanyDetail({ tab }: { tab: CompanyTab }) {
   const rawId = useParams().companyId ?? "";
-  const validId = /^[1-9]\d*$/.test(rawId);
+  const validId = /^[1-9]\d*$/.test(rawId) && Number.isSafeInteger(Number(rawId));
   const companyId = validId ? Number(rawId) : NaN;
   const profile = useIsacCompanyProfile(companyId);
   const reo = useIsacCompanyReo(companyId);
@@ -86,7 +86,8 @@ function CompanyDetail({ tab }: { tab: CompanyTab }) {
 
   const p = profile.data;
   const sc = p.source_counts;
-  const sourceTotal = sc.sf_accounts + sc.certifications + sc.pardot_leads + sc.linkedin + sc.g2_visits + sc.g2_intent;
+  const sourceTotal =
+    sc.sf_accounts + sc.certifications + sc.pardot_leads + sc.pardot_snapshots + sc.linkedin + sc.g2_visits + sc.g2_intent;
   // Reo.dev's tab only exists for a company Reo knows.
   const reoCount = (reo.data?.accounts.length ?? 0) + (reo.data?.leads.length ?? 0);
   const tabs = [
