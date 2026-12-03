@@ -226,7 +226,11 @@ export interface BankingPrivileges {
   // A read-only role: it opens the Report tab and nothing else. It never
   // implies either admin flag, so holding it alone must not be read as
   // "is an admin" anywhere — see canSeeBankingAdminTab.
-  isReportViewer: boolean;
+  //
+  // Optional, like the other fields an older backend omits: every banking
+  // backend from before the paired backend PR answers 200 without this key,
+  // so a reader has to treat absent as false rather than assume it is there.
+  isReportViewer?: boolean;
 }
 
 // One `customLocationMap` entry: for an employee whose work location is

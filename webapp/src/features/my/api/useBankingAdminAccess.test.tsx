@@ -27,7 +27,7 @@ const query = vi.hoisted(() => ({
       isEmployee: boolean;
       isPeopleOperationsAdmin: boolean;
       isFinanceAdmin: boolean;
-      isReportViewer: boolean;
+      isReportViewer?: boolean;
     };
     isPending: boolean;
     isError: boolean;
@@ -106,6 +106,20 @@ describe("useBankingAdminAccess", () => {
 
   it("keeps out a plain employee who holds none of the three", () => {
     query.value = answer({});
+    const { result } = renderHook(() => useBankingAdminAccess());
+    expect(result.current).toMatchObject({ canSee: false, isResolving: false, isError: false });
+  });
+
+  // A banking backend from before the paired backend PR answers 200 and
+  // simply has no isReportViewer key. That is an ordinary success, not the
+  // isError branch, so it has to read as false right where canSee is built.
+  it("reads a 200 that omits isReportViewer as not a viewer", () => {
+    query.value = {
+      data: { isEmployee: true, isPeopleOperationsAdmin: false, isFinanceAdmin: false },
+      isPending: false,
+      isError: false,
+      refetch: vi.fn(),
+    };
     const { result } = renderHook(() => useBankingAdminAccess());
     expect(result.current).toMatchObject({ canSee: false, isResolving: false, isError: false });
   });

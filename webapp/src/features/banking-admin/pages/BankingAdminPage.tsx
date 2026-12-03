@@ -36,11 +36,20 @@ export default function BankingAdminPage() {
   const flags = useBankingAdminFlags();
   const visible = BANKING_ADMIN_TABS.filter((t) => canSeeBankingAdminTab(t.gateId, flags));
 
+  // A read-only report viewer can act on nothing, so they are not told they
+  // can: the admins' wording is kept for the admins, who reach the approve,
+  // reject, file-on-behalf and threshold controls that it describes.
+  const isAdmin = flags.isPeopleOperationsAdmin || flags.isFinanceAdmin;
+
   return (
     <Box>
       <PerspectiveHeader
         title="Banking"
-        subtitle="Review and act on employee bank account changes."
+        subtitle={
+          isAdmin
+            ? "Review and act on employee bank account changes."
+            : "View employee bank account changes."
+        }
       />
       <RoutedTabs basePath={BANKING_ADMIN_PATH} tabs={visible} ariaLabel="Banking admin sections" />
       <Outlet />

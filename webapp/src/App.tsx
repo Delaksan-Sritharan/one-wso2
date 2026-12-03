@@ -1301,21 +1301,23 @@ export default function App() {
             <Route
               path="change-requests"
               element={
-                <BankingAdminTabRoute gateId="people-ops-admin">
+                <BankingAdminTabRoute segment="change-requests">
                   <ChangeRequestsTab />
                 </BankingAdminTabRoute>
               }
             />
-            {/* "report", not "either-admin": both admins still reach it, and a
-                read-only report viewer reaches this tab alone. Each gateId here
-                must match that segment's entry in BANKING_ADMIN_TABS — the tab
-                bar reads the table and these routes do not, so a mismatch shows
-                a tab that its own route then refuses, and the index redirect
-                into it never settles. */}
+            {/* Report is the one tab a read-only report viewer may open; both
+                admins still reach it too. Each route passes only its own
+                `segment` and BankingAdminTabRoute looks the gate up in
+                BANKING_ADMIN_TABS, the same table the tab bar reads — one
+                source of truth on purpose. When the gate was named here as
+                well the two could disagree, and a tab the bar offered but its
+                own route refused sent the index redirect into a loop that
+                never settled. */}
             <Route
               path="report"
               element={
-                <BankingAdminTabRoute gateId="report">
+                <BankingAdminTabRoute segment="report">
                   <ReportTab />
                 </BankingAdminTabRoute>
               }
@@ -1323,7 +1325,7 @@ export default function App() {
             <Route
               path="employee-operations"
               element={
-                <BankingAdminTabRoute gateId="either-admin">
+                <BankingAdminTabRoute segment="employee-operations">
                   <EmployeeOperationsTab />
                 </BankingAdminTabRoute>
               }
@@ -1331,7 +1333,7 @@ export default function App() {
             <Route
               path="admin"
               element={
-                <BankingAdminTabRoute gateId="either-admin">
+                <BankingAdminTabRoute segment="admin">
                   <AdminTab />
                 </BankingAdminTabRoute>
               }

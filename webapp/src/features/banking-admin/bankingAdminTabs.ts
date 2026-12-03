@@ -19,9 +19,13 @@
 // from both the People Ops and Finance perspectives (see BANKING_ADMIN_PATH
 // in perspectives.ts), because the tabs split across both admin types:
 // Change Requests is People-Ops-only (the backend's own approve/reject
-// action refuses anything but a Salary request); the rest are open to
-// either. Same shape of problem Claim Approval's own tabs/gateId already
-// solve for Finance, just with several gate ids instead of one.
+// action refuses anything but a Salary request); Employee Operations and
+// Admin are open to either admin; Report is open to both admins AND to the
+// read-only report viewer role, which is not an admin at all. So not
+// everyone who gets past BankingAdminRoute is an admin — a control that only
+// an admin may use needs its own flag check, not just the section gate. Same
+// shape of problem Claim Approval's own tabs/gateId already solve for
+// Finance, just with several gate ids instead of one.
 //
 // Report has a gate of its own because it is the only screen a read-only
 // report viewer may open: People Ops needs to check an employee's bank
@@ -40,12 +44,39 @@ export interface BankingAdminTabDef {
 
 export const BANKING_ADMIN_PATH = "/banking/admin";
 
-export const BANKING_ADMIN_TABS: readonly BankingAdminTabDef[] = [
+/**
+ * The one place a tab's segment is mapped to its gate. The tab bar
+ * (BankingAdminPage), the index redirect and every tab route
+ * (BankingAdminTabRoute, which takes a segment and looks the gate up here)
+ * all read this table, so there is no second copy to drift from it.
+ *
+ * `satisfies` rather than a plain annotation, so the segments keep their
+ * literal types and BankingAdminSegment below can be derived from them: a
+ * route that names a segment this table doesn't have is then a compile
+ * error rather than a tab that silently refuses everyone.
+ */
+export const BANKING_ADMIN_TABS = [
   { segment: "change-requests", label: "Change Requests", gateId: "people-ops-admin" },
   { segment: "report", label: "Report", gateId: "report" },
   { segment: "employee-operations", label: "Employee Operations", gateId: "either-admin" },
   { segment: "admin", label: "Admin", gateId: "either-admin" },
-] as const;
+] as const satisfies readonly BankingAdminTabDef[];
+
+/**
+ * A segment this section actually has — the URL piece after /banking/admin.
+ * Read off the table rather than written out again, so the two cannot differ.
+ * BankingAdminTabDef itself keeps `segment: string`, since the table has to
+ * satisfy that interface before this type can be derived from it.
+ */
+export type BankingAdminSegment = (typeof BANKING_ADMIN_TABS)[number]["segment"];
+
+/** The gate a segment is behind, per BANKING_ADMIN_TABS. */
+export function bankingAdminGateFor(segment: BankingAdminSegment): BankingAdminGateId {
+  // The lookup cannot miss: BankingAdminSegment is derived from this very
+  // table. The fallback is here only so the return type needs no assertion,
+  // and it is the strictest gate rather than the loosest.
+  return BANKING_ADMIN_TABS.find((t) => t.segment === segment)?.gateId ?? "people-ops-admin";
+}
 
 export interface BankingAdminPrivilegeFlags {
   isPeopleOperationsAdmin: boolean;
@@ -72,6 +103,6 @@ export function canSeeBankingAdminTab(
  */
 export function firstAllowedBankingAdminTab(
   flags: BankingAdminPrivilegeFlags,
-): BankingAdminTabDef | undefined {
+): (typeof BANKING_ADMIN_TABS)[number] | undefined {
   return BANKING_ADMIN_TABS.find((t) => canSeeBankingAdminTab(t.gateId, flags));
 }

@@ -64,8 +64,7 @@ export function useBankingAdminAccess(enabled = true): BankingAdminAccess {
     // No banking role at all (403), or the privileges route doesn't exist
     // yet (404 / no status at all): both read as "no access", never as
     // "let them in" — unlike useBankingAccess, a rollout gap here must not
-    // default to showing admin screens to everyone. That covers a backend
-    // too old to report isReportViewer as well: absent, not true.
+    // default to showing admin screens to everyone.
     if (status === 403 || status === undefined || status === 404) {
       return { canSee: false, isResolving: false, isError: false, retry };
     }
@@ -78,6 +77,16 @@ export function useBankingAdminAccess(enabled = true): BankingAdminAccess {
     };
   }
 
+  // Boolean(), not a bare read: a banking backend too old to know about the
+  // report role answers 200 with isReportViewer simply absent, which has to
+  // mean false. That case lands here, not in the isError branch above.
+  //
+  // Both rails, deliberately. BANKING_ADMIN_SECTION is one object included
+  // under People Ops and under Finance (perspectives.ts), and
+  // usePerspectiveVisibility runs this hook for both, so a report viewer
+  // sees Banking in whichever rail they happen to open. That is intended:
+  // the role grants exactly one read-only screen, and which rail someone
+  // reached it from does not change what it shows or what they may do.
   return {
     canSee: Boolean(
       privileges.data?.isPeopleOperationsAdmin ||
