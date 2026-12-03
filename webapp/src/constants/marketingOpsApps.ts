@@ -133,6 +133,12 @@ const ISAC_APP: MenuApp = {
       desc: "The daily sync, a sync of one source on demand, and CSV upload when a source's API is down.",
       path: "/marketing-ops/isac/ingestion",
     },
+    {
+      id: "mops-isac-signals",
+      label: "Signal Data",
+      desc: "The raw records from each source: Salesforce accounts, certifications, Pardot, LinkedIn and G2.",
+      path: "/marketing-ops/isac/signals",
+    },
   ],
 };
 
