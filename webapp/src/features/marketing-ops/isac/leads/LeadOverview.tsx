@@ -14,10 +14,11 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import type { ReactNode } from "react";
-import { Box, Chip, Link, Paper, Typography } from "@wso2/oxygen-ui";
+import { Link as RouterLink } from "react-router";
+import { Box, Chip, Link, Typography } from "@wso2/oxygen-ui";
 import type { IsacLeadDetail } from "../api/isacTypes";
-import { isacCompanyUrl } from "../lib/isacLinks";
+import { ExternalLink, Metric, Row, Section } from "../components/DetailParts";
+import { companyPath } from "../companies/companyFilters";
 import { formatDate, formatLocation, httpUrl } from "../lib/leadFormat";
 import { SOURCE_LABEL } from "./historyEvents";
 import { STAGE_ORDER, stageMeta, stagePaletteColor } from "./leadStages";
@@ -37,7 +38,6 @@ export default function LeadOverview({ lead }: { lead: IsacLeadDetail }) {
   const filled = profileFill(lead);
   const linkedin = httpUrl(lead.linkedin_url);
   const website = httpUrl(lead.website);
-  const companyUrl = lead.company_id ? isacCompanyUrl(lead.company_id) : null;
   const companyName = lead.company_name || lead.raw_company_name;
   const dnc = (flag: boolean | null) => (flag ? <Chip size="small" color="warning" variant="outlined" label="Do not call" /> : null);
 
@@ -101,7 +101,15 @@ export default function LeadOverview({ lead }: { lead: IsacLeadDetail }) {
         <Section title="Engagement and company">
           <Row
             label="Company"
-            value={companyUrl ? <ExternalLink href={companyUrl}>{companyName || `Company #${lead.company_id}`}</ExternalLink> : companyName}
+            value={
+              lead.company_id ? (
+                <Link component={RouterLink} to={companyPath(lead.company_id)} underline="hover">
+                  {companyName || `Company #${lead.company_id}`}
+                </Link>
+              ) : (
+                companyName
+              )
+            }
             empty="Not linked to a company"
           />
           <Row label="Lead status" value={lead.lead_status} />
@@ -138,63 +146,5 @@ export default function LeadOverview({ lead }: { lead: IsacLeadDetail }) {
         </Section>
       )}
     </Box>
-  );
-}
-
-function Metric({ label, value, sub }: { label: string; value: ReactNode; sub?: string }) {
-  return (
-    <Paper variant="outlined" sx={{ p: 1.5, minWidth: 0 }}>
-      <Typography variant="h6" noWrap sx={{ lineHeight: 1.2 }}>
-        {value === null || value === undefined || value === "" ? "—" : value}
-      </Typography>
-      <Typography variant="caption" color="text.secondary" component="div">
-        {label}
-      </Typography>
-      {sub && (
-        <Typography variant="caption" color="text.disabled">
-          {sub}
-        </Typography>
-      )}
-    </Paper>
-  );
-}
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <Paper variant="outlined" sx={{ p: 2 }}>
-      <Typography component="h2" variant="subtitle2" sx={{ mb: 1 }}>
-        {title}
-      </Typography>
-      {children}
-    </Paper>
-  );
-}
-
-function Row({ label, value, empty, extra }: { label: string; value: ReactNode; empty?: string; extra?: ReactNode }) {
-  const missing = value === null || value === undefined || value === "" || value === false;
-  if (missing && !empty) return null;
-  return (
-    <Box sx={{ display: "flex", gap: 1, py: 0.5, alignItems: "center", borderBottom: 1, borderColor: "divider", "&:last-child": { borderBottom: 0 } }}>
-      <Typography variant="body2" color="text.secondary" sx={{ width: 120, flexShrink: 0 }}>
-        {label}
-      </Typography>
-      <Typography
-        variant="body2"
-        component="div"
-        sx={{ flex: 1, minWidth: 0, wordBreak: "break-word" }}
-        color={missing ? "text.disabled" : "text.primary"}
-      >
-        {missing ? empty : value}
-      </Typography>
-      {!missing && extra}
-    </Box>
-  );
-}
-
-function ExternalLink({ href, children }: { href: string; children: ReactNode }) {
-  return (
-    <Link href={href} target="_blank" rel="noopener noreferrer" underline="hover">
-      {children}
-    </Link>
   );
 }

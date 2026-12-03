@@ -122,6 +122,12 @@ const ISAC_APP: MenuApp = {
       path: "/marketing-ops/isac/ask",
     },
     {
+      id: "mops-isac-companies",
+      label: "Companies",
+      desc: "Every company on the buying journey, scored for intent and awareness, with its signals and history.",
+      path: "/marketing-ops/isac/companies",
+    },
+    {
       id: "mops-isac-leads",
       label: "Leads",
       desc: "Every lead with its funnel stage, region and enrichment state; filter, export and enrich them.",

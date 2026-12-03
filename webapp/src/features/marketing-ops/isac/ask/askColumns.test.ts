@@ -49,10 +49,17 @@ describe("columnsFor", () => {
 });
 
 describe("page links", () => {
-  it("links leads inside One and only ISAC rows to ISAC records", () => {
+  it("links leads and companies inside One, and only for ISAC rows", () => {
     expect(leadUrl({ source: "isac", id: 7 })).toBe("/marketing-ops/isac/leads/7");
     expect(leadUrl({ source: "apollo", id: 7 })).toBeNull();
+    expect(companyUrl({ source: "isac", company_id: 3 })).toBe("/marketing-ops/isac/companies/3");
+    expect(companyUrl({ source: "isac", id: 3 }, true)).toBe("/marketing-ops/isac/companies/3");
     expect(companyUrl({ source: "apollo", company_id: 3 })).toBeNull();
+  });
+
+  it("writes full company addresses into the CSV", () => {
+    const [row] = withPageLinks([{ source: "isac", id: 3, name: "Acme" }], "accounts");
+    expect(row.company_url).toBe(`${window.location.origin}/marketing-ops/isac/companies/3`);
   });
 });
 

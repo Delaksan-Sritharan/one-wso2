@@ -1698,6 +1698,17 @@ export const isacServiceUrls = {
     g2Intent: (params: URLSearchParams) => isacQuery("/g2/intent", params),
   },
   linkedinStatCampaigns: `${isacBackendUrl}/linkedin/stats/campaigns`,
+  companyList: (params: URLSearchParams) => isacQuery("/companies", params),
+  companyCounts: (params: URLSearchParams) => isacQuery("/companies/counts", params),
+  companyExport: (params: URLSearchParams) => isacQuery("/companies/export", params),
+  companyProfile: (companyId: number) => `${isacBackendUrl}/companies/${companyId}/profile`,
+  companyEngagement: (companyId: number, params: URLSearchParams) =>
+    isacQuery(`/companies/${companyId}/engagement`, params),
+  companyEnrichment: (companyId: number) => `${isacBackendUrl}/company-enrichment/company/${companyId}`,
+  companyHistory: (companyId: number, params: URLSearchParams) =>
+    isacQuery(`/company-enrichment/company/${companyId}/history`, params),
+  // GET reads, POST follows, DELETE unfollows; each answers the follow status.
+  companyFollow: (companyId: number) => `${isacBackendUrl}/companies/${companyId}/follow`,
   upload: (endpoint: string) => `${isacBackendUrl}/upload/${endpoint}`,
   dataImport: (importId: number) => `${isacBackendUrl}/data-imports/${importId}`,
 };

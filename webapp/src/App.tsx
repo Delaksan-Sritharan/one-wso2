@@ -167,6 +167,8 @@ import {
 } from "@features/marketing-ops/events/pages/EventsPages";
 import { eventPlatformRoutes } from "@features/marketing-ops/event-platform/routes";
 import IsacAskPage from "@features/marketing-ops/isac/ask/AskPage";
+import IsacCompaniesPage from "@features/marketing-ops/isac/companies/CompaniesPage";
+import IsacCompanyDetailPage from "@features/marketing-ops/isac/companies/CompanyDetailPage";
 import IsacDashboardPage from "@features/marketing-ops/isac/dashboard/DashboardPage";
 import IsacIngestionPage from "@features/marketing-ops/isac/ingestion/IngestionPage";
 import IsacSignalDataPage from "@features/marketing-ops/isac/signals/SignalDataPage";
@@ -1148,6 +1150,14 @@ export default function App() {
               />
               <Route path="marketing-ops/isac/dashboard" element={<IsacDashboardPage />} />
               <Route path="marketing-ops/isac/ask" element={<IsacAskPage />} />
+              <Route path="marketing-ops/isac/companies" element={<IsacCompaniesPage />} />
+              <Route path="marketing-ops/isac/companies/:companyId" element={<IsacCompanyDetailPage tab="overview" />} />
+              <Route
+                path="marketing-ops/isac/companies/:companyId/engagement"
+                element={<IsacCompanyDetailPage tab="engagement" />}
+              />
+              <Route path="marketing-ops/isac/companies/:companyId/sources" element={<IsacCompanyDetailPage tab="sources" />} />
+              <Route path="marketing-ops/isac/companies/:companyId/history" element={<IsacCompanyDetailPage tab="history" />} />
               <Route path="marketing-ops/isac/leads" element={<IsacLeadsPage />} />
               <Route
                 path="marketing-ops/isac/leads/:leadId"
