@@ -169,6 +169,7 @@ import { eventPlatformRoutes } from "@features/marketing-ops/event-platform/rout
 import IsacAskPage from "@features/marketing-ops/isac/ask/AskPage";
 import IsacDashboardPage from "@features/marketing-ops/isac/dashboard/DashboardPage";
 import IsacIngestionPage from "@features/marketing-ops/isac/ingestion/IngestionPage";
+import IsacSignalDataPage from "@features/marketing-ops/isac/signals/SignalDataPage";
 import IsacLeadsPage from "@features/marketing-ops/isac/leads/LeadsPage";
 import IsacLeadDetailPage from "@features/marketing-ops/isac/leads/LeadDetailPage";
 import {
@@ -1157,6 +1158,8 @@ export default function App() {
                 element={<IsacLeadDetailPage tab="history" />}
               />
               <Route path="marketing-ops/isac/ingestion" element={<IsacIngestionPage />} />
+              <Route path="marketing-ops/isac/signals" element={<IsacSignalDataPage />} />
+              <Route path="marketing-ops/isac/signals/:source" element={<IsacSignalDataPage />} />
             </>
           )}
           {/* Event Platform — event agendas, speakers and swag shops, a different

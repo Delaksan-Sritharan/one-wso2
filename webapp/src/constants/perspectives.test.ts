@@ -443,6 +443,7 @@ describe("the Marketing Ops rail", () => {
       "/marketing-ops/isac/ask",
       "/marketing-ops/isac/leads",
       "/marketing-ops/isac/ingestion",
+      "/marketing-ops/isac/signals",
     ]);
   });
 });

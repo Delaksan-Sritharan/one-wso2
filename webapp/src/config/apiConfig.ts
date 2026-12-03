@@ -1684,6 +1684,20 @@ export const isacServiceUrls = {
   startCycle: `${isacBackendUrl}/sync/cycle`,
   startLeadCycle: `${isacBackendUrl}/sync/lead-cycle`,
   syncSchedule: `${isacBackendUrl}/sync/schedule`,
+  // Signal Data: ISAC's raw source tables, each paginated with sort_by/sort_dir and cf_* column filters.
+  signals: {
+    sfAccounts: (params: URLSearchParams) => isacQuery("/sf-accounts", params),
+    certifications: (params: URLSearchParams) => isacQuery("/certifications", params),
+    pardotLeads: (params: URLSearchParams) => isacQuery("/pardot-leads", params),
+    pardotSnapshots: (params: URLSearchParams) => isacQuery("/pardot-snapshots", params),
+    linkedinCampaignGroups: (params: URLSearchParams) => isacQuery("/linkedin/campaign-groups", params),
+    linkedinCampaigns: (params: URLSearchParams) => isacQuery("/linkedin/campaigns", params),
+    linkedinAds: (params: URLSearchParams) => isacQuery("/linkedin/stats/ads", params),
+    linkedinJobTitleStats: (params: URLSearchParams) => isacQuery("/linkedin/stats/job-title", params),
+    linkedinCompanyStats: (params: URLSearchParams) => isacQuery("/linkedin/stats/company", params),
+    g2Intent: (params: URLSearchParams) => isacQuery("/g2/intent", params),
+  },
+  linkedinStatCampaigns: `${isacBackendUrl}/linkedin/stats/campaigns`,
   upload: (endpoint: string) => `${isacBackendUrl}/upload/${endpoint}`,
   dataImport: (importId: number) => `${isacBackendUrl}/data-imports/${importId}`,
 };
