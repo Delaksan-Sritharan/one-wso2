@@ -18,7 +18,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter, Route, Routes, useLocation, useNavigationType } from "react-router";
+import { MemoryRouter, Route, Routes, useLocation, useNavigate, useNavigationType } from "react-router";
 import type { RewardsClaim, RewardsClaimList, RewardsClaimStatus } from "../api/rewardsTypes";
 import { claim, claimCounts } from "../testing/fixtures";
 
@@ -90,12 +90,41 @@ function Where() {
 }
 const where = (): string => screen.getByTestId("where").textContent ?? "";
 
-function renderAt(path: string) {
+/** A client with the app's refetch defaults (AppWithConfig.tsx), so a hook's own `refetchOnMount` is what counts. */
+const newClient = () =>
+  new QueryClient({
+    defaultOptions: {
+      queries: {
+        refetchOnWindowFocus: false,
+        refetchOnReconnect: false,
+        refetchOnMount: false,
+        retry: false,
+        retryDelay: 0,
+      },
+    },
+  });
+
+/** The browser's Back button. */
+function BackButton() {
+  const navigate = useNavigate();
+  return (
+    <button type="button" onClick={() => void navigate(-1)}>
+      Browser back
+    </button>
+  );
+}
+const back = (user: ReturnType<typeof userEvent.setup>) =>
+  user.click(screen.getByRole("button", { name: "Browser back", hidden: true }));
+
+/** `path` is where the person is; `before` are the addresses they came from, so Back has somewhere to go. */
+function renderAt(path: string, before: string[] = []) {
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 0 } } })}>
-      <MemoryRouter initialEntries={[path]}>
+    <QueryClientProvider client={newClient()}>
+      <MemoryRouter initialEntries={[...before, path]} initialIndex={before.length}>
         <Where />
+        <BackButton />
         <Routes>
+          <Route path="/start" element={<h1>Where they came from</h1>} />
           <Route path="/rewards/claims" element={<MyClaimsPage />}>
             <Route path=":claimNo" element={<ClaimDrawerRoute />} />
           </Route>
@@ -143,18 +172,65 @@ describe("ClaimDrawerRoute", () => {
     expect(screen.getByRole("table", { name: "Your claims", hidden: true })).toBeInTheDocument();
   });
 
-  it("closes back to the list with the filter kept, replacing the entry so Back does not reopen it", async () => {
-    const user = renderAt("/rewards/claims?status=rejected");
+  it("closes a claim opened from the list by stepping back, with the filter kept and no entry left over", async () => {
+    const user = renderAt("/rewards/claims?status=rejected", ["/start"]);
     await user.click(await linkTo("RW-0007"));
     await drawer();
     expect(screen.getByTestId("how")).toHaveTextContent("PUSH");
 
     await user.click(screen.getByRole("button", { name: "Close" }));
     expect(where()).toBe("/rewards/claims?status=rejected");
-    expect(screen.getByTestId("how")).toHaveTextContent("REPLACE");
+    expect(screen.getByTestId("how")).toHaveTextContent("POP");
     noDrawer();
     // The list never went away, so it was not asked for again.
     expect(listCalls()).toHaveLength(1);
+
+    // History is [start, list]: one Back from here leaves My claims, rather than landing on the list again.
+    await back(user);
+    expect(where()).toBe("/start");
+    expect(await screen.findByRole("heading", { name: "Where they came from" })).toBeInTheDocument();
+  });
+
+  it("closes a claim opened by its address by replacing the entry, so Back leaves My claims", async () => {
+    const user = renderAt("/rewards/claims/RW-0007?status=rejected", ["/start"]);
+    await drawer();
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(where()).toBe("/rewards/claims?status=rejected");
+    expect(screen.getByTestId("how")).toHaveTextContent("REPLACE");
+    noDrawer();
+
+    await back(user);
+    expect(where()).toBe("/start");
+  });
+
+  it("steps back on Escape too, as Close does", async () => {
+    const user = renderAt("/rewards/claims?status=waiting", ["/start"]);
+    await user.click(await linkTo("RW-0012"));
+    await drawer();
+    await user.keyboard("{Escape}");
+    expect(where()).toBe("/rewards/claims?status=waiting");
+    expect(screen.getByTestId("how")).toHaveTextContent("POP");
+    await back(user);
+    expect(where()).toBe("/start");
+  });
+
+  it("keeps a filter changed while the claim was open when it closes, rather than stepping back past it", async () => {
+    const user = renderAt("/rewards/claims", ["/start"]);
+    await user.click(await linkTo("RW-0012"));
+    await drawer();
+    // Changing the filter replaces the entry, and that entry no longer says the claim came from the list.
+    await user.click(
+      within(screen.getByRole("group", { name: "Filter by status", hidden: true })).getByRole("button", {
+        name: /^Waiting/,
+        hidden: true,
+      }),
+    );
+    await waitFor(() => expect(where()).toBe("/rewards/claims/RW-0012?status=waiting"));
+
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(where()).toBe("/rewards/claims?status=waiting");
+    expect(screen.getByTestId("how")).toHaveTextContent("REPLACE");
+    noDrawer();
   });
 
   it("closes back to a bare list when there was no filter, and drops a status it does not know", async () => {

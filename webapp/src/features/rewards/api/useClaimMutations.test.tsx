@@ -176,7 +176,39 @@ describe("useWithdrawClaim", () => {
     expect(answer).toBe(withdrawn);
   });
 
-  it("marks the claim's detail, the claims lists and the limits stale", async () => {
+  it("marks the claims lists and the limits stale, and not the claim, which the answer replaces", async () => {
+    const client = seededClient();
+    const { result } = renderHook(() => useWithdrawClaim("RW-0012"), { wrapper: providerFor(client) });
+    await act(async () => {
+      await result.current.mutateAsync();
+    });
+    expect(isStale(client, "claims", { status: "" })).toBe(true);
+    expect(isStale(client, "limits", 2026)).toBe(true);
+    expect(isStale(client, "claim", "RW-0012")).toBe(false);
+    expect(isStale(client, "catalog")).toBe(false);
+  });
+
+  it("seeds the claim's detail with the answer, which is the whole claim with its signed file URLs", async () => {
+    const client = seededClient();
+    const { result } = renderHook(() => useWithdrawClaim("RW-0012"), { wrapper: providerFor(client) });
+    await act(async () => {
+      await result.current.mutateAsync();
+    });
+    expect(client.getQueryData(["rewards", "user-1", "claim", "RW-0012"])).toEqual(withdrawn);
+  });
+
+  it("seeds a detail that was not cached yet, and keeps it fresh", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } });
+    const { result } = renderHook(() => useWithdrawClaim("RW-0012"), { wrapper: providerFor(client) });
+    await act(async () => {
+      await result.current.mutateAsync();
+    });
+    expect(client.getQueryData(["rewards", "user-1", "claim", "RW-0012"])).toEqual(withdrawn);
+    expect(isStale(client, "claim", "RW-0012")).toBe(false);
+  });
+
+  it("asks again for the claim when the answer names none, so the drawer never keeps a Withdraw button", async () => {
+    authedPost.mockReset().mockResolvedValue(null);
     const client = seededClient();
     const { result } = renderHook(() => useWithdrawClaim("RW-0012"), { wrapper: providerFor(client) });
     await act(async () => {
@@ -185,16 +217,6 @@ describe("useWithdrawClaim", () => {
     expect(isStale(client, "claim", "RW-0012")).toBe(true);
     expect(isStale(client, "claims", { status: "" })).toBe(true);
     expect(isStale(client, "limits", 2026)).toBe(true);
-    expect(isStale(client, "catalog")).toBe(false);
-  });
-
-  it("does not copy the answer into the detail cache, whose files must carry fresh URLs", async () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const { result } = renderHook(() => useWithdrawClaim("RW-0012"), { wrapper: providerFor(client) });
-    await act(async () => {
-      await result.current.mutateAsync();
-    });
-    expect(client.getQueryCache().findAll({ queryKey: ["rewards", "user-1", "claim"] })).toHaveLength(0);
   });
 
   it("marks the same things stale when the claim was decided first (409 state_conflict)", async () => {
@@ -208,6 +230,8 @@ describe("useWithdrawClaim", () => {
     expect(isStale(client, "claim", "RW-0012")).toBe(true);
     expect(isStale(client, "claims", { status: "" })).toBe(true);
     expect(isStale(client, "limits", 2026)).toBe(true);
+    // Nothing was answered but the refusal, so the claim is asked for, not seeded.
+    expect(client.getQueryData(["rewards", "user-1", "claim", "RW-0012"])).toEqual({ stale: "drawer copy" });
   });
 
   it("marks nothing stale on any other failure", async () => {
@@ -223,6 +247,7 @@ describe("useWithdrawClaim", () => {
     expect(isStale(client, "claim", "RW-0012")).toBe(false);
     expect(isStale(client, "claims", { status: "" })).toBe(false);
     expect(isStale(client, "limits", 2026)).toBe(false);
+    expect(client.getQueryData(["rewards", "user-1", "claim", "RW-0012"])).toEqual({ stale: "drawer copy" });
   });
 
   it("does not retry a failed withdrawal", async () => {

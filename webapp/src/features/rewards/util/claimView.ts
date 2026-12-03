@@ -72,22 +72,83 @@ export const claimsViewCodec: UrlViewCodec<ClaimsView> = {
   },
 };
 
-/** Who a waiting claim waits for, by the approver the backend resolved when it was sent. Never an email. */
-function waitingFor(approver: RewardsClaimApprover): string {
+/**
+ * Who a waiting claim waits for, to follow "waiting for": "your lead, Nimal Perera", "People Operations", "the
+ * Phoenix organizer or People Operations" or "the organizer, Amaya Silva". It is the one wording of the approver,
+ * used by Where it stands (list and drawer) and by the banner after a send, so the two cannot drift. Never an email.
+ */
+export function waitingFor(approver: RewardsClaimApprover): string {
   switch (approver.kind) {
     case "LEAD":
-      return approver.name ? `Waiting for your lead, ${approver.name}` : "Waiting for your lead";
+      return approver.name ? `your lead, ${approver.name}` : "your lead";
     case "HOUSE_OR_PEOPLE_OPS":
       return approver.house
-        ? `Waiting for the ${approver.house} organizer or People Operations`
-        : "Waiting for your House organizer or People Operations";
+        ? `the ${approver.house} organizer or People Operations`
+        : "your House organizer or People Operations";
     case "ORGANIZER":
-      return approver.name ? `Waiting for the organizer, ${approver.name}` : "Waiting for the organizer";
+      return approver.name ? `the organizer, ${approver.name}` : "the organizer";
     case "PEOPLE_OPS":
-      return "Waiting for People Operations";
+      return "People Operations";
     default:
-      return "Waiting for a decision";
+      return "a decision";
   }
+}
+
+/** The router state a claim's link in My claims carries, so the drawer knows Back leads to the list. */
+export const FROM_LIST_STATE = { fromList: true } as const;
+
+/** Whether the claim was opened from the list (its link carried {@link FROM_LIST_STATE}) rather than by its address. */
+export function openedFromList(state: unknown): boolean {
+  return typeof state === "object" && state !== null && "fromList" in state && state.fromList === true;
+}
+
+/**
+ * Whether `url` is an http or https address, and so one a link may open. The backend signs evidence URLs, but
+ * nothing here depends on it: a `data:` or `javascript:` URL in a response is never made into a link.
+ */
+export function isWebUrl(url: string): boolean {
+  try {
+    const { protocol } = new URL(url);
+    return protocol === "http:" || protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+/** What the New claim page hands My claims with `?sent=`, in the router state: who the claim just sent waits for. */
+export interface SentState {
+  readonly sentClaim: { readonly claimNo: string; readonly approver: RewardsClaimApprover };
+}
+
+/** The router state for the navigation that follows a send, so the banner can say who the claim waits for. */
+export function sentState(claim: { readonly claimNo: string; readonly approver: RewardsClaimApprover }): SentState {
+  const { claimNo, approver } = claim;
+  return { sentClaim: { claimNo, approver } };
+}
+
+const APPROVER_KINDS: ReadonlySet<string> = new Set<RewardsClaimApprover["kind"]>([
+  "LEAD",
+  "ORGANIZER",
+  "PEOPLE_OPS",
+  "HOUSE_OR_PEOPLE_OPS",
+]);
+
+const isTextOrNull = (value: unknown): value is string | null => value === null || typeof value === "string";
+
+/**
+ * The approver {@link sentState} carried for `claimNo`, or null when the router state holds none, holds one for
+ * another claim, or is not the shape it hands over. Router state is whatever the history entry holds, so it is
+ * checked, and only the kind, the name and the House are kept.
+ */
+export function sentApproverFrom(state: unknown, claimNo: string): RewardsClaimApprover | null {
+  if (typeof state !== "object" || state === null || !("sentClaim" in state)) return null;
+  const { sentClaim } = state;
+  if (typeof sentClaim !== "object" || sentClaim === null) return null;
+  const { claimNo: sentNo, approver } = sentClaim as { claimNo?: unknown; approver?: unknown };
+  if (sentNo !== claimNo || typeof approver !== "object" || approver === null) return null;
+  const { kind, name = null, house = null } = approver as Record<string, unknown>;
+  if (typeof kind !== "string" || !APPROVER_KINDS.has(kind) || !isTextOrNull(name) || !isTextOrNull(house)) return null;
+  return { kind: kind as RewardsClaimApprover["kind"], name, house };
 }
 
 /**
@@ -121,7 +182,7 @@ export function whereItStands(claim: RewardsClaimSummary): string {
   const { status, decision } = claim;
   switch (status) {
     case "WAITING":
-      return waitingFor(claim.approver);
+      return `Waiting for ${waitingFor(claim.approver)}`;
     case "APPROVED":
       return decision ? `Approved ${dayOf(decision.at)}` : "Approved";
     case "REJECTED":

@@ -58,27 +58,38 @@ export function isStateConflict(err: unknown): boolean {
 /**
  * Withdraw a waiting claim (POST /claims/{claimNo}/withdrawal). It never retries by itself.
  *
- * Success and a 409 `state_conflict` (the claim was decided first) both mean the claim is not what the drawer
- * shows, so both mark its detail, the claims lists and every year of limits stale. The answer is NOT copied into
- * the detail cache, for the reason {@link useSubmitClaim} gives: the drawer asks again, and gets fresh file URLs.
- * The mutation settles only once the claim's own refetch has, so the drawer never shows a stale Withdraw button
- * after the dialog has closed; the lists and the limits refetch behind it without being waited for. Any other
- * failure changes nothing.
+ * On success the answer, which is the whole claim with signed file URLs, seeds the claim's detail
+ * (`setQueryData`), so the drawer shows the withdrawn claim at once and nothing asks for it again; then the claims
+ * lists and every year of limits are marked stale and refetch behind it, without being waited for. The claim's
+ * own detail is not invalidated. (An answer with no claim in it cannot seed anything, so then the detail is
+ * invalidated too and the mutation waits for its refetch.)
+ *
+ * A 409 `state_conflict` (the claim was decided first) means the claim is not what the drawer shows, and nothing
+ * was answered to put in its place: the detail, the lists and the limits are all marked stale, and the mutation
+ * settles once the claim's own refetch has, so the drawer never shows a stale Withdraw button after the dialog
+ * has closed. Any other failure changes nothing.
  *
  * @param claimNo - The claim to withdraw, such as "RW-0012"
  */
 export function useWithdrawClaim(claimNo: string): UseMutationResult<RewardsClaim | null, Error, void> {
   const { getToken, key } = useRewardsBasis();
   const client = useQueryClient();
-  const refresh = (): Promise<void> => {
+  const refreshLists = (): void => {
     void client.invalidateQueries({ queryKey: key("claims") });
     void client.invalidateQueries({ queryKey: key("limits") });
-    return client.invalidateQueries({ queryKey: key("claim", claimNo) });
   };
+  const refreshClaim = (): Promise<void> => client.invalidateQueries({ queryKey: key("claim", claimNo) });
   return useMutation<RewardsClaim | null, Error, void>({
-    // Any 2xx is a withdrawn claim. The answer is not used, so nothing here depends on its body.
     mutationFn: async () => authedPost<RewardsClaim>(rewardsServiceUrls.claimWithdrawal(claimNo), await getToken(), {}),
-    onSuccess: refresh,
-    onError: (err) => (isStateConflict(err) ? refresh() : undefined),
+    onSuccess: (claim) => {
+      refreshLists();
+      if (!claim?.claimNo) return refreshClaim();
+      client.setQueryData(key("claim", claimNo), claim);
+    },
+    onError: (err) => {
+      if (!isStateConflict(err)) return;
+      refreshLists();
+      return refreshClaim();
+    },
   });
 }

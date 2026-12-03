@@ -37,6 +37,7 @@ import {
   type ClaimFormValues,
 } from "../util/claimForm";
 import { sendFailureOf, type SendFailure } from "../util/claimSend";
+import { sentState } from "../util/claimView";
 import { messageFor, messageForCode } from "../util/rewardsError";
 import ClaimFormLoading from "./ClaimFormLoading";
 import ClaimSection from "./ClaimSection";
@@ -263,7 +264,8 @@ export default function ClaimForm({ me, catalog, prefill }: ClaimFormProps): JSX
         onSuccess: (claim) => {
           requestId.current = crypto.randomUUID();
           lastAttempt.current = null;
-          void navigate(rewardsPaths.claims({ sent: claim.claimNo }));
+          // The approver goes along in the router state, for the banner's "It is waiting for …".
+          void navigate(rewardsPaths.claims({ sent: claim.claimNo }), { state: sentState(claim) });
         },
         onError: onFailure,
       },

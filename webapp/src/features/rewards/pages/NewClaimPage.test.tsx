@@ -91,10 +91,17 @@ const limitYears = () => calls(rewardsServiceUrls.limits).map(([url]) => String(
 
 /** The address the page is at, so a test can see where a send took it. */
 function Where() {
-  const { pathname, search } = useLocation();
-  return <div data-testid="where">{`${pathname}${search}`}</div>;
+  const { pathname, search, state } = useLocation();
+  return (
+    <>
+      <div data-testid="where">{`${pathname}${search}`}</div>
+      <div data-testid="state">{JSON.stringify(state)}</div>
+    </>
+  );
 }
 const where = (): string => screen.getByTestId("where").textContent ?? "";
+/** The router state the last move carried, as JSON. */
+const stateOf = (): unknown => JSON.parse(screen.getByTestId("state").textContent || "null");
 
 const NEW = "/rewards/claims/new";
 const CERT = `${NEW}?activity=external-certification`;
@@ -775,6 +782,20 @@ describe("NewClaimPage", () => {
         walletAddress: wallet().walletAddress,
         evidenceIds: [],
         links: ["https://example.com/badge/123"],
+      });
+    });
+
+    it("hands My claims the claim's approver, so its banner can say who the claim waits for", async () => {
+      http.authedPost.mockResolvedValue(
+        claim({ claimNo: "RW-0012", approver: { kind: "HOUSE_OR_PEOPLE_OPS", name: null, house: "Phoenix" } }),
+      );
+      const user = renderPage(CERT);
+      await formReady();
+      await fillValid(user);
+      await user.click(submit());
+      await waitFor(() => expect(where()).toBe("/rewards/claims?sent=RW-0012"));
+      expect(stateOf()).toEqual({
+        sentClaim: { claimNo: "RW-0012", approver: { kind: "HOUSE_OR_PEOPLE_OPS", name: null, house: "Phoenix" } },
       });
     });
 

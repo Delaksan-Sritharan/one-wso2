@@ -15,7 +15,7 @@
 // under the License.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { RewardsClaim } from "../api/rewardsTypes";
@@ -341,6 +341,50 @@ describe("ClaimDrawer", () => {
       expect(screen.getByText("Can't open this file right now")).toBeInTheDocument();
     });
 
+    it.each([
+      ["a data: URL", "data:text/html,<script>alert(1)</script>"],
+      ["a javascript: URL", "javascript:alert(1)"],
+      ["a blob: URL", "blob:https://evil.example/0b1c"],
+      ["a file: URL", "file:///etc/passwd"],
+      ["something that is not a URL", "certificate.pdf"],
+      ["an empty string", ""],
+    ])("does not link a file whose URL is %s, and says it can't be opened", async (_what, url) => {
+      server.claim = { ...waiting, evidence: [{ ...waiting.evidence[0], fileName: "scan.pdf", url }] };
+      renderDrawer();
+      const dialog = await drawer();
+      expect(screen.queryByRole("link", { name: "scan.pdf" })).not.toBeInTheDocument();
+      expect(screen.getByText("scan.pdf")).toBeInTheDocument();
+      expect(screen.getByText("Can't open this file right now")).toBeInTheDocument();
+      expect(
+        dialog.querySelectorAll('a[href^="data:"], a[href^="javascript:"], a[href^="blob:"], a[href^="file:"]'),
+      ).toHaveLength(0);
+    });
+
+    it("links a file whose URL is http or https", async () => {
+      server.claim = {
+        ...waiting,
+        evidence: [
+          {
+            ...waiting.evidence[0],
+            id: "e1",
+            fileName: "one.pdf",
+            url: "http://127.0.0.1:10000/rewards/one.pdf?sig=1",
+          },
+          { ...waiting.evidence[0], id: "e2", fileName: "two.pdf", url: "https://acc.example/rewards/two.pdf?sig=2" },
+        ],
+      };
+      renderDrawer();
+      await drawer();
+      expect(screen.getByRole("link", { name: "one.pdf" })).toHaveAttribute(
+        "href",
+        "http://127.0.0.1:10000/rewards/one.pdf?sig=1",
+      );
+      expect(screen.getByRole("link", { name: "two.pdf" })).toHaveAttribute(
+        "href",
+        "https://acc.example/rewards/two.pdf?sig=2",
+      );
+    });
+
     it("shows a file name as text, never as markup", async () => {
       server.claim = { ...waiting, evidence: [{ ...waiting.evidence[0], fileName: "<b>boom</b>.pdf" }] };
       renderDrawer();
@@ -384,6 +428,17 @@ describe("ClaimDrawer", () => {
       renderDrawer();
       const dialog = await drawer();
       expect(dialog.querySelector("img")).toBeNull();
+    });
+  });
+
+  describe("the lists", () => {
+    it("carry the list role, which Safari drops from a list shown without its bullets", async () => {
+      renderDrawer();
+      const dialog = await drawer();
+      const lists = within(dialog).getAllByRole("list");
+      // The evidence (files and links) and the history.
+      expect(lists.map((list) => list.tagName).sort()).toEqual(["OL", "UL"]);
+      for (const list of lists) expect(list).toHaveAttribute("role", "list");
     });
   });
 
@@ -479,6 +534,56 @@ describe("ClaimDrawer", () => {
     });
   });
 
+  describe("a claim that cannot be refreshed", () => {
+    const busy = () =>
+      new HttpError(rewardsServiceUrls.claim("RW-0012"), 503, JSON.stringify({ message: "Rewards is busy." }));
+
+    it("keeps the claim it has and says it couldn't refresh it, and Retry asks again", async () => {
+      const { user, client } = renderDrawer();
+      await drawer();
+      expect(screen.queryByText(/Couldn't refresh this claim/)).not.toBeInTheDocument();
+
+      // The claim goes stale (a withdrawal elsewhere, a decision) and asking again fails.
+      server.fail = busy();
+      await act(() => client.invalidateQueries({ queryKey: ["rewards", "sam", "claim", "RW-0012"] }));
+      expect(await screen.findByText(/Couldn't refresh this claim\. Rewards is busy\./)).toBeInTheDocument();
+      // What was loaded stays: the claim, its state and its Withdraw button.
+      expect(screen.getByRole("dialog", { name: ACTIVITY })).toBeInTheDocument();
+      expect(standing()).toHaveTextContent("Waiting for your lead, Nimal Perera.");
+      expect(withdrawButton()).toBeEnabled();
+      expect(screen.queryByText(/Couldn't load this claim/)).not.toBeInTheDocument();
+
+      server.claim = approved;
+      server.fail = undefined;
+      await user.click(screen.getByRole("button", { name: "Retry" }));
+      expect(await screen.findByText("Approved by Nimal Perera on 6 Mar 2027.")).toBeInTheDocument();
+      expect(screen.queryByText(/Couldn't refresh this claim/)).not.toBeInTheDocument();
+    });
+
+    it("says so beside the decision when the claim was decided first and the refresh then fails", async () => {
+      const { user } = renderDrawer();
+      await drawer();
+      http.authedPost.mockReset().mockRejectedValue(conflict());
+      server.fail = busy();
+
+      await user.click(screen.getByRole("button", { name: "Withdraw claim" }));
+      await user.click(screen.getByRole("button", { name: "Withdraw" }));
+
+      expect(await screen.findByText("This claim has already been decided.")).toBeInTheDocument();
+      expect(await screen.findByText(/Couldn't refresh this claim\. Rewards is busy\./)).toBeInTheDocument();
+      await waitFor(() => expect(dialogNamed("Withdraw RW-0012?")).not.toBeInTheDocument());
+      // The claim could not be asked for, so what the drawer has is the waiting claim, and it says so.
+      expect(withdrawButton()).toBeInTheDocument();
+
+      server.claim = approved;
+      server.fail = undefined;
+      await user.click(screen.getByRole("button", { name: "Retry" }));
+      expect(await screen.findByText("Approved by Nimal Perera on 6 Mar 2027.")).toBeInTheDocument();
+      expect(withdrawButton()).not.toBeInTheDocument();
+      expect(screen.queryByText(/Couldn't refresh this claim/)).not.toBeInTheDocument();
+    });
+  });
+
   describe("withdrawing", () => {
     it("asks first, in the words of frontend-spec 6.4, and sends nothing yet", async () => {
       const { user } = renderDrawer();
@@ -510,8 +615,8 @@ describe("ClaimDrawer", () => {
       expect(onClose).not.toHaveBeenCalled();
     });
 
-    it("withdraws the claim, then shows it withdrawn with fresh data and no Withdraw button", async () => {
-      const { user, onClose } = renderDrawer();
+    it("withdraws the claim, then shows the answer as the claim, withdrawn, with no Withdraw button", async () => {
+      const { user, onClose, client } = renderDrawer();
       await drawer();
       await user.click(screen.getByRole("button", { name: "Withdraw claim" }));
       await user.click(screen.getByRole("button", { name: "Withdraw" }));
@@ -519,8 +624,9 @@ describe("ClaimDrawer", () => {
       expect(await screen.findByText("You withdrew this claim on 9 Mar 2027.")).toBeInTheDocument();
       expect(posts()).toEqual([rewardsServiceUrls.claimWithdrawal("RW-0012")]);
       expect(http.authedPost).toHaveBeenCalledWith(rewardsServiceUrls.claimWithdrawal("RW-0012"), "token", {});
-      // The answer is not copied in: the drawer asked again, for a claim with fresh file URLs.
-      expect(gets()).toEqual([rewardsServiceUrls.claim("RW-0012"), rewardsServiceUrls.claim("RW-0012")]);
+      // The answer is the whole claim with its signed file URLs, so it seeds the detail and nothing asks again.
+      expect(client.getQueryData(["rewards", "sam", "claim", "RW-0012"])).toEqual(withdrawn);
+      expect(gets()).toEqual([rewardsServiceUrls.claim("RW-0012")]);
       await waitFor(() => expect(dialogNamed("Withdraw RW-0012?")).not.toBeInTheDocument());
       expect(withdrawButton()).not.toBeInTheDocument();
       expect(within(screen.getByRole("dialog")).getByText("Withdrawn")).toBeInTheDocument();
@@ -556,6 +662,55 @@ describe("ClaimDrawer", () => {
       expect(withdrawButton()).not.toBeInTheDocument();
       expect(within(screen.getByRole("dialog")).getByText("Approved")).toBeInTheDocument();
       expect(gets()).toEqual([rewardsServiceUrls.claim("RW-0012"), rewardsServiceUrls.claim("RW-0012")]);
+    });
+
+    it("dismisses the conflict message with its Dismiss button, and leaves the decision on screen", async () => {
+      const { user } = renderDrawer();
+      await drawer();
+      server.claim = approved;
+      http.authedPost.mockReset().mockRejectedValue(conflict());
+      await user.click(screen.getByRole("button", { name: "Withdraw claim" }));
+      await user.click(screen.getByRole("button", { name: "Withdraw" }));
+
+      const message = await screen.findByText("This claim has already been decided.");
+      const alert = message.closest('[role="alert"]') as HTMLElement;
+      await user.click(within(alert).getByRole("button", { name: "Dismiss" }));
+      expect(screen.queryByText("This claim has already been decided.")).not.toBeInTheDocument();
+      expect(screen.getByText("Approved by Nimal Perera on 6 Mar 2027.")).toBeInTheDocument();
+    });
+
+    it("moves focus to Where it stands after a withdrawal, as the Withdraw button it was on is gone", async () => {
+      const { user } = renderDrawer();
+      await drawer();
+      await user.click(screen.getByRole("button", { name: "Withdraw claim" }));
+      await user.click(screen.getByRole("button", { name: "Withdraw" }));
+      await screen.findByText("You withdrew this claim on 9 Mar 2027.");
+
+      await waitFor(() => expect(standing()).toHaveFocus());
+      expect(standing()).toHaveAttribute("tabindex", "-1");
+      expect(withdrawButton()).not.toBeInTheDocument();
+    });
+
+    it("moves focus to Where it stands when the claim was decided first, for the same reason", async () => {
+      const { user } = renderDrawer();
+      await drawer();
+      server.claim = approved;
+      http.authedPost.mockReset().mockRejectedValue(conflict());
+      await user.click(screen.getByRole("button", { name: "Withdraw claim" }));
+      await user.click(screen.getByRole("button", { name: "Withdraw" }));
+      await screen.findByText("Approved by Nimal Perera on 6 Mar 2027.");
+
+      await waitFor(() => expect(standing()).toHaveFocus());
+    });
+
+    it("leaves focus on the Withdraw claim button when the question is answered Keep it", async () => {
+      const { user } = renderDrawer();
+      await drawer();
+      await user.click(screen.getByRole("button", { name: "Withdraw claim" }));
+      await user.click(screen.getByRole("button", { name: "Keep it" }));
+      await waitFor(() => expect(dialogNamed("Withdraw RW-0012?")).not.toBeInTheDocument());
+      await waitFor(() => expect(withdrawButton()).toHaveFocus());
+      expect(standing()).not.toHaveFocus();
     });
 
     it("keeps the question open with the message for any other failure, and sends again on a second try", async () => {
@@ -615,13 +770,14 @@ describe("WithdrawDialog", () => {
 
   function renderDialog() {
     const onClose = vi.fn();
+    const onWithdrawn = vi.fn();
     const onConflict = vi.fn();
     render(
       <QueryClientProvider client={newClient()}>
-        <WithdrawDialog claimNo="RW-0012" onClose={onClose} onConflict={onConflict} />
+        <WithdrawDialog claimNo="RW-0012" onClose={onClose} onWithdrawn={onWithdrawn} onConflict={onConflict} />
       </QueryClientProvider>,
     );
-    return { user: userEvent.setup(), onClose, onConflict };
+    return { user: userEvent.setup(), onClose, onWithdrawn, onConflict };
   }
 
   it("is named by the question and says what withdrawing does", () => {
@@ -658,6 +814,35 @@ describe("WithdrawDialog", () => {
     await user.click(outsideOfDialog());
     await user.keyboard("{Escape}");
     expect(onClose).toHaveBeenCalledTimes(3);
+  });
+
+  it("says the claim was withdrawn, just before it closes, and says it for nothing else", async () => {
+    const { user, onClose, onWithdrawn } = renderDialog();
+    const order: string[] = [];
+    onWithdrawn.mockImplementation(() => order.push("withdrawn"));
+    onClose.mockImplementation(() => order.push("closed"));
+    await user.click(screen.getByRole("button", { name: "Withdraw" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(order).toEqual(["withdrawn", "closed"]);
+  });
+
+  it("does not say it was withdrawn for Keep it, for a conflict or for a failure", async () => {
+    http.authedPost
+      .mockReset()
+      .mockRejectedValue(new HttpError(rewardsServiceUrls.claimWithdrawal("RW-0012"), 503, "{}"));
+    const failed = renderDialog();
+    await failed.user.click(screen.getByRole("button", { name: "Withdraw" }));
+    await screen.findByRole("alert");
+    expect(failed.onWithdrawn).not.toHaveBeenCalled();
+    await failed.user.click(screen.getByRole("button", { name: "Keep it" }));
+    cleanup();
+
+    http.authedPost.mockReset().mockRejectedValue(conflict());
+    const decided = renderDialog();
+    await decided.user.click(screen.getByRole("button", { name: "Withdraw" }));
+    await waitFor(() => expect(decided.onClose).toHaveBeenCalledTimes(1));
+    expect(decided.onWithdrawn).not.toHaveBeenCalled();
+    expect(decided.onConflict).toHaveBeenCalledTimes(1);
   });
 
   it("hands a conflict to the drawer with the message of frontend-spec 5.5, then closes", async () => {

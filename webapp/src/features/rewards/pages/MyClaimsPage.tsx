@@ -15,7 +15,7 @@
 // under the License.
 
 import { useEffect, useState, type JSX } from "react";
-import { Link as RouterLink, Outlet, useOutlet, useSearchParams } from "react-router";
+import { Link as RouterLink, Outlet, useLocation, useOutlet, useSearchParams } from "react-router";
 import {
   alpha,
   Alert,
@@ -37,10 +37,23 @@ import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { useDocumentTitle } from "@hooks/useDocumentTitle";
 import { useUrlViewState } from "@hooks/useUrlViewState";
 import { useClaims } from "../api/useClaims";
-import type { RewardsClaimCounts, RewardsClaimStatus, RewardsClaimSummary } from "../api/rewardsTypes";
+import type {
+  RewardsClaimApprover,
+  RewardsClaimCounts,
+  RewardsClaimStatus,
+  RewardsClaimSummary,
+} from "../api/rewardsTypes";
 import ClaimStatusChip from "../components/ClaimStatusChip";
 import { rewardsPaths } from "../rewardsPaths";
-import { claimsViewCodec, isClaimNumber, STATUS_FILTERS, whereItStands } from "../util/claimView";
+import {
+  claimsViewCodec,
+  FROM_LIST_STATE,
+  isClaimNumber,
+  sentApproverFrom,
+  STATUS_FILTERS,
+  waitingFor,
+  whereItStands,
+} from "../util/claimView";
 import { formatDate, instantDate } from "../util/civilDate";
 import { messageFor } from "../util/rewardsError";
 
@@ -50,7 +63,8 @@ const TABLE_MIN_WIDTH = 820;
 /**
  * `/rewards/claims`: the caller's claims and where each stands, filtered by state (`?status=waiting`). A claim
  * number in the address (`/rewards/claims/RW-0012`) opens that claim over the list through the outlet, so the
- * list stays where it is. `?sent=RW-0012` is what the New claim page leaves behind: it is announced once.
+ * list stays where it is. `?sent=RW-0012` is what the New claim page leaves behind: it is announced once, with
+ * who the claim waits for when that is known.
  */
 export default function MyClaimsPage(): JSX.Element {
   // While a claim is open its drawer names the tab. Naming it here too would leave the tab unnamed once the drawer
@@ -60,6 +74,7 @@ export default function MyClaimsPage(): JSX.Element {
   const { view, setView } = useUrlViewState(claimsViewCodec);
   const claims = useClaims(view.status);
   const data = claims.data;
+  const approver = sent.approver ?? approverOfListed(sent.claimNo, data?.items);
 
   let body: JSX.Element;
   if (claims.isPending) {
@@ -116,6 +131,7 @@ export default function MyClaimsPage(): JSX.Element {
       {sent.claimNo ? (
         <Alert severity="success" role="status" onClose={sent.dismiss} closeText="Dismiss">
           Claim {sent.claimNo} sent.
+          {approver ? ` It is waiting for ${waitingFor(approver)}.` : null}
         </Alert>
       ) : null}
       <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 2 }}>
@@ -146,17 +162,33 @@ export default function MyClaimsPage(): JSX.Element {
 const totalOf = (counts: RewardsClaimCounts): number => Object.values(counts).reduce((sum, n) => sum + n, 0);
 
 /**
- * The claim number `?sent=` announces, shown once. It is read into state and taken out of the address with a
- * replace, so a reload or a step back does not announce it again. Only a claim number is shown, and as text:
- * the address is whatever someone typed. Dismissing it hides it.
+ * Who a claim just sent waits for, from the claim in the loaded list: the banner's fallback when the send's router
+ * state is gone (a reload, a shared link). A claim that is no longer waiting waits for nobody, so none is named.
  */
-function useSentBanner(): { claimNo: string | null; dismiss: () => void } {
+function approverOfListed(
+  claimNo: string | null,
+  items: readonly RewardsClaimSummary[] | undefined,
+): RewardsClaimApprover | null {
+  const listed = claimNo ? items?.find((claim) => claim.claimNo === claimNo) : undefined;
+  return listed?.status === "WAITING" ? listed.approver : null;
+}
+
+/**
+ * The claim number `?sent=` announces, shown once, and the approver the New claim page handed over in the router
+ * state for it (null when it did not: a reload, a shared link). Both are read into state and the claim number is
+ * taken out of the address with a replace, which drops the router state with it, so a reload or a step back does
+ * not announce it again. Only a claim number is shown, and as text: the address is whatever someone typed.
+ * Dismissing it hides it.
+ */
+function useSentBanner(): { claimNo: string | null; approver: RewardsClaimApprover | null; dismiss: () => void } {
   const [params, setParams] = useSearchParams();
+  const { state } = useLocation();
   const sent = params.get("sent");
-  const [shown, setShown] = useState<string | null>(null);
+  const [shown, setShown] = useState<{ claimNo: string; approver: RewardsClaimApprover | null } | null>(null);
   // Adjusted while rendering, so the first paint already has the banner. A claim number that arrives while the
   // page is open (a second send) replaces the one shown.
-  if (isClaimNumber(sent) && sent !== shown) setShown(sent);
+  if (isClaimNumber(sent) && sent !== shown?.claimNo)
+    setShown({ claimNo: sent, approver: sentApproverFrom(state, sent) });
 
   useEffect(() => {
     if (sent === null) return;
@@ -170,7 +202,7 @@ function useSentBanner(): { claimNo: string | null; dismiss: () => void } {
     );
   }, [sent, setParams]);
 
-  return { claimNo: shown, dismiss: () => setShown(null) };
+  return { claimNo: shown?.claimNo ?? null, approver: shown?.approver ?? null, dismiss: () => setShown(null) };
 }
 
 /** Placeholders shaped like the filter chips and a few rows. */
@@ -313,7 +345,7 @@ function ClaimRow({ claim, search }: { readonly claim: RewardsClaimSummary; read
   return (
     <TableRow sx={{ "& > td": { verticalAlign: "top" } }}>
       <TableCell sx={{ whiteSpace: "nowrap" }}>
-        <Link component={RouterLink} to={to} sx={{ fontWeight: 600 }}>
+        <Link component={RouterLink} to={to} state={FROM_LIST_STATE} sx={{ fontWeight: 600 }}>
           {claim.claimNo}
         </Link>
         <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>

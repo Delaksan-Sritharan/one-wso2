@@ -25,6 +25,8 @@ interface WithdrawDialogProps {
   readonly claimNo: string;
   /** Called when the dialog should go: Keep it, a click outside, Escape, or a finished withdrawal. */
   readonly onClose: () => void;
+  /** Called, just before `onClose`, when the claim was withdrawn: the claim is no longer one that can be. */
+  readonly onWithdrawn: () => void;
   /** Called, just before `onClose`, when the claim was decided first. The message is Rewards' wording for it. */
   readonly onConflict: (message: string) => void;
 }
@@ -34,19 +36,28 @@ interface WithdrawDialogProps {
  * while it is asked, so each ask starts clean. While the request is in flight Withdraw reads "Withdrawing…" and
  * is disabled, and nothing can close the dialog: Keep it is disabled, and Escape and a click outside are ignored.
  *
- * A withdrawal that went through closes it. So does a claim that was decided first (409 `state_conflict`): the
- * hook has already marked the claim stale, so the drawer behind it shows the decision, and `onConflict` hands
- * the drawer the message to keep on screen. Any other failure stays here, in the dialog, with Withdraw ready to
- * try again.
+ * A withdrawal that went through closes it, after `onWithdrawn`: the hook has already put the withdrawn claim in
+ * the cache, so the drawer behind it shows it. So does a claim that was decided first (409 `state_conflict`): the
+ * hook has already marked the claim stale and refetched it, so the drawer shows the decision, and `onConflict`
+ * hands the drawer the message to keep on screen. Any other failure stays here, in the dialog, with Withdraw ready
+ * to try again.
  */
-export default function WithdrawDialog({ claimNo, onClose, onConflict }: WithdrawDialogProps): JSX.Element {
+export default function WithdrawDialog({
+  claimNo,
+  onClose,
+  onWithdrawn,
+  onConflict,
+}: WithdrawDialogProps): JSX.Element {
   const titleId = useId();
   const withdraw = useWithdrawClaim(claimNo);
   const pending = withdraw.isPending;
 
   const confirm = () =>
     withdraw.mutate(undefined, {
-      onSuccess: () => onClose(),
+      onSuccess: () => {
+        onWithdrawn();
+        onClose();
+      },
       onError: (err) => {
         if (!isStateConflict(err)) return;
         onConflict(messageFor(err));

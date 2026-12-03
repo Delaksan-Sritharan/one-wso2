@@ -19,8 +19,14 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Link, MemoryRouter, Route, Routes, useLocation, useNavigationType } from "react-router";
-import type { RewardsClaimList, RewardsClaimStatus, RewardsClaimSummary } from "../api/rewardsTypes";
+import type {
+  RewardsClaimApprover,
+  RewardsClaimList,
+  RewardsClaimStatus,
+  RewardsClaimSummary,
+} from "../api/rewardsTypes";
 import { claimCounts, claimSummary } from "../testing/fixtures";
+import { sentState } from "../util/claimView";
 
 const http = vi.hoisted(() => ({ authedGet: vi.fn() }));
 
@@ -141,8 +147,19 @@ const where = (): string => screen.getByTestId("where").textContent ?? "";
 /** How the router last moved: POP for the first address, PUSH or REPLACE after. */
 const how = (): string => screen.getByTestId("how").textContent ?? "";
 
-function renderPage(path = "/rewards/claims") {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 0 } } });
+function renderPage(path: string | { pathname: string; search: string; state: unknown } = "/rewards/claims") {
+  // The app's own refetch defaults (AppWithConfig.tsx), so a hook's own `refetchOnMount` is what counts.
+  const client = new QueryClient({
+    defaultOptions: {
+      queries: {
+        refetchOnWindowFocus: false,
+        refetchOnReconnect: false,
+        refetchOnMount: false,
+        retry: false,
+        retryDelay: 0,
+      },
+    },
+  });
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
@@ -448,11 +465,11 @@ describe("MyClaimsPage", () => {
 
     it("sent banner shows once", async () => {
       renderPage("/rewards/claims?sent=RW-0012");
-      expect(await screen.findByText("Claim RW-0012 sent.")).toBeInTheDocument();
+      expect(await screen.findByText(/^Claim RW-0012 sent\./)).toBeInTheDocument();
       // The address no longer carries it ...
       await waitFor(() => expect(where()).toBe("/rewards/claims"));
       // ... so the banner stays while the page is open, but a reload finds none.
-      expect(screen.getByText("Claim RW-0012 sent.")).toBeInTheDocument();
+      expect(screen.getByText(/^Claim RW-0012 sent\./)).toBeInTheDocument();
       const reloadedAt = where();
       cleanup();
       renderPage(reloadedAt);
@@ -463,45 +480,45 @@ describe("MyClaimsPage", () => {
 
     it("takes it out of the address with a replace, so back does not bring it again", async () => {
       renderPage("/rewards/claims?sent=RW-0012");
-      await screen.findByText("Claim RW-0012 sent.");
+      await screen.findByText(/^Claim RW-0012 sent\./);
       await waitFor(() => expect(where()).toBe("/rewards/claims"));
       expect(how()).toBe("REPLACE");
     });
 
     it("keeps the filter when it takes the banner out of the address", async () => {
       renderPage("/rewards/claims?status=waiting&sent=RW-0012");
-      expect(await screen.findByText("Claim RW-0012 sent.")).toBeInTheDocument();
+      expect(await screen.findByText(/^Claim RW-0012 sent\./)).toBeInTheDocument();
       await waitFor(() => expect(where()).toBe("/rewards/claims?status=waiting"));
       expect(filter("Waiting 2")).toHaveAttribute("aria-pressed", "true");
     });
 
     it("keeps a claim open when it takes the banner out of the address", async () => {
       renderPage("/rewards/claims/RW-0012?sent=RW-0012");
-      await screen.findByText("Claim RW-0012 sent.");
+      await screen.findByText(/^Claim RW-0012 sent\./);
       await waitFor(() => expect(where()).toBe("/rewards/claims/RW-0012"));
     });
 
     it("announces a claim sent while the page is open, in place of the first", async () => {
       const user = renderPage("/rewards/claims?sent=RW-0012");
-      await screen.findByText("Claim RW-0012 sent.");
+      await screen.findByText(/^Claim RW-0012 sent\./);
       await user.click(screen.getByRole("link", { name: "Send another" }));
-      expect(await screen.findByText("Claim RW-0013 sent.")).toBeInTheDocument();
-      expect(screen.queryByText("Claim RW-0012 sent.")).not.toBeInTheDocument();
+      expect(await screen.findByText(/^Claim RW-0013 sent\./)).toBeInTheDocument();
+      expect(screen.queryByText(/^Claim RW-0012 sent\./)).not.toBeInTheDocument();
       await waitFor(() => expect(where()).toBe("/rewards/claims"));
     });
 
     it("shows a claim number of more than four digits", async () => {
       renderPage("/rewards/claims?sent=RW-123456");
-      expect(await screen.findByText("Claim RW-123456 sent.")).toBeInTheDocument();
+      expect(await screen.findByText(/^Claim RW-123456 sent\./)).toBeInTheDocument();
     });
 
     it("stays after the filter changes, until it is dismissed", async () => {
       const user = renderPage("/rewards/claims?sent=RW-0012");
-      await screen.findByText("Claim RW-0012 sent.");
+      await screen.findByText(/^Claim RW-0012 sent\./);
       await rows();
       await user.click(filter("Waiting 2"));
       await waitFor(() => expect(where()).toBe("/rewards/claims?status=waiting"));
-      expect(screen.getByText("Claim RW-0012 sent.")).toBeInTheDocument();
+      expect(screen.getByText(/^Claim RW-0012 sent\./)).toBeInTheDocument();
     });
 
     it.each([
@@ -516,6 +533,122 @@ describe("MyClaimsPage", () => {
       expect(screen.queryByRole("status")).not.toBeInTheDocument();
       expect(screen.queryByText(/sent\./)).not.toBeInTheDocument();
       await waitFor(() => expect(where()).toBe("/rewards/claims"));
+    });
+
+    describe("who the claim waits for", () => {
+      const banner = () => screen.findByRole("status");
+      const lead: RewardsClaimApprover = { kind: "LEAD", name: "Nimal Perera", house: null };
+      const sentFrom = (claimNo: string, approver: RewardsClaimApprover, search = `?sent=${claimNo}`) => ({
+        pathname: "/rewards/claims",
+        search,
+        state: sentState({ claimNo, approver }),
+      });
+
+      it.each<[string, RewardsClaimApprover, string]>([
+        ["a lead", lead, "Claim RW-0013 sent. It is waiting for your lead, Nimal Perera."],
+        [
+          "People Operations",
+          { kind: "PEOPLE_OPS", name: null, house: null },
+          "Claim RW-0013 sent. It is waiting for People Operations.",
+        ],
+        [
+          "a House organizer or People Operations",
+          { kind: "HOUSE_OR_PEOPLE_OPS", name: null, house: "Phoenix" },
+          "Claim RW-0013 sent. It is waiting for the Phoenix organizer or People Operations.",
+        ],
+        [
+          "an organizer",
+          { kind: "ORGANIZER", name: "Amaya Silva", house: null },
+          "Claim RW-0013 sent. It is waiting for the organizer, Amaya Silva.",
+        ],
+      ])("says who it waits for when the send named %s", async (_what, approver, text) => {
+        renderPage(sentFrom("RW-0013", approver));
+        expect(await banner()).toHaveTextContent(text);
+        expect((await banner()).textContent).toBe(text);
+      });
+
+      it("says it in the words of Where it stands, from one helper, so the two cannot drift", async () => {
+        const approver: RewardsClaimApprover = { kind: "HOUSE_OR_PEOPLE_OPS", name: null, house: "Phoenix" };
+        server.claims = [claimSummary({ claimNo: "RW-0013", approver })];
+        renderPage(sentFrom("RW-0013", approver));
+        const row = await rowOf("RW-0013");
+        const stands = within(row).getByText(/^Waiting for /).textContent ?? "";
+        expect((await banner()).textContent).toBe(
+          `Claim RW-0013 sent. It is ${stands.replace(/^Waiting/, "waiting")}.`,
+        );
+      });
+
+      it("keeps saying it after the address is cleaned, which drops the router state", async () => {
+        renderPage(sentFrom("RW-0013", lead));
+        await banner();
+        await waitFor(() => expect(where()).toBe("/rewards/claims"));
+        expect(screen.getByRole("status")).toHaveTextContent(
+          "Claim RW-0013 sent. It is waiting for your lead, Nimal Perera.",
+        );
+      });
+
+      it("keeps saying it while the filter changes, until it is dismissed", async () => {
+        const user = renderPage(sentFrom("RW-0013", lead));
+        await banner();
+        await rows();
+        await user.click(filter("Waiting 2"));
+        await waitFor(() => expect(where()).toBe("/rewards/claims?status=waiting"));
+        expect(screen.getByRole("status")).toHaveTextContent("It is waiting for your lead, Nimal Perera.");
+      });
+
+      it("takes the approver of the router state over the list's, which is as fresh or older", async () => {
+        server.claims = [claimSummary({ claimNo: "RW-0013", approver: lead })];
+        renderPage(sentFrom("RW-0013", { kind: "PEOPLE_OPS", name: null, house: null }));
+        await rows();
+        expect((await banner()).textContent).toBe("Claim RW-0013 sent. It is waiting for People Operations.");
+      });
+
+      it("falls back to the claim in the loaded list when there is no router state (a shared link)", async () => {
+        // RW-0012 is in the list, waiting for its lead, and the address carries only its number.
+        renderPage("/rewards/claims?sent=RW-0012");
+        await rows();
+        await waitFor(() =>
+          expect(screen.getByRole("status").textContent).toBe(
+            "Claim RW-0012 sent. It is waiting for your lead, Nimal Perera.",
+          ),
+        );
+      });
+
+      it("falls back to the organizer of the claim in the list", async () => {
+        renderPage("/rewards/claims?sent=RW-0010");
+        await rows();
+        await waitFor(() =>
+          expect(screen.getByRole("status").textContent).toBe(
+            "Claim RW-0010 sent. It is waiting for the organizer, Amaya Silva.",
+          ),
+        );
+      });
+
+      it("says only that the claim was sent when no state or listed claim names an approver", async () => {
+        renderPage("/rewards/claims?sent=RW-0099");
+        await rows();
+        expect((await banner()).textContent).toBe("Claim RW-0099 sent.");
+      });
+
+      it("says only that the claim was sent when the listed claim is no longer waiting", async () => {
+        // RW-0011 was approved since: it waits for nobody, so naming its approver would be wrong.
+        renderPage("/rewards/claims?sent=RW-0011");
+        await rows();
+        expect((await banner()).textContent).toBe("Claim RW-0011 sent.");
+      });
+
+      it("ignores router state that was left by the send of another claim", async () => {
+        renderPage(sentFrom("RW-0013", lead, "?sent=RW-0099"));
+        await rows();
+        expect((await banner()).textContent).toBe("Claim RW-0099 sent.");
+      });
+
+      it("shows no email address, whatever the router state carries", async () => {
+        const approver = { ...lead, email: "nimal@wso2.com" } as RewardsClaimApprover;
+        renderPage(sentFrom("RW-0013", approver));
+        await rows();
+        expect((await banner()).textContent).not.toContain("@");
+      });
     });
 
     it("shows none when nothing was sent", async () => {
@@ -555,7 +688,7 @@ describe("MyClaimsPage", () => {
       server.claims = [];
       renderPage("/rewards/claims?sent=RW-0012");
       expect(await screen.findByText("No claims yet")).toBeInTheDocument();
-      expect(screen.getByText("Claim RW-0012 sent.")).toBeInTheDocument();
+      expect(screen.getByText(/^Claim RW-0012 sent\./)).toBeInTheDocument();
     });
   });
 

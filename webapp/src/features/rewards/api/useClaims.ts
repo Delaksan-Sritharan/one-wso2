@@ -38,7 +38,11 @@ import type {
 /** How many claims one request asks for; the backend's own default. */
 export const CLAIMS_PAGE_SIZE = 50;
 
-/** Decisions arrive from elsewhere, so a list or a claim is asked again once it is 30 seconds old. */
+/**
+ * Decisions arrive from elsewhere, so a list or a claim is asked again once it is 30 seconds old, and at once when
+ * a send or a withdrawal has marked it stale. The app's QueryClient asks nothing again on mount, so both hooks
+ * say `refetchOnMount: true` themselves: without it, My claims would show the list as it was before the send.
+ */
 const CLAIMS_STALE_MS = 30_000;
 
 /** Every claim loaded so far for one state, with the totals the newest page reported. */
@@ -89,6 +93,7 @@ export function useClaims(status?: RewardsClaimStatus): UseInfiniteQueryResult<R
     select: toView,
     enabled: ready,
     staleTime: CLAIMS_STALE_MS,
+    refetchOnMount: true,
     placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[1] === sub ? previous : undefined),
     retry: rewardsRetry,
   });
@@ -110,6 +115,7 @@ export function useClaim(claimNo: string | undefined): UseQueryResult<RewardsCla
     queryFn: async () => authedGet<RewardsClaim>(rewardsServiceUrls.claim(String(claimNo)), await getToken()),
     enabled: ready && isClaimNumber(claimNo),
     staleTime: CLAIMS_STALE_MS,
+    refetchOnMount: true,
     retry: rewardsRetry,
   });
   return foldIdentityError(query, subState, retryIdentity);

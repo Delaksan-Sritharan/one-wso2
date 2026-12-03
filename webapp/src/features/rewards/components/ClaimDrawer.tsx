@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useId, useState, type JSX, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type JSX, type ReactNode, type RefObject } from "react";
 import { alpha, Alert, Box, Button, Drawer, IconButton, Link, Skeleton, Typography } from "@wso2/oxygen-ui";
 import { CheckIcon, ClockIcon, FileTextIcon, LinkIcon, MinusIcon, XIcon } from "@wso2/oxygen-ui-icons-react";
 import { HttpError } from "@api/http";
@@ -30,7 +30,7 @@ import type {
 } from "../api/rewardsTypes";
 import { coinsLabel } from "../util/catalogView";
 import { formatDate, formatInstant, instantDate } from "../util/civilDate";
-import { approverLabel, isClaimNumber, whereItStands } from "../util/claimView";
+import { approverLabel, isClaimNumber, isWebUrl, whereItStands } from "../util/claimView";
 import { isValidHttpsLink } from "../util/claimForm";
 import { formatFileSize } from "../util/fileSize";
 import { messageFor } from "../util/rewardsError";
@@ -66,6 +66,13 @@ export default function ClaimDrawer({ claimNo, onClose }: ClaimDrawerProps): JSX
   const [confirming, setConfirming] = useState(false);
   // What the backend said when a withdrawal reached it after the claim was decided. It stays until the drawer goes.
   const [conflict, setConflict] = useState<string | null>(null);
+  // Where it stands, which takes focus once a withdrawal has settled: the Withdraw button it was on is gone.
+  const standingRef = useRef<HTMLDivElement>(null);
+  const [focusStanding, askFocusStanding] = useState(0);
+  useEffect(() => {
+    if (focusStanding > 0) standingRef.current?.focus();
+  }, [focusStanding]);
+  const settled = () => askFocusStanding((n) => n + 1);
 
   const shown = claimNo.length > SHOWN_MAX ? `${claimNo.slice(0, SHOWN_MAX)}…` : claimNo;
 
@@ -85,7 +92,7 @@ export default function ClaimDrawer({ claimNo, onClose }: ClaimDrawerProps): JSX
             Couldn&apos;t refresh this claim. {messageFor(query.error)}
           </ErrorNotice>
         ) : null}
-        <ClaimDetails claim={claim} onWithdraw={() => setConfirming(true)} />
+        <ClaimDetails claim={claim} standingRef={standingRef} onWithdraw={() => setConfirming(true)} />
       </>
     );
   } else if (query.isPending) {
@@ -156,7 +163,15 @@ export default function ClaimDrawer({ claimNo, onClose }: ClaimDrawerProps): JSX
         {body}
       </Box>
       {confirming ? (
-        <WithdrawDialog claimNo={claimNo} onClose={() => setConfirming(false)} onConflict={setConflict} />
+        <WithdrawDialog
+          claimNo={claimNo}
+          onClose={() => setConfirming(false)}
+          onWithdrawn={settled}
+          onConflict={(message) => {
+            setConflict(message);
+            settled();
+          }}
+        />
       ) : null}
     </Drawer>
   );
@@ -181,14 +196,16 @@ function Loading(): JSX.Element {
 /** The claim as the drawer lays it out, once it is in. */
 function ClaimDetails({
   claim,
+  standingRef,
   onWithdraw,
 }: {
   readonly claim: RewardsClaim;
+  readonly standingRef: RefObject<HTMLDivElement | null>;
   readonly onWithdraw: () => void;
 }): JSX.Element {
   return (
     <>
-      <Standing claim={claim} />
+      <Standing claim={claim} boxRef={standingRef} />
       {claim.status === "WAITING" ? (
         <Box>
           <Button variant="outlined" color="error" onClick={onWithdraw}>
@@ -232,9 +249,16 @@ const STANDING_LOOK: Readonly<
 /**
  * Where the claim stands, in words and a mark: who a waiting claim waits for; who approved a claim, when, and
  * the wallet its coins go to; who rejected it, when, and why; or when the caller withdrew it. A live region, so a
- * state that changes under the reader (a withdrawal, a decision found by a refetch) is announced.
+ * state that changes under the reader (a withdrawal, a decision found by a refetch) is announced. It can be given
+ * focus (`tabIndex` -1), which the drawer does once a withdrawal has settled.
  */
-function Standing({ claim }: { readonly claim: RewardsClaim }): JSX.Element {
+function Standing({
+  claim,
+  boxRef,
+}: {
+  readonly claim: RewardsClaim;
+  readonly boxRef: RefObject<HTMLDivElement | null>;
+}): JSX.Element {
   const { tone, icon } = STANDING_LOOK[claim.status];
   const { decision } = claim;
   const lines: ReactNode[] = [];
@@ -274,8 +298,11 @@ function Standing({ claim }: { readonly claim: RewardsClaim }): JSX.Element {
   }
   return (
     <Box
+      ref={boxRef}
       role="status"
       aria-label="Where it stands"
+      // Not in the tab order, but focusable by the drawer: it takes focus after a withdrawal.
+      tabIndex={-1}
       sx={(theme) => ({
         display: "flex",
         alignItems: "flex-start",
@@ -385,8 +412,9 @@ const NEW_TAB = { target: "_blank", rel: "noopener noreferrer" } as const;
 
 /**
  * The files and links the claim was sent with. A file opens from the short-lived URL the backend signed for this
- * read, in a new tab; with no URL (evidence storage is off) it is a name and a note. A link the employee typed is
- * a link only if it is an https one: anything else is shown as the text it is, so it is never one to click.
+ * read, in a new tab, when that is an http or https address; with no URL (evidence storage is off), or any other
+ * kind, it is a name and a note. A link the employee typed is a link only if it is an https one: anything else is
+ * shown as the text it is, so it is never one to click.
  */
 function Evidence({
   files,
@@ -398,14 +426,14 @@ function Evidence({
   if (files.length === 0 && links.length === 0) return null;
   return (
     <Section title="Evidence">
-      <Box component="ul" sx={{ m: 0, p: 0, display: "flex", flexDirection: "column", gap: 1 }}>
+      <Box component="ul" role="list" sx={{ m: 0, p: 0, display: "flex", flexDirection: "column", gap: 1 }}>
         {files.map((file) => (
           <EvidenceRow
             key={file.id}
             icon={<FileTextIcon size={ICON_SIZE} aria-hidden="true" />}
             aside={formatFileSize(file.sizeBytes)}
           >
-            {file.url ? (
+            {file.url && isWebUrl(file.url) ? (
               <Link href={file.url} variant="body2" {...NEW_TAB}>
                 {file.fileName}
               </Link>
@@ -454,7 +482,12 @@ function History({ events }: { readonly events: readonly RewardsClaimEvent[] }):
   if (events.length === 0) return null;
   return (
     <Section title="History">
-      <Box component="ol" sx={{ m: 0, p: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 1.5 }}>
+      <Box
+        component="ol"
+        // `listStyle: none` makes Safari drop the list role, so it is given.
+        role="list"
+        sx={{ m: 0, p: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 1.5 }}
+      >
         {events.map((event, i) => (
           <Box component="li" key={`${event.at}-${i}`} sx={{ display: "flex", flexDirection: "column", gap: 0.25 }}>
             <Typography variant="body2" sx={{ fontWeight: 600, overflowWrap: "anywhere" }}>

@@ -56,9 +56,23 @@ const { CLAIMS_PAGE_SIZE, useClaim, useClaims } = await import("./useClaims");
 
 const CLAIMS = "https://rewards.example/v1/claims";
 
-/** A client that keeps nothing fresh and never retries by itself, so only the hook's own settings count. */
+/**
+ * A client with the app's own refetch defaults (AppWithConfig.tsx): nothing is asked again on mount, on focus or on
+ * reconnect unless a hook says so. It never retries by itself, so only the hook's own settings count.
+ */
 function newClient(): QueryClient {
-  return new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 0, gcTime: Infinity } } });
+  return new QueryClient({
+    defaultOptions: {
+      queries: {
+        refetchOnWindowFocus: false,
+        refetchOnReconnect: false,
+        refetchOnMount: false,
+        retry: false,
+        retryDelay: 0,
+        gcTime: Infinity,
+      },
+    },
+  });
 }
 
 function providerFor(client: QueryClient) {
@@ -301,6 +315,23 @@ describe("useClaims", () => {
     third.unmount();
   });
 
+  it("asks again on mount for claims invalidated while no page showed them, whatever the app's defaults", async () => {
+    const client = newClient();
+    const first = renderHook(() => useClaims(), { wrapper: providerFor(client) });
+    await waitFor(() => expect(first.result.current.isSuccess).toBe(true));
+    first.unmount();
+
+    // A claim is sent on another page: nothing watches the list, so the invalidation only marks it stale.
+    authedGet.mockResolvedValue(claimList(claims(3), { total: 3 }));
+    await act(() => client.invalidateQueries({ queryKey: ["rewards", "user-1", "claims"] }));
+    expect(authedGet).toHaveBeenCalledTimes(1);
+
+    const second = renderHook(() => useClaims(), { wrapper: providerFor(client) });
+    await waitFor(() => expect(authedGet).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(second.result.current.data?.items).toHaveLength(3));
+    second.unmount();
+  });
+
   it("does not retry a refusal", async () => {
     authedGet.mockRejectedValue(new HttpError(CLAIMS, 403, "{}"));
     const { result } = renderHook(() => useClaims(), { wrapper: providerFor(newClient()) });
@@ -402,6 +433,23 @@ describe("useClaim", () => {
     const third = renderHook(() => useClaim("RW-0012"), { wrapper: providerFor(client) });
     await waitFor(() => expect(authedGet).toHaveBeenCalledTimes(2));
     third.unmount();
+  });
+
+  it("asks again on mount for a claim invalidated while no drawer showed it, whatever the app's defaults", async () => {
+    const client = newClient();
+    const first = renderHook(() => useClaim("RW-0012"), { wrapper: providerFor(client) });
+    await waitFor(() => expect(first.result.current.isSuccess).toBe(true));
+    first.unmount();
+
+    const decided = claim({ claimNo: "RW-0012", status: "APPROVED" });
+    authedGet.mockResolvedValue(decided);
+    await act(() => client.invalidateQueries({ queryKey: ["rewards", "user-1", "claim", "RW-0012"] }));
+    expect(authedGet).toHaveBeenCalledTimes(1);
+
+    const second = renderHook(() => useClaim("RW-0012"), { wrapper: providerFor(client) });
+    await waitFor(() => expect(authedGet).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(second.result.current.data?.status).toBe("APPROVED"));
+    second.unmount();
   });
 
   it("does not retry a claim that is not there", async () => {

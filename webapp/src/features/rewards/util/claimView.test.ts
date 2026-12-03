@@ -16,10 +16,62 @@
 
 import { describe, expect, it } from "vitest";
 import { claimSummary } from "../testing/fixtures";
-import { approverLabel, claimsViewCodec, isClaimNumber, STATUS_FILTERS, statusLabel, whereItStands } from "./claimView";
+import type { RewardsClaimApprover } from "../api/rewardsTypes";
+import {
+  approverLabel,
+  claimsViewCodec,
+  FROM_LIST_STATE,
+  isClaimNumber,
+  openedFromList,
+  sentApproverFrom,
+  sentState,
+  STATUS_FILTERS,
+  statusLabel,
+  waitingFor,
+  whereItStands,
+} from "./claimView";
 
 /** A moment at noon on the viewer's own calendar date, so a test reads the same in every timezone. */
 const noon = (year: number, month: number, day: number): string => new Date(year, month - 1, day, 12).toISOString();
+
+describe("waitingFor", () => {
+  it.each<[string, RewardsClaimApprover, string]>([
+    ["the lead", { kind: "LEAD", name: "Nimal Perera", house: null }, "your lead, Nimal Perera"],
+    ["a lead without a name", { kind: "LEAD", name: null, house: null }, "your lead"],
+    ["People Operations", { kind: "PEOPLE_OPS", name: null, house: null }, "People Operations"],
+    [
+      "a House",
+      { kind: "HOUSE_OR_PEOPLE_OPS", name: null, house: "Phoenix" },
+      "the Phoenix organizer or People Operations",
+    ],
+    [
+      "a House without a name",
+      { kind: "HOUSE_OR_PEOPLE_OPS", name: null, house: null },
+      "your House organizer or People Operations",
+    ],
+    ["the organizer", { kind: "ORGANIZER", name: "Amaya Silva", house: null }, "the organizer, Amaya Silva"],
+    ["an organizer without a name", { kind: "ORGANIZER", name: null, house: null }, "the organizer"],
+  ])("names who decides: %s", (_what, approver, expected) => {
+    expect(waitingFor(approver)).toBe(expected);
+  });
+
+  it("is what Where it stands says after 'Waiting for', so the two cannot word an approver differently", () => {
+    const approvers: RewardsClaimApprover[] = [
+      { kind: "LEAD", name: "Nimal Perera", house: null },
+      { kind: "PEOPLE_OPS", name: null, house: null },
+      { kind: "HOUSE_OR_PEOPLE_OPS", name: null, house: "Phoenix" },
+      { kind: "ORGANIZER", name: "Amaya Silva", house: null },
+    ];
+    for (const approver of approvers) {
+      expect(whereItStands(claimSummary({ approver }))).toBe(`Waiting for ${waitingFor(approver)}`);
+    }
+  });
+
+  it("never carries an email address", () => {
+    const approver = { kind: "LEAD", name: "Nimal Perera", house: null, email: "nimal@wso2.com" };
+    expect(waitingFor(approver as RewardsClaimApprover)).not.toContain("@");
+  });
+});
 
 describe("whereItStands", () => {
   it("names the lead a claim waits for", () => {
@@ -212,4 +264,50 @@ describe("approverLabel", () => {
   it("says People Operations", () => {
     expect(approverLabel({ kind: "PEOPLE_OPS", name: null, house: null })).toBe("People Operations");
   });
+});
+
+describe("sentState and sentApproverFrom", () => {
+  const lead: RewardsClaimApprover = { kind: "LEAD", name: "Nimal Perera", house: null };
+
+  it("hands the approver of the claim just sent to My claims, and reads it back for that claim", () => {
+    const state = sentState({ claimNo: "RW-0012", approver: lead });
+    expect(state).toEqual({ sentClaim: { claimNo: "RW-0012", approver: lead } });
+    expect(sentApproverFrom(state, "RW-0012")).toEqual(lead);
+  });
+
+  it("reads none for another claim, so state left by one send is never read for another", () => {
+    expect(sentApproverFrom(sentState({ claimNo: "RW-0012", approver: lead }), "RW-0013")).toBeNull();
+  });
+
+  it.each([
+    ["no state", null],
+    ["a string", "RW-0012"],
+    ["state without a sent claim", {}],
+    ["a sent claim without an approver", { sentClaim: { claimNo: "RW-0012" } }],
+    ["an approver of a kind it does not know", { sentClaim: { claimNo: "RW-0012", approver: { kind: "BOSS" } } }],
+    [
+      "a name that is not text",
+      { sentClaim: { claimNo: "RW-0012", approver: { kind: "LEAD", name: 7, house: null } } },
+    ],
+  ])("reads none from %s", (_what, state) => {
+    expect(sentApproverFrom(state, "RW-0012")).toBeNull();
+  });
+
+  it("keeps only the kind, the name and the House of the approver", () => {
+    const state = { sentClaim: { claimNo: "RW-0012", approver: { ...lead, email: "nimal@wso2.com" } } };
+    expect(sentApproverFrom(state, "RW-0012")).toEqual(lead);
+  });
+});
+
+describe("openedFromList", () => {
+  it("is true for the state a claim's link in the list carries", () => {
+    expect(openedFromList(FROM_LIST_STATE)).toBe(true);
+  });
+
+  it.each([null, undefined, "fromList", {}, { fromList: false }, { fromList: "yes" }, { sentClaim: {} }])(
+    "is false for %j, as for a claim opened by its address",
+    (state) => {
+      expect(openedFromList(state)).toBe(false);
+    },
+  );
 });
