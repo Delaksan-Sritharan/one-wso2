@@ -203,7 +203,7 @@ export default function ActionPlanStep({
   // highlights a matrix row the user still clicks a cell in — this is free
   // text, so there's no implicit "did they keep it" signal: the suggestion
   // snapshot is recorded as `used: false` the moment it's fetched, and only
-  // flipped to `used: true` if "Use this suggestion" is explicitly clicked
+  // flipped to `used: true` if "Use This Suggestion" is explicitly clicked
   // (see AIActionPlanSuggestion's doc comment in ./types).
   const riskTitle = useWatch({ control, name: "riskTitle" });
   const riskDescription = useWatch({ control, name: "riskDescription" });
@@ -586,7 +586,7 @@ export default function ActionPlanStep({
                         onClick={handleUseActionPlanSuggestion}
                         disabled={actionPlanStillUsed(aiActionPlanSuggestion, field.value)}
                       >
-                        {actionPlanStillUsed(aiActionPlanSuggestion, field.value) ? "Suggestion in use" : "Use this suggestion"}
+                        {actionPlanStillUsed(aiActionPlanSuggestion, field.value) ? "Suggestion In Use" : "Use This Suggestion"}
                       </Button>
                     </Box>
                   </Stack>

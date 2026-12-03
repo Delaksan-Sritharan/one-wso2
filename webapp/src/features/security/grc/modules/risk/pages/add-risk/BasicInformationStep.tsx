@@ -98,7 +98,7 @@ export default function BasicInformationStep({
   const sourceRegister   = useWatch({ control, name: "sourceRegister" });
   const identifiedByType = useWatch({ control, name: "identifiedByType" });
 
-  // ── Suggest category ─────────────────────────────────────────────────────
+  // ── Suggest Category ─────────────────────────────────────────────────────
   // Explicit button only, never automatic/debounced — an automatic call as
   // the user types would burn AI Gateway usage on every abandoned or
   // half-finished form, with no way to tell a real attempt from someone who
@@ -551,7 +551,7 @@ export default function BasicInformationStep({
                     disabled={suggesting || !riskTitle || !riskDescription}
                     startIcon={suggesting ? <CircularProgress size={14} /> : undefined}
                   >
-                    {suggesting ? "Suggesting…" : "Suggest category"}
+                    {suggesting ? "Suggesting…" : "Suggest Category"}
                   </Button>
                 </Stack>
                 <ComplexSelect

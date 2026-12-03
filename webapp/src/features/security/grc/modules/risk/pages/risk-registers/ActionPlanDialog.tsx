@@ -97,7 +97,7 @@ export default function ActionPlanDialog({
   // Explicit button only, same reasoning as every other "Suggest"/"Generate"
   // button in this feature. Free text, so there's no implicit "did they keep
   // it" signal — the suggestion is recorded as `used: false` the instant it's
-  // fetched, and only flipped to `used: true` if "Use this suggestion" is
+  // fetched, and only flipped to `used: true` if "Use This Suggestion" is
   // clicked (see AIActionPlanSuggestion's doc comment in ../add-risk/types).
   const [suggestion, setSuggestion] = useState<AIActionPlanSuggestion | null>(null);
   const [suggesting, setSuggesting] = useState(false);
@@ -333,7 +333,7 @@ export default function ActionPlanDialog({
                       onClick={handleUseSuggestion}
                       disabled={actionPlanStillUsed(suggestion, description) || submitting}
                     >
-                      {actionPlanStillUsed(suggestion, description) ? "Suggestion in use" : "Use this suggestion"}
+                      {actionPlanStillUsed(suggestion, description) ? "Suggestion In Use" : "Use This Suggestion"}
                     </Button>
                   </Box>
                 </Stack>

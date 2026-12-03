@@ -94,7 +94,7 @@ describe("BasicInformationStep category suggestion", () => {
     suggestCategory.mockReset().mockResolvedValue(answer(1));
     render(<Harness onForm={setForm} />);
 
-    await userEvent.click(screen.getByRole("button", { name: "Suggest category" }));
+    await userEvent.click(screen.getByRole("button", { name: "Suggest Category" }));
     expect(await screen.findByText(/Because of secrets/)).toBeInTheDocument();
 
     act(() => form.setValue("riskCategory", 2));
@@ -107,7 +107,7 @@ describe("BasicInformationStep category suggestion", () => {
     const request = pendingRequest();
     render(<Harness onForm={setForm} />);
 
-    await userEvent.click(screen.getByRole("button", { name: "Suggest category" }));
+    await userEvent.click(screen.getByRole("button", { name: "Suggest Category" }));
     act(() => form.setValue("riskCategory", 2));
     await act(async () => request.resolve(answer(1)));
 
@@ -119,7 +119,7 @@ describe("BasicInformationStep category suggestion", () => {
     const request = pendingRequest();
     render(<Harness onForm={setForm} />);
 
-    await userEvent.click(screen.getByRole("button", { name: "Suggest category" }));
+    await userEvent.click(screen.getByRole("button", { name: "Suggest Category" }));
     act(() => form.setValue("riskDescription", "Edited description"));
     await act(async () => request.resolve(answer(1)));
 
@@ -131,7 +131,7 @@ describe("BasicInformationStep category suggestion", () => {
     const request = pendingRequest();
     render(<Harness onForm={setForm} />);
 
-    await userEvent.click(screen.getByRole("button", { name: "Suggest category" }));
+    await userEvent.click(screen.getByRole("button", { name: "Suggest Category" }));
     await act(async () => request.resolve(answer(1)));
 
     expect(form.getValues("riskCategory")).toBe(1);

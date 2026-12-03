@@ -41,7 +41,7 @@ export interface ActionStep {
 }
 
 // Confidence is the model's own self-reported confidence, not a calibrated
-// probability. Held in form state from the moment "Suggest category" returns
+// probability. Held in form state from the moment "Suggest Category" returns
 // a result until the form is actually submitted. Nothing is persisted
 // server-side until then.
 export interface AICategorySuggestion {
@@ -69,7 +69,7 @@ export interface AILikelihoodSuggestion {
 // Unlike those two, there's no implicit "did they keep it" signal — Category
 // pre-fills a dropdown and Likelihood highlights a matrix row the user still
 // clicks a cell in, but Action Plan Description is free text, so `used` is
-// set explicitly: true only if the user clicks "Use this suggestion" to copy
+// set explicitly: true only if the user clicks "Use This Suggestion" to copy
 // the text into the field, false if a suggestion was fetched but that button
 // was never clicked. Always carries a suggestion that was actually requested
 // — never set from merely typing in the field.
@@ -102,7 +102,7 @@ export interface AddRiskFormValues {
   riskCategory: number | "";
   // Who accepted the risk. Required here; stored as null on risks that predate it.
   riskAcceptor: RiskAcceptor | "";
-  // Set when the user clicks "Suggest category" and a result comes back;
+  // Set when the user clicks "Suggest Category" and a result comes back;
   // null if they never asked for one. Sent along with the final chosen
   // riskCategory on submit so the backend can record whether it was kept or
   // overridden.
@@ -150,7 +150,7 @@ export interface AddRiskFormValues {
   // Set when the user clicks "Generate Action Description" and a result
   // comes back; null if they never asked for one. Sent on submit so the
   // backend can record whether the suggested text was actually copied into
-  // actionPlanDescription (`used: true`, via "Use this suggestion") or left
+  // actionPlanDescription (`used: true`, via "Use This Suggestion") or left
   // unused/overridden (`used: false`).
   aiActionPlanSuggestion: AIActionPlanSuggestion | null;
   actionSteps: ActionStep[];

@@ -45,12 +45,12 @@ describe("ActionPlanDialog", () => {
     render(<ActionPlanDialog open onClose={vi.fn()} onConfirm={vi.fn()} riskDetail={detail} />);
 
     await userEvent.click(screen.getByRole("button", { name: "Generate Action Description" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Use this suggestion" }));
-    expect(screen.getByRole("button", { name: "Suggestion in use" })).toBeDisabled();
+    await userEvent.click(await screen.findByRole("button", { name: "Use This Suggestion" }));
+    expect(screen.getByRole("button", { name: "Suggestion In Use" })).toBeDisabled();
 
     await userEvent.type(screen.getByRole("textbox", { name: "Action Plan Description" }), " Also rotate tokens.");
 
-    expect(screen.getByRole("button", { name: "Use this suggestion" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Use This Suggestion" })).toBeEnabled();
   });
 
   it("does not show a draft that arrives after the dialog moved to another risk", async () => {
