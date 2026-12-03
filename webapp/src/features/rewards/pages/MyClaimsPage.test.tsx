@@ -16,6 +16,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
 
 // PageTitle comes from PerspectiveLanding, whose visibility hook pulls @asgardeo/browser
 // into the module graph; stubbed as the shell tests do.
@@ -31,12 +32,46 @@ vi.mock("@components/side-rail/usePerspectiveVisibility", () => ({
 
 import MyClaimsPage from "./MyClaimsPage";
 
+const renderAt = (path = "/rewards/claims") =>
+  render(
+    <MemoryRouter initialEntries={[path]}>
+      <MyClaimsPage />
+    </MemoryRouter>,
+  );
+
 describe("MyClaimsPage", () => {
   it("keeps its h1, says the page is coming, and names the browser tab", () => {
-    render(<MyClaimsPage />);
+    renderAt();
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(screen.getByRole("heading", { level: 1, name: "My claims" })).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("This page is coming in the next update.");
     expect(document.title).toMatch(/^My claims · Rewards/);
+  });
+
+  it("says which claim was just sent, above the note that the page is coming", () => {
+    renderAt("/rewards/claims?sent=RW-0012");
+    const sent = screen.getByRole("status");
+    expect(sent).toHaveTextContent("Claim RW-0012 sent.");
+    const coming = screen.getByRole("alert");
+    expect(sent.compareDocumentPosition(coming) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("accepts a claim number of more than four digits", () => {
+    renderAt("/rewards/claims?sent=RW-123456");
+    expect(screen.getByRole("status")).toHaveTextContent("Claim RW-123456 sent.");
+  });
+
+  it.each([
+    ["no value", "/rewards/claims?sent="],
+    ["no sent at all", "/rewards/claims"],
+    ["something that is not a claim number", "/rewards/claims?sent=hello"],
+    ["too few digits", "/rewards/claims?sent=RW-12"],
+    ["a number with text after it", "/rewards/claims?sent=RW-0012%20now"],
+    ["markup", "/rewards/claims?sent=%3Cb%3ERW-0012%3C%2Fb%3E"],
+  ])("shows no sent line for %s", (_what, path) => {
+    renderAt(path);
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.queryByText(/sent\./)).not.toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("This page is coming in the next update.");
   });
 });

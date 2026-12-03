@@ -83,4 +83,36 @@ describe("LinksField", () => {
     expect(screen.getByRole("textbox", { name: "Link 1" })).not.toBeInvalid();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
+
+  describe("focus after Remove", () => {
+    const three = ["https://a.example", "https://b.example", "https://c.example"];
+
+    it("moves to the input of the row that took the removed row's place", async () => {
+      render(<Harness initial={three} />);
+      await userEvent.click(screen.getByRole("button", { name: "Remove link 1" }));
+      expect(screen.getByRole("textbox", { name: "Link 1" })).toHaveValue("https://b.example");
+      expect(screen.getByRole("textbox", { name: "Link 1" })).toHaveFocus();
+    });
+
+    it("does the same for a row in the middle", async () => {
+      render(<Harness initial={three} />);
+      await userEvent.click(screen.getByRole("button", { name: "Remove link 2" }));
+      expect(screen.getByRole("textbox", { name: "Link 2" })).toHaveValue("https://c.example");
+      expect(screen.getByRole("textbox", { name: "Link 2" })).toHaveFocus();
+    });
+
+    it("moves to Add another link when the last row was removed", async () => {
+      render(<Harness initial={three} />);
+      await userEvent.click(screen.getByRole("button", { name: "Remove link 3" }));
+      expect(held()).toEqual(["https://a.example", "https://b.example"]);
+      expect(screen.getByRole("button", { name: "Add another link" })).toHaveFocus();
+    });
+
+    it("moves to Add another link when the Remove buttons go with the second-to-last row", async () => {
+      render(<Harness initial={["https://a.example", "https://b.example"]} />);
+      await userEvent.click(screen.getByRole("button", { name: "Remove link 2" }));
+      expect(screen.queryByRole("button", { name: /Remove link/ })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Add another link" })).toHaveFocus();
+    });
+  });
 });

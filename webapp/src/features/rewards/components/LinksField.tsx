@@ -14,13 +14,10 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useId, type JSX, type ReactNode } from "react";
+import { useEffect, useId, useRef, type JSX, type ReactNode } from "react";
 import { Box, Button, IconButton, TextField, Typography } from "@wso2/oxygen-ui";
 import { PlusIcon, XIcon } from "@wso2/oxygen-ui-icons-react";
-import { isValidHttpsLink } from "../util/claimForm";
-
-/** The backend takes at most three links (backend-spec 6.1). */
-const MAX_LINKS = 3;
+import { isValidHttpsLink, MAX_LINKS } from "../util/claimForm";
 
 interface LinksFieldProps {
   /** The link rows as typed, blank ones included. An empty list shows one blank row. */
@@ -38,10 +35,29 @@ interface LinksFieldProps {
 export default function LinksField({ links, onChange, error }: LinksFieldProps): JSX.Element {
   const errorId = useId();
   const rows = links.length > 0 ? links : [""];
+  const root = useRef<HTMLDivElement>(null);
+  const add = useRef<HTMLButtonElement>(null);
+  // Where focus goes once a removed row is gone: the input of the row now in its place (its index), or Add another
+  // link (null) when it was the last. `undefined` means no removal is waiting for its focus.
+  const afterRemove = useRef<number | null | undefined>(undefined);
+
+  // The removed row's button held focus, and with it gone focus would fall to the page. Rows are keyed by place,
+  // so the input at the removed row's index now holds the row that followed it.
+  useEffect(() => {
+    if (afterRemove.current === undefined) return;
+    const next = afterRemove.current;
+    afterRemove.current = undefined;
+    const input = next === null ? null : root.current?.querySelectorAll<HTMLInputElement>("input")[next];
+    (input ?? add.current)?.focus();
+  }, [links]);
+
   const set = (index: number, value: string) => onChange(rows.map((row, i) => (i === index ? value : row)));
-  const remove = (index: number) => onChange(rows.filter((_, i) => i !== index));
+  const remove = (index: number) => {
+    afterRemove.current = index < rows.length - 1 ? index : null;
+    onChange(rows.filter((_, i) => i !== index));
+  };
   return (
-    <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
+    <Box ref={root} sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
       {rows.map((link, index) => (
         // Rows have no identity beyond their place, and their values are controlled, so the place is the key.
         <Box key={index} sx={{ display: "flex", alignItems: "center", gap: 1 }}>
@@ -66,6 +82,7 @@ export default function LinksField({ links, onChange, error }: LinksFieldProps):
       ))}
       <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1.5 }}>
         <Button
+          ref={add}
           variant="outlined"
           startIcon={<PlusIcon size={16} aria-hidden="true" />}
           disabled={rows.length >= MAX_LINKS}

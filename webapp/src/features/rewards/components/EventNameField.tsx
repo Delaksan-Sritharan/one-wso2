@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import type { JSX, ReactNode, Ref } from "react";
+import type { JSX, ReactNode } from "react";
 import { TextField } from "@wso2/oxygen-ui";
 import FieldHelp from "./FieldHelp";
 
@@ -26,15 +26,13 @@ interface EventNameFieldProps {
   readonly onBlur?: () => void;
   /** The broken rule, or the server's message naming the earlier claim. */
   readonly error?: ReactNode;
-  /** Lets the form move focus here when this is the first field with a message. */
-  readonly inputRef?: Ref<HTMLInputElement>;
 }
 
 /**
  * The hackathon's name, asked for by both hackathon activities. It is required, three to 120 characters;
  * the form's rules say so, this shows what it says.
  */
-export default function EventNameField({ value, onChange, onBlur, error, inputRef }: EventNameFieldProps): JSX.Element {
+export default function EventNameField({ value, onChange, onBlur, error }: EventNameFieldProps): JSX.Element {
   return (
     <TextField
       label="Hackathon name"
@@ -45,7 +43,6 @@ export default function EventNameField({ value, onChange, onBlur, error, inputRe
       value={value}
       onChange={(e) => onChange(e.target.value)}
       onBlur={onBlur}
-      inputRef={inputRef}
       error={Boolean(error)}
       helperText={<FieldHelp help={HELP} error={error} />}
     />

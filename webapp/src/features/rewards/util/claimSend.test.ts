@@ -115,7 +115,7 @@ describe("sendFailureOf", () => {
     const result = sendFailureOf(new TypeError("Failed to fetch"), values);
     expect(result.retryable).toBe(true);
     expect(result.message).toBe(
-      "We couldn't reach Rewards. Check your connection and try again. A claim is never sent twice.",
+      "We couldn't reach Rewards. Check your connection and try again. Retry sends the same claim, never a second one.",
     );
     expect(result.field).toBeUndefined();
   });

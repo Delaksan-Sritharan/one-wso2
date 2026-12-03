@@ -20,7 +20,7 @@ import { rewardsServiceUrls } from "@config/apiConfig";
 import { useRewardsBasis } from "./rewardsBasis";
 import type { RewardsClaim, RewardsCreateClaim } from "./rewardsTypes";
 
-const NO_CLAIM = "We didn't get a clear answer from Rewards. Try again: a claim is never sent twice.";
+const NO_CLAIM = "We didn't get a clear answer from Rewards. Retry sends the same claim, never a second one.";
 
 /**
  * Send a claim (POST /claims). A 201 and a 200 (a repeat of the first send, found by its `clientRequestId`) are

@@ -39,7 +39,8 @@ export interface SendFailure {
 // The browser's own words for a lost connection ("Failed to fetch") are nothing a person can use. Retrying is
 // safe whether or not the first send arrived: the claim carries its clientRequestId, so the backend answers a
 // repeat with the claim the first send made.
-const NETWORK = "We couldn't reach Rewards. Check your connection and try again. A claim is never sent twice.";
+const NETWORK =
+  "We couldn't reach Rewards. Check your connection and try again. Retry sends the same claim, never a second one.";
 
 /** "RW-" and at least four digits, the shape of a claim number. */
 const CLAIM_NUMBER = /RW-\d{4,}/;

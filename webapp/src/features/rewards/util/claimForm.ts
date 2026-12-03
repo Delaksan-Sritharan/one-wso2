@@ -52,11 +52,11 @@ export interface ClaimFormContext {
 export type ClaimFormErrors = Partial<Record<keyof ClaimFormValues | "evidence", string>>;
 
 // The limits of the backend (backend-spec 6.1), which the form checks first so it never sends a claim that is
-// refused for them.
-const MAX_NOTE = 500;
+// refused for them. The note's and the links' are exported: the fields that show them count against the same ones.
+export const MAX_NOTE = 500;
 const MIN_EVENT_NAME = 3;
 const MAX_EVENT_NAME = 120;
-const MAX_LINKS = 3;
+export const MAX_LINKS = 3;
 const MAX_LINK_LENGTH = 2048;
 
 // Messages the error copy table (frontend-spec 5.5) has no row for: the backend's own words for the same rules,

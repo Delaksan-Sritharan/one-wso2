@@ -29,6 +29,7 @@ import { claimableCategories } from "../util/catalogView";
 import { browserToday, dateBounds, formatDate, yearOf } from "../util/civilDate";
 import {
   initialClaimValues,
+  MAX_NOTE,
   toRequest,
   validateClaim,
   type ClaimFormContext,
@@ -48,8 +49,6 @@ import LinksField from "./LinksField";
 import NoWalletNotice from "./NoWalletNotice";
 import OrganizerPicker from "./OrganizerPicker";
 import WalletSelect from "./WalletSelect";
-
-const MAX_NOTE = 500;
 
 /** A field the form can put a message under. `evidence` is the files, which are not a form value. */
 type ErrorField = keyof ClaimFormErrors;
@@ -246,9 +245,10 @@ export default function ClaimForm({ me, catalog, prefill }: ClaimFormProps): JSX
     setSubmitted(true);
     setServerError(null);
     setNotice(null);
-    const broken = FOCUS_ORDER.find((field) => clientErrors[field]);
-    if (broken) {
-      focusField(broken);
+    // Any broken rule stops the send, whether or not the page has a field to focus for it.
+    if (Object.keys(clientErrors).length > 0) {
+      const broken = FOCUS_ORDER.find((field) => clientErrors[field]);
+      if (broken) focusField(broken);
       return;
     }
     const request = toRequest(values, uploads.doneIds, requestId.current, activity);
@@ -521,18 +521,18 @@ export default function ClaimForm({ me, catalog, prefill }: ClaimFormProps): JSX
           type="submit"
           variant="contained"
           disabled={blocked}
-          aria-describedby={uploads.pending > 0 ? waitingId : undefined}
+          aria-describedby={waitingId}
         >
           {sending ? "Sending…" : "Submit claim"}
         </Button>
         <Button component={RouterLink} to={rewardsPaths.activities} variant="text">
           Cancel
         </Button>
-        {uploads.pending > 0 ? (
-          <Typography id={waitingId} variant="caption" color="text.secondary" role="status">
-            Waiting for your files to finish uploading.
-          </Typography>
-        ) : null}
+        {/* Always on the page, its text empty when nothing is pending: a status inserted with its text is announced
+            unreliably, one whose text changes is not. */}
+        <Typography id={waitingId} variant="caption" color="text.secondary" role="status">
+          {uploads.pending > 0 ? "Waiting for your files to finish uploading." : ""}
+        </Typography>
       </Box>
     </Box>
   );

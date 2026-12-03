@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useId, useRef, useState, type ChangeEvent, type DragEvent, type JSX, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ChangeEvent, type DragEvent, type JSX, type ReactNode } from "react";
 import { alpha, Box, Button, IconButton, LinearProgress, Typography } from "@wso2/oxygen-ui";
 import { FileTextIcon, UploadIcon, XIcon } from "@wso2/oxygen-ui-icons-react";
 import {
@@ -34,6 +34,13 @@ function sizeLabel(bytes: number): string {
   if (bytes < MB) return `${Math.round(bytes / KB)} KB`;
   return `${(bytes / MB).toFixed(1)} MB`;
 }
+
+/** What a row's status says for each state of its upload; a failed row has its alert instead. */
+const STATUS_TEXT: Readonly<Record<UploadItem["status"], string>> = {
+  uploading: "Uploading…",
+  done: "Uploaded",
+  failed: "",
+};
 
 interface FileRowProps {
   readonly item: UploadItem;
@@ -68,17 +75,26 @@ function FileRow({ item, disabled, onRemove, onRetry }: FileRowProps): JSX.Eleme
       <Typography variant="caption" color="text.secondary">
         {sizeLabel(item.size)}
       </Typography>
-      {item.status === "uploading" ? (
-        <Typography variant="caption" color="text.secondary">
-          Uploading…
-        </Typography>
-      ) : null}
-      {item.status === "done" ? (
-        <Typography variant="caption" color="text.secondary">
-          Uploaded
-        </Typography>
-      ) : null}
-      <IconButton size="small" aria-label={`Remove ${item.name}`} disabled={disabled} onClick={onRemove}>
+      {/*
+        Always in the row, so a screen reader announces the change of its text: a live region that is inserted
+        together with its text is announced unreliably. A failed row says so in its own alert instead.
+      */}
+      <Typography
+        role="status"
+        variant="caption"
+        color="text.secondary"
+        // An empty status takes no room: the row's gap before it is taken back.
+        sx={{ "&:empty": { ml: -1 } }}
+      >
+        {STATUS_TEXT[item.status]}
+      </Typography>
+      <IconButton
+        size="small"
+        aria-label={`Remove ${item.name}`}
+        data-remove-file={item.localId}
+        disabled={disabled}
+        onClick={onRemove}
+      >
         <XIcon size={16} aria-hidden="true" />
       </IconButton>
       {item.status === "uploading" ? (
@@ -114,8 +130,29 @@ interface EvidenceFieldProps {
  */
 export default function EvidenceField({ uploads, error, disabled = false }: EvidenceFieldProps): JSX.Element {
   const input = useRef<HTMLInputElement>(null);
+  const browse = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   const hintId = useId();
   const [over, setOver] = useState(false);
+  // Where focus goes once a removed row is gone: the Remove button of the row that follows it (the localId), or
+  // Browse (null) when none does. `undefined` means no removal is waiting for its focus.
+  const afterRemove = useRef<string | null | undefined>(undefined);
+
+  // The removed row held focus, and with it gone focus would fall to the page. This runs on the render that no
+  // longer has the row.
+  useEffect(() => {
+    if (afterRemove.current === undefined) return;
+    const next = afterRemove.current;
+    afterRemove.current = undefined;
+    const row = next === null ? null : list.current?.querySelector<HTMLElement>(`[data-remove-file="${next}"]`);
+    (row ?? browse.current)?.focus();
+  }, [uploads.items]);
+
+  const remove = (localId: string) => {
+    const at = uploads.items.findIndex((item) => item.localId === localId);
+    if (at >= 0) afterRemove.current = uploads.items[at + 1]?.localId ?? null;
+    uploads.remove(localId);
+  };
 
   const take = (picked: ArrayLike<File> | null | undefined) => {
     if (picked) uploads.add(Array.from(picked));
@@ -133,7 +170,7 @@ export default function EvidenceField({ uploads, error, disabled = false }: Evid
   };
 
   return (
-    <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
+    <Box ref={list} sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
       <Box
         onDragOver={(e) => {
           e.preventDefault();
@@ -159,6 +196,7 @@ export default function EvidenceField({ uploads, error, disabled = false }: Evid
         <Typography variant="body2">
           Drop files here or{" "}
           <Button
+            ref={browse}
             variant="text"
             aria-label="Browse for files"
             aria-describedby={hintId}
@@ -203,7 +241,7 @@ export default function EvidenceField({ uploads, error, disabled = false }: Evid
               key={item.localId}
               item={item}
               disabled={disabled}
-              onRemove={() => uploads.remove(item.localId)}
+              onRemove={() => remove(item.localId)}
               onRetry={() => uploads.retry(item.localId)}
             />
           ))}

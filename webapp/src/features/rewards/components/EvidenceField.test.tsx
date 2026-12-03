@@ -367,6 +367,66 @@ describe("EvidenceField", () => {
     expect(document.querySelector("img")).toBeNull();
   });
 
+  describe("status announcements", () => {
+    it("gives each row one status element: Uploading… becomes Uploaded in the same node", async () => {
+      const slow = deferred<ReturnType<typeof evidenceUpload>>();
+      http.authedPostForm.mockReset().mockReturnValueOnce(slow.promise);
+      render(<Harness />);
+      await user().upload(picker(), pdf("slow.pdf"));
+      const row = await screen.findByRole("listitem");
+      const status = within(row).getByRole("status");
+      expect(status).toHaveTextContent("Uploading…");
+
+      slow.resolve(evidenceUpload({ id: "id-slow" }));
+      await waitFor(() => expect(status).toHaveTextContent("Uploaded"));
+      expect(status).not.toHaveTextContent("Uploading");
+      // A live region is announced when its text changes, not when it is inserted: the node must not be replaced.
+      expect(within(row).getByRole("status")).toBe(status);
+    });
+
+    it("keeps the status element on a failed row, empty, as the failure is announced by its own alert", async () => {
+      http.authedPostForm.mockReset().mockRejectedValue(storeDown());
+      render(<Harness />);
+      await user().upload(picker(), pdf("broken.pdf"));
+      const row = (await screen.findByText("broken.pdf")).closest("li") as HTMLElement;
+      await waitFor(() => expect(counts()).toBe("0/1"));
+      expect(within(row).getByRole("status")).toBeEmptyDOMElement();
+      expect(within(row).getByRole("alert")).toBeInTheDocument();
+    });
+  });
+
+  describe("focus after Remove", () => {
+    /** Three finished files a.pdf, b.pdf and c.pdf. */
+    async function withThree() {
+      render(<Harness />);
+      await user().upload(picker(), [pdf("a.pdf"), pdf("b.pdf"), pdf("c.pdf")]);
+      await waitFor(() => expect(doneIds()).toHaveLength(3));
+    }
+
+    it("moves to the next row's Remove button", async () => {
+      await withThree();
+      await user().click(screen.getByRole("button", { name: "Remove a.pdf" }));
+      expect(screen.getByRole("button", { name: "Remove b.pdf" })).toHaveFocus();
+      await user().click(screen.getByRole("button", { name: "Remove b.pdf" }));
+      expect(screen.getByRole("button", { name: "Remove c.pdf" })).toHaveFocus();
+    });
+
+    it("moves to Browse when the removed row was the last one", async () => {
+      await withThree();
+      await user().click(screen.getByRole("button", { name: "Remove c.pdf" }));
+      expect(screen.getByRole("button", { name: "Browse for files" })).toHaveFocus();
+    });
+
+    it("moves to Browse when the only file is removed", async () => {
+      render(<Harness />);
+      await user().upload(picker(), pdf("only.pdf"));
+      await waitFor(() => expect(doneIds()).toHaveLength(1));
+      await user().click(screen.getByRole("button", { name: "Remove only.pdf" }));
+      expect(screen.queryByText("only.pdf")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Browse for files" })).toHaveFocus();
+    });
+  });
+
   describe("while disabled, as the claim is being sent", () => {
     /** The field with files in it: one that finished and one that failed, so Remove and Retry both show. */
     async function withFiles(disabled: boolean) {

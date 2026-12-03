@@ -49,6 +49,7 @@ vi.mock("@api/http", async (importOriginal) => ({
 
 import { HttpError } from "@api/http";
 import { rewardsServiceUrls } from "@config/apiConfig";
+import * as claimForm from "../util/claimForm";
 import NewClaimPage from "./NewClaimPage";
 
 const originalConfig = window.config;
@@ -561,6 +562,25 @@ describe("NewClaimPage", () => {
       expect(screen.queryByText("Waiting for your files to finish uploading.")).not.toBeInTheDocument();
     });
 
+    it("keeps the waiting status in the page throughout, so a change of its text is announced", async () => {
+      const upload = deferred<ReturnType<typeof evidenceUpload>>();
+      http.authedPostForm.mockReset().mockReturnValue(upload.promise);
+      const user = renderPage(CERT);
+      await formReady();
+      const waiting = document.getElementById(submit().getAttribute("aria-describedby") ?? "") as HTMLElement;
+      expect(waiting).toHaveAttribute("role", "status");
+      expect(waiting).toBeEmptyDOMElement();
+
+      await user.upload(chooser(), pdf());
+      await waitFor(() => expect(waiting).toHaveTextContent("Waiting for your files to finish uploading."));
+      expect(waiting).toBeInTheDocument();
+
+      upload.resolve(evidenceUpload({ id: "upload-9" }));
+      await waitFor(() => expect(waiting).toBeEmptyDOMElement());
+      expect(waiting).toBeInTheDocument();
+      expect(document.getElementById(submit().getAttribute("aria-describedby") ?? "")).toBe(waiting);
+    });
+
     it("asks for a file or a link, and for a note, in Rewards' words", async () => {
       const user = renderPage(CERT);
       await formReady();
@@ -629,6 +649,28 @@ describe("NewClaimPage", () => {
       await user.type(screen.getByLabelText("Link 1"), "https://example.com/a");
       await user.click(submit());
       expect(note()).toHaveFocus();
+    });
+
+    it("sends nothing while any rule is broken, even one the focus order does not list", async () => {
+      // `activityId` is a key of the form's errors that no field of the page shows a message for or focuses.
+      // A new object each time: the form adds to the one it is given.
+      const rules = vi
+        .spyOn(claimForm, "validateClaim")
+        .mockImplementation(() => ({ activityId: "Pick an activity." }));
+      try {
+        const user = renderPage(CERT);
+        await formReady();
+        await fillValid(user);
+        await user.click(submit());
+        // The send goes out after the token is awaited, so a send that wrongly went ahead needs a moment to show.
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        expect(rules).toHaveBeenCalled();
+        expect(http.authedPost).not.toHaveBeenCalled();
+        expect(where()).toBe(CERT);
+        expect(submit()).toBeEnabled();
+      } finally {
+        rules.mockRestore();
+      }
     });
 
     it("clears a message as soon as the rule is met", async () => {

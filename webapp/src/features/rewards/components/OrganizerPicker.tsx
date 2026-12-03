@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useState, type JSX, type ReactNode, type Ref } from "react";
+import { useState, type JSX, type ReactNode } from "react";
 import { Autocomplete, Box, TextField, Typography } from "@wso2/oxygen-ui";
 import { EMPLOYEE_SEARCH_MIN_LENGTH, useEmployeeSearch } from "../api/useEmployeeSearch";
 import type { RewardsEmployee } from "../api/rewardsTypes";
@@ -36,8 +36,6 @@ interface OrganizerPickerProps {
   readonly onBlur?: () => void;
   /** The broken rule, such as the organizer being the caller or not being found. */
   readonly error?: ReactNode;
-  /** Lets the form move focus here when this is the first field with a message. */
-  readonly inputRef?: Ref<HTMLInputElement>;
 }
 
 /**
@@ -45,13 +43,7 @@ interface OrganizerPickerProps {
  * the claimant types (three letters at least, once typing pauses) and keeps the last list on show while the next
  * one loads. It is optional: left blank, People Operations reviews the claim.
  */
-export default function OrganizerPicker({
-  value,
-  onChange,
-  onBlur,
-  error,
-  inputRef,
-}: OrganizerPickerProps): JSX.Element {
+export default function OrganizerPicker({ value, onChange, onBlur, error }: OrganizerPickerProps): JSX.Element {
   // What was typed, which is not always what the box shows: choosing a person fills the box with their name,
   // and that is not a new search.
   const [typed, setTyped] = useState("");
@@ -101,7 +93,6 @@ export default function OrganizerPicker({
           {...params}
           label="Organizer"
           placeholder="Search WSO2 people by name"
-          inputRef={inputRef}
           onBlur={onBlur}
           error={Boolean(error)}
           helperText={<FieldHelp help={HELP} error={error} />}
