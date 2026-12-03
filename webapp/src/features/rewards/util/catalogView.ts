@@ -20,6 +20,7 @@ import type {
   RewardsCatalogActivity,
   RewardsCatalogCategory,
   RewardsCatalogSubcategory,
+  RewardsMe,
 } from "../api/rewardsTypes";
 
 /** "coin" for exactly one, else "coins": "1 coin", "10 coins", "8–10 coins". Takes a number or a range. */
@@ -59,6 +60,36 @@ const APPROVED_BY: Readonly<Record<Exclude<RewardsCatalogActivity["approver"], "
  */
 export function approverLabel(a: RewardsCatalogActivity): string {
   return a.approver === "AUTOMATIC" ? "Added automatically" : APPROVED_BY[a.approver];
+}
+
+const PEOPLE_OPS = "People Operations";
+
+/**
+ * Who will approve a claim for the activity, as the New claim form shows it: what the backend will resolve
+ * (backend-spec 8.1 step 7) from what HR says about the caller (`/users/me`, frontend-spec 6.2). When HR could
+ * not be read the line says who it asks for without naming anyone. A lead, a House or an organizer that HR or the
+ * form lacks leaves People Operations.
+ *
+ * @param a - The picked activity
+ * @param me - The caller and what HR says about them
+ * @param organizerNamed - Whether the form names an organizer; blank leaves the claim to People Operations
+ */
+export function approverLine(a: RewardsCatalogActivity, me: RewardsMe, organizerNamed = true): string {
+  switch (a.approver) {
+    case "LEAD":
+      if (!me.hrAvailable) return "Your lead";
+      return me.leadName ? `Your lead, ${me.leadName}` : PEOPLE_OPS;
+    case "HOUSE_OR_PEOPLE_OPS":
+      if (!me.hrAvailable) return "Your House organizer or People Operations";
+      return me.house?.name ? `The ${me.house.name} organizer or People Operations` : PEOPLE_OPS;
+    case "ORGANIZER":
+    case "ORGANIZER_OR_PEOPLE_OPS":
+      return organizerNamed ? "The organizer you name below" : PEOPLE_OPS;
+    case "PEOPLE_OPS":
+      return PEOPLE_OPS;
+    case "AUTOMATIC":
+      return approverLabel(a);
+  }
 }
 
 /** An activity with the category and sub-category it sits in. */

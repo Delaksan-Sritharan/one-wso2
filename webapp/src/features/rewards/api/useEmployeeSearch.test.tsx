@@ -157,6 +157,24 @@ describe("useEmployeeSearch", () => {
     expect(result.current.data).toBeUndefined();
   });
 
+  it("keeps the previous people on show while a longer query loads, so the list never flashes empty", async () => {
+    const kamal = [employee()];
+    const kamala = [employee({ email: "kamala.fonseka@wso2.com", firstName: "Kamala", lastName: "Fonseka" })];
+    let finishSecond!: (people: typeof kamala) => void;
+    authedGet.mockReset().mockResolvedValueOnce(kamal).mockReturnValueOnce(new Promise((r) => (finishSecond = r)));
+    const { result, rerender } = renderHook(({ q }) => useEmployeeSearch(q), {
+      initialProps: { q: "kamal" },
+      wrapper: providerFor(newClient()),
+    });
+    await waitFor(() => expect(result.current.data).toEqual(kamal));
+    rerender({ q: "kamala" });
+    await waitFor(() => expect(authedGet).toHaveBeenCalledTimes(2));
+    expect(result.current.isFetching).toBe(true);
+    expect(result.current.data).toEqual(kamal);
+    finishSecond(kamala);
+    await waitFor(() => expect(result.current.data).toEqual(kamala));
+  });
+
   it("asks nothing while the preview flag is off", async () => {
     env.flag = false;
     const { result } = renderHook(() => useEmployeeSearch("kamal"), { wrapper: providerFor(newClient()) });

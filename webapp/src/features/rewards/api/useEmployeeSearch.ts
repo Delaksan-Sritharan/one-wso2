@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useQuery, type UseQueryResult } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { authedGet } from "@api/http";
 import { rewardsServiceUrls } from "@config/apiConfig";
 import { useDebouncedValue } from "@hooks/useDebouncedValue";
@@ -23,7 +23,7 @@ import { useRewardsBasis } from "./rewardsBasis";
 import type { RewardsEmployee } from "./rewardsTypes";
 
 /** The backend refuses a query shorter than this, after trimming. */
-const MIN_CHARACTERS = 3;
+export const EMPLOYEE_SEARCH_MIN_LENGTH = 3;
 const DEBOUNCE_MS = 300;
 /** The directory changes daily, so an answer is good for the length of a form. */
 const STALE_MS = 5 * 60_000;
@@ -31,8 +31,9 @@ const STALE_MS = 5 * 60_000;
 /**
  * Active employees whose name or email starts with what was typed, for naming an organizer (GET /employees?q=).
  * It waits until typing has paused for 300 ms and until there are three characters, so a burst of typing is one
- * request and nothing shorter is ever sent. The answer is kept by the trimmed query. Cutting the query short
- * again drops the people of the longer one at once.
+ * request and nothing shorter is ever sent. The answer is kept by the trimmed query. While a longer query loads
+ * the people of the one before stay on show, so a list never flashes empty between terms. Cutting the query
+ * short again drops them at once.
  *
  * @param q - What is typed in the search box
  */
@@ -40,12 +41,14 @@ export function useEmployeeSearch(q: string): UseQueryResult<readonly RewardsEmp
   const { getToken, ready, key } = useRewardsBasis();
   const typed = q.trim();
   const settled = useDebouncedValue(typed, DEBOUNCE_MS);
-  const term = typed.length >= MIN_CHARACTERS && settled.length >= MIN_CHARACTERS ? settled : "";
+  const long = typed.length >= EMPLOYEE_SEARCH_MIN_LENGTH && settled.length >= EMPLOYEE_SEARCH_MIN_LENGTH;
+  const term = long ? settled : "";
   return useQuery<readonly RewardsEmployee[], Error>({
     queryKey: key("employees", term),
     queryFn: async () =>
       authedGet<RewardsEmployee[]>(`${rewardsServiceUrls.employees}?q=${encodeURIComponent(term)}`, await getToken()),
     enabled: ready && term !== "",
+    placeholderData: term === "" ? undefined : keepPreviousData,
     staleTime: STALE_MS,
     retry: rewardsRetry,
   });
