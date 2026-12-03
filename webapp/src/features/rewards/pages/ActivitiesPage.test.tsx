@@ -22,12 +22,19 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { activity, catalog, fullCatalog } from "../testing/fixtures";
 
 const http = vi.hoisted(() => ({ authedGet: vi.fn() }));
+const identity = vi.hoisted(() => ({
+  state: { status: "ready", sub: "sam" } as
+    | { status: "loading" }
+    | { status: "ready"; sub: string }
+    | { status: "error"; message: string },
+  retry: vi.fn(),
+}));
 
 vi.mock("@asgardeo/react", () => ({ useAsgardeo: () => ({ isSignedIn: true }) }));
 vi.mock("@hooks/useAccessToken", () => ({ useAccessToken: () => async () => "token" }));
-vi.mock("@hooks/useAsgardeoSub", () => ({
-  useAsgardeoSub: () => ({ state: { status: "ready", sub: "sam" }, retry: () => {} }),
-  foldIdentityError: (query: unknown) => query,
+vi.mock("@hooks/useAsgardeoSub", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@hooks/useAsgardeoSub")>()),
+  useAsgardeoSub: () => ({ state: identity.state, retry: identity.retry }),
 }));
 vi.mock("@config/apiConfig", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@config/apiConfig")>()),
@@ -74,6 +81,8 @@ beforeEach(() => {
   window.config = { ...(originalConfig ?? {}), ONE_WSO2_PREVIEW_FEATURES: { rewards: true } } as Window["config"];
   http.authedGet.mockReset();
   http.authedGet.mockResolvedValue(fullCatalog());
+  identity.state = { status: "ready", sub: "sam" };
+  identity.retry.mockReset();
 });
 
 afterEach(() => {
@@ -310,11 +319,33 @@ describe("the Activities page", () => {
     expect(screen.getByRole("button", { name: /^Onboarding/ })).toHaveTextContent("5 coins");
   });
 
-  it("says when claiming opened and that a wallet is needed", async () => {
+  it("says when claiming opened, how far back a claim may reach, and that a wallet is needed", async () => {
+    http.authedGet.mockResolvedValue(fullCatalog({ claimWindowDays: 90 }));
     renderPage();
     const note = await screen.findByText(/You can claim activities completed on or after/);
-    expect(note).toHaveTextContent("1 Dec 2026");
-    expect(note).toHaveTextContent("You need a WSO2 wallet to claim.");
+    expect(note).toHaveTextContent(
+      "You can claim activities completed on or after 1 Dec 2026, when Rewards launched, and within the last " +
+        "90 days. You need a WSO2 wallet to claim.",
+    );
+  });
+
+  it("says 1 day in the singular for a one-day claim window", async () => {
+    http.authedGet.mockResolvedValue(fullCatalog({ claimWindowDays: 1 }));
+    renderPage();
+    const note = await screen.findByText(/You can claim activities completed on or after/);
+    expect(note).toHaveTextContent("when Rewards launched, and within the last 1 day. You need a WSO2 wallet");
+    expect(note).not.toHaveTextContent("1 days");
+  });
+
+  it("names no claim window when the catalog sets none", async () => {
+    http.authedGet.mockResolvedValue(fullCatalog({ claimWindowDays: 0 }));
+    renderPage();
+    const note = await screen.findByText(/You can claim activities completed on or after/);
+    expect(note).toHaveTextContent(
+      "You can claim activities completed on or after 1 Dec 2026, when Rewards launched. " +
+        "You need a WSO2 wallet to claim.",
+    );
+    expect(note).not.toHaveTextContent(/within the last/);
   });
 });
 
@@ -346,6 +377,21 @@ describe("the Activities page while the catalog loads, fails or is empty", () =>
     await user.click(within(alert).getByRole("button", { name: "Retry" }));
     expect(await screen.findByRole("heading", { level: 2, name: "House: all activities" })).toBeInTheDocument();
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("shows the identity failure with a Retry that retries the lookup, never the loading state", async () => {
+    const user = userEvent.setup();
+    identity.state = { status: "error", message: "Couldn't confirm who you are." };
+    renderPage();
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Couldn't load the activities.");
+    expect(alert).toHaveTextContent("Couldn't confirm who you are.");
+    expect(screen.queryByRole("status", { name: "Loading activities" })).toBeNull();
+    expect(http.authedGet).not.toHaveBeenCalled();
+
+    await user.click(within(alert).getByRole("button", { name: "Retry" }));
+    expect(identity.retry).toHaveBeenCalledTimes(1);
+    expect(http.authedGet).not.toHaveBeenCalled();
   });
 
   it("falls back to a status line when the failure has no message", async () => {
