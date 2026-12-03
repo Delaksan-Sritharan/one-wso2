@@ -36,6 +36,8 @@ export interface ProcurementTeamRailGate {
   canSee: boolean;
   /** Whether the person holds the Procurement admin role. */
   isAdmin: boolean;
+  /** Whether Approvals is meant for the person. Kept when the read failed, so an approver is never locked out. */
+  isApprover: boolean;
   isResolving: boolean;
   error: string | undefined;
   retry: () => void;
@@ -53,6 +55,7 @@ export function useProcurementTeamRailGate(enabled: boolean): ProcurementTeamRai
   return {
     canSee: active && !me.isError && Boolean(me.data) && hasTeamRole(me.data?.roles ?? []),
     isAdmin: active && !me.isError && Boolean(me.data) && hasAdminRole(me.data?.roles ?? []),
+    isApprover: active && (me.isError || Boolean(me.data?.isApprover)),
     isResolving: active && me.isPending,
     error: active && me.isError ? describeError(me.error) : undefined,
     retry: () => void me.refetch(),
@@ -60,8 +63,11 @@ export function useProcurementTeamRailGate(enabled: boolean): ProcurementTeamRai
 }
 
 export function procurementTeamVisibility(gate: ProcurementTeamRailGate): VisibilityAnswer {
-  const canSee = (sectionId: string) =>
-    sectionId === PROCUREMENT_WORKSPACE_ITEM.settings ? gate.isAdmin : gate.canSee;
+  const canSee = (sectionId: string) => {
+    if (sectionId === PROCUREMENT_WORKSPACE_ITEM.settings) return gate.isAdmin;
+    if (sectionId === PROCUREMENT_WORKSPACE_ITEM.approvals) return gate.isApprover;
+    return gate.canSee;
+  };
   return gate.error
     ? { canSee, resolving: gate.isResolving, error: gate.error, retry: gate.retry }
     : { canSee, resolving: gate.isResolving, retry: () => undefined };

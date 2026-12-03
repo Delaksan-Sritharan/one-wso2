@@ -39,18 +39,27 @@ describe("the Procurement team's access", () => {
 
   it("shows the rail row only to the team, and carries a failure to the rail", () => {
     const retry = () => undefined;
-    expect(procurementTeamVisibility({ canSee: true, isAdmin: false, isResolving: false, error: undefined, retry }).canSee("any")).toBe(true);
-    expect(procurementTeamVisibility({ canSee: false, isAdmin: false, isResolving: true, error: undefined, retry }).resolving).toBe(true);
-    expect(procurementTeamVisibility({ canSee: false, isAdmin: false, isResolving: false, error: "Could not read your roles.", retry }).error).toBe("Could not read your roles.");
+    expect(procurementTeamVisibility({ canSee: true, isAdmin: false, isApprover: false, isResolving: false, error: undefined, retry }).canSee("any")).toBe(true);
+    expect(procurementTeamVisibility({ canSee: false, isAdmin: false, isApprover: false, isResolving: true, error: undefined, retry }).resolving).toBe(true);
+    expect(procurementTeamVisibility({ canSee: false, isAdmin: false, isApprover: false, isResolving: false, error: "Could not read your roles.", retry }).error).toBe("Could not read your roles.");
   });
 
   it("shows the settings row only to an admin, and the other rows to the whole team", () => {
     const retry = () => undefined;
-    const team = procurementTeamVisibility({ canSee: true, isAdmin: false, isResolving: false, error: undefined, retry });
+    const team = procurementTeamVisibility({ canSee: true, isAdmin: false, isApprover: false, isResolving: false, error: undefined, retry });
     expect(team.canSee(PROCUREMENT_WORKSPACE_ITEM.settings)).toBe(false);
     expect(team.canSee(PROCUREMENT_WORKSPACE_ITEM.queue)).toBe(true);
-    const admin = procurementTeamVisibility({ canSee: true, isAdmin: true, isResolving: false, error: undefined, retry });
+    const admin = procurementTeamVisibility({ canSee: true, isAdmin: true, isApprover: false, isResolving: false, error: undefined, retry });
     expect(admin.canSee(PROCUREMENT_WORKSPACE_ITEM.settings)).toBe(true);
+  });
+
+  it("shows the approvals row only to an approver", () => {
+    const retry = () => undefined;
+    const approver = procurementTeamVisibility({ canSee: false, isAdmin: false, isApprover: true, isResolving: false, error: undefined, retry });
+    expect(approver.canSee(PROCUREMENT_WORKSPACE_ITEM.approvals)).toBe(true);
+    expect(approver.canSee(PROCUREMENT_WORKSPACE_ITEM.queue)).toBe(false);
+    const other = procurementTeamVisibility({ canSee: true, isAdmin: true, isApprover: false, isResolving: false, error: undefined, retry });
+    expect(other.canSee(PROCUREMENT_WORKSPACE_ITEM.approvals)).toBe(false);
   });
 
   it("shows the row for a read that worked, and hides it while the read is out or after a refresh failed", () => {
@@ -62,6 +71,16 @@ describe("the Procurement team's access", () => {
     me.current = { data: { roles: ["procurement_user"] }, isPending: false, isError: true, error: new Error("down"), refetch: vi.fn() };
     expect(gate()).toMatchObject({ canSee: false, error: "down" });
     me.current = { data: undefined, isPending: true, isError: false, refetch: vi.fn() };
-    expect(gate()).toMatchObject({ canSee: false, isResolving: true });
+    expect(gate()).toMatchObject({ canSee: false, isApprover: false, isResolving: true });
+  });
+
+  it("offers Approvals to an approver, keeps it when the read failed, and hides it from anyone else", () => {
+    const gate = () => renderHook(() => useProcurementTeamRailGate(true)).result.current;
+    me.current = { data: { roles: [], isApprover: true }, isPending: false, isError: false, refetch: vi.fn() };
+    expect(gate().isApprover).toBe(true);
+    me.current = { data: { roles: ["procurement_user"], isApprover: false }, isPending: false, isError: false, refetch: vi.fn() };
+    expect(gate().isApprover).toBe(false);
+    me.current = { data: undefined, isPending: false, isError: true, error: new Error("down"), refetch: vi.fn() };
+    expect(gate().isApprover).toBe(true);
   });
 });

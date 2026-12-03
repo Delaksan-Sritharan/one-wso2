@@ -42,6 +42,7 @@ const me: ProcurementMe = {
   roles: [],
   teamLead: lead,
   approvalExempt: false,
+  isApprover: false,
 };
 const noManager: ProcurementMe = { ...me, teamLead: null };
 
