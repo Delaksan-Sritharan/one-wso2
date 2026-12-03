@@ -112,6 +112,21 @@ function list(url: string): RewardsClaimList {
 
 const listCalls = () => http.authedGet.mock.calls.map(([url]) => String(url));
 
+/** `count` waiting claims, newest first, numbered down from `count`. */
+const many = (count: number): RewardsClaimSummary[] =>
+  Array.from({ length: count }, (_, i) => claimSummary({ claimNo: `RW-${String(count - i).padStart(4, "0")}` }));
+
+/** Holds the answer to the next request until the returned function is called. */
+function holdNextList(): () => void {
+  let release: () => void = () => {};
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  http.authedGet.mockImplementationOnce(async (url: string) => {
+    await gate;
+    return list(url);
+  });
+  return release;
+}
+
 /** The address the page is at, so a test can see what a click wrote to it. */
 function Where() {
   const { pathname, search } = useLocation();
@@ -311,6 +326,52 @@ describe("MyClaimsPage", () => {
       expect(filter("Withdrawn 1")).toBeInTheDocument();
     });
 
+    it("keeps the counts and the rows it has, dimmed, and hides Load more while another state loads", async () => {
+      server.claims = many(60);
+      const user = renderPage();
+      expect(await rows()).toHaveLength(50);
+      const region = () => screen.getByRole("region", { name: "Your claims" });
+      expect(region()).toHaveAttribute("aria-busy", "false");
+      expect(screen.getByRole("button", { name: "Load more" })).toBeInTheDocument();
+
+      const release = holdNextList();
+      await user.click(filter("Waiting 60"));
+      await waitFor(() => expect(where()).toBe("/rewards/claims?status=waiting"));
+
+      // Nothing has come back for Waiting yet, and the page has not gone blank or lost its counts.
+      expect(screen.queryByLabelText("Loading your claims")).not.toBeInTheDocument();
+      expect(filter("All 60")).toBeInTheDocument();
+      expect(filter("Waiting 60")).toHaveAttribute("aria-pressed", "true");
+      expect(within(region()).getAllByRole("row")).toHaveLength(51);
+      expect(region()).toHaveAttribute("aria-busy", "true");
+      expect(screen.queryByRole("button", { name: /Load more/ })).not.toBeInTheDocument();
+
+      release();
+      await waitFor(() => expect(region()).toHaveAttribute("aria-busy", "false"));
+      expect(await rows()).toHaveLength(50);
+      expect(screen.getByRole("button", { name: "Load more" })).toBeInTheDocument();
+    });
+
+    it("starts a state from its first fifty, not on from where All had got to", async () => {
+      server.claims = many(60);
+      const user = renderPage();
+      await rows();
+      await user.click(screen.getByRole("button", { name: "Load more" }));
+      await waitFor(async () => expect(await rows()).toHaveLength(60));
+      expect(listCalls()).toContain(`${rewardsServiceUrls.claims}?limit=50&offset=50`);
+
+      await user.click(filter("Waiting 60"));
+      await waitFor(() => expect(where()).toBe("/rewards/claims?status=waiting"));
+      await waitFor(() =>
+        expect(listCalls()).toContain(`${rewardsServiceUrls.claims}?status=WAITING&limit=50&offset=0`),
+      );
+      await waitFor(async () => expect(await rows()).toHaveLength(50));
+      expect(listCalls().filter((url) => url.includes("status=WAITING"))).toEqual([
+        `${rewardsServiceUrls.claims}?status=WAITING&limit=50&offset=0`,
+      ]);
+      expect(screen.getByRole("button", { name: "Load more" })).toBeInTheDocument();
+    });
+
     it("goes back to All with a bare address", async () => {
       const user = renderPage("/rewards/claims?status=waiting");
       await rows();
@@ -499,9 +560,6 @@ describe("MyClaimsPage", () => {
   });
 
   describe("load more", () => {
-    const many = (count: number): RewardsClaimSummary[] =>
-      Array.from({ length: count }, (_, i) => claimSummary({ claimNo: `RW-${String(count - i).padStart(4, "0")}` }));
-
     it("shows no Load more when every claim fits in the first page", async () => {
       renderPage();
       await rows();
@@ -533,12 +591,7 @@ describe("MyClaimsPage", () => {
       server.claims = many(60);
       const user = renderPage();
       await rows();
-      let release: () => void = () => {};
-      const gate = new Promise<void>((resolve) => (release = resolve));
-      http.authedGet.mockImplementationOnce(async (url: string) => {
-        await gate;
-        return list(url);
-      });
+      const release = holdNextList();
       await user.click(screen.getByRole("button", { name: "Load more" }));
       const pending = await screen.findByRole("button", { name: "Loading…" });
       expect(pending).toBeDisabled();

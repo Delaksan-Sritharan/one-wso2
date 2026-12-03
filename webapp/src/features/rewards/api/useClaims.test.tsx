@@ -19,7 +19,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { claim, claimCounts, claimList, claimSummary } from "../testing/fixtures";
-import type { RewardsClaimList, RewardsClaimSummary } from "./rewardsTypes";
+import type { RewardsClaimList, RewardsClaimStatus, RewardsClaimSummary } from "./rewardsTypes";
 
 const authedGet = vi.fn();
 const env = vi.hoisted(() => ({
@@ -74,6 +74,17 @@ function claims(count: number, first = 1): RewardsClaimSummary[] {
   return Array.from({ length: count }, (_, i) =>
     claimSummary({ claimNo: `RW-${String(first + i).padStart(4, "0")}` }),
   );
+}
+
+/** Answers the next request with `answer` only once the returned function is called. */
+function hold(answer: RewardsClaimList): () => void {
+  let release: () => void = () => {};
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  authedGet.mockImplementationOnce(async () => {
+    await gate;
+    return answer;
+  });
+  return release;
 }
 
 /** What the backend answers for `offset` of `all` claims, a page at a time. */
@@ -150,6 +161,65 @@ describe("useClaims", () => {
     expect(authedGet).toHaveBeenLastCalledWith(`${CLAIMS}?limit=50&offset=100`, "access-token");
     await waitFor(() => expect(result.current.data?.items).toHaveLength(120));
     expect(result.current.hasNextPage).toBe(false);
+  });
+
+  it("starts another state at offset 0, not on from where the first one had got to", async () => {
+    const all = claims(120);
+    authedGet.mockImplementation(async (url: string) => {
+      const params = new URLSearchParams(url.split("?")[1]);
+      return pageOf(all, Number(params.get("offset")), Number(params.get("limit")));
+    });
+    const { result, rerender } = renderHook(({ status }) => useClaims(status), {
+      initialProps: { status: undefined as RewardsClaimStatus | undefined },
+      wrapper: providerFor(newClient()),
+    });
+    await waitFor(() => expect(result.current.data?.items).toHaveLength(50));
+    await act(async () => {
+      await result.current.fetchNextPage();
+    });
+    await waitFor(() => expect(result.current.data?.items).toHaveLength(100));
+
+    rerender({ status: "WAITING" });
+    await waitFor(() =>
+      expect(authedGet).toHaveBeenLastCalledWith(`${CLAIMS}?status=WAITING&limit=50&offset=0`, "access-token"),
+    );
+    expect(authedGet.mock.calls.filter(([url]) => String(url).includes("status=WAITING"))).toHaveLength(1);
+  });
+
+  it("keeps the previous state's claims, marked as a placeholder, while another state loads", async () => {
+    authedGet.mockResolvedValueOnce(claimList(claims(2)));
+    const { result, rerender } = renderHook(({ status }) => useClaims(status), {
+      initialProps: { status: undefined as RewardsClaimStatus | undefined },
+      wrapper: providerFor(newClient()),
+    });
+    await waitFor(() => expect(result.current.data?.items).toHaveLength(2));
+    const release = hold(claimList([claimSummary({ claimNo: "RW-0500" })]));
+
+    rerender({ status: "WAITING" });
+    await waitFor(() => expect(authedGet).toHaveBeenCalledTimes(2));
+    expect(result.current.isPlaceholderData).toBe(true);
+    expect(result.current.data?.items.map((c) => c.claimNo)).toEqual(["RW-0001", "RW-0002"]);
+
+    release();
+    await waitFor(() => expect(result.current.isPlaceholderData).toBe(false));
+    expect(result.current.data?.items.map((c) => c.claimNo)).toEqual(["RW-0500"]);
+  });
+
+  it("never shows one account's claims as the placeholder while another account's load", async () => {
+    authedGet.mockResolvedValueOnce(claimList(claims(2)));
+    const { result, rerender } = renderHook(() => useClaims(), { wrapper: providerFor(newClient()) });
+    await waitFor(() => expect(result.current.data?.items).toHaveLength(2));
+    const release = hold(claimList([claimSummary({ claimNo: "RW-0500" })]));
+
+    env.sub = { status: "ready", sub: "user-2" };
+    rerender();
+    await waitFor(() => expect(authedGet).toHaveBeenCalledTimes(2));
+    expect(result.current.data).toBeUndefined();
+    expect(result.current.isPlaceholderData).toBe(false);
+    expect(result.current.isPending).toBe(true);
+
+    release();
+    await waitFor(() => expect(result.current.data?.items.map((c) => c.claimNo)).toEqual(["RW-0500"]));
   });
 
   it("keeps the state filter on every page", async () => {
