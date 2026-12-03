@@ -103,7 +103,9 @@ export interface SubmissionSummary {
   event_name: string;
   event_date?: string | null;
   sf_campaign_url?: string | null;
-  /** The SDR who follows up these leads; required to pass automatic review. */
+  /** Who owns the new leads in Salesforce (Lead Owner); required to pass automatic review. */
+  lead_owner_email?: string | null;
+  /** The SDR who follows up these leads. Optional, kept on the list only. */
   sdr_owner_email?: string | null;
   /** Read out of sf_campaign_url by the server; null when the URL holds none. */
   campaign_id?: string | null;
@@ -138,7 +140,7 @@ export interface Comment {
 /** One thing the server's review refused, said so the RMM can find it. */
 export interface Problem {
   /** The member status (tab) the row is on; null for a problem with the whole list,
-   *  such as a missing campaign URL or SDR owner. */
+   *  such as a missing campaign URL or Lead Owner. */
   tab: string | null;
   /** The row's position in that tab, counting from 1 as the grid shows it; null
    *  whenever `tab` is. */
@@ -229,7 +231,7 @@ export interface PushResult {
   /** Counts: leads, leads_created, leads_found, contacts_found (added as the contact
    *  they already are), members_added, members_updated, status_kept (updated, but kept
    *  a higher status), failed, merged (a second row for the same email), and
-   *  owner_found (whether the SDR owner is a Salesforce user, so new leads got them as
+   *  owner_found (whether the Lead Owner is a Salesforce user, so new leads got them as
    *  owner). */
   summary: Partial<Record<
     | "leads"
@@ -278,7 +280,7 @@ export interface PicklistSyncStatus {
 
 /** One step of automatic review. */
 export interface ReviewCheck {
-  key: "rows" | "duplicates" | "event" | "sdr" | "titles" | "campaign" | "statuses";
+  key: "rows" | "duplicates" | "event" | "owner" | "titles" | "campaign" | "statuses";
   label: string;
   status: "passed" | "failed" | "skipped";
   problems: Problem[];

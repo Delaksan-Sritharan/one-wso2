@@ -44,11 +44,12 @@ import {
   useSubmissions,
 } from "../../api/useEvents";
 import type { SubmissionSummary } from "../eventsTypes";
-import { normaliseSdr } from "../lib/sdrOwner";
+import { leadOwnerProblem, normaliseOwner, sdrOwnerProblem } from "../lib/owners";
 import { eventDateProblem } from "../lib/eventDate";
 import {
   CampaignUrlField,
   EventDateField,
+  LeadOwnerField,
   SdrOwnerField,
   Empty,
   EventsLoading,
@@ -74,6 +75,7 @@ export default function MySubmissions({ onOpen }: { onOpen: (id: string) => void
   const [eventName, setEventName] = useState("");
   const [eventDate, setEventDate] = useState("");
   const [campaignUrl, setCampaignUrl] = useState("");
+  const [leadOwner, setLeadOwner] = useState("");
   const [sdrOwner, setSdrOwner] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<SubmissionSummary | null>(null);
@@ -92,12 +94,14 @@ export default function MySubmissions({ onOpen }: { onOpen: (id: string) => void
         event_name: eventName.trim(),
         event_date: eventDate || null,
         sf_campaign_url: campaignUrl.trim() || null,
-        sdr_owner_email: normaliseSdr(sdrOwner) || null,
+        lead_owner_email: normaliseOwner(leadOwner) || null,
+        sdr_owner_email: normaliseOwner(sdrOwner) || null,
       });
       setCreating(false);
       setEventName("");
       setEventDate("");
       setCampaignUrl("");
+      setLeadOwner("");
       setSdrOwner("");
       if (res?.id) onOpen(res.id);
     } catch (e) {
@@ -289,7 +293,12 @@ export default function MySubmissions({ onOpen }: { onOpen: (id: string) => void
               <CampaignUrlField value={campaignUrl} onChange={setCampaignUrl} />
             </Box>
 
-            <Box sx={{ gridColumn: { sm: "1 / -1" } }}>
+            <Box>
+              <Typography sx={fieldLabel}>Lead Owner</Typography>
+              <LeadOwnerField value={leadOwner} onChange={setLeadOwner} />
+            </Box>
+
+            <Box>
               <Typography sx={fieldLabel}>SDR owner</Typography>
               <SdrOwnerField value={sdrOwner} onChange={setSdrOwner} />
             </Box>
@@ -307,7 +316,15 @@ export default function MySubmissions({ onOpen }: { onOpen: (id: string) => void
           </Button>
           <Button
             onClick={() => void submitNew()}
-            disabled={!eventName.trim() || Boolean(eventDateProblem(eventDate)) || create.isPending}
+            // Like the event date, the Lead Owner may be left for later — the list asks for
+            // it as soon as it opens — but what is typed must be usable.
+            disabled={
+              !eventName.trim() ||
+              Boolean(eventDateProblem(eventDate)) ||
+              Boolean(leadOwner.trim() && leadOwnerProblem(leadOwner)) ||
+              Boolean(sdrOwnerProblem(sdrOwner)) ||
+              create.isPending
+            }
             variant="contained"
             sx={primaryBtn}
             startIcon={create.isPending ? <CircularProgress size={15} color="inherit" /> : undefined}

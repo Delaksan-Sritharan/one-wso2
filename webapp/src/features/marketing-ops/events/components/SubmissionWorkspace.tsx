@@ -112,6 +112,8 @@ import PushPanel from "./PushPanel";
 import {
   CampaignUrlField,
   EventDateField,
+  LeadOwnerField,
+  Required,
   SdrOwnerField,
   ConfirmDialog,
   EventsLoading,
@@ -123,9 +125,9 @@ import {
 import { campaignIdFrom } from "../rules/validate";
 import { campaignUrlHint } from "../lib/campaignUrl";
 import { describeEventsError } from "../lib/serverError";
-import { normaliseSdr, sdrOwnerProblem } from "../lib/sdrOwner";
+import { leadOwnerProblem, normaliseOwner, sdrOwnerProblem } from "../lib/owners";
 import { eventDateProblem } from "../lib/eventDate";
-import { EVENTS_LOADING, LEAVE_MS, primaryBtn, quietBtn, tint, useToneColors } from "./eventsStyles";
+import { EVENTS_LOADING, LEAVE_MS, fieldLabel, primaryBtn, quietBtn, tint, useToneColors } from "./eventsStyles";
 import { useWarnBeforeUnload } from "../lib/useWarnBeforeUnload";
 
 // One submission, from the RMM's side.
@@ -286,10 +288,12 @@ function Workspace({
    *  Campaign ID column and any re-upload without waiting on a refetch. */
   const [campaignUrl, setCampaignUrl] = useState(submission.sf_campaign_url ?? "");
   const [editingCampaign, setEditingCampaign] = useState(false);
-  /** The SDR owner as last saved — local for the same reason as the campaign URL. */
+  /** The Lead Owner and SDR owner as last saved — local for the same reason as the
+   *  campaign URL. */
+  const [leadOwner, setLeadOwner] = useState(submission.lead_owner_email ?? "");
   const [sdrOwner, setSdrOwner] = useState(submission.sdr_owner_email ?? "");
-  const [editingSdr, setEditingSdr] = useState(false);
-  const sdrProblem = sdrOwnerProblem(sdrOwner);
+  const [editingOwners, setEditingOwners] = useState(false);
+  const ownerProblem = leadOwnerProblem(leadOwner) ?? sdrOwnerProblem(sdrOwner);
   // The event date: required, so asked for here as soon as the list opens. Tracked
   // locally because fixing it here changes it without a refetch.
   const [eventDate, setEventDate] = useState(submission.event_date ?? "");
@@ -982,19 +986,22 @@ function Workspace({
     rederiveLatest({ name: submission.event_name, date: eventDate, campaignUrl: url });
   }
 
-  /** Save the SDR owner. It belongs to the submission, not to any row. */
-  async function saveSdrOwner(email: string) {
-    const value = normaliseSdr(email);
+  /** Save the Lead Owner and SDR owner. They belong to the submission, not to any row. */
+  async function saveOwners(lead: string, sdr: string) {
+    const leadValue = normaliseOwner(lead);
+    const sdrValue = normaliseOwner(sdr);
     await updateMeta.mutateAsync({
       id,
       body: {
         event_name: submission.event_name,
         event_date: eventDate || null,
         sf_campaign_url: campaignUrl.trim() || null,
-        sdr_owner_email: value || null,
+        lead_owner_email: leadValue || null,
+        sdr_owner_email: sdrValue || null,
       },
     });
-    setSdrOwner(value);
+    setLeadOwner(leadValue);
+    setSdrOwner(sdrValue);
     setProblems(null);
   }
 
@@ -1197,17 +1204,22 @@ function Workspace({
           </Alert>
         ))}
 
-      {/* The SDR owner: required, so it is asked for here as soon as the list opens. */}
+      {/* The Lead Owner: required, so it is asked for here as soon as the list opens. The
+          SDR owner is optional and sits beside it. */}
       {editable &&
-        (!sdrProblem ? (
-          <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1.5, mt: -0.75 }}>
+        (!ownerProblem ? (
+          <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1.5, mt: -0.75, flexWrap: "wrap" }}>
             <Typography sx={{ fontSize: 12, color: "text.secondary" }}>
-              SDR owner{" "}
+              Lead Owner{" "}
               <Box component="span" sx={{ color: "text.primary", fontWeight: 600 }}>
-                {sdrOwner}
+                {leadOwner}
+              </Box>
+              {" · "}SDR owner{" "}
+              <Box component="span" sx={{ color: sdrOwner ? "text.primary" : "text.disabled", fontWeight: 600 }}>
+                {sdrOwner || "none"}
               </Box>
             </Typography>
-            <Button onClick={() => setEditingSdr(true)} sx={{ ...quietBtn, fontSize: 11.5, minWidth: 0 }}>
+            <Button onClick={() => setEditingOwners(true)} sx={{ ...quietBtn, fontSize: 11.5, minWidth: 0 }}>
               Change
             </Button>
           </Box>
@@ -1216,14 +1228,14 @@ function Workspace({
             severity="warning"
             sx={{ mb: 2, fontSize: 13 }}
             action={
-              <Button size="small" onClick={() => setEditingSdr(true)}>
-                {sdrOwner.trim() ? "Fix" : "Add SDR owner"}
+              <Button size="small" onClick={() => setEditingOwners(true)}>
+                {leadOwner.trim() ? "Fix" : "Add Lead Owner"}
               </Button>
             }
           >
-            {sdrOwner.trim()
-              ? `${sdrProblem} Automatic review won’t pass until it is.`
-              : "No SDR owner yet. Automatic review needs the sales development rep who follows up these leads."}
+            {leadOwner.trim() || sdrOwner.trim()
+              ? `${ownerProblem} Automatic review won’t pass until it is.`
+              : "No Lead Owner yet. Automatic review needs who owns these leads in Salesforce."}
           </Alert>
         ))}
 
@@ -1618,13 +1630,14 @@ function Workspace({
         />
       )}
 
-      {editingSdr && (
-        <SdrOwnerDialog
-          initial={sdrOwner}
-          onCancel={() => setEditingSdr(false)}
-          onSave={async (email) => {
-            await saveSdrOwner(email);
-            setEditingSdr(false);
+      {editingOwners && (
+        <OwnersDialog
+          initialLead={leadOwner}
+          initialSdr={sdrOwner}
+          onCancel={() => setEditingOwners(false)}
+          onSave={async (lead, sdr) => {
+            await saveOwners(lead, sdr);
+            setEditingOwners(false);
           }}
         />
       )}
@@ -1974,7 +1987,7 @@ const REVIEW_STEPS: Omit<ReviewStep, "state">[] = [
   { key: "rows", label: "Every row has a name, a company, a valid email and confirmed opt-in" },
   { key: "duplicates", label: "No one is listed twice" },
   { key: "event", label: "The event date is set" },
-  { key: "sdr", label: "An SDR owner is set" },
+  { key: "owner", label: "A Lead Owner is set" },
   { key: "titles", label: "Job titles are in English" },
   { key: "campaign", label: "The campaign exists in Salesforce" },
   { key: "statuses", label: "The campaign has a member status for each lead type" },
@@ -2261,26 +2274,36 @@ function CampaignDialog({
   );
 }
 
-/** Set the SDR owner. Mounted only while open, so it starts from the saved value. Only a
- *  WSO2 address can be saved — anything else automatic review would refuse. */
-function SdrOwnerDialog({
-  initial,
+/** Set the Lead Owner (required) and SDR owner (optional). Mounted only while open, so it
+ *  starts from the saved values. Only WSO2 addresses can be saved — anything else
+ *  automatic review would refuse. */
+function OwnersDialog({
+  initialLead,
+  initialSdr,
   onCancel,
   onSave,
 }: {
-  initial: string;
+  initialLead: string;
+  initialSdr: string;
   onCancel: () => void;
-  onSave: (email: string) => Promise<void>;
+  onSave: (lead: string, sdr: string) => Promise<void>;
 }) {
-  const [email, setEmail] = useState(initial);
+  const [lead, setLead] = useState(initialLead);
+  const [sdr, setSdr] = useState(initialSdr);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const unchanged = normaliseSdr(email) === normaliseSdr(initial);
+  const unchanged =
+    normaliseOwner(lead) === normaliseOwner(initialLead) && normaliseOwner(sdr) === normaliseOwner(initialSdr);
   return (
     <Dialog open onClose={() => !busy && onCancel()} maxWidth="sm" fullWidth>
-      <DialogTitle sx={{ fontSize: 16, fontWeight: 800 }}>SDR owner</DialogTitle>
+      <DialogTitle sx={{ fontSize: 16, fontWeight: 800 }}>Owners</DialogTitle>
       <DialogContent>
-        <SdrOwnerField value={email} onChange={setEmail} disabled={busy} autoFocus />
+        <Typography sx={{ ...fieldLabel, mt: 0.5 }}>
+          Lead Owner<Required />
+        </Typography>
+        <LeadOwnerField value={lead} onChange={setLead} disabled={busy} autoFocus />
+        <Typography sx={{ ...fieldLabel, mt: 2 }}>SDR owner</Typography>
+        <SdrOwnerField value={sdr} onChange={setSdr} disabled={busy} />
         {error && (
           <Alert severity="error" sx={{ mt: 1.5, fontSize: 13 }}>
             {error}
@@ -2294,12 +2317,12 @@ function SdrOwnerDialog({
         <Button
           variant="contained"
           sx={primaryBtn}
-          disabled={busy || !!sdrOwnerProblem(email) || unchanged}
+          disabled={busy || !!leadOwnerProblem(lead) || !!sdrOwnerProblem(sdr) || unchanged}
           onClick={async () => {
             setBusy(true);
             setError(null);
             try {
-              await onSave(email);
+              await onSave(lead, sdr);
             } catch (e) {
               setError(describeError(e));
               setBusy(false);

@@ -104,6 +104,7 @@ async function openFile() {
   expect(screen.getByText(/4 columns, 2 required: First Name, Last Name, Email, Company\./)).toBeTruthy();
   fireEvent.change(screen.getByPlaceholderText(/Exito BFSI Summit/), { target: { value: "Apidays Paris" } });
   fireEvent.change(screen.getByLabelText("Event date"), { target: { value: "2026-10-22" } });
+  fireEvent.change(screen.getByLabelText("Lead Owner email"), { target: { value: "nadia.owner@wso2.com" } });
   chooseFile(view.container, "Apidays.xlsx");
   fireEvent.click(screen.getByRole("button", { name: "Next: map columns" }));
   await screen.findByRole("table", { name: "Column mapping" });
@@ -131,8 +132,31 @@ describe("Lead import", { timeout: 20000 }, () => {
       </MemoryRouter>,
     );
     expect(screen.getByRole("status").textContent).toBe(
-      "To go on, add the event name, the event date, the lead type and the raw lead file.",
+      "To go on, add the event name, the event date, the Lead Owner, the lead type and the raw lead file.",
     );
+  });
+
+  it("needs a WSO2 Lead Owner; the SDR owner is optional but must be WSO2 when given", () => {
+    const view = render(
+      <MemoryRouter>
+        <LeadImport />
+      </MemoryRouter>,
+    );
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "Lead type" }));
+    fireEvent.click(screen.getByRole("option", { name: "Booth" }));
+    fireEvent.change(screen.getByPlaceholderText(/Exito BFSI Summit/), { target: { value: "Apidays Paris" } });
+    fireEvent.change(screen.getByLabelText("Event date"), { target: { value: "2026-10-22" } });
+    chooseFile(view.container, "Apidays.xlsx");
+    const next = screen.getByRole("button", { name: "Next: map columns" }) as HTMLButtonElement;
+    expect(screen.getByRole("status").textContent).toBe("To go on, add the Lead Owner.");
+    fireEvent.change(screen.getByLabelText("Lead Owner email"), { target: { value: "nadia@gmail.com" } });
+    expect(screen.getByRole("status").textContent).toBe("To go on, add a WSO2 Lead Owner address.");
+    fireEvent.change(screen.getByLabelText("Lead Owner email"), { target: { value: "Nadia.Owner@wso2.com" } });
+    expect(next.disabled).toBe(false);
+    fireEvent.change(screen.getByLabelText("SDR owner email"), { target: { value: "sam@gmail.com" } });
+    expect(screen.getByRole("status").textContent).toBe("To go on, add a WSO2 SDR owner address, or none.");
+    fireEvent.change(screen.getByLabelText("SDR owner email"), { target: { value: "" } });
+    expect(next.disabled).toBe(false);
   });
 
   it("won't go on without the event date", () => {
@@ -144,6 +168,7 @@ describe("Lead import", { timeout: 20000 }, () => {
     fireEvent.mouseDown(screen.getByRole("combobox", { name: "Lead type" }));
     fireEvent.click(screen.getByRole("option", { name: "Booth" }));
     fireEvent.change(screen.getByPlaceholderText(/Exito BFSI Summit/), { target: { value: "Apidays Paris" } });
+    fireEvent.change(screen.getByLabelText("Lead Owner email"), { target: { value: "nadia.owner@wso2.com" } });
     chooseFile(view.container, "Apidays.xlsx");
     const next = screen.getByRole("button", { name: "Next: map columns" }) as HTMLButtonElement;
     expect(next.disabled).toBe(true);
@@ -271,7 +296,12 @@ describe("Lead import", { timeout: 20000 }, () => {
     fireEvent.click(screen.getByRole("button", { name: "Create submission" }));
     await screen.findByText("Workspace for sub-1", {}, { timeout: 5000 });
     expect(createSubmission).toHaveBeenCalledWith(
-      expect.objectContaining({ event_name: "Apidays Paris", event_date: "2026-10-22" }),
+      expect.objectContaining({
+        event_name: "Apidays Paris",
+        event_date: "2026-10-22",
+        lead_owner_email: "nadia.owner@wso2.com",
+        sdr_owner_email: null,
+      }),
     );
     expect(saveSubmission).toHaveBeenCalledWith({
       id: "sub-1",

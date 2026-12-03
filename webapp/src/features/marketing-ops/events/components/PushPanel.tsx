@@ -130,7 +130,7 @@ export default function PushPanel({
   const failedCount = r.summary.failed ?? r.failed.length;
   const ownerNote =
     r.summary.owner_found === false && (r.summary.leads_created ?? 0) > 0
-      ? " The SDR owner isn't a Salesforce user, so new leads kept Salesforce's default owner."
+      ? " The Lead Owner isn't a Salesforce user, so new leads kept Salesforce's default owner."
       : "";
 
   return (

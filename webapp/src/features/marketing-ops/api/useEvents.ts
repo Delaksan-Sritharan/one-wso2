@@ -296,7 +296,8 @@ export interface EventMeta {
   event_name: string;
   event_date: string | null;
   sf_campaign_url: string | null;
-  /** Left out, the server keeps the one it has. */
+  /** Each left out, the server keeps the one it has. */
+  lead_owner_email?: string | null;
   sdr_owner_email?: string | null;
 }
 

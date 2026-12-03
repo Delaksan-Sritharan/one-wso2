@@ -32,7 +32,7 @@ import { ArrowLeft } from "@wso2/oxygen-ui-icons-react";
 import { STATUS_LABEL, type Status } from "../eventsTypes";
 import { useCampaignCheck } from "../../api/useEvents";
 import { campaignLeadTypes, campaignUrlHint, type LeadTypeFit } from "../lib/campaignUrl";
-import { sdrOwnerHint } from "../lib/sdrOwner";
+import { leadOwnerHint, sdrOwnerHint, type OwnerHint } from "../lib/owners";
 import { eventDateProblem, localToday } from "../lib/eventDate";
 import { campaignIdFrom } from "../rules/validate";
 import { fieldHint, fieldInput, primaryBtn, quietBtn, STATUS_STYLE } from "./eventsStyles";
@@ -219,19 +219,40 @@ export function EventDateField({
   );
 }
 
-/** The SDR owner's email, with the rule shown as it is typed. */
-export function SdrOwnerField({
-  value,
-  onChange,
-  disabled,
-  autoFocus,
-}: {
+/** Marks a required field. */
+export function Required() {
+  return (
+    <Box component="span" aria-hidden sx={{ color: "warning.main", ml: 0.25 }}>
+      *
+    </Box>
+  );
+}
+
+type OwnerFieldProps = {
   value: string;
   onChange: (value: string) => void;
   disabled?: boolean;
   autoFocus?: boolean;
-}) {
-  const hint = sdrOwnerHint(value);
+};
+
+/** The Lead Owner's email, with the rule shown as it is typed. */
+export function LeadOwnerField(props: OwnerFieldProps) {
+  return <OwnerEmailField {...props} hint={leadOwnerHint(props.value)} label="Lead Owner email" />;
+}
+
+/** The SDR owner's email (optional), with the rule shown as it is typed. */
+export function SdrOwnerField(props: OwnerFieldProps) {
+  return <OwnerEmailField {...props} hint={sdrOwnerHint(props.value)} label="SDR owner email" />;
+}
+
+function OwnerEmailField({
+  value,
+  onChange,
+  disabled,
+  autoFocus,
+  hint,
+  label,
+}: OwnerFieldProps & { hint: OwnerHint; label: string }) {
   return (
     <>
       <TextField
@@ -245,7 +266,7 @@ export function SdrOwnerField({
         value={value}
         error={hint.tone === "error"}
         onChange={(e) => onChange(e.target.value)}
-        inputProps={{ "aria-label": "SDR owner email" }}
+        inputProps={{ "aria-label": label }}
       />
       <Typography
         sx={{
