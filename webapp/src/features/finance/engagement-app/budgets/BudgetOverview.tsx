@@ -37,9 +37,10 @@ const spentColor = partColor("spent");
 const upcomingColor = partColor("upcoming");
 const stateColor = (state: UsageState) => (state === "over" ? toneText("error") : state === "nearly" ? toneText("warning") : undefined);
 
-/** A bar for what is used. Normal splits spent from upcoming trips. From 80% it takes the warning colour, above 100% the error colour. Any use shows at least a sliver. */
+/** A bar for what is used. Normal splits spent from upcoming trips. From 80% it takes the warning colour, above 100% the error colour. Any use shows at least a sliver, also against a budget of 0. */
 function UsageBar({ state, spentUsd, upcomingUsd, budgetUsd, usedPercent }: { state: UsageState; spentUsd: number; upcomingUsd: number; budgetUsd: number; usedPercent: number }): JSX.Element {
-  const share = (n: number) => (budgetUsd > 0 && n > 0 ? Math.min(100, (n / budgetUsd) * 100) : 0);
+  // A budget of 0 has no proportion: any use shows as a sliver (minWidth), spent first.
+  const share = (n: number) => (n <= 0 ? 0 : budgetUsd > 0 ? Math.min(100, (n / budgetUsd) * 100) : 1);
   const spentShare = share(spentUsd);
   const upcomingShare = Math.min(share(upcomingUsd), 100 - spentShare);
   const seg = (pct: number, bg: (t: ModeTheme) => string) => (pct > 0 ? <Box aria-hidden sx={{ width: `${pct}%`, minWidth: 4, height: "100%", bgcolor: bg, flexShrink: 1 }} /> : null);

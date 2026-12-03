@@ -180,12 +180,12 @@ function Body({ p, still, creates, action, engagementId, allocationTypeId }: { p
         ) : creates && action === "add" ? (
           <>
             <Alert severity="warning">This allocation type has no budget line yet, so an allocation that needs travel cannot be added.</Alert>
-            {allocationTypeId ? <InformTravelTeam allocationTypeId={allocationTypeId} engagementId={engagementId} /> : null}
+            {allocationTypeId ? <InformTravelTeam key={allocationTypeId} allocationTypeId={allocationTypeId} engagementId={engagementId} /> : null}
           </>
         ) : (
           <>
             <Alert severity="warning">This allocation type has no budget line yet, so this allocation cannot be confirmed until one is set.</Alert>
-            {allocationTypeId ? <InformTravelTeam allocationTypeId={allocationTypeId} engagementId={engagementId} /> : null}
+            {allocationTypeId ? <InformTravelTeam key={allocationTypeId} allocationTypeId={allocationTypeId} engagementId={engagementId} /> : null}
           </>
         )}
         <Box>{help}</Box>

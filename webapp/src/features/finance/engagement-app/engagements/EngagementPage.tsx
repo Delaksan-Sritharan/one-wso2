@@ -257,7 +257,7 @@ export function DetailsTab({ e }: { e: Engagement }): JSX.Element {
                 <Typography component="span" variant="caption" color="text.secondary" sx={{ display: "block" }}>
                   Allocations that need travel cannot be added until a budget line is set.
                 </Typography>
-                {typeId ? <InformTravelTeam key={e.id} allocationTypeId={typeId} engagementId={e.id} /> : null}
+                {typeId ? <InformTravelTeam key={`${e.id}:${typeId}`} allocationTypeId={typeId} engagementId={e.id} /> : null}
               </>
             ),
           },

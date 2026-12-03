@@ -145,5 +145,7 @@ describe("SpecialApproversSettings", () => {
     state.error = true;
     draw();
     expect(screen.getByText(/the special approvers/i)).toBeInTheDocument();
+    // The query may still hold the list from before a save: nothing is added to it until a read succeeds.
+    expect(screen.getByRole("button", { name: "Add Special Approver" })).toBeDisabled();
   });
 });

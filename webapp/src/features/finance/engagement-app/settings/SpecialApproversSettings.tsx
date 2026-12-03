@@ -48,6 +48,7 @@ export default function SpecialApproversSettings(): JSX.Element {
   }, [hash]);
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
+  // After a save whose re-read failed the query still holds the old list, so nothing is built from it until a read succeeds.
   const emails = approvers.data ?? [];
   const full = emails.length >= MAX_APPROVERS;
   const columns: Column<string>[] = [
@@ -59,7 +60,7 @@ export default function SpecialApproversSettings(): JSX.Element {
         <Typography component="h2" sx={{ fontSize: 15, fontWeight: 600 }}>
           Special Approvers
         </Typography>
-        <Button variant="contained" size="small" startIcon={<PlusIcon size={14} />} disabled={!approvers.data || full || save.isPending} title={full ? `The list holds up to ${MAX_APPROVERS} people.` : save.isPending ? "Saving the list." : undefined} onClick={() => setAdding(true)}>
+        <Button variant="contained" size="small" startIcon={<PlusIcon size={14} />} disabled={!approvers.data || approvers.isError || full || save.isPending} title={full ? `The list holds up to ${MAX_APPROVERS} people.` : approvers.isError ? "The list could not be read again, so it may be out of date. Retry first." : save.isPending ? "Saving the list." : undefined} onClick={() => setAdding(true)}>
           Add Special Approver
         </Button>
       </Box>
