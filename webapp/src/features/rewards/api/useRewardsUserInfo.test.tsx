@@ -15,7 +15,7 @@
 // under the License.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { me } from "../testing/fixtures";
@@ -72,27 +72,39 @@ describe("useRewardsUserInfo", () => {
     expect(result.current.data).toEqual(me());
   });
 
-  it("asks nothing while the preview flag is off", () => {
+  // The query function asks only after `await getToken()`, so a check made straight after
+  // renderHook runs before any request could have been sent and proves nothing. Each case
+  // lets pending work settle first, and also asserts the query itself never left idle.
+  const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+
+  it("asks nothing while the preview flag is off", async () => {
     env.flag = false;
-    renderHook(() => useRewardsUserInfo(), { wrapper });
+    const { result } = renderHook(() => useRewardsUserInfo(), { wrapper });
+    await settle();
+    expect(result.current.fetchStatus).toBe("idle");
     expect(authedGet).not.toHaveBeenCalled();
   });
 
-  it("asks nothing while the backend isn't configured", () => {
+  it("asks nothing while the backend isn't configured", async () => {
     env.configured = false;
-    renderHook(() => useRewardsUserInfo(), { wrapper });
+    const { result } = renderHook(() => useRewardsUserInfo(), { wrapper });
+    await settle();
+    expect(result.current.fetchStatus).toBe("idle");
     expect(authedGet).not.toHaveBeenCalled();
   });
 
-  it("asks nothing before the signed-in subject is known", () => {
+  it("asks nothing before the signed-in subject is known", async () => {
     env.sub = { status: "loading" };
     renderHook(() => useRewardsUserInfo(), { wrapper });
+    await settle();
     expect(authedGet).not.toHaveBeenCalled();
   });
 
-  it("asks nothing when signed out", () => {
+  it("asks nothing when signed out", async () => {
     env.signedIn = false;
-    renderHook(() => useRewardsUserInfo(), { wrapper });
+    const { result } = renderHook(() => useRewardsUserInfo(), { wrapper });
+    await settle();
+    expect(result.current.fetchStatus).toBe("idle");
     expect(authedGet).not.toHaveBeenCalled();
   });
 });
@@ -116,5 +128,24 @@ describe("useRewardsBasis", () => {
     expect(result.current.ready).toBe(false);
     expect(result.current.sub).toBeUndefined();
     expect(result.current.key("me")).toEqual(["rewards", undefined, "me"]);
+  });
+
+  // Each condition alone must hold the backend back, with every other one satisfied.
+  it("is not ready while the preview flag is off", () => {
+    env.flag = false;
+    const { result } = renderHook(() => useRewardsBasis(), { wrapper });
+    expect(result.current.ready).toBe(false);
+  });
+
+  it("is not ready while the backend isn't configured", () => {
+    env.configured = false;
+    const { result } = renderHook(() => useRewardsBasis(), { wrapper });
+    expect(result.current.ready).toBe(false);
+  });
+
+  it("is not ready when signed out", () => {
+    env.signedIn = false;
+    const { result } = renderHook(() => useRewardsBasis(), { wrapper });
+    expect(result.current.ready).toBe(false);
   });
 });
