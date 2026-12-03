@@ -17,6 +17,7 @@
 import { useState, type ReactNode } from "react";
 import { Bar, CartesianGrid, ComposedChart, Legend, Line, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis } from "recharts";
 import {
+  Alert,
   Box,
   Button,
   Chip,
@@ -91,6 +92,22 @@ function StatCard({ label, value, sub }: { label: string; value: string; sub?: R
   );
 }
 
+/** A failed refresh over figures still on screen: they stay, with a way to try again. */
+function StaleNotice({ retrying, onRetry, children }: { retrying: boolean; onRetry: () => void; children: ReactNode }) {
+  return (
+    <Alert
+      severity="warning"
+      action={
+        <Button color="inherit" size="small" disabled={retrying} onClick={onRetry}>
+          Retry
+        </Button>
+      }
+    >
+      {children}
+    </Alert>
+  );
+}
+
 function ShareBar({ share, label }: { share: number; label: string }) {
   return <LinearProgress variant="determinate" value={Math.max(2, Math.round(share * 100))} aria-label={label} sx={{ height: 6, borderRadius: 3 }} />;
 }
@@ -124,6 +141,11 @@ function ActivityScreen() {
         <CircularProgress size={22} />
       ) : (
         <Stack spacing={2} sx={{ opacity: summary.isPlaceholderData ? 0.6 : 1 }}>
+          {summary.isError && (
+            <StaleNotice retrying={summary.isFetching} onRetry={() => void summary.refetch()}>
+              Couldn't refresh the activity, so these figures may be out of date. {isacErrorMessage(summary.error)}
+            </StaleNotice>
+          )}
           <Box sx={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 1.5 }}>
             <StatCard label="Active users" value={s.unique_users.toLocaleString()} sub={<Delta current={s.unique_users} previous={s.previous.unique_users} days={s.period_days} />} />
             <StatCard
@@ -328,7 +350,7 @@ function UserRow({ user, days }: { user: ActivityUser; days: number }) {
             <Box sx={{ p: 2, textAlign: "center" }}>
               <CircularProgress size={20} />
             </Box>
-          ) : logs.data.items.length === 0 ? (
+          ) : logs.data.items.length === 0 && !logs.isError ? (
             <Empty>No activity in this period.</Empty>
           ) : (
             <Table size="small" aria-label={`${name}'s activity`} sx={{ opacity: logs.isPlaceholderData ? 0.6 : 1 }}>
@@ -351,6 +373,13 @@ function UserRow({ user, days }: { user: ActivityUser; days: number }) {
                 ))}
               </TableBody>
             </Table>
+          )}
+          {logs.isError && logs.data && (
+            <Box sx={{ p: 1 }}>
+              <StaleNotice retrying={logs.isFetching} onRetry={() => void logs.refetch()}>
+                Couldn't refresh this person's activity, so this may be out of date. {isacErrorMessage(logs.error)}
+              </StaleNotice>
+            </Box>
           )}
           {logs.data && logs.data.pages > 1 && (
             <Box sx={{ display: "flex", gap: 2, justifyContent: "center", alignItems: "center", py: 1 }}>

@@ -128,9 +128,22 @@ export interface EnrichLoop {
   tally: { ok: number; failed: number; ineligible: number };
   info: string | null;
   error: string | null;
+  /** Stop couldn't cancel the batch in flight: no new batch starts, but this one may run on. */
+  cancelError: string | null;
+  /** What the current or last start enriched, so its result keeps its own label. */
+  entity: EnrichEntity | null;
 }
 
-const IDLE: EnrichLoop = { running: false, run: null, batches: 0, tally: { ok: 0, failed: 0, ineligible: 0 }, info: null, error: null };
+const IDLE: EnrichLoop = {
+  running: false,
+  run: null,
+  batches: 0,
+  tally: { ok: 0, failed: 0, ineligible: 0 },
+  info: null,
+  error: null,
+  cancelError: null,
+  entity: null,
+};
 
 /**
  * Enrichment backfill, batch by batch. Each batch spends credits, so nothing is retried:
@@ -150,7 +163,7 @@ export function useEnrichBackfill(onBusyElsewhere: () => void) {
 
   const start = async (opts: { entity: EnrichEntity; sources: string[]; count: number; untilDone: boolean }) => {
     stopped.current = false;
-    setState({ ...IDLE, running: true });
+    setState({ ...IDLE, running: true, entity: opts.entity });
     try {
       for (;;) {
         const r = required(
@@ -166,7 +179,11 @@ export function useEnrichBackfill(onBusyElsewhere: () => void) {
           return;
         }
         runId.current = r.run_id;
-        patch((s) => ({ batches: s.batches + 1, info: `Enriching ${r.selected.toLocaleString()} ${opts.entity}… you can leave this page.` }));
+        // Leaving ends the loop, so with more batches to come the page must stay open.
+        const leave = opts.untilDone ? "Keep this page open until it finishes." : "You can leave this page.";
+        patch((s) => ({ batches: s.batches + 1, info: `Enriching ${r.selected.toLocaleString()} ${opts.entity}… ${leave}` }));
+        // Stop pressed while this batch was being started: cancel it now that it has an id.
+        if (stopped.current) await cancel();
         const done = await watch<EnrichBackfillRun>(urls.enrichBackfillRun(r.run_id), (run) => patch({ run }));
         if (!done) return;
         patch((s) => ({
@@ -191,19 +208,26 @@ export function useEnrichBackfill(onBusyElsewhere: () => void) {
     }
   };
 
+  async function cancel() {
+    const id = runId.current;
+    if (!id) return;
+    try {
+      await authedPost<unknown>(urls.enrichBackfillCancel(id), await getAccessToken(), {});
+      patch({ cancelError: null });
+    } catch (e) {
+      console.error("Couldn't cancel enrichment backfill run", id, e);
+      patch({ cancelError: isacErrorMessage(e) });
+    }
+  }
+
+  // No further batch starts once stopped, even if the cancel fails; Stop can be pressed again to retry it.
   const stop = async () => {
     stopped.current = true;
     patch({ info: "Stopping after the current record…" });
-    if (runId.current) {
-      try {
-        await authedPost<unknown>(urls.enrichBackfillCancel(runId.current), await getAccessToken(), {});
-      } catch {
-        // Not starting another batch is the guarantee; the cancel only shortens this one.
-      }
-    }
+    await cancel();
   };
 
-  return { ...state, start, stop, dismiss: () => patch({ info: null, error: null }) };
+  return { ...state, start, stop, dismiss: () => patch({ info: null, error: null, cancelError: null }) };
 }
 
 // ---- Salesforce sync backfill ------------------------------------------------------

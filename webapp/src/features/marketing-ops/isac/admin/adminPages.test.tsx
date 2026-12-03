@@ -31,6 +31,9 @@ const m = vi.hoisted(() => ({
   syncStart: vi.fn(),
   userActivity: vi.fn(),
   stageRun: null as unknown as ReturnType<typeof mutation>,
+  loop: {} as Record<string, unknown>,
+  report: vi.fn(),
+  summaryError: false,
   stageStatus: { enabled: true, dry_run: false, email_configured: true, sender: "isac@wso2.com", allowlist: [], counts: { sent: 3 } },
 }));
 
@@ -51,16 +54,19 @@ vi.mock("./useIsacAdmin", () => ({
     tally: { ok: 0, failed: 0, ineligible: 0 },
     info: null,
     error: null,
+    cancelError: null,
+    entity: null,
     start: m.enrichStart,
     stop: vi.fn(),
     dismiss: vi.fn(),
+    ...m.loop,
   }),
   useWatchRun: () => ({ watch: vi.fn(async () => ({ run_id: "p1", status: "done", counts: { would_send: 42, scanned: 90 }, skipped_reasons: { already_synced: 48 } })) }),
   useLeadSyncApi: () => ({
     start: m.syncStart,
     runUrl: (id: string) => `/crm-sync/${id}`,
     cancel: vi.fn(),
-    report: vi.fn(async () => null),
+    report: m.report,
     download: vi.fn(),
     refreshLists: vi.fn(),
   }),
@@ -70,8 +76,8 @@ vi.mock("./useIsacAdmin", () => ({
   useStageAlertsStatus: () => query(m.stageStatus),
   useSendStageAlertTest: () => mutation(),
   useRunStageAlerts: () => m.stageRun,
-  useActivitySummary: () =>
-    query({
+  useActivitySummary: () => ({
+    ...query({
       period_days: 30,
       total_requests: 1200,
       unique_users: 12,
@@ -86,6 +92,9 @@ vi.mock("./useIsacAdmin", () => ({
         { user_sub: "u1", user_email: "kim@wso2.com", user_name: "Kim Lee", request_count: 700, last_active: null, active_seconds: 5400, top_feature: "nl-query", first_seen: null },
       ],
     }),
+    isError: m.summaryError,
+    error: m.summaryError ? new Error("ISAC is down") : null,
+  }),
   useUserActivity: (...args: unknown[]) => {
     m.userActivity(...args);
     return query({ items: [{ id: 1, route_tag: "companies", action: "view", created_at: null }], total: 1, page: 1, pages: 1 });
@@ -100,6 +109,9 @@ beforeEach(() => {
   m.syncStart = vi.fn(async () => "p1");
   m.userActivity = vi.fn();
   m.stageRun = mutation();
+  m.loop = {};
+  m.report = vi.fn(async () => ({ run: { run_id: "b1", status: "done", started_at: null, cursor: 5, dry_run: false, counts: {}, skipped_reasons: {} }, sent: 3, submit_failed: 0, salesforce: { synced: 3, failed: 0, pending: 0 }, top_errors: [], failed_total: 0 }));
+  m.summaryError = false;
   m.stageStatus = { ...m.stageStatus, dry_run: false };
 });
 
@@ -144,6 +156,41 @@ describe("ISAC Data Management", () => {
     expect(m.syncStart).toHaveBeenLastCalledWith({ limit: 500, start_after_id: 1200 });
   });
 
+  it("keeps a finished enrichment labelled with what it enriched", async () => {
+    m.loop = { batches: 1, entity: "leads", tally: { ok: 40, failed: 0, ineligible: 0 }, run: { status: "done" } };
+    open(<IsacDataManagementPage />);
+    await userEvent.click(screen.getByLabelText("Type"));
+    await userEvent.click(screen.getByRole("option", { name: "Accounts" }));
+    expect(screen.getByText("Enriched 40 leads in 1 batch.")).toBeInTheDocument();
+  });
+
+  it("keeps a preview's date with its counts", async () => {
+    open(<IsacDataManagementPage />);
+    const card = screen.getByRole("region", { name: "Sync enriched leads to Salesforce" });
+    const date = within(card).getByLabelText("Created from (optional)");
+    await userEvent.type(date, "2026-01-01");
+    await userEvent.click(within(card).getByRole("button", { name: "Preview (dry run)" }));
+    expect(await within(card).findByText(/Preview \(created from 2026-01-01\)/)).toBeInTheDocument();
+    await userEvent.clear(date);
+    await userEvent.type(date, "2026-12-01");
+    expect(within(card).getByText(/Preview \(created from 2026-01-01\)/)).toBeInTheDocument();
+  });
+
+  it("says when a sent batch's report can't be read, keeping the outcome, and retries it", async () => {
+    m.syncStart = vi.fn(async () => "b1");
+    const ok = m.report.getMockImplementation()!;
+    m.report = vi.fn().mockRejectedValueOnce(new Error("Report service down")).mockImplementation(ok);
+    open(<IsacDataManagementPage />);
+    const card = screen.getByRole("region", { name: "Sync enriched leads to Salesforce" });
+    await userEvent.click(within(card).getByRole("button", { name: "Send next 500" }));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Send to Salesforce" }));
+    expect(await within(card).findByText(/Couldn't load the report for batch b1\. Report service down/)).toBeInTheDocument();
+    expect(within(card).getByText(/Nothing left to send in this range/)).toBeInTheDocument();
+    await userEvent.click(await within(card).findByRole("button", { name: "Retry" }));
+    expect(await within(card).findByText(/^Batch b1 ·/)).toBeInTheDocument();
+    expect(within(card).queryByText(/Couldn't load the report/)).not.toBeInTheDocument();
+  });
+
   it("asks before emailing followers, and says when dry run means nobody is", async () => {
     m.stageStatus = { ...m.stageStatus, dry_run: true };
     open(<IsacDataManagementPage />);
@@ -172,6 +219,14 @@ describe("ISAC Activity Log", () => {
     await userEvent.click(screen.getByRole("button", { name: /Kim Lee/ }));
     expect(m.userActivity).toHaveBeenLastCalledWith("u1", expect.any(String), 1, true);
     expect(await screen.findByRole("table", { name: "Kim Lee's activity" })).toHaveTextContent("Companies");
+  });
+
+  it("keeps the figures, with a warning and Retry, when a refresh fails", () => {
+    m.summaryError = true;
+    open(<IsacActivityLogPage />);
+    expect(screen.getByText(/Couldn't refresh the activity, so these figures may be out of date\. ISAC is down/)).toBeInTheDocument();
+    expect(screen.getByText("1,200")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
   });
 
   it("filters people by name or email", async () => {

@@ -131,6 +131,19 @@ export default function EnrichBackfillCard() {
           {loop.info}
         </Alert>
       )}
+      {loop.cancelError && (
+        <Alert
+          severity="warning"
+          sx={{ mt: 2 }}
+          action={
+            <Button color="inherit" size="small" onClick={() => void loop.stop()}>
+              Retry
+            </Button>
+          }
+        >
+          Couldn't cancel the batch in progress, so it may keep running and spending credits. No further batch will start. {loop.cancelError}
+        </Alert>
+      )}
       {loop.error && (
         <Alert severity="error" sx={{ mt: 2 }} onClose={loop.dismiss}>
           The enrichment stopped. {loop.error}
@@ -140,7 +153,7 @@ export default function EnrichBackfillCard() {
         <Alert severity={run?.status === "failed" ? "error" : "success"} sx={{ mt: 2 }}>
           {run?.status === "failed"
             ? `Enrichment failed. ${run.error ?? ""}`
-            : `Enriched ${loop.tally.ok.toLocaleString()} ${entity} in ${loop.batches} batch${loop.batches === 1 ? "" : "es"}${loop.tally.ineligible ? `, ${loop.tally.ineligible} not eligible (skipped from now on)` : ""}${loop.tally.failed ? `, ${loop.tally.failed} failed` : ""}.`}
+            : `Enriched ${loop.tally.ok.toLocaleString()} ${loop.entity ?? entity} in ${loop.batches} batch${loop.batches === 1 ? "" : "es"}${loop.tally.ineligible ? `, ${loop.tally.ineligible} not eligible (skipped from now on)` : ""}${loop.tally.failed ? `, ${loop.tally.failed} failed` : ""}.`}
         </Alert>
       )}
 

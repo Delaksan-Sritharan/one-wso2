@@ -75,8 +75,11 @@ export default function LeadSyncCard() {
   const [continueOn, setContinueOn] = useState(true);
   const [busy, setBusy] = useState<"preview" | "send" | "refresh" | null>(null);
   const [activeRun, setActiveRun] = useState<string | null>(null);
-  const [preview, setPreview] = useState<LeadSyncRun | null>(null);
+  // The date a preview ran with stays with its counts, whatever the field says now.
+  const [preview, setPreview] = useState<{ run: LeadSyncRun; createdFrom: string } | null>(null);
   const [report, setReport] = useState<LeadSyncReport | null>(null);
+  // A batch whose report couldn't be read, kept apart from the batch's own outcome.
+  const [reportError, setReportError] = useState<{ runId: string; message: string } | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
@@ -93,10 +96,11 @@ export default function LeadSyncCard() {
     setInfo(null);
     setPreview(null);
     setBusy("preview");
+    const from = createdFrom;
     try {
       const runId = await api.start(body({ dry_run: true, limit: PREVIEW_LIMIT }));
       const done = await watch<LeadSyncRun>(api.runUrl(runId));
-      if (done) setPreview(done);
+      if (done) setPreview({ run: done, createdFrom: from });
     } catch (e) {
       setError(e instanceof HttpError && e.status === 409 ? startError(e) : `The preview failed. ${isacErrorMessage(e)}`);
     } finally {
@@ -125,7 +129,7 @@ export default function LeadSyncCard() {
       else if (done.status === "cancelled") setInfo("Batch stopped. Leads already handed over stay queued; the next batch continues from here.");
       else if (!done.counts?.queued && !done.counts?.failed) setInfo("Nothing left to send in this range. Untick “Continue after the last batch” for a retry pass.");
       else setInfo("Batch handed to CRM Upload. Salesforce results arrive gradually, about 100 leads every 5 minutes; use Refresh results.");
-      setReport(await api.report(runId).catch(() => null));
+      await loadReport(runId);
     } catch (e) {
       setError(`The batch is running, but its progress couldn't be read. ${isacErrorMessage(e)}`);
     } finally {
@@ -170,12 +174,13 @@ export default function LeadSyncCard() {
     }
   };
 
-  const viewRun = async (runId: string) => {
-    setError(null);
+  const loadReport = async (runId: string) => {
+    setReportError(null);
     try {
       setReport(await api.report(runId));
     } catch (e) {
-      setError(`Couldn't load that batch's report. ${isacErrorMessage(e)}`);
+      setReport(null);
+      setReportError({ runId, message: isacErrorMessage(e) });
     }
   };
 
@@ -261,9 +266,23 @@ export default function LeadSyncCard() {
         </Alert>
       )}
       {preview && (
-        <Alert severity={preview.status === "done" ? "success" : "warning"} sx={{ mt: 2 }} onClose={() => setPreview(null)}>
-          Preview{createdFrom ? ` (created from ${createdFrom})` : ""}: {(preview.counts?.would_send ?? 0).toLocaleString()} lead(s) would be sent,{" "}
-          {(preview.counts?.scanned ?? 0).toLocaleString()} checked, skipped: {skippedText(preview.skipped_reasons)}. Nothing was sent.
+        <Alert severity={preview.run.status === "done" ? "success" : "warning"} sx={{ mt: 2 }} onClose={() => setPreview(null)}>
+          Preview{preview.createdFrom ? ` (created from ${preview.createdFrom})` : ""}: {(preview.run.counts?.would_send ?? 0).toLocaleString()} lead(s) would be
+          sent, {(preview.run.counts?.scanned ?? 0).toLocaleString()} checked, skipped: {skippedText(preview.run.skipped_reasons)}. Nothing was sent.
+        </Alert>
+      )}
+      {reportError && (
+        <Alert
+          severity="warning"
+          sx={{ mt: 2 }}
+          onClose={() => setReportError(null)}
+          action={
+            <Button color="inherit" size="small" onClick={() => void loadReport(reportError.runId)}>
+              Retry
+            </Button>
+          }
+        >
+          Couldn't load the report for batch {reportError.runId.slice(0, 8)}. {reportError.message}
         </Alert>
       )}
 
@@ -350,7 +369,7 @@ export default function LeadSyncCard() {
                     <TableCell align="right">{(r.counts.queued ?? 0).toLocaleString()}</TableCell>
                     <TableCell align="right">{r.cursor ?? "—"}</TableCell>
                     <TableCell align="right">
-                      <Link component="button" variant="body2" onClick={() => void viewRun(r.run_id)}>
+                      <Link component="button" variant="body2" onClick={() => void loadReport(r.run_id)}>
                         Report
                       </Link>
                     </TableCell>

@@ -58,6 +58,7 @@ describe("the enrichment backfill", () => {
     m.post.mockResolvedValue({ status: "started", run_id: "r1", selected: 50 });
     m.get.mockResolvedValue({ status: "done", ok: 48, failed: 1, ineligible: 1, done: 50, total: 50 });
     const result = await run(false);
+    expect(result.current.info).toContain("You can leave this page.");
     expect(m.post).toHaveBeenCalledTimes(1);
     expect(m.post).toHaveBeenCalledWith(expect.stringContaining("/enrichment-backfill/run"), "token", { entity: "leads", sources: ["apollo"], count: 50 });
     expect(result.current).toMatchObject({ running: false, batches: 1, tally: { ok: 48, failed: 1, ineligible: 1 }, error: null });
@@ -96,6 +97,63 @@ describe("the enrichment backfill", () => {
     const result = await run(true);
     expect(m.post).toHaveBeenCalledTimes(1);
     expect(result.current.error).toContain("Database unavailable");
+  });
+
+  it("cancels a batch Stop caught while it was still being started", async () => {
+    let accept: (v: unknown) => void = () => undefined;
+    m.post.mockImplementation((url: string) => (isStart(url) ? new Promise((r) => (accept = r)) : Promise.resolve({})));
+    m.get.mockResolvedValue({ status: "cancelled", ok: 2 });
+    const { result } = renderHook(() => useEnrichBackfill(vi.fn()), { wrapper });
+    let started: Promise<void> = Promise.resolve();
+    act(() => {
+      started = result.current.start({ ...OPTS, untilDone: true });
+    });
+    await act(async () => {
+      await result.current.stop();
+    });
+    expect(m.post).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      accept({ status: "started", run_id: "r9", selected: 50 });
+      await started;
+    });
+    expect(m.post).toHaveBeenCalledWith(expect.stringContaining("/enrichment-backfill/r9/cancel"), "token", {});
+    expect(m.post.mock.calls.filter(([url]) => isStart(url))).toHaveLength(1);
+  });
+
+  it("says when the cancel failed, starts no more, and lets Stop retry it", async () => {
+    let finish: (v: unknown) => void = () => undefined;
+    let cancels = 0;
+    m.post.mockImplementation(async (url: string) => {
+      if (isStart(url)) return { status: "started", run_id: "r1", selected: 50 };
+      cancels += 1;
+      if (cancels === 1) throw new HttpError(url, 502, JSON.stringify({ detail: "Gateway timeout" }));
+      return {};
+    });
+    m.get.mockImplementation(() => new Promise((r) => (finish = r)));
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { result } = renderHook(() => useEnrichBackfill(vi.fn()), { wrapper });
+    let started: Promise<void> = Promise.resolve();
+    act(() => {
+      started = result.current.start({ ...OPTS, untilDone: true });
+    });
+    await vi.waitFor(() => expect(m.get).toHaveBeenCalled());
+    expect(result.current.info).toContain("Keep this page open");
+    await act(async () => {
+      await result.current.stop();
+    });
+    expect(result.current.cancelError).toContain("Gateway timeout");
+    expect(errors).toHaveBeenCalled();
+    await act(async () => {
+      await result.current.stop();
+    });
+    expect(result.current.cancelError).toBeNull();
+    await act(async () => {
+      finish({ status: "done", ok: 50 });
+      await started;
+    });
+    expect(m.post.mock.calls.filter(([url]) => isStart(url))).toHaveLength(1);
+    expect(result.current.entity).toBe("leads");
+    errors.mockRestore();
   });
 
   it("cancels the batch in flight when stopped, and starts no more", async () => {
