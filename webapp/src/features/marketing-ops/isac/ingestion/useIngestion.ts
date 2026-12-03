@@ -28,7 +28,7 @@ import type {
   SyncCycle,
   SyncSchedule,
 } from "./ingestionTypes";
-import { g2LastSync, looksDead } from "./syncFormat";
+import { g2LastSync, looksDead, syncType } from "./syncFormat";
 
 export type CycleKind = "full" | "lead";
 
@@ -100,6 +100,19 @@ export function useActiveRuns() {
   });
 }
 
+// A run we just started is the live one for its type, whatever an older
+// /sync/active-runs answer still says; later refreshes still find external runs.
+function useRecordStartedRun() {
+  const qc = useQueryClient();
+  return useCallback(
+    (type: string, runId: string) => {
+      void qc.cancelQueries({ queryKey: KEY.active });
+      qc.setQueryData<Record<string, string>>(KEY.active, (prev) => ({ ...prev, [type]: runId }));
+    },
+    [qc],
+  );
+}
+
 // "interrupted" is not the end: ISAC relaunches it on the same run id within a minute.
 export function useSourceRun<T extends { status: string } = SourceRun>(source: string, runId: string | null) {
   const { getAccessToken, ready } = useBase();
@@ -123,21 +136,25 @@ export function useSourceRun<T extends { status: string } = SourceRun>(source: s
 // Pulls from an external API, so never retried.
 export function useStartSourceSync() {
   const { getAccessToken } = useBase();
+  const recordStarted = useRecordStartedRun();
   return useMutation({
     mutationFn: async ({ source, full = false }: { source: string; full?: boolean }) => {
       const url = full ? urls.sourceFullSync(source) : urls.sourceSync(source);
       const body = source === "g2" ? { full_sync: false } : {};
       return required(await authedPost<{ run_id: string }>(url, await getAccessToken(), body), "run id").run_id;
     },
+    onSuccess: (runId, { source }) => recordStarted(syncType(source), runId),
   });
 }
 
 /** Re-link companies. `domainDryRun` only reports the domain claims; making them is admin-only. */
 export function useStartRelink() {
   const { getAccessToken } = useBase();
+  const recordStarted = useRecordStartedRun();
   return useMutation({
     mutationFn: async (domainDryRun: boolean) =>
       required(await authedPost<{ run_id: string }>(urls.relink(domainDryRun), await getAccessToken(), {}), "run id").run_id,
+    onSuccess: (runId) => recordStarted("company_relinker", runId),
   });
 }
 
