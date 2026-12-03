@@ -17,6 +17,7 @@
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { authedGet } from "@api/http";
 import { rewardsServiceUrls } from "@config/apiConfig";
+import { foldIdentityError } from "@hooks/useAsgardeoSub";
 import { rewardsRetry } from "../util/rewardsError";
 import { useRewardsBasis } from "./rewardsBasis";
 import type { RewardsCatalog } from "./rewardsTypes";
@@ -24,14 +25,19 @@ import type { RewardsCatalog } from "./rewardsTypes";
 /** The catalog changes only by seed, and the backend lets the browser keep it five minutes. */
 const CATALOG_STALE_MS = 5 * 60_000;
 
-/** The launch date, the claim window and every activity (GET /catalog). It needs no HR check, so HR can be down. */
+/**
+ * The launch date, the claim window and every activity (GET /catalog). It needs no HR check, so HR can be down.
+ * A failed identity lookup shows as this query's error, and its refetch retries the lookup, so a page waiting on
+ * the catalog never sits on a disabled query.
+ */
 export function useCatalog(): UseQueryResult<RewardsCatalog, Error> {
-  const { getToken, ready, key } = useRewardsBasis();
-  return useQuery<RewardsCatalog, Error>({
+  const { getToken, ready, key, subState, retryIdentity } = useRewardsBasis();
+  const query = useQuery<RewardsCatalog, Error>({
     queryKey: key("catalog"),
     queryFn: async () => authedGet<RewardsCatalog>(rewardsServiceUrls.catalog, await getToken()),
     enabled: ready,
     staleTime: CATALOG_STALE_MS,
     retry: rewardsRetry,
   });
+  return foldIdentityError(query, subState, retryIdentity);
 }

@@ -38,6 +38,10 @@ const isAutomatic = (category: RewardsCatalogCategory): boolean =>
   category.subcategories.some((s) => s.activities.length > 0) &&
   category.subcategories.every((s) => s.activities.every((a) => a.automatic));
 
+/** ", and within the last N days" for a claim window, and nothing when the catalog sets none (0). */
+const windowClause = (days: number): string =>
+  days > 0 ? `, and within the last ${days} ${days === 1 ? "day" : "days"}` : "";
+
 /**
  * `/rewards/activities`: what earns coins, by category and sub-category. The selection lives in the address
  * (`?category=learning&sub=hackathons`), so a link to "Learning › Hackathons" works.
@@ -176,7 +180,7 @@ function Shelf({ catalog }: { catalog: RewardsCatalog }): JSX.Element {
         <InfoIcon size={18} aria-hidden="true" style={{ flexShrink: 0, marginTop: 2 }} />
         <Typography variant="body2">
           You can claim activities completed on or after <strong>{formatDate(catalog.launchDate)}</strong>, when
-          Rewards launched. You need a WSO2 wallet to claim.
+          Rewards launched{windowClause(catalog.claimWindowDays)}. You need a WSO2 wallet to claim.
         </Typography>
       </Box>
     </>
