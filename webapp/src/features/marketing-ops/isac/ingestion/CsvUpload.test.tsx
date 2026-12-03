@@ -60,6 +60,21 @@ describe("CsvUpload", () => {
     );
   });
 
+  it("keeps the source locked until the import it started finishes", async () => {
+    m.imports[5] = { id: 5, status: "processing", rows_imported: 300, error_msg: null, file_name: "leads.csv" };
+    const { rerender } = render(<CsvUpload />);
+    choose(csv());
+    await userEvent.click(screen.getByRole("button", { name: "Upload CSV" }));
+    expect(screen.getByLabelText("Data source")).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByText("Wait for the current import to finish.")).toBeInTheDocument();
+    expect(screen.getByText("Processing… 300 rows so far")).toBeInTheDocument();
+
+    m.imports[5] = { id: 5, status: "done", rows_imported: 900, error_msg: null, file_name: "leads.csv" };
+    rerender(<CsvUpload />);
+    expect(screen.getByLabelText("Data source")).not.toHaveAttribute("aria-disabled");
+    expect(screen.getByText(/rows imported/)).toHaveTextContent("900 rows imported");
+  });
+
   it("reports a partial import with its row errors", async () => {
     m.imports[5] = { id: 5, status: "partial", rows_imported: 1200, error_msg: "Row 7: bad date", file_name: "leads.csv" };
     render(<CsvUpload />);

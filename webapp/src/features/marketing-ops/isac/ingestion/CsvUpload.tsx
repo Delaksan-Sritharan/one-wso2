@@ -36,16 +36,42 @@ import { useDataImport, useUploadCsv } from "./useIngestion";
 // ISAC refuses anything larger.
 const MAX_BYTES = 50 * 1024 * 1024;
 
+// Held above the keyed panel, so changing the source can't drop an import in flight.
+function useCsvImport() {
+  const [importId, setImportId] = useState<number | null>(null);
+  const upload = useUploadCsv();
+  const imp = useDataImport(importId);
+  const status = imp.data?.status;
+  const processing = importId !== null && (imp.isPending || (status !== undefined && !["done", "partial", "failed"].includes(status)));
+  const clear = () => {
+    upload.reset();
+    setImportId(null);
+  };
+  return { upload, imp, setImportId, processing, busy: upload.isPending || processing, clear };
+}
+
+type CsvImport = ReturnType<typeof useCsvImport>;
+
 export default function CsvUpload() {
   const [key, setKey] = useState(CSV_SOURCES[0].key);
   const [product, setProduct] = useState(G2_PRODUCTS[0]);
+  const job = useCsvImport();
   const source = CSV_SOURCES.find((s) => s.key === key)!;
   const isG2 = key === "g2-intent";
+  const lockedHint = job.busy ? "Wait for the current import to finish." : undefined;
 
   return (
     <Stack spacing={2}>
       <Stack direction="row" spacing={1.5} useFlexGap sx={{ flexWrap: "wrap" }}>
-        <TextField select size="small" label="Data source" value={key} onChange={(e) => setKey(e.target.value)} sx={{ minWidth: 240 }}>
+        <TextField select size="small" label="Data source" value={key}
+          disabled={job.busy}
+          helperText={lockedHint}
+          onChange={(e) => {
+            job.clear();
+            setKey(e.target.value);
+          }}
+          sx={{ minWidth: 240 }}
+        >
           {CSV_SOURCES.map((s) => (
             <MenuItem key={s.key} value={s.key}>
               {s.label}
@@ -53,7 +79,14 @@ export default function CsvUpload() {
           ))}
         </TextField>
         {isG2 && (
-          <TextField select size="small" label="G2 product" value={product} onChange={(e) => setProduct(e.target.value)} sx={{ minWidth: 220 }}>
+          <TextField select size="small" label="G2 product" value={product}
+            disabled={job.busy}
+            onChange={(e) => {
+              job.clear();
+              setProduct(e.target.value);
+            }}
+            sx={{ minWidth: 220 }}
+          >
             {G2_PRODUCTS.map((p) => (
               <MenuItem key={p} value={p}>
                 {p.replace("WSO2 ", "")}
@@ -63,29 +96,23 @@ export default function CsvUpload() {
         )}
       </Stack>
       {/* A new source starts with a clean panel. */}
-      <UploadPanel key={isG2 ? `${key}:${product}` : key} source={source} product={isG2 ? product : undefined} />
+      <UploadPanel key={isG2 ? `${key}:${product}` : key} source={source} product={isG2 ? product : undefined} job={job} />
     </Stack>
   );
 }
 
-function UploadPanel({ source, product }: { source: CsvSource; product?: string }) {
+function UploadPanel({ source, product, job }: { source: CsvSource; product?: string; job: CsvImport }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
-  const [importId, setImportId] = useState<number | null>(null);
   const [showErrors, setShowErrors] = useState(false);
-  const upload = useUploadCsv();
-  const imp = useDataImport(importId);
-
+  const { upload, imp, processing, busy } = job;
   const status = imp.data?.status;
-  const processing = importId !== null && (imp.isPending || (status !== undefined && !["done", "partial", "failed"].includes(status)));
-  const busy = upload.isPending || processing;
 
   const pick = (f: File | null | undefined) => {
     if (!f) return;
-    upload.reset();
-    setImportId(null);
+    job.clear();
     setShowErrors(false);
     if (!f.name.toLowerCase().endsWith(".csv")) {
       setFile(null);
@@ -107,7 +134,7 @@ function UploadPanel({ source, product }: { source: CsvSource; product?: string 
 
   const send = () => {
     if (!file) return;
-    upload.mutate({ endpoint: source.endpoint, file, product }, { onSuccess: setImportId });
+    upload.mutate({ endpoint: source.endpoint, file, product }, { onSuccess: job.setImportId });
   };
 
   return (
