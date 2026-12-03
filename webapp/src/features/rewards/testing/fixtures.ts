@@ -18,6 +18,7 @@
 // test overrides only where it matters. The names, dates and amounts are made up.
 
 import type {
+  RewardsApprover,
   RewardsCatalog,
   RewardsCatalogActivity,
   RewardsCatalogCategory,
@@ -132,6 +133,193 @@ export function catalog(overrides: Partial<RewardsCatalog> = {}): RewardsCatalog
       name: "Tenure",
       caption: "Added for you",
       subcategories: [{ id: "anniversaries", name: "Anniversaries", activities: [automaticActivity()] }],
+    },
+  ];
+  return { launchDate: "2026-12-01", claimWindowDays: 90, categories, ...overrides };
+}
+
+/** One activity of the seeded catalog: no yearly limit and a claimable one unless a test says otherwise. */
+function seeded(
+  id: string,
+  name: string,
+  coins: number,
+  approver: RewardsApprover,
+  overrides: Partial<RewardsCatalogActivity> = {},
+): RewardsCatalogActivity {
+  return activity({
+    id,
+    name,
+    coins,
+    approver,
+    maxPerYear: null,
+    takesOrganizer: approver === "ORGANIZER" || approver === "ORGANIZER_OR_PEOPLE_OPS",
+    automatic: approver === "AUTOMATIC",
+    ...overrides,
+  });
+}
+
+/**
+ * The whole catalog as the backend seeds it (design-spec section 4): six categories, fifteen sub-categories and
+ * sixteen activities, with the seed's ids, captions and limits. Tenure is added automatically and cannot be claimed.
+ */
+export function fullCatalog(overrides: Partial<RewardsCatalog> = {}): RewardsCatalog {
+  const categories: RewardsCatalogCategory[] = [
+    {
+      id: "house",
+      name: "House",
+      caption: "Roles and wins",
+      subcategories: [
+        {
+          id: "house-roles",
+          name: "Roles",
+          activities: [
+            seeded("house-role", "House Captain or Committee role (for the year)", 5, "HOUSE_OR_PEOPLE_OPS", {
+              maxPerYear: 1,
+            }),
+          ],
+        },
+        {
+          id: "house-wins",
+          name: "Wins",
+          activities: [
+            seeded("house-win", "Member of the winning House in a global House activity", 3, "HOUSE_OR_PEOPLE_OPS"),
+          ],
+        },
+      ],
+    },
+    {
+      id: "learning",
+      name: "Learning",
+      caption: "Certifications, hackathons",
+      subcategories: [
+        {
+          id: "certifications",
+          name: "Certifications",
+          activities: [seeded("external-certification", "External certification passed (job-related)", 10, "LEAD")],
+        },
+        {
+          id: "hackathons",
+          name: "Hackathons",
+          activities: [
+            seeded("hackathon-take-part", "Take part in a hackathon", 8, "PEOPLE_OPS", {
+              eventGroup: "hackathon",
+              hint: 'Won it? Claim "Win a hackathon" instead. One claim per hackathon.',
+            }),
+            seeded("hackathon-win", "Win a hackathon", 10, "PEOPLE_OPS", { eventGroup: "hackathon" }),
+          ],
+        },
+      ],
+    },
+    {
+      id: "sustainability",
+      name: "Sustainability",
+      caption: "Volunteering, mentoring, CSR",
+      subcategories: [
+        {
+          id: "volunteering",
+          name: "Volunteering",
+          activities: [
+            seeded(
+              "volunteer",
+              "Take part in a CSR, community, environmental or blood donation activity",
+              5,
+              "ORGANIZER",
+            ),
+          ],
+        },
+        {
+          id: "mentoring",
+          name: "Mentoring",
+          activities: [seeded("mentor", "Mentor students or a community group", 8, "HOUSE_OR_PEOPLE_OPS")],
+        },
+        {
+          id: "green-office",
+          name: "Green office",
+          activities: [
+            seeded("green-office-lead", "Lead a green office or sustainability initiative", 10, "PEOPLE_OPS"),
+          ],
+        },
+        {
+          id: "csr-leadership",
+          name: "CSR leadership",
+          activities: [seeded("csr-lead", "Organize or lead a CSR activity", 15, "ORGANIZER_OR_PEOPLE_OPS")],
+        },
+      ],
+    },
+    {
+      id: "culture",
+      name: "Culture",
+      caption: "Onboarding, safety",
+      subcategories: [
+        {
+          id: "onboarding",
+          name: "Onboarding",
+          activities: [
+            seeded("onboarding-buddy", "Onboarding buddy for a new joiner (up to twice a year)", 5, "PEOPLE_OPS", {
+              maxPerYear: 2,
+            }),
+          ],
+        },
+        {
+          id: "safety",
+          name: "Safety",
+          activities: [seeded("fire-marshal", "Fire Marshal (for the year)", 5, "PEOPLE_OPS", { maxPerYear: 1 })],
+        },
+      ],
+    },
+    {
+      id: "tenure",
+      name: "Tenure",
+      caption: "Added automatically",
+      subcategories: [
+        {
+          id: "tenure-fixed-term",
+          name: "Interns and 1-year fixed-term",
+          activities: [seeded("tenure-3-months", "3 months of service (once)", 3, "AUTOMATIC", { limitText: "Once" })],
+        },
+        {
+          id: "tenure-permanent",
+          name: "Permanent employees",
+          activities: [
+            seeded("tenure-anniversary", "Every work anniversary from 12 months", 5, "AUTOMATIC", {
+              limitText: "Every anniversary",
+            }),
+          ],
+        },
+      ],
+    },
+    {
+      id: "achievements",
+      name: "Achievements",
+      caption: "National, titles, competitions",
+      subcategories: [
+        {
+          id: "national-level",
+          name: "National level",
+          activities: [
+            seeded("national-representation", "Represent your country at national level", 25, "PEOPLE_OPS"),
+          ],
+        },
+        {
+          id: "titles-awards",
+          name: "Titles and awards",
+          activities: [
+            seeded("title-or-award", "Win a national or international title or award outside work", 25, "PEOPLE_OPS"),
+          ],
+        },
+        {
+          id: "competitions",
+          name: "Competitions",
+          activities: [
+            seeded(
+              "inter-company-competition",
+              "Represent WSO2 in a mercantile or inter-company competition",
+              10,
+              "PEOPLE_OPS",
+            ),
+          ],
+        },
+      ],
     },
   ];
   return { launchDate: "2026-12-01", claimWindowDays: 90, categories, ...overrides };
