@@ -177,6 +177,8 @@ import IsacSignalDataPage from "@features/marketing-ops/isac/signals/SignalDataP
 import IsacLeadsPage from "@features/marketing-ops/isac/leads/LeadsPage";
 import IsacLeadDetailPage from "@features/marketing-ops/isac/leads/LeadDetailPage";
 import IsacAdvancedSearchPage from "@features/marketing-ops/isac/search/AdvancedSearchPage";
+import IsacDataManagementPage from "@features/marketing-ops/isac/admin/DataManagementPage";
+import IsacActivityLogPage from "@features/marketing-ops/isac/admin/ActivityLogPage";
 import {
   CrmUploadPipelinesPage,
   CrmUploadRecordsPage,
@@ -1136,6 +1138,8 @@ export default function App() {
             <Route path="pardot" element={<EmailWorkbenchSettingsPage />} />
             <Route path="events" element={<EventsSettingsPage />} />
             <Route path="events-notifications" element={<EventsNotificationsPage />} />
+            {isPreviewEnabled("isac") && <Route path="isac-data" element={<IsacDataManagementPage />} />}
+            {isPreviewEnabled("isac") && <Route path="isac-activity" element={<IsacActivityLogPage />} />}
           </Route>
           {/* Events → Lead Import. Held back by the `eventsLeadImport` preview flag. */}
           {isPreviewEnabled("eventsLeadImport") && (
