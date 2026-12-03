@@ -285,7 +285,7 @@ describe("company page", () => {
       data: {
         company_id: 7,
         accounts: [{ id: 1, reo_account_id: "r1", raw_company_name: "Acme", account_domain: "acme.com", active_developers_count: 4, developer_activity: "High", customer_fit: "Good", reo_score: 80, segment_name: "APIs", developer_funnel: "Building", preferred_technology: "WSO2 APIM, Kafka", reo_account_link: "https://reo.dev/a/1" }],
-        leads: [{ id: 5, first_name: "Dev", last_name: "One", email: "d@acme.com", job_title: "Engineer", linkedin_url: null, github_url: "javascript:alert(1)", activity_score: "9", reo_developer_link: null, status: "new", promoted_lead_id: null }],
+        leads: [{ id: 5, first_name: "Dev", last_name: "One", email: "d@acme.com", job_title: "Engineer", linkedin_url: null, github_url: "javascript:alert(1)", activity_score: "9", reo_score: 64, reo_developer_link: null, status: "new", promoted_lead_id: null }],
       },
       isSuccess: true,
       isError: false,
@@ -293,6 +293,7 @@ describe("company page", () => {
     open("/marketing-ops/isac/companies/7/reo", "reo");
     expect(screen.getByRole("tab", { name: "Developer intent (1)" })).toBeInTheDocument();
     expect(screen.getByText("Funnel: Building")).toBeInTheDocument();
+    expect(screen.getByText("64").closest(".MuiChip-root")).toHaveAccessibleDescription("Reo score");
     expect(screen.queryByRole("link", { name: "GitHub" })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Promote to lead" }));
     expect(m.promote.mutate).toHaveBeenCalledWith(5, expect.anything());

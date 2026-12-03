@@ -333,6 +333,7 @@ export interface IsacReoLead {
   linkedin_url: string | null;
   github_url: string | null;
   activity_score: string | null;
+  reo_score: number | null;
   reo_developer_link: string | null;
   status: string;
   promoted_lead_id: number | null;

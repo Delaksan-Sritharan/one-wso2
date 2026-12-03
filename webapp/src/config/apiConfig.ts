@@ -1723,6 +1723,12 @@ export const isacServiceUrls = {
   companySync: `${isacBackendUrl}/crm-sync/accounts`,
   companyReo: (companyId: number) => `${isacBackendUrl}/reo/company/${companyId}`,
   reoLeadPromote: (reoLeadId: number) => `${isacBackendUrl}/reo/leads/${reoLeadId}/promote`,
+  reoLeadDismiss: (reoLeadId: number) => `${isacBackendUrl}/reo/leads/${reoLeadId}/dismiss`,
+  reoLeads: (params: URLSearchParams) => isacQuery("/reo/leads", params),
+  // G2 Intelligence: competitor evaluations, their trend, and G2 signal analytics.
+  g2CompetitiveAlerts: (params: URLSearchParams) => isacQuery("/g2/competitive-alerts", params),
+  g2CompetitiveTrends: (params: URLSearchParams) => isacQuery("/g2/competitive-trends", params),
+  g2SignalsAnalytics: (params: URLSearchParams) => isacQuery("/g2/signals-analytics", params),
   upload: (endpoint: string) => `${isacBackendUrl}/upload/${endpoint}`,
   dataImport: (importId: number) => `${isacBackendUrl}/data-imports/${importId}`,
 };
