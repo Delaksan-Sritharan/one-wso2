@@ -18,14 +18,17 @@ import { describeError } from "@api/errors";
 import { HttpError } from "@api/http";
 
 // ISAC is FastAPI, which answers an error as {"detail": "..."} rather than the
-// {"message": "..."} describeError reads. Prefer ISAC's own sentence when it is a
-// plain string (a validation error's detail is a list, and is not shown), and fall
-// back to describeError for everything else. Never the raw body.
+// {"message": "..."} describeError reads; its sync triggers answer a 409 as
+// {"error": "..."}. Prefer ISAC's own sentence when it is a plain string (a
+// validation error's detail is a list, and is not shown), and fall back to
+// describeError for everything else. Never the raw body.
 export function isacErrorMessage(err: unknown): string {
   if (err instanceof HttpError && err.responseBody) {
     try {
-      const parsed = JSON.parse(err.responseBody) as { detail?: unknown };
-      if (typeof parsed.detail === "string" && parsed.detail.trim()) return parsed.detail;
+      const parsed = JSON.parse(err.responseBody) as { detail?: unknown; error?: unknown };
+      for (const said of [parsed.detail, parsed.error]) {
+        if (typeof said === "string" && said.trim()) return said;
+      }
     } catch {
       // not JSON
     }

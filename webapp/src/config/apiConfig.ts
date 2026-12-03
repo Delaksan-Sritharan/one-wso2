@@ -1667,6 +1667,25 @@ export const isacServiceUrls = {
   // GET — region → member countries, and country → states/provinces.
   regionMap: `${isacBackendUrl}/countries/region-map`,
   subdivisions: `${isacBackendUrl}/countries/subdivisions`,
+  // Data ingestion. A source is a /sync path segment (sf-leads, g2, …); its run type
+  // in /sync/active-runs and /sync/{type}/reset is the same name with underscores.
+  sourceState: (source: string) => `${isacBackendUrl}/sync/${source}/state`,
+  sourceSync: (source: string) => `${isacBackendUrl}/sync/${source}`,
+  sourceFullSync: (source: string) => `${isacBackendUrl}/sync/${source}/full`,
+  sourceRun: (source: string, runId: string) =>
+    `${isacBackendUrl}/sync/${source}/${encodeURIComponent(runId)}`,
+  syncReset: (syncType: string) => `${isacBackendUrl}/sync/${syncType}/reset`,
+  // A dry run still re-links; it only reports the domain claims instead of making them.
+  relink: (domainDryRun: boolean) =>
+    `${isacBackendUrl}/sync/relink-companies${domainDryRun ? "?domain_dry_run=true" : ""}`,
+  activeRuns: `${isacBackendUrl}/sync/active-runs`,
+  lastCycle: `${isacBackendUrl}/sync/last-cycle`,
+  lastLeadCycle: `${isacBackendUrl}/sync/last-lead-cycle`,
+  startCycle: `${isacBackendUrl}/sync/cycle`,
+  startLeadCycle: `${isacBackendUrl}/sync/lead-cycle`,
+  syncSchedule: `${isacBackendUrl}/sync/schedule`,
+  upload: (endpoint: string) => `${isacBackendUrl}/upload/${endpoint}`,
+  dataImport: (importId: number) => `${isacBackendUrl}/data-imports/${importId}`,
 };
 
 // CSM — a separate application this webapp does not host. Its launcher tile

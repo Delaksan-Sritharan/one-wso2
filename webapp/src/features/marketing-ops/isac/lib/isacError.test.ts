@@ -24,6 +24,11 @@ describe("isacErrorMessage", () => {
     expect(isacErrorMessage(err)).toBe("Max 200 leads per request");
   });
 
+  it("shows a sync trigger's error sentence", () => {
+    const err = new HttpError("/x", 409, JSON.stringify({ error: "SF leads sync is already running." }));
+    expect(isacErrorMessage(err)).toBe("SF leads sync is already running.");
+  });
+
   it("never shows a validation error's list or a raw body", () => {
     const listDetail = new HttpError("/x", 422, JSON.stringify({ detail: [{ msg: "field required" }] }));
     expect(isacErrorMessage(listDetail)).toBe("Something went wrong (HTTP 422).");

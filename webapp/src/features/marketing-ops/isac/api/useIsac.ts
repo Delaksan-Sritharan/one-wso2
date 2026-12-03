@@ -82,7 +82,7 @@ const KEY = {
 // How often a running job is re-read. ISAC's own pages used 1.5 s.
 export const RUN_POLL_MS = 1500;
 
-function useBase() {
+export function useBase() {
   const { isSignedIn } = useAsgardeo();
   const getAccessToken = useAccessToken();
   return { getAccessToken, ready: isSignedIn && isIsacBackendConfigured() };
@@ -90,7 +90,7 @@ function useBase() {
 
 // authedPost returns null for an empty body. None of these endpoints answers with
 // one on success, so an empty body is a broken response, not data.
-function required<T>(value: T | null, what: string): T {
+export function required<T>(value: T | null, what: string): T {
   if (value === null) throw new Error(`ISAC returned no ${what}.`);
   return value;
 }
