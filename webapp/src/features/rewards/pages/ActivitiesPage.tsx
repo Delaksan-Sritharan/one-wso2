@@ -12,6 +12,7 @@
 // "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
 // KIND, either express or implied.  See the License for the
 // specific language governing permissions and limitations
+// under the License.
 
 import type { JSX } from "react";
 import { Link as RouterLink } from "react-router";
@@ -82,7 +83,12 @@ export default function ActivitiesPage(): JSX.Element {
 /** Placeholders shaped like the category cards, the chips and two activities. */
 function Loading(): JSX.Element {
   return (
-    <Box aria-busy="true" aria-label="Loading activities" sx={{ display: "flex", flexDirection: "column", gap: 2.5 }}>
+    <Box
+      role="status"
+      aria-busy="true"
+      aria-label="Loading activities"
+      sx={{ display: "flex", flexDirection: "column", gap: 2.5 }}
+    >
       <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
         {Array.from({ length: 4 }, (_, i) => (
           <Skeleton key={i} variant="rounded" width={160} height={56} />

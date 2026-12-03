@@ -12,6 +12,7 @@
 // "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
 // KIND, either express or implied.  See the License for the
 // specific language governing permissions and limitations
+// under the License.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
@@ -322,14 +323,14 @@ describe("the Activities page while the catalog loads, fails or is empty", () =>
     let answer: (value: unknown) => void = () => {};
     http.authedGet.mockReturnValue(new Promise((resolve) => (answer = resolve)));
     renderPage();
-    expect(screen.getByLabelText("Loading activities")).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByRole("status", { name: "Loading activities" })).toHaveAttribute("aria-busy", "true");
     expect(screen.getByRole("heading", { level: 1, name: "Activities" })).toBeInTheDocument();
     expect(screen.queryByRole("article")).toBeNull();
     expect(screen.queryByRole("group", { name: "Category" })).toBeNull();
 
     answer(fullCatalog());
     expect(await screen.findByRole("heading", { level: 2 })).toBeInTheDocument();
-    expect(screen.queryByLabelText("Loading activities")).toBeNull();
+    expect(screen.queryByRole("status", { name: "Loading activities" })).toBeNull();
   });
 
   it("says what failed, with the server's words and a Retry that reads again", async () => {
@@ -361,6 +362,6 @@ describe("the Activities page while the catalog loads, fails or is empty", () =>
     expect(await screen.findByText("No activities yet.")).toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "Category" })).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
-    await waitFor(() => expect(screen.queryByLabelText("Loading activities")).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("status", { name: "Loading activities" })).toBeNull());
   });
 });
