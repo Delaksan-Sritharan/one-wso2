@@ -205,6 +205,7 @@ export default function PushPanel({
 function Pushing({ progress }: { progress?: PushProgress }) {
   const { steps, percent } = pushSteps(progress);
   const leads = progress?.leads;
+  const current = steps.find((s) => s.state === "current");
   return (
     <Box sx={{ mt: 2, p: 1.75, border: 1, borderColor: "divider", borderRadius: 1.5, maxWidth: 560 }}>
       <Stack direction="row" spacing={1} sx={{ alignItems: "center" }} role="status" aria-live="polite">
@@ -212,6 +213,13 @@ function Pushing({ progress }: { progress?: PushProgress }) {
         <Typography sx={{ fontSize: 13.5, fontWeight: 700 }}>
           Sending {leads ? plural(leads, "lead") : "the leads"} to Salesforce…
           {percent !== null && ` ${percent}%`}
+          {/* The step under way and its batch, for screen readers: the list below shows
+              them, but outside this live region a new batch wouldn't be announced. */}
+          {current && (
+            <Box component="span" sx={visuallyHidden}>
+              {` ${current.label}${current.detail ? `, ${current.detail}` : ""}.`}
+            </Box>
+          )}
         </Typography>
       </Stack>
       <LinearProgress
@@ -264,3 +272,16 @@ function Pushing({ progress }: { progress?: PushProgress }) {
     </Box>
   );
 }
+
+/** Read by screen readers, not shown. */
+const visuallyHidden = {
+  position: "absolute",
+  width: 1,
+  height: 1,
+  p: 0,
+  m: -1,
+  overflow: "hidden",
+  clip: "rect(0 0 0 0)",
+  whiteSpace: "nowrap",
+  border: 0,
+} as const;

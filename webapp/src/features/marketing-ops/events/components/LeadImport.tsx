@@ -285,7 +285,7 @@ export default function LeadImport() {
             <Typography sx={fieldLabel}>
               Lead Owner<Required />
             </Typography>
-            <LeadOwnerField value={leadOwner} onChange={setLeadOwner} disabled={locked} />
+            <LeadOwnerField value={leadOwner} onChange={setLeadOwner} disabled={locked} required />
           </Box>
           <Box>
             <Typography sx={fieldLabel}>SDR owner</Typography>

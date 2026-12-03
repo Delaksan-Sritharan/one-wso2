@@ -2301,7 +2301,7 @@ function OwnersDialog({
         <Typography sx={{ ...fieldLabel, mt: 0.5 }}>
           Lead Owner<Required />
         </Typography>
-        <LeadOwnerField value={lead} onChange={setLead} disabled={busy} autoFocus />
+        <LeadOwnerField value={lead} onChange={setLead} disabled={busy} autoFocus required />
         <Typography sx={{ ...fieldLabel, mt: 2 }}>SDR owner</Typography>
         <SdrOwnerField value={sdr} onChange={setSdr} disabled={busy} />
         {error && (

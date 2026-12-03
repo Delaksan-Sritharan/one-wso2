@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import {
   Box,
   Button,
@@ -233,6 +233,9 @@ type OwnerFieldProps = {
   onChange: (value: string) => void;
   disabled?: boolean;
   autoFocus?: boolean;
+  /** Announced as required to assistive technology; the asterisk beside the label is
+   *  hidden from it. */
+  required?: boolean;
 };
 
 /** The Lead Owner's email, with the rule shown as it is typed. */
@@ -250,9 +253,12 @@ function OwnerEmailField({
   onChange,
   disabled,
   autoFocus,
+  required,
   hint,
   label,
 }: OwnerFieldProps & { hint: OwnerHint; label: string }) {
+  // The hint is read with the field, so its rule or problem is heard on focus.
+  const hintId = useId();
   return (
     <>
       <TextField
@@ -266,9 +272,10 @@ function OwnerEmailField({
         value={value}
         error={hint.tone === "error"}
         onChange={(e) => onChange(e.target.value)}
-        inputProps={{ "aria-label": label }}
+        inputProps={{ "aria-label": label, "aria-describedby": hintId, "aria-required": required || undefined }}
       />
       <Typography
+        id={hintId}
         sx={{
           ...fieldHint,
           ...(hint.tone === "error" ? { color: "error.main" } : hint.tone === "ok" ? { color: "success.main" } : {}),

@@ -149,6 +149,11 @@ describe("Lead import", { timeout: 20000 }, () => {
     chooseFile(view.container, "Apidays.xlsx");
     const next = screen.getByRole("button", { name: "Next: map columns" }) as HTMLButtonElement;
     expect(screen.getByRole("status").textContent).toBe("To go on, add the Lead Owner.");
+    const owner = screen.getByLabelText("Lead Owner email");
+    expect(owner.getAttribute("aria-required")).toBe("true");
+    // The rule under the field is read with it.
+    expect(document.getElementById(owner.getAttribute("aria-describedby") ?? "")?.textContent).toMatch(/^Required\./);
+    expect(screen.getByLabelText("SDR owner email").getAttribute("aria-required")).toBeNull();
     fireEvent.change(screen.getByLabelText("Lead Owner email"), { target: { value: "nadia@gmail.com" } });
     expect(screen.getByRole("status").textContent).toBe("To go on, add a WSO2 Lead Owner address.");
     fireEvent.change(screen.getByLabelText("Lead Owner email"), { target: { value: "Nadia.Owner@wso2.com" } });

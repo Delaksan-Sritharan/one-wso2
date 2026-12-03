@@ -52,7 +52,9 @@ describe("PushPanel", () => {
       summary: { progress: { stage: "creating", done: 25, total: 50, leads: 80 } },
     };
     render(<PushPanel id="s1" approved />);
-    expect(screen.getByRole("status").textContent).toBe("Sending 80 leads to Salesforce… 35%");
+    expect(screen.getByRole("status").textContent).toBe(
+      "Sending 80 leads to Salesforce… 35% Creating new leads, 25 of 50.",
+    );
     expect(screen.getByRole("progressbar", { name: "Sent to Salesforce so far" }).getAttribute("aria-valuenow")).toBe("35");
     const current = screen.getByRole("listitem", { current: "step" });
     expect(current.textContent).toBe("Creating new leads · 25 of 50");
