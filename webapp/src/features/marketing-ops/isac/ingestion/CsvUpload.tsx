@@ -42,7 +42,9 @@ function useCsvImport() {
   const upload = useUploadCsv();
   const imp = useDataImport(importId);
   const status = imp.data?.status;
-  const processing = importId !== null && (imp.isPending || (status !== undefined && !["done", "partial", "failed"].includes(status)));
+  // In progress until a final status is read, even if a progress read fails.
+  const finished = status !== undefined && ["done", "partial", "failed"].includes(status);
+  const processing = importId !== null && !finished;
   const clear = () => {
     upload.reset();
     setImportId(null);
@@ -238,8 +240,16 @@ function UploadPanel({ source, product, job }: { source: CsvSource; product?: st
       {fileError && <Alert severity="error">{fileError}</Alert>}
       {upload.error && <Alert severity="error">Upload failed. {isacErrorMessage(upload.error)}</Alert>}
       {imp.isError && !imp.data && (
-        <Alert severity="warning">
-          The file was accepted, but its progress couldn't be read. {isacErrorMessage(imp.error)}
+        <Alert
+          severity="warning"
+          action={
+            <Button color="inherit" size="small" onClick={job.clear}>
+              Stop tracking
+            </Button>
+          }
+        >
+          The file was accepted, but its progress couldn't be read. {isacErrorMessage(imp.error)} ISAC keeps importing
+          it; check its data before uploading the file again.
         </Alert>
       )}
 

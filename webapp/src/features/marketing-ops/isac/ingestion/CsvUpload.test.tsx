@@ -17,6 +17,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { HttpError } from "@api/http";
 import CsvUpload from "./CsvUpload";
 
 const m = vi.hoisted(() => ({
@@ -25,8 +26,13 @@ const m = vi.hoisted(() => ({
 }));
 vi.mock("./useIngestion", () => ({
   useUploadCsv: () => m.upload,
-  useDataImport: (id: number | null) =>
-    id === null ? { data: undefined, isPending: false, isError: false } : { data: m.imports[id], isPending: false, isError: false },
+  useDataImport: (id: number | null) => {
+    if (id === null) return { data: undefined, isPending: false, isError: false };
+    const found = m.imports[id];
+    return found instanceof Error
+      ? { data: undefined, isPending: false, isError: true, error: found }
+      : { data: found, isPending: false, isError: false };
+  },
 }));
 
 const csv = (name = "leads.csv") => new File(["a,b\n1,2\n"], name, { type: "text/csv" });
@@ -73,6 +79,21 @@ describe("CsvUpload", () => {
     rerender(<CsvUpload />);
     expect(screen.getByLabelText("Data source")).not.toHaveAttribute("aria-disabled");
     expect(screen.getByText(/rows imported/)).toHaveTextContent("900 rows imported");
+  });
+
+  it("keeps blocking a re-upload when progress can't be read, until tracking is stopped", async () => {
+    m.imports[5] = new HttpError("/data-imports/5", 502, "");
+    render(<CsvUpload />);
+    choose(csv());
+    await userEvent.click(screen.getByRole("button", { name: "Upload CSV" }));
+    expect(screen.getByText(/its progress couldn't be read/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Processing…" })).toBeDisabled();
+    expect(screen.getByLabelText("Data source")).toHaveAttribute("aria-disabled", "true");
+
+    await userEvent.click(screen.getByRole("button", { name: "Stop tracking" }));
+    expect(screen.queryByText(/its progress couldn't be read/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Upload CSV" })).toBeEnabled();
+    expect(screen.getByLabelText("Data source")).not.toHaveAttribute("aria-disabled");
   });
 
   it("reports a partial import with its row errors", async () => {
