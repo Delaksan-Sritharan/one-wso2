@@ -15,13 +15,15 @@
 // under the License.
 
 import { useState } from "react";
-import { Box, MenuItem, Tab, Tabs, TextField } from "@wso2/oxygen-ui";
+import { Alert, Box, Chip, MenuItem, Tab, Tabs, TextField, Tooltip } from "@wso2/oxygen-ui";
 import { isacServiceUrls as urls } from "@config/apiConfig";
+import { isacErrorMessage } from "../lib/isacError";
 import { LINKEDIN_COMPANY_COLUMNS, LINKEDIN_JOB_TITLE_COLUMNS, type SignalRow } from "./signalColumns";
 import SignalTable from "./SignalTable";
 import { useLinkedInStatCampaigns } from "./useSignals";
 
 const BY_REPORT_DATE = { field: "report_date", dir: "desc" } as const;
+const RANGE_ERROR = "From must be on or before To.";
 
 export default function LinkedInStats() {
   const [view, setView] = useState(0);
@@ -29,6 +31,8 @@ export default function LinkedInStats() {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const campaigns = useLinkedInStatCampaigns();
+  // ISO dates compare as strings; an open end or equal dates are fine.
+  const badRange = Boolean(from && to && from > to);
 
   const params: Record<string, string> = {};
   if (campaignId) params.campaign_id = campaignId;
@@ -53,11 +57,23 @@ export default function LinkedInStats() {
           </MenuItem>
         ))}
       </TextField>
+      {campaigns.isError && !campaigns.data && (
+        <Tooltip title={isacErrorMessage(campaigns.error)}>
+          <Chip
+            size="small"
+            variant="outlined"
+            color="error"
+            label={campaigns.isFetching ? "Retrying…" : "Couldn't load campaigns · Retry"}
+            onClick={campaigns.isFetching ? undefined : () => void campaigns.refetch()}
+          />
+        </Tooltip>
+      )}
       <TextField
         type="date"
         size="small"
         label="From"
         value={from}
+        error={badRange}
         onChange={(e) => setFrom(e.target.value)}
         slotProps={{ inputLabel: { shrink: true }, htmlInput: { max: to || undefined } }}
       />
@@ -66,6 +82,8 @@ export default function LinkedInStats() {
         size="small"
         label="To"
         value={to}
+        error={badRange}
+        helperText={badRange ? RANGE_ERROR : undefined}
         onChange={(e) => setTo(e.target.value)}
         slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: from || undefined } }}
       />
@@ -78,8 +96,15 @@ export default function LinkedInStats() {
         <Tab label="By job title" />
         <Tab label="By company" />
       </Tabs>
-      {view === 0 ? (
+      {badRange ? (
+        // A reversed range matches nothing; ask for a fix instead of sending it.
+        <Box>
+          <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, alignItems: "flex-start", mb: 1.5 }}>{filters}</Box>
+          <Alert severity="warning">Fix the date range to see the stats. {RANGE_ERROR}</Alert>
+        </Box>
+      ) : view === 0 ? (
         <SignalTable<SignalRow>
+          key="job-title"
           label="LinkedIn stats by job title"
           url={urls.signals.linkedinJobTitleStats}
           columns={LINKEDIN_JOB_TITLE_COLUMNS}
@@ -89,6 +114,7 @@ export default function LinkedInStats() {
         />
       ) : (
         <SignalTable<SignalRow>
+          key="company"
           label="LinkedIn stats by company"
           url={urls.signals.linkedinCompanyStats}
           columns={LINKEDIN_COMPANY_COLUMNS}

@@ -150,6 +150,7 @@ function CampaignAds({ campaignId }: { campaignId: number }) {
     );
   }
   const items = ads.data.items;
+  const total = ads.data.total;
   if (items.length === 0) {
     return (
       <Typography variant="body2" color="text.secondary">
@@ -160,8 +161,13 @@ function CampaignAds({ campaignId }: { campaignId: number }) {
   return (
     <Box>
       <Typography variant="overline" color="text.secondary">
-        Ads in this campaign ({items.length})
+        Ads in this campaign ({total.toLocaleString()})
       </Typography>
+      {total > items.length && (
+        <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
+          Showing the first {items.length.toLocaleString()} of {total.toLocaleString()}.
+        </Typography>
+      )}
       {items.map((a) => (
         <Stack key={a.id} direction="row" spacing={1} sx={{ alignItems: "center", py: 0.5, borderBottom: 1, borderColor: "divider" }}>
           <Typography variant="body2" noWrap sx={{ flex: 1, minWidth: 0 }}>
