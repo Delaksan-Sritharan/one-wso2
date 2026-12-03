@@ -14,8 +14,8 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { describe, expect, it } from "vitest";
-import { formatDate } from "./civilDate";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { addDays, browserToday, dateBounds, formatDate, yearOf } from "./civilDate";
 
 describe("formatDate", () => {
   it("writes a civil date as day, short month and year", () => {
@@ -51,5 +51,116 @@ describe("formatDate", () => {
     expect(formatDate("2026-02-30")).toBe("2026-02-30");
     expect(formatDate("soon")).toBe("soon");
     expect(formatDate("")).toBe("");
+  });
+});
+
+describe("browserToday", () => {
+  const originalTz = process.env.TZ;
+  afterEach(() => {
+    if (originalTz === undefined) delete process.env.TZ;
+    else process.env.TZ = originalTz;
+    vi.useRealTimers();
+  });
+
+  // 23:30 UTC on 1 March is already the 2nd in Sri Lanka and still the 1st in New York.
+  const instant = new Date("2027-03-01T23:30:00Z");
+
+  it.each([
+    ["Asia/Colombo", "2027-03-02"],
+    ["America/New_York", "2027-03-01"],
+    ["Pacific/Kiritimati", "2027-03-02"],
+    ["Pacific/Pago_Pago", "2027-03-01"],
+    ["UTC", "2027-03-01"],
+  ])("is the date on the wall in %s", (tz, expected) => {
+    process.env.TZ = tz;
+    expect(browserToday(instant)).toBe(expected);
+  });
+
+  it("reads the clock when it is given no instant", () => {
+    process.env.TZ = "Asia/Colombo";
+    vi.useFakeTimers();
+    vi.setSystemTime(instant);
+    expect(browserToday()).toBe("2027-03-02");
+  });
+
+  it("pads a single-digit month and day", () => {
+    process.env.TZ = "UTC";
+    expect(browserToday(new Date("2027-01-05T12:00:00Z"))).toBe("2027-01-05");
+  });
+});
+
+describe("addDays", () => {
+  it("moves a civil date by whole days", () => {
+    expect(addDays("2027-03-02", 1)).toBe("2027-03-03");
+    expect(addDays("2027-03-02", -2)).toBe("2027-02-28");
+    expect(addDays("2027-03-02", 0)).toBe("2027-03-02");
+  });
+
+  it("crosses month and year ends", () => {
+    expect(addDays("2026-12-31", 1)).toBe("2027-01-01");
+    expect(addDays("2027-01-01", -1)).toBe("2026-12-31");
+    expect(addDays("2027-03-02", -90)).toBe("2026-12-02");
+  });
+
+  it("knows leap years", () => {
+    expect(addDays("2028-02-28", 1)).toBe("2028-02-29");
+    expect(addDays("2027-02-28", 1)).toBe("2027-03-01");
+  });
+
+  it("is not moved by the viewer's timezone", () => {
+    const originalTz = process.env.TZ;
+    try {
+      for (const tz of ["Asia/Colombo", "America/New_York", "Pacific/Kiritimati"]) {
+        process.env.TZ = tz;
+        expect(addDays("2027-03-28", 1)).toBe("2027-03-29");
+        expect(addDays("2027-11-01", -1)).toBe("2027-10-31");
+      }
+    } finally {
+      if (originalTz === undefined) delete process.env.TZ;
+      else process.env.TZ = originalTz;
+    }
+  });
+
+  it("hands back what is not a real date", () => {
+    expect(addDays("soon", 1)).toBe("soon");
+    expect(addDays("2027-02-30", 1)).toBe("2027-02-30");
+  });
+});
+
+describe("yearOf", () => {
+  it("is the calendar year of the date, so the last day of December is still that year", () => {
+    expect(yearOf("2026-12-31")).toBe(2026);
+    expect(yearOf("2027-01-01")).toBe(2027);
+    expect(yearOf("2027-06-15")).toBe(2027);
+  });
+
+  it("is NaN for what is not a real date", () => {
+    expect(yearOf("")).toBeNaN();
+    expect(yearOf("soon")).toBeNaN();
+    expect(yearOf("2027-13-01")).toBeNaN();
+  });
+});
+
+describe("dateBounds", () => {
+  it("stops at today and starts at launch when there is no window", () => {
+    expect(dateBounds("2026-12-01", 0, "2027-03-02")).toEqual({ min: "2026-12-01", max: "2027-03-02" });
+  });
+
+  it("counts a window back from today, once it is later than launch", () => {
+    expect(dateBounds("2026-12-01", 30, "2027-03-02")).toEqual({ min: "2027-01-31", max: "2027-03-02" });
+  });
+
+  it("keeps launch as the floor while the window reaches past it", () => {
+    expect(dateBounds("2026-12-01", 90, "2026-12-20")).toEqual({ min: "2026-12-01", max: "2026-12-20" });
+    // 2027-03-01 less 90 days is 2026-12-01, the launch day itself.
+    expect(dateBounds("2026-12-01", 90, "2027-03-01")).toEqual({ min: "2026-12-01", max: "2027-03-01" });
+  });
+
+  it("takes the later of launch and the window floor", () => {
+    expect(dateBounds("2026-12-01", 90, "2027-03-02").min).toBe("2026-12-02");
+  });
+
+  it("treats a negative window as no window", () => {
+    expect(dateBounds("2026-12-01", -5, "2027-03-02").min).toBe("2026-12-01");
   });
 });

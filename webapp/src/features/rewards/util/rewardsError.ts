@@ -91,11 +91,18 @@ export function errorCodeOf(err: unknown): string | undefined {
  */
 export function messageFor(err: unknown, values: RewardsMessageValues = {}): string {
   const code = errorCodeOf(err);
-  if (code && Object.prototype.hasOwnProperty.call(MESSAGES, code)) {
-    const message = MESSAGES[code](values);
-    if (message !== undefined) return message;
-  }
-  return describeError(err);
+  return (code && messageForCode(code, values)) || describeError(err);
+}
+
+/**
+ * Rewards' wording for an `errorCode`, for a rule the form checks itself before the backend is asked. Undefined
+ * when the code has no wording here, or while a number its message names is missing.
+ *
+ * @param code - A backend `errorCode`, such as "date_before_launch"
+ * @param values - The numbers the templated messages name
+ */
+export function messageForCode(code: string, values: RewardsMessageValues = {}): string | undefined {
+  return Object.prototype.hasOwnProperty.call(MESSAGES, code) ? MESSAGES[code](values) : undefined;
 }
 
 /** True for the backend's refusal of someone outside WSO2 (403 `not_wso2`): a denial, not a failure. */

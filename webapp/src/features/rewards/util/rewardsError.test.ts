@@ -16,7 +16,7 @@
 
 import { describe, expect, it } from "vitest";
 import { HttpError } from "@api/http";
-import { errorCodeOf, isOutsideWso2, messageFor, rewardsRetry } from "./rewardsError";
+import { errorCodeOf, isOutsideWso2, messageFor, messageForCode, rewardsRetry } from "./rewardsError";
 
 const failure = (status: number, body: unknown) =>
   new HttpError("https://rewards.example/x", status, typeof body === "string" ? body : JSON.stringify(body));
@@ -120,6 +120,20 @@ describe("messageFor: a code that is not in the table", () => {
   it("does not resolve an inherited property name as a code", () => {
     expect(messageFor(coded("toString", "server words"))).toBe("server words");
     expect(messageFor(coded("constructor", "server words"))).toBe("server words");
+  });
+});
+
+describe("messageForCode", () => {
+  it("is the same wording messageFor gives a failure with that code", () => {
+    expect(messageForCode("evidence_required")).toBe("Add at least one file or link.");
+    expect(messageForCode("date_before_launch", VALUES)).toBe(messageFor(coded("date_before_launch"), VALUES));
+    expect(messageForCode("limit_reached", VALUES)).toBe(messageFor(coded("limit_reached"), VALUES));
+  });
+
+  it("is undefined for a code with no wording, or while a number it names is missing", () => {
+    expect(messageForCode("event_already_claimed")).toBeUndefined();
+    expect(messageForCode("toString")).toBeUndefined();
+    expect(messageForCode("date_outside_window")).toBeUndefined();
   });
 });
 
