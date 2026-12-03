@@ -16,10 +16,14 @@
 
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render as rtlRender, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
 import userEvent from "@testing-library/user-event";
 import type { IsacDashboard } from "../api/isacTypes";
 import IsacDashboardPage from "./DashboardPage";
+
+// Company names link to One's company pages.
+const render = (ui: ReactNode) => rtlRender(<MemoryRouter>{ui}</MemoryRouter>);
 
 vi.mock("../components/IsacShell", () => ({
   default: ({ children }: { children: ReactNode }) => <>{children}</>,
@@ -125,6 +129,7 @@ describe("ISAC dashboard", () => {
       },
     ]);
     render(<IsacDashboardPage />);
+    expect(screen.getByRole("link", { name: "Initech" })).toHaveAttribute("href", "/marketing-ops/isac/companies/9");
     expect(screen.getByText("Accounts you follow · 1")).toBeInTheDocument();
     expect(screen.getByText("▲")).toBeInTheDocument();
     expect(screen.getByText(/Engage →/)).toBeInTheDocument();

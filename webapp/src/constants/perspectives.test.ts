@@ -441,6 +441,7 @@ describe("the Marketing Ops rail", () => {
     expect(isac?.children?.map((child) => child.path)).toEqual([
       "/marketing-ops/isac/dashboard",
       "/marketing-ops/isac/ask",
+      "/marketing-ops/isac/companies",
       "/marketing-ops/isac/leads",
       "/marketing-ops/isac/ingestion",
       "/marketing-ops/isac/signals",

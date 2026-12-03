@@ -1695,6 +1695,34 @@ export const isacServiceUrls = {
     g2Intent: (params: URLSearchParams) => isacQuery("/g2/intent", params),
   },
   linkedinStatCampaigns: `${isacBackendUrl}/linkedin/stats/campaigns`,
+  companyList: (params: URLSearchParams) => isacQuery("/companies", params),
+  companyCounts: (params: URLSearchParams) => isacQuery("/companies/counts", params),
+  companyExport: (params: URLSearchParams) => isacQuery("/companies/export", params),
+  companyProfile: (companyId: number) => `${isacBackendUrl}/companies/${companyId}/profile`,
+  companyEngagement: (companyId: number, params: URLSearchParams) =>
+    isacQuery(`/companies/${companyId}/engagement`, params),
+  companyEnrichment: (companyId: number) => `${isacBackendUrl}/company-enrichment/company/${companyId}`,
+  companyHistory: (companyId: number, params: URLSearchParams) =>
+    isacQuery(`/company-enrichment/company/${companyId}/history`, params),
+  // GET reads, POST follows, DELETE unfollows; each answers the follow status.
+  companyFollow: (companyId: number) => `${isacBackendUrl}/companies/${companyId}/follow`,
+  // Company actions. Previews and discovery are live provider lookups; reveals spend credits.
+  companyEnrichPreview: (companyId: number) =>
+    isacQuery("/company-enrichment/preview", new URLSearchParams({ company_id: String(companyId) })),
+  companyEnrichApply: `${isacBackendUrl}/company-enrichment/apply`,
+  companyBulkEnrich: `${isacBackendUrl}/company-enrichment/progressive`,
+  companyBulkEnrichRun: (runId: string) =>
+    `${isacBackendUrl}/company-enrichment/progressive/${encodeURIComponent(runId)}`,
+  companyContacts: (companyId: number) => `${isacBackendUrl}/contact-enrichment/company/${companyId}`,
+  contactDiscover: (companyId: number) =>
+    isacQuery("/contact-enrichment/discover", new URLSearchParams({ company_id: String(companyId) })),
+  contactSave: `${isacBackendUrl}/contact-enrichment/save`,
+  contactRevealEstimate: `${isacBackendUrl}/contact-enrichment/reveal/estimate`,
+  contactRevealBulk: `${isacBackendUrl}/contact-enrichment/reveal/bulk`,
+  companyAdExclusion: (companyId: number) => `${isacBackendUrl}/ad-audiences/companies/${companyId}/exclusion`,
+  companySync: `${isacBackendUrl}/crm-sync/accounts`,
+  companyReo: (companyId: number) => `${isacBackendUrl}/reo/company/${companyId}`,
+  reoLeadPromote: (reoLeadId: number) => `${isacBackendUrl}/reo/leads/${reoLeadId}/promote`,
   upload: (endpoint: string) => `${isacBackendUrl}/upload/${endpoint}`,
   dataImport: (importId: number) => `${isacBackendUrl}/data-imports/${importId}`,
 };

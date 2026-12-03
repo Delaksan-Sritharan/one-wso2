@@ -365,17 +365,21 @@ export function useIsacLead(leadId: number) {
 
 const HISTORY_PAGE_SIZE = 50;
 
-export function useIsacLeadHistory(leadId: number, kind: IsacHistoryKind) {
+export type IsacHistoryEntity = "lead" | "company";
+
+// Leads and companies share one history feed shape, paged by before_id.
+export function useIsacHistory(entity: IsacHistoryEntity, id: number, kind: IsacHistoryKind) {
   const { getAccessToken, ready } = useBase();
   return useInfiniteQuery({
-    queryKey: KEY.history(leadId, kind),
+    queryKey: entity === "lead" ? KEY.history(id, kind) : [...ROOT, "companies", "history", id, kind],
     enabled: ready,
     initialPageParam: null as number | null,
     queryFn: async ({ pageParam }) => {
       const params = new URLSearchParams({ limit: String(HISTORY_PAGE_SIZE) });
       if (kind !== "all") params.set("kind", kind);
       if (pageParam) params.set("before_id", String(pageParam));
-      return authedGet<IsacHistoryPage>(urls.leadHistory(leadId, params), await getAccessToken());
+      const url = entity === "lead" ? urls.leadHistory(id, params) : urls.companyHistory(id, params);
+      return authedGet<IsacHistoryPage>(url, await getAccessToken());
     },
     getNextPageParam: (last) => last.next_before_id,
     retry: httpRetry,
@@ -465,13 +469,8 @@ export interface IsacExport {
   truncated: boolean;
 }
 
-// GET /lead-enrichment/export — a CSV of every matching lead, read with the
-// export headers ISAC's CORS exposes for exactly this.
-export async function fetchIsacLeadExport(
-  params: URLSearchParams,
-  accessToken: string,
-): Promise<IsacExport> {
-  const url = urls.leadExport(params);
+// A CSV export (leads or companies), read with the export headers ISAC's CORS exposes for exactly this.
+export async function fetchIsacExport(url: string, accessToken: string): Promise<IsacExport> {
   const res = await fetchWithReauth(url, {}, accessToken);
   if (!res.ok) throw new HttpError(url, res.status, await res.text().catch(() => ""));
   const match = (res.headers.get("Content-Disposition") ?? "").match(/filename="?([^";]+)/i);
@@ -483,3 +482,6 @@ export async function fetchIsacLeadExport(
     truncated: res.headers.get("X-Export-Truncated") === "true",
   };
 }
+
+export const fetchIsacLeadExport = (params: URLSearchParams, accessToken: string) =>
+  fetchIsacExport(urls.leadExport(params), accessToken);

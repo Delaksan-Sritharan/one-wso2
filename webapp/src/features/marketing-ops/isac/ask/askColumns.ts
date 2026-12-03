@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { isacCompanyUrl } from "../lib/isacLinks";
+import { companyPath } from "../companies/companyFilters";
 import { leadPath } from "../leads/leadFilters";
 import type { RowsBlock } from "./askTypes";
 
@@ -39,10 +39,10 @@ const isIsacRow = (it: Item) => typeof it.source === "string" && it.source.toLow
 // Kinds whose rows are companies: their `id` is a company id, never a lead id.
 const COMPANY_KINDS = new Set(["accounts", "movers"]);
 
-/** ISAC's company page. Only for ISAC rows: an Apollo row's id is Apollo's. */
+/** The company's page in One. Only for ISAC rows: an Apollo row's id is Apollo's. */
 export function companyUrl(it: Item, rowIsCompany = false): string | null {
   const id = it.isac_company_id ?? (isIsacRow(it) ? (rowIsCompany ? it.id : it.company_id) : undefined);
-  return typeof id === "number" ? isacCompanyUrl(id) : null;
+  return typeof id === "number" ? companyPath(id) : null;
 }
 
 /** The lead's page in One. A contact that was never a lead has none. */
@@ -165,7 +165,8 @@ export function withPageLinks(items: Item[], kind?: string): Item[] {
   const origin = typeof window === "undefined" ? "" : window.location.origin;
   const rows = items.map((it) => {
     const lead = COMPANY_KINDS.has(kind ?? "") ? null : leadUrl(it);
-    return { it, lead: lead ? `${origin}${lead}` : null, company: companyUrl(it, COMPANY_KINDS.has(kind ?? "")) };
+    const company = companyUrl(it, COMPANY_KINDS.has(kind ?? ""));
+    return { it, lead: lead ? `${origin}${lead}` : null, company: company ? `${origin}${company}` : null };
   });
   const anyLead = rows.some((r) => r.lead);
   const anyCompany = rows.some((r) => r.company);
@@ -173,7 +174,7 @@ export function withPageLinks(items: Item[], kind?: string): Item[] {
   return rows.map(({ it, lead, company }) => ({
     ...it,
     ...(anyLead && { lead_url: lead ?? "" }),
-    ...(anyCompany && { isac_company_url: company ?? "" }),
+    ...(anyCompany && { company_url: company ?? "" }),
   }));
 }
 
