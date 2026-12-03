@@ -104,6 +104,25 @@ describe("OrganizerPicker", () => {
     expect(box()).toHaveValue("Kamal Silva");
   });
 
+  it("tells two people of the same name apart by email, and picks the one chosen", async () => {
+    const first = employee({ email: "kasun.perera@wso2.com", firstName: "Kasun", lastName: "Perera" });
+    const second = employee({ email: "kasun.perera2@wso2.com", firstName: "Kasun", lastName: "Perera" });
+    http.authedGet.mockReset().mockResolvedValue([first, second]);
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    renderPicker();
+    await userEvent.type(box(), "kas");
+    const options = await screen.findAllByRole("option", { name: /Kasun Perera/ });
+    expect(options).toHaveLength(2);
+    expect(options[0]).toHaveTextContent("kasun.perera@wso2.com");
+    expect(options[1]).toHaveTextContent("kasun.perera2@wso2.com");
+
+    await userEvent.click(options[1]);
+    expect(screen.getByTestId("picked")).toHaveTextContent("kasun.perera2@wso2.com");
+    // React warns when two rows share a key, which is how a wrong row could be shown or chosen.
+    expect(errors.mock.calls.filter(([message]) => /same key/i.test(String(message)))).toEqual([]);
+    errors.mockRestore();
+  });
+
   it("does not search again for the name it has just filled in", async () => {
     renderPicker();
     await userEvent.type(box(), "kam");

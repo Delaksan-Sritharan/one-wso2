@@ -77,6 +77,8 @@ export default function OrganizerPicker({
       // The backend has already filtered by name or email; a second filter on the name would hide email matches.
       filterOptions={(all) => all}
       getOptionLabel={nameOf}
+      // Two people can share a name; by default the label keys the rows, so the email does.
+      getOptionKey={(person) => person.email}
       isOptionEqualToValue={same}
       loading={searching}
       loadingText="Searching…"
