@@ -75,3 +75,37 @@ export function stateOptions(
   const countries = country ? [country] : region ? membersOf(regionMap, [region]) : [];
   return membersOf(subdivisions, countries);
 }
+
+// ---- multi-select (Advanced Search) ----------------------------------------
+
+/** Split a mixed region/country pick into its regions and its countries. */
+export function splitRegions(regionMap: IsacGeoMap | undefined, values: string[]): { regions: string[]; countries: string[] } {
+  const regions: string[] = [];
+  const countries: string[] = [];
+  for (const v of values) (regionMap && keyOf(regionMap, v) ? regions : countries).push(v);
+  return { regions, countries };
+}
+
+/** Countries to offer for the picked regions: their members, or every country when none (known) is picked. */
+export function countriesForRegions(regionMap: IsacGeoMap | undefined, regions: string[]): string[] {
+  const inRegions = membersOf(regionMap, regions);
+  return inRegions.length ? inRegions : allCountries(regionMap);
+}
+
+/** Drops picked countries outside the picked regions. */
+export function pruneCountries(regionMap: IsacGeoMap | undefined, regions: string[], countries: string[]): string[] {
+  const allowed = new Set(membersOf(regionMap, regions).map((c) => c.toLowerCase()));
+  return allowed.size ? countries.filter((c) => allowed.has(c.trim().toLowerCase())) : countries;
+}
+
+/** The picked countries' states; none when no picked country has a state list. */
+export function statesForCountries(subdivisions: IsacGeoMap | undefined, countries: string[]): string[] {
+  return membersOf(subdivisions, countries);
+}
+
+/** Drops picked states outside the picked countries. */
+export function pruneStates(subdivisions: IsacGeoMap | undefined, countries: string[], states: string[]): string[] {
+  if (!subdivisions) return states;
+  const allowed = new Set(statesForCountries(subdivisions, countries).map((s) => s.toLowerCase()));
+  return states.filter((s) => allowed.has(s.trim().toLowerCase()));
+}
