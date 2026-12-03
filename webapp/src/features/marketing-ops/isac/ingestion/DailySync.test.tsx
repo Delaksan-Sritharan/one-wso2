@@ -25,6 +25,7 @@ const m = vi.hoisted(() => {
   const mutation = () => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false, error: null as unknown });
   return {
     cycles: { full: null, lead: null } as Record<string, unknown>,
+    cycleQueries: {} as Record<string, Record<string, unknown>>,
     schedule: { enabled: true, hour: 5, minute: 0, timezone: "Asia/Kolkata", next_run: null } as unknown,
     scheduleQuery: null as Record<string, unknown> | null,
     startFull: mutation(),
@@ -34,7 +35,8 @@ const m = vi.hoisted(() => {
   };
 });
 vi.mock("./useIngestion", () => ({
-  useSyncCycle: (kind: string) => ({ data: m.cycles[kind], isPending: false, isError: false, isFetching: false, refetch: vi.fn() }),
+  useSyncCycle: (kind: string) =>
+    m.cycleQueries[kind] ?? { data: m.cycles[kind], isPending: false, isSuccess: true, isError: false, isFetching: false, refetch: vi.fn() },
   useSyncSchedule: () => m.scheduleQuery ?? { data: m.schedule },
   useStartCycle: (kind: string) => (kind === "full" ? m.startFull : m.startLead),
   useSaveSyncSchedule: () => m.save,
@@ -66,6 +68,7 @@ function cycle(over: Partial<SyncCycle> = {}): SyncCycle {
 beforeEach(() => {
   m.cycles = { full: cycle(), lead: null };
   m.scheduleQuery = null;
+  m.cycleQueries = {};
   for (const mut of [m.startFull, m.startLead, m.save, m.reset]) {
     mut.mutate = vi.fn();
     mut.error = null;
@@ -147,6 +150,25 @@ describe("DailySync", () => {
     await userEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(refetch).toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Run full sync now" })).toBeEnabled();
+  });
+
+  it("tells a failed lead-cycle load apart from no lead sync", async () => {
+    const refetch = vi.fn();
+    m.cycles.full = null;
+    m.cycleQueries.lead = {
+      data: undefined,
+      isPending: false,
+      isSuccess: false,
+      isError: true,
+      isFetching: false,
+      error: new HttpError("/sync/last-lead-cycle", 503, ""),
+      refetch,
+    };
+    render(<DailySync isAdmin />);
+    expect(screen.getByText(/Couldn't load the last lead-only sync/)).toBeInTheDocument();
+    expect(screen.queryByText("No lead sync has run yet.")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(refetch).toHaveBeenCalled();
   });
 
   it("saves an edited schedule as hour and minute", async () => {

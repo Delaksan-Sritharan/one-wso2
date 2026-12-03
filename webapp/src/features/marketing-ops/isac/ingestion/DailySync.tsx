@@ -335,12 +335,25 @@ function LeadSync({ fullCycle, isAdmin }: { fullCycle: SyncCycle | null; isAdmin
         </Alert>
       )}
 
+      {leadCycle.isError && leadCycle.data === undefined && (
+        <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap", mb: 1.25 }} useFlexGap>
+          <Typography variant="body2" color="error.main">
+            Couldn't load the last lead-only sync. {isacErrorMessage(leadCycle.error)}
+          </Typography>
+          <Button size="small" onClick={() => void leadCycle.refetch()} disabled={leadCycle.isFetching}>
+            {leadCycle.isFetching ? "Retrying…" : "Retry"}
+          </Button>
+        </Stack>
+      )}
+
       {steps.length > 0 ? (
         <StepGrid steps={steps} cycleDied={leadIsNewer ? leadDied : fullDied} />
       ) : (
-        <Typography variant="body2" color="text.secondary">
-          No lead sync has run yet.
-        </Typography>
+        leadCycle.isSuccess && (
+          <Typography variant="body2" color="text.secondary">
+            No lead sync has run yet.
+          </Typography>
+        )
       )}
     </Box>
   );
