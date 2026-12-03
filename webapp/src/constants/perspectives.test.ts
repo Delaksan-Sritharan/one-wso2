@@ -450,6 +450,14 @@ describe("the Marketing Ops rail", () => {
       "/marketing-ops/isac/signals",
     ]);
   });
+
+  it("adds ISAC's admin pages to Marketing Admin, admin-only, only while the isac flag is on", async () => {
+    const adminPaths = (sections: Awaited<ReturnType<typeof marketingSections>>) =>
+      (sections.find((section) => section.children?.some((c) => c.path === "/marketing-ops/admin/utm"))?.children ?? []).map((c) => c.path);
+    expect(adminPaths(await marketingSections({}))).not.toContain("/marketing-ops/admin/isac-data");
+    const on = adminPaths(await marketingSections({ isac: true }));
+    expect(on.slice(-2)).toEqual(["/marketing-ops/admin/isac-data", "/marketing-ops/admin/isac-activity"]);
+  });
 });
 
 describe("the Swag Store perspective", () => {

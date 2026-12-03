@@ -498,6 +498,25 @@ export const MARKETING_OPS_APPS: readonly MenuApp[] = [
         requires: ["admin"],
         path: "/marketing-ops/admin/events-notifications",
       },
+      // ISAC's admin tasks. ISAC also checks its own admin role before acting.
+      ...(isPreviewEnabled("isac")
+        ? [
+            {
+              id: "mops-admin-isac-data",
+              label: "ISAC Data Management",
+              desc: "ISAC's data maintenance: lead backfill, enrichment, the Salesforce sync and stage alerts.",
+              requires: ["admin" as const],
+              path: "/marketing-ops/admin/isac-data",
+            },
+            {
+              id: "mops-admin-isac-activity",
+              label: "ISAC Activity Log",
+              desc: "Who uses ISAC, for what and how much, with each person's actions.",
+              requires: ["admin" as const],
+              path: "/marketing-ops/admin/isac-activity",
+            },
+          ]
+        : []),
     ],
   },
 ];
