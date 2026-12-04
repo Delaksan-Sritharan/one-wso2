@@ -43,6 +43,7 @@ import { useNotifications } from "@context/notifications/NotificationsContext";
 import { useLeadership360CalendarSuggestions, useLeadership360RequestList } from "../api/useParAdmin";
 import { useSendLeadership360Requests } from "../api/useParMutations";
 import { useParticipants } from "../api/usePar360";
+import { useMeProfile } from "@features/my/api/useMeProfile";
 import { useEmployeeThumbnails } from "../api/useEmployeeThumbnails";
 import {
   LEADERS_PER_SEND,
@@ -137,7 +138,8 @@ function buildLeaderList(
     everyone,
     toAsk: everyone.filter((p) => !p.alreadyAsked),
     calendarLoading: Boolean(calendar?.isFetching && !calendar.data),
-    calendarFailed: Boolean(calendar?.isError && !calendar.isFetching),
+    // Only when there are no suggestions to show: a failed reload keeps the ones already loaded.
+    calendarFailed: Boolean(calendar?.isError && !calendar.isFetching && !calendar.data?.people.length),
   };
 }
 
@@ -164,6 +166,8 @@ export default function ParLeadership360RequestDialog({
     open,
   );
   const participants = useParticipants(cycle.parCycleId, open);
+  // The PAR admin asking can't be asked: the backend refuses it, failing that leader's send.
+  const adminEmail = useMeProfile().data?.userInfo.workEmail;
   const thumbnailOf = useEmployeeThumbnails(open);
   const send = useSendLeadership360Requests(cycle.parCycleId);
   const { showSuccess, showError } = useNotifications();
@@ -228,19 +232,19 @@ export default function ParLeadership360RequestDialog({
     setRemoved((prev) => ({ ...prev, [leaderEmail]: [...(prev[leaderEmail] ?? []), lower(person.workEmail)] }));
   };
 
-  // Search people: anyone in the cycle not already in the leader's list, never the leader or their PAR lead. Someone
-  // removed earlier goes back where they were.
+  // Search people: anyone in the cycle not already in the leader's list, never the leader, their PAR lead or the PAR
+  // admin asking. Someone removed earlier goes back where they were.
   const searchOptions = useMemo(() => {
     if (!selected || !selectedList) return [];
     const listed = new Set(selectedList.everyone.map((p) => lower(p.workEmail)));
-    const excludedEmails = new Set([lower(selected.workEmail), lower(selected.parLeadEmail ?? "")]);
+    const excludedEmails = new Set([selected.workEmail, selected.parLeadEmail ?? "", adminEmail ?? ""].map(lower));
     return (participants.data ?? []).filter(
       (p) => !listed.has(lower(p.workEmail)) && !excludedEmails.has(lower(p.workEmail)),
     );
-  }, [participants.data, selected, selectedList]);
+  }, [participants.data, selected, selectedList, adminEmail]);
 
   const addPerson = (workEmail: string, employeeName: string) => {
-    if (!selected) return;
+    if (!selected || !adminEmail) return;
     const leaderEmail = selected.workEmail;
     if ((removed[leaderEmail] ?? []).includes(lower(workEmail))) {
       setRemoved((prev) => ({ ...prev, [leaderEmail]: (prev[leaderEmail] ?? []).filter((e) => e !== lower(workEmail)) }));
@@ -499,18 +503,21 @@ export default function ParLeadership360RequestDialog({
                 <Autocomplete
                   size="small"
                   sx={{ flex: "1 1 280px", minWidth: 0 }}
+                  // Until the PAR admin asking is known, they could be offered and added.
+                  disabled={!adminEmail}
                   options={searchOptions}
                   value={null}
                   blurOnSelect
                   clearOnBlur
                   getOptionLabel={(o) => o.employeeName}
                   isOptionEqualToValue={(a, b) => a.workEmail === b.workEmail}
+                  // Like the 360° request search: everyone on click, narrowed as the admin types.
                   filterOptions={(opts, { inputValue }) => {
                     const q = inputValue.trim().toLowerCase();
-                    if (!q) return [];
-                    return opts
-                      .filter((o) => o.employeeName.toLowerCase().includes(q) || o.workEmail.toLowerCase().includes(q))
-                      .slice(0, 20);
+                    if (!q) return opts;
+                    return opts.filter(
+                      (o) => o.employeeName.toLowerCase().includes(q) || o.workEmail.toLowerCase().includes(q),
+                    );
                   }}
                   onChange={(_e, option) => option && addPerson(option.workEmail, option.employeeName)}
                   loading={participants.isLoading}

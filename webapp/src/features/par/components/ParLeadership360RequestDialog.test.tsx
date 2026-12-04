@@ -83,12 +83,16 @@ vi.mock("../api/usePar360", () => ({
       { workEmail: "nora@example.com", employeeName: "Nora Lindqvist" },
       { workEmail: "jordan@example.com", employeeName: "Jordan Lee" },
       { workEmail: "tara@example.com", employeeName: "Tara Quinn" },
+      { workEmail: "pat@example.com", employeeName: "Pat Admin" },
     ],
     isLoading: false,
     isError: false,
   }),
 }));
 vi.mock("../api/useEmployeeThumbnails", () => ({ useEmployeeThumbnails: () => () => undefined }));
+// The PAR admin asking.
+let me: { data?: { userInfo: { workEmail: string } } };
+vi.mock("@features/my/api/useMeProfile", () => ({ useMeProfile: () => me }));
 const showSuccess = vi.fn();
 vi.mock("@context/notifications/NotificationsContext", () => ({
   useNotifications: () => ({ showSuccess, showError: vi.fn() }),
@@ -101,6 +105,7 @@ const section = (title: RegExp) => screen.getByRole("region", { name: title });
 
 describe("ParLeadership360RequestDialog", () => {
   beforeEach(() => {
+    me = { data: { userInfo: { workEmail: "Pat@example.com" } } };
     mutate.mockReset();
     showSuccess.mockReset();
     calendarFor = (email) =>
@@ -154,6 +159,17 @@ describe("ParLeadership360RequestDialog", () => {
     });
   });
 
+  it("lists everyone who can be added as soon as Search people is clicked, never the PAR admin asking", async () => {
+    const user = userEvent.setup();
+    render(<ParLeadership360RequestDialog open cycle={cycle} onClose={() => {}} />);
+    await user.click(screen.getByRole("combobox", { name: "Search people" }));
+    expect(screen.getByRole("option", { name: /Nora Lindqvist/ })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: /Tara Quinn/ })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: /Jordan Lee/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: /Pat Admin/ })).not.toBeInTheDocument();
+    expect(screen.queryByText("No colleagues found")).not.toBeInTheDocument();
+  });
+
   it("adds someone found in Search people, never the leader's PAR lead", async () => {
     const user = userEvent.setup();
     render(<ParLeadership360RequestDialog open cycle={cycle} onClose={() => {}} />);
@@ -175,6 +191,30 @@ describe("ParLeadership360RequestDialog", () => {
     await user.click(screen.getByRole("button", { name: "Retry" }));
     expect(refetchKenji).toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Send Requests" })).toBeEnabled();
+  });
+
+  it("keeps the calendar suggestions already loaded when a reload fails, without saying it couldn't load", () => {
+    calendarFor = (email) =>
+      email === "amara@example.com"
+        ? { ...loaded([person("Aiden Clarke")]), isError: true }
+        : loaded([]);
+    render(<ParLeadership360RequestDialog open cycle={cycle} onClose={() => {}} />);
+    expect(within(section(/Calendar suggestions/)).getByText("Aiden Clarke")).toBeInTheDocument();
+    expect(screen.queryByText("Couldn't load calendar suggestions.")).not.toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: "Couldn't load calendar suggestions" })).not.toBeInTheDocument();
+  });
+
+  it("offers Retry when a reload fails and the suggestions loaded were empty", () => {
+    calendarFor = (email) => (email === "amara@example.com" ? { ...loaded([]), isError: true } : loaded([]));
+    render(<ParLeadership360RequestDialog open cycle={cycle} onClose={() => {}} />);
+    expect(screen.getByText("Couldn't load calendar suggestions.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+  });
+
+  it("keeps Search people off until the PAR admin asking is known", () => {
+    me = {};
+    render(<ParLeadership360RequestDialog open cycle={cycle} onClose={() => {}} />);
+    expect(screen.getByRole("combobox", { name: "Search people" })).toBeDisabled();
   });
 
   it("waits for calendars still loading before Send", () => {
