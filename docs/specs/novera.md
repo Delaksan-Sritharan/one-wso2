@@ -65,12 +65,19 @@ asked once, then removed from the history entry, so a reload or Back does not as
 - Kept in this browser only (`localStorage`), as a convenience, not a record. It can come back empty
   (private window, cleared site data); the chat works the same without it.
 - **Per account:** stored under `one.novera.chats.v1.<sub>`. Another account on the same browser never
-  sees the first account's chats; history from builds before this (one shared key) is deleted.
-- **Wiped on sign-out** (`SIGNING_OUT_EVENT`), for every account on the browser.
+  sees the first account's chats.
+- **Wiped on sign-out** (`SIGNING_OUT_EVENT`), for every account on the browser. Nothing is saved after
+  it, so a late answer cannot write the history back. Other open tabs read the history back from
+  storage whenever another tab changes it (so they clear when it is removed), and every change is applied
+  to the latest saved list rather than a tab's own copy, so one tab never overwrites another's newer chats.
+  Storage failures are logged (the operation and error type only, never chat text or the account).
 - **Validated when loaded:** each chat and message is checked in full; a malformed record is dropped
   and the rest are kept.
-- **Kept short:** at most 50 chats; chats untouched for 30 days are dropped when the history loads;
-  each chat keeps its latest 100 messages, so one long chat cannot fill the storage quota.
+- **Kept short:** at most 50 chats; each keeps its latest 100 messages; and the whole history stays
+  under 1,000,000 characters, dropping the oldest chats (localStorage holds about 5 MB for the whole
+  site). If the browser still refuses, the oldest chats are dropped until it accepts, or the key is
+  removed, so a deleted chat never comes back. Chats untouched for 30 days are dropped from every
+  account's history when Novera loads.
 - Grouped in the sidebar by Today, Yesterday, Previous 7 days and Older. A chat can be deleted, except
   while it waits for an answer.
 
