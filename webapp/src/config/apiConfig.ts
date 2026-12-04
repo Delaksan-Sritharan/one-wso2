@@ -2829,6 +2829,17 @@ export const engagementServiceUrls = {
     ea(`/role-settings/${encodeSegment(app)}/roles/${encodeSegment(roleId)}/privileges`),
   allocationTypes: (params?: EngagementQueryParams): string => ea("/settings/allocation-types", params),
   allocationType: (id: string): string => ea(`/settings/allocation-types/${encodeSegment(id)}`),
+  budgetPreview: (params: EngagementQueryParams): string => ea("/budgets/preview", params),
+  budgetSummary: (year?: number): string => ea("/budgets/summary", { year }),
+  budgetYears: ea("/budgets/years"),
+  budgetLineRequests: ea("/budgets/line-requests"),
+  budgetLines: (year?: number, includeRetired?: boolean): string => ea("/budgets/lines", { year, includeRetired: includeRetired || undefined }),
+  budgetLine: (id: number): string => ea(`/budgets/lines/${id}`),
+  budgetRules: ea("/budgets/allocation-type-rules"),
+  budgetApprovals: (params: EngagementQueryParams): string => ea("/budgets/approvals", params),
+  allocationBudgetApproval: (allocationId: string): string => ea(`/budgets/allocations/${encodeSegment(allocationId)}/approval`),
+  budgetReadiness: ea("/budgets/readiness"),
+  budgetLeadershipApprovers: ea("/budgets/leadership-approvers"),
 } as const;
 
 export const salesBackendUrl: string = window.config?.ONE_WSO2_REVOPS_BACKEND_URL ?? "";
