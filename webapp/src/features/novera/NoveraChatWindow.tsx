@@ -33,7 +33,24 @@ interface NoveraChatWindowProps {
    * with a nonce so asking the same question twice still starts a new chat.
    */
   initial?: { question: string; nonce: number };
+  /**
+   * The open chat, when the page keeps it (in the URL, so Back and bookmarks
+   * return to it), with the way to change it. Without these the window keeps
+   * the open chat itself.
+   */
+  chatId?: string | null;
+  onChatChange?: (id: string | null) => void;
 }
+
+// Read by screen readers, not shown.
+const VISUALLY_HIDDEN = {
+  position: "absolute",
+  width: 1,
+  height: 1,
+  overflow: "hidden",
+  clip: "rect(0 0 0 0)",
+  whiteSpace: "nowrap",
+} as const;
 
 // How long the chat points out its close button when it opens.
 const CLOSE_HINT_MS = 4000;
@@ -50,13 +67,17 @@ const CLOSE_HINT_MS = 4000;
  * When Novera is not configured or not up, the chat says so and the composer
  * is disabled.
  */
-export default function NoveraChatWindow({ open, onClose, initial }: NoveraChatWindowProps): JSX.Element {
+export default function NoveraChatWindow({ open, onClose, initial, chatId, onChatChange }: NoveraChatWindowProps): JSX.Element {
   const navigate = useNavigate();
   const { available, checking } = useNoveraAvailability(open);
   const ask = useNoveraChat();
   const { chats, addChat, updateChat, removeChat } = useNoveraHistory();
 
-  const [currentId, setCurrentId] = useState<string | null>(null);
+  // The open chat: the page's (from the URL) when it keeps it, else our own.
+  // An id that isn't in this account's history simply opens New chat.
+  const [ownChatId, setOwnChatId] = useState<string | null>(null);
+  const currentId = onChatChange ? (chatId ?? null) : ownChatId;
+  const setCurrentId = onChatChange ?? setOwnChatId;
   const [pendingChatId, setPendingChatId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   // Chat history. Wide screens (md and up) show it beside the chat, open to begin
@@ -64,13 +85,30 @@ export default function NoveraChatWindow({ open, onClose, initial }: NoveraChatW
   // hidden. Small screens have no room beside the chat: there history starts
   // closed, opens over the chat at full width, and closes again once a chat is
   // picked or a new one started.
+  // Full screen hides the rest of One WSO2, so the close button points itself
+  // out: its tooltip (with an arrow) shows on its own for a few seconds when
+  // the chat opens, then on hover as usual.
+  const [closeHint, setCloseHint] = useState(open);
   const theme = useTheme();
   const wide = useMediaQuery(theme.breakpoints.up("md"));
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [historyOpenNarrow, setHistoryOpenNarrow] = useState(false);
   const historyShown = wide ? sidebarOpen : historyOpenNarrow;
-  const showHistory = () => (wide ? setSidebarOpen(true) : setHistoryOpenNarrow(true));
-  const hideHistory = () => (wide ? setSidebarOpen(false) : setHistoryOpenNarrow(false));
+  // Where keyboard focus goes once history has been shown or hidden: the button
+  // that was pressed is gone with it (see the effect below).
+  const focusAfterHistory = useRef<"history" | "header" | null>(null);
+  const showHistory = () => {
+    focusAfterHistory.current = "history";
+    // The close hint points at the header, which history covers on small screens.
+    setCloseHint(false);
+    if (wide) setSidebarOpen(true);
+    else setHistoryOpenNarrow(true);
+  };
+  const hideHistory = () => {
+    focusAfterHistory.current = "header";
+    if (wide) setSidebarOpen(false);
+    else setHistoryOpenNarrow(false);
+  };
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const handledNonce = useRef<number | null>(null);
@@ -78,10 +116,41 @@ export default function NoveraChatWindow({ open, onClose, initial }: NoveraChatW
   const current = chats.find((c) => c.id === currentId) ?? null;
   const busy = pendingChatId !== null;
 
+  // To the newest message: as messages arrive, and when another chat is opened
+  // (two chats can have the same number of messages).
   useEffect(() => {
     const el = listRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [current?.messages.length, pendingChatId]);
+  }, [currentId, current?.messages.length, pendingChatId]);
+
+  // Keyboard focus after history is shown or hidden: into history (the open
+  // chat, else the first chat, else New chat), or back to the header's Show
+  // history button (else the composer).
+  useEffect(() => {
+    const target = focusAfterHistory.current;
+    focusAfterHistory.current = null;
+    if (target === "history") {
+      const nav = document.querySelector<HTMLElement>('nav[aria-label="Chat history"]');
+      (
+        nav?.querySelector<HTMLElement>('[data-chat-id][aria-current="true"]') ??
+        nav?.querySelector<HTMLElement>("[data-chat-id]") ??
+        nav?.querySelector<HTMLElement>(".MuiButton-root")
+      )?.focus();
+    } else if (target === "header") {
+      (document.querySelector<HTMLElement>('[aria-label="Show chat history"]') ?? inputRef.current)?.focus();
+    }
+  }, [historyShown]);
+
+  // Screen readers hear a new answer (or error) as it arrives in the open chat,
+  // not the whole conversation each time another chat is opened.
+  const last = current?.messages.at(-1);
+  const [announced, setAnnounced] = useState({ chatId: currentId, lastId: last?.id, text: "" });
+  if (announced.chatId !== currentId) {
+    setAnnounced({ chatId: currentId, lastId: last?.id, text: "" });
+  } else if (announced.lastId !== last?.id) {
+    const text = last?.role === "novera" ? (last.error ? "Novera couldn't answer." : "Novera answered.") : "";
+    setAnnounced({ chatId: currentId, lastId: last?.id, text });
+  }
 
   const message = (m: Omit<ChatMessage, "id" | "at">): ChatMessage => ({
     ...m,
@@ -166,10 +235,6 @@ export default function NoveraChatWindow({ open, onClose, initial }: NoveraChatW
     inputRef.current?.focus();
   };
 
-  // Full screen hides the rest of One WSO2, so the close button points itself
-  // out: its tooltip (with an arrow) shows on its own for a few seconds when
-  // the chat opens, then on hover as usual.
-  const [closeHint, setCloseHint] = useState(open);
   useEffect(() => {
     if (!open) return;
     const timer = window.setTimeout(() => setCloseHint(false), CLOSE_HINT_MS);
@@ -179,14 +244,23 @@ export default function NoveraChatWindow({ open, onClose, initial }: NoveraChatW
   return (
     <Dialog
       open={open}
-      onClose={onClose}
-      aria-labelledby="novera-chat-title"
+      onClose={(_event, reason) => {
+        // On a small screen, Esc first closes the history over the chat.
+        if (reason === "escapeKeyDown" && !wide && historyOpenNarrow) hideHistory();
+        else onClose();
+      }}
+      // Always named "Novera" (the hidden label below); the open chat's title describes it.
+      aria-labelledby="novera-dialog-label"
+      aria-describedby="novera-chat-title"
       maxWidth={false}
       fullScreen
       slotProps={{
         paper: { sx: { m: 0, borderRadius: 0, overflow: "hidden", display: "flex", flexDirection: "row" } },
       }}
     >
+      <Box component="span" id="novera-dialog-label" sx={VISUALLY_HIDDEN}>
+        Novera
+      </Box>
       {historyShown && (
         <ChatHistory
           chats={chats}
@@ -262,7 +336,7 @@ export default function NoveraChatWindow({ open, onClose, initial }: NoveraChatW
           </Tooltip>
         </Box>
 
-        <Box ref={listRef} aria-live="polite" sx={{ flex: 1, overflowY: "auto" }}>
+        <Box ref={listRef} data-testid="novera-messages" sx={{ flex: 1, overflowY: "auto" }}>
           <ChatMessages
             messages={current?.messages ?? []}
             available={available}
@@ -274,6 +348,10 @@ export default function NoveraChatWindow({ open, onClose, initial }: NoveraChatW
             // which replaces the chat; the chat keeps its place for next time.
             onOpenLink={(path) => navigate(path)}
           />
+        </Box>
+
+        <Box role="status" sx={VISUALLY_HIDDEN}>
+          {announced.text}
         </Box>
 
         <Composer

@@ -28,6 +28,10 @@ vi.mock("@api/http", async (importOriginal) => ({
   authedPost: vi.fn(async () => ({ response: "Bribery is never allowed.", session_id: "s1" })),
 }));
 vi.mock("@hooks/useAccessToken", () => ({ useAccessToken: () => async () => "token" }));
+// Signed in: the history is read from and saved to storage, as in the app.
+vi.mock("@hooks/useAsgardeoSub", () => ({
+  useAsgardeoSub: () => ({ state: { status: "ready", sub: "user-under-test" }, retry: () => {} }),
+}));
 vi.mock("./api/useNovera", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./api/useNovera")>()),
   useNoveraAvailability: () => ({ available: true, checking: false }),
@@ -51,5 +55,25 @@ describe("NoveraChatWindow in StrictMode (as the app runs in development)", () =
     );
     expect(await screen.findByText("Bribery is never allowed.")).toBeInTheDocument();
     expect(screen.queryByText("Thinking…")).not.toBeInTheDocument();
+  });
+
+  it("keeps the chat the search's question started, on screen and in storage", async () => {
+    // Novera is known to be up as the window opens (the health check is cached
+    // from an earlier visit), so the question is sent in the window's first
+    // effects. StrictMode then runs every effect again, and the history's
+    // save-when-the-account-is-known effect must not save its empty list over it.
+    localStorage.clear();
+    render(
+      <StrictMode>
+        <QueryClientProvider client={new QueryClient()}>
+          <MemoryRouter>
+            <NoveraChatWindow open onClose={vi.fn()} initial={{ question: "Can I bribe the government", nonce: 1 }} />
+          </MemoryRouter>
+        </QueryClientProvider>
+      </StrictMode>,
+    );
+    expect(await screen.findByText("Bribery is never allowed.")).toBeInTheDocument();
+    expect(screen.getAllByText("Can I bribe the government").length).toBeGreaterThan(0);
+    expect(localStorage.getItem("one.novera.chats.v1.user-under-test")).toContain("Bribery is never allowed.");
   });
 });

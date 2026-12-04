@@ -14,9 +14,13 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useEffect, useState, type JSX } from "react";
-import { useLocation, useNavigate } from "react-router";
+import { useEffect, useRef, useState, type JSX } from "react";
+import { useLocation, useNavigate, useSearchParams } from "react-router";
+import { useDocumentTitle } from "@hooks/useDocumentTitle";
 import NoveraChatWindow from "../NoveraChatWindow";
+
+/** The URL query parameter holding the open chat: /novera?chat=<id>. */
+const CHAT_PARAM = "chat";
 
 /**
  * Router state for /novera: the question the search hands to Novera.
@@ -41,6 +45,8 @@ export interface NoveraPageState {
 export default function NoveraPage(): JSX.Element {
   const navigate = useNavigate();
   const location = useLocation();
+  const [params] = useSearchParams();
+  useDocumentTitle("Novera");
   const state = location.state as NoveraPageState | null;
   const q = typeof state?.q === "string" ? state.q.trim() : "";
   const [initial, setInitial] = useState<{ question: string; nonce: number } | undefined>();
@@ -53,10 +59,28 @@ export default function NoveraPage(): JSX.Element {
     setInitial((prev) => ({ question: q, nonce: (prev?.nonce ?? 0) + 1 }));
   }
 
-  // Then drop it from the history entry, so a reload or Back does not ask it again.
+  // The open chat is in the URL (?chat=<id>), so Back from a page an answer
+  // linked to, a reload, or a bookmark returns to it. Changing chats replaces
+  // the entry rather than adding one. The ref holds the chat last asked for, so
+  // dropping the question below (which also replaces the entry, in the same
+  // commit) keeps it.
+  const urlChat = params.get(CHAT_PARAM);
+  const wantedChat = useRef(urlChat);
+  const pathWith = (chat: string | null) => ({
+    pathname: location.pathname,
+    search: chat ? `?${CHAT_PARAM}=${encodeURIComponent(chat)}` : "",
+  });
+  const changeChat = (id: string | null) => {
+    wantedChat.current = id;
+    navigate(pathWith(id), { replace: true, state: null });
+  };
+
+  // Then drop the question from the history entry, so a reload or Back does not
+  // ask it again.
   useEffect(() => {
-    if (q) navigate(location.pathname, { replace: true, state: null });
-  }, [q, location.pathname, navigate]);
+    if (q) navigate(pathWith(wantedChat.current), { replace: true, state: null });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when a question arrives
+  }, [q]);
 
   // Closing goes back to the One WSO2 page you came from, or to the One WSO2
   // home when Novera was opened directly (no page to go back to).
@@ -66,11 +90,20 @@ export default function NoveraPage(): JSX.Element {
   // location key without adding a page behind it, so checking the key at close
   // time would treat an entry opened directly as "came from a page", and
   // navigate(-1) would have nowhere to go, leaving Novera open.
-  const [openedDirectly] = useState(() => location.key === "default");
+  //
+  // After a sign-in the entry isn't the first by key either: AuthGuard replaces
+  // the sign-in callback ("/") with /novera, giving it a new key. React Router's
+  // position in the browser history (`idx`, kept on a replace) is still 0 then,
+  // and Back would lead into the sign-in provider's pages, so that counts as
+  // opened directly too.
+  const [openedDirectly] = useState(() => {
+    const idx = (window.history.state as { idx?: unknown } | null)?.idx;
+    return location.key === "default" || idx === 0;
+  });
   const close = () => {
     if (openedDirectly) navigate("/");
     else navigate(-1);
   };
 
-  return <NoveraChatWindow open initial={initial} onClose={close} />;
+  return <NoveraChatWindow open initial={initial} onClose={close} chatId={urlChat} onChatChange={changeChat} />;
 }

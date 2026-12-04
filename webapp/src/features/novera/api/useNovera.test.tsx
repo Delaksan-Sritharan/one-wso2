@@ -28,7 +28,7 @@ vi.mock("@config/apiConfig", () => ({
   noveraUrls: { chat: "https://novera.example/chat", health: "https://novera.example/health" },
 }));
 
-import { NOVERA_CHANNEL, useNoveraAvailability, useNoveraChat } from "./useNovera";
+import { CHAT_TIMEOUT_MS, NOVERA_CHANNEL, useNoveraAvailability, useNoveraChat } from "./useNovera";
 
 function wrapper({ children }: { children: ReactNode }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -52,6 +52,8 @@ describe("useNoveraChat", () => {
     expect(token).toBe("the-token");
     expect(body).toMatchObject({ message: "Q?", session_id: "s1", context: { channel: NOVERA_CHANNEL } });
     expect(typeof body.context.timezone).toBe("string");
+    // A generous timeout, so one stuck request can't block Send for good.
+    expect(post.mock.calls[0][4]).toEqual({ timeoutMs: CHAT_TIMEOUT_MS });
   });
 
   it("starts a new session without session_id, and flags an out-of-scope refusal", async () => {
