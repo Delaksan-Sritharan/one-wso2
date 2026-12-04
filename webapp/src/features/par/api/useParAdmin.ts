@@ -32,6 +32,7 @@ import type {
   ParSpecialRatingGroupWithHeadCount,
   ParTeamSummary,
 } from "./types";
+import type { Leadership360CalendarSuggestions, Leadership360RequestList } from "./leadership360RequestTypes";
 
 function useParBaseline() {
   const { isSignedIn } = useAsgardeo();
@@ -265,4 +266,51 @@ function combineLegacyCycleParticipants(results: UseQueryResult<ParLegacyHistory
     isFetching: results.some((r) => r.isFetching),
     refetch: () => results.forEach((r) => void r.refetch()),
   };
+}
+
+// PAR admins' Leadership 360° requests: the leadership team in the cycle, by name, with the people to ask about
+// each. Refreshed after each send, which marks the people just asked.
+export function useLeadership360RequestList(parCycleId: number | undefined, enabled = true) {
+  const { isSignedIn, getAccessToken, backendConfigured } = useParBaseline();
+  return useQuery<Leadership360RequestList>({
+    queryKey: ["par-admin-l360-requests", parCycleId],
+    enabled: enabled && isSignedIn && backendConfigured && Boolean(parCycleId),
+    queryFn: async () => {
+      const accessToken = await getAccessToken();
+      return authedGet<Leadership360RequestList>(
+        parServiceUrls.parLeadership360Requests(parCycleId!),
+        accessToken,
+        digiopsHeaders(),
+      );
+    },
+    staleTime: 0,
+    retry: defaultQueryRetry,
+  });
+}
+
+// Each shown leader's first calendar suggestions, one query per leader, all at once. A calendar read takes about
+// 15 s; one that fails or takes more than 30 s comes back as an error the admin can retry, so it isn't retried
+// here. Kept for 10 minutes, as the backend keeps the calendar read.
+export function useLeadership360CalendarSuggestions(
+  parCycleId: number | undefined,
+  leaderEmails: string[],
+  enabled = true,
+) {
+  const { isSignedIn, getAccessToken, backendConfigured } = useParBaseline();
+  return useQueries({
+    queries: leaderEmails.map((leaderEmail) => ({
+      queryKey: ["par-admin-l360-calendar", parCycleId, leaderEmail],
+      enabled: enabled && isSignedIn && backendConfigured && Boolean(parCycleId),
+      queryFn: async () => {
+        const accessToken = await getAccessToken();
+        return authedGet<Leadership360CalendarSuggestions>(
+          parServiceUrls.parLeadership360CalendarSuggestions(parCycleId!, leaderEmail),
+          accessToken,
+          digiopsHeaders(),
+        );
+      },
+      staleTime: 10 * 60 * 1000,
+      retry: false,
+    })),
+  });
 }
