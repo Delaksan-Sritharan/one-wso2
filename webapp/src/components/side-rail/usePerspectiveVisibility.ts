@@ -55,6 +55,7 @@ import {
 } from "@features/engineering/api/engineeringAdminVisibility";
 import {
   amplifyVisibility,
+  useAmplifyAdminAccess,
   useAmplifyDashboardAccess,
   useAmplifyEditorAccess,
 } from "@features/amplify/api/useAmplifyEditorAccess";
@@ -296,6 +297,8 @@ export function usePerspectiveVisibility(): PerspectiveVisibility {
   const amplifyEditorGate = useAmplifyEditorAccess(active.key === "amplify");
   // Dashboarding → the five boards need the CAN_DASHBOARD grant.
   const amplifyDashboardGate = useAmplifyDashboardAccess(active.key === "amplify");
+  // Past Leaderboards needs the CAN_ADMIN grant.
+  const amplifyAdminGate = useAmplifyAdminAccess(active.key === "amplify");
 
   // Both services are a Colombo-office perk, so both screens are Sri-Lanka-only
   // — see isSriLankaWorkLocation. They now sit in different perspectives (self
@@ -372,7 +375,7 @@ export function usePerspectiveVisibility(): PerspectiveVisibility {
           resolving: engineeringAdminGate.isResolving,
         });
       case "amplify":
-        return amplifyVisibility(amplifyEditorGate, amplifyDashboardGate);
+        return amplifyVisibility(amplifyEditorGate, amplifyDashboardGate, amplifyAdminGate);
       default: {
         const neverName: never = name;
         return neverName;
