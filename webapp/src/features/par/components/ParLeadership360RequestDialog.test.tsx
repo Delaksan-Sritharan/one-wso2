@@ -91,9 +91,8 @@ vi.mock("../api/usePar360", () => ({
 }));
 vi.mock("../api/useEmployeeThumbnails", () => ({ useEmployeeThumbnails: () => () => undefined }));
 // The PAR admin asking.
-vi.mock("@features/my/api/useMeProfile", () => ({
-  useMeProfile: () => ({ data: { userInfo: { workEmail: "Pat@example.com" } } }),
-}));
+let me: { data?: { userInfo: { workEmail: string } } };
+vi.mock("@features/my/api/useMeProfile", () => ({ useMeProfile: () => me }));
 const showSuccess = vi.fn();
 vi.mock("@context/notifications/NotificationsContext", () => ({
   useNotifications: () => ({ showSuccess, showError: vi.fn() }),
@@ -106,6 +105,7 @@ const section = (title: RegExp) => screen.getByRole("region", { name: title });
 
 describe("ParLeadership360RequestDialog", () => {
   beforeEach(() => {
+    me = { data: { userInfo: { workEmail: "Pat@example.com" } } };
     mutate.mockReset();
     showSuccess.mockReset();
     calendarFor = (email) =>
@@ -202,6 +202,19 @@ describe("ParLeadership360RequestDialog", () => {
     expect(within(section(/Calendar suggestions/)).getByText("Aiden Clarke")).toBeInTheDocument();
     expect(screen.queryByText("Couldn't load calendar suggestions.")).not.toBeInTheDocument();
     expect(screen.queryByRole("img", { name: "Couldn't load calendar suggestions" })).not.toBeInTheDocument();
+  });
+
+  it("offers Retry when a reload fails and the suggestions loaded were empty", () => {
+    calendarFor = (email) => (email === "amara@example.com" ? { ...loaded([]), isError: true } : loaded([]));
+    render(<ParLeadership360RequestDialog open cycle={cycle} onClose={() => {}} />);
+    expect(screen.getByText("Couldn't load calendar suggestions.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+  });
+
+  it("keeps Search people off until the PAR admin asking is known", () => {
+    me = {};
+    render(<ParLeadership360RequestDialog open cycle={cycle} onClose={() => {}} />);
+    expect(screen.getByRole("combobox", { name: "Search people" })).toBeDisabled();
   });
 
   it("waits for calendars still loading before Send", () => {

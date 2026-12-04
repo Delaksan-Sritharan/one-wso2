@@ -139,7 +139,7 @@ function buildLeaderList(
     toAsk: everyone.filter((p) => !p.alreadyAsked),
     calendarLoading: Boolean(calendar?.isFetching && !calendar.data),
     // Only when there are no suggestions to show: a failed reload keeps the ones already loaded.
-    calendarFailed: Boolean(calendar?.isError && !calendar.isFetching && !calendar.data),
+    calendarFailed: Boolean(calendar?.isError && !calendar.isFetching && !calendar.data?.people.length),
   };
 }
 
@@ -244,7 +244,7 @@ export default function ParLeadership360RequestDialog({
   }, [participants.data, selected, selectedList, adminEmail]);
 
   const addPerson = (workEmail: string, employeeName: string) => {
-    if (!selected) return;
+    if (!selected || !adminEmail) return;
     const leaderEmail = selected.workEmail;
     if ((removed[leaderEmail] ?? []).includes(lower(workEmail))) {
       setRemoved((prev) => ({ ...prev, [leaderEmail]: (prev[leaderEmail] ?? []).filter((e) => e !== lower(workEmail)) }));
@@ -503,6 +503,8 @@ export default function ParLeadership360RequestDialog({
                 <Autocomplete
                   size="small"
                   sx={{ flex: "1 1 280px", minWidth: 0 }}
+                  // Until the PAR admin asking is known, they could be offered and added.
+                  disabled={!adminEmail}
                   options={searchOptions}
                   value={null}
                   blurOnSelect

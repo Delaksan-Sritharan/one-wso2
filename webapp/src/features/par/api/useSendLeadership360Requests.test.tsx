@@ -78,4 +78,30 @@ describe("useSendLeadership360Requests", () => {
     expect(qc.getQueryState(calendarKey("amara@example.com"))?.isInvalidated).toBe(false);
     expect(qc.getQueryState(calendarKey("ben@example.com"))?.isInvalidated).toBe(false);
   });
+
+  it("stops a calendar reload already on its way, so it can't undo the marks", async () => {
+    const qc = new QueryClient();
+    const before: Leadership360CalendarSuggestions = { meetingsSince: "2026-07-01", people: [person("aiden@example.com")] };
+    qc.setQueryData(calendarKey("amara@example.com"), before);
+    // A reload that started before the send, answering with the old marks after it.
+    const reload = qc
+      .fetchQuery({
+        queryKey: calendarKey("amara@example.com"),
+        queryFn: () => new Promise<Leadership360CalendarSuggestions>((resolve) => setTimeout(() => resolve(before), 50)),
+      })
+      .catch(() => undefined);
+    authedPost.mockResolvedValue({ results: [{ leaderEmail: "amara@example.com", requested: 1, alreadyAsked: [] }] });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+    );
+    const { result } = renderHook(() => useSendLeadership360Requests(7), { wrapper });
+
+    act(() => result.current.mutate([{ leaderEmail: "amara@example.com", reviewerEmails: ["aiden@example.com"] }]));
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    await reload;
+    await new Promise((r) => setTimeout(r, 80));
+    expect(qc.getQueryData<Leadership360CalendarSuggestions>(calendarKey("amara@example.com"))?.people[0].alreadyAsked).toBe(
+      true,
+    );
+  });
 });

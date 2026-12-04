@@ -163,13 +163,17 @@ export function useSendLeadership360Requests(parCycleId: number | undefined) {
       );
       return results ?? { results: [] };
     },
-    onSuccess: (data, leaders) => {
+    onSuccess: async (data, leaders) => {
       for (const result of data.results) {
         if (result.error) continue;
         const sent = leaders.find((l) => l.leaderEmail.toLowerCase() === result.leaderEmail.toLowerCase());
         const asked = new Set((sent?.reviewerEmails ?? []).map((e) => e.trim().toLowerCase()));
+        const calendarKey = ["par-admin-l360-calendar", parCycleId, sent?.leaderEmail ?? result.leaderEmail];
+        if (qc.getQueryData(calendarKey) === undefined) continue;
+        // A reload already on its way would land after the marks below and undo them: stop it first.
+        await qc.cancelQueries({ queryKey: calendarKey, exact: true });
         qc.setQueryData<Leadership360CalendarSuggestions>(
-          ["par-admin-l360-calendar", parCycleId, sent?.leaderEmail ?? result.leaderEmail],
+          calendarKey,
           (calendar) =>
             calendar && {
               ...calendar,
