@@ -49,8 +49,9 @@ function renderChat(initial?: { question: string; nonce: number }) {
 
 // Wide screens show history beside the chat; jsdom has no matchMedia of its own.
 const setWide = (matches: boolean) => {
+  // Only the width query follows `matches`: "(pointer: coarse)" would make it a touch screen.
   window.matchMedia = ((media: string) => ({
-    matches,
+    matches: matches && media.includes("width"),
     media,
     onchange: null,
     addListener: () => {},
@@ -139,6 +140,13 @@ describe("NoveraChatWindow: a question from the search", () => {
     rerenderWith({ question: "From the search", nonce: 1 });
     expect(await screen.findByText("Answered.")).toBeInTheDocument();
     expect(novera.ask).toHaveBeenCalledWith({ question: "From the search", sessionId: undefined });
+  });
+
+  it("a question over the length limit waits in the composer instead of being sent", () => {
+    renderChat({ question: "x".repeat(2100), nonce: 1 });
+    expect(composer()).toHaveValue("x".repeat(2100));
+    expect(novera.ask).not.toHaveBeenCalled();
+    expect(screen.getByText(/too long to send/)).toBeInTheDocument();
   });
 
   it("when Novera isn't available, leaves the question in the composer", () => {

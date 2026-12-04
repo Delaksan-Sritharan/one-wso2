@@ -22,7 +22,7 @@ import { humanizeHttpError } from "@api/http";
 import { useNoveraAvailability, useNoveraChat } from "./api/useNovera";
 import ChatHistory from "./components/ChatHistory";
 import ChatMessages from "./components/ChatMessages";
-import Composer from "./components/Composer";
+import Composer, { MAX_QUESTION_LENGTH } from "./components/Composer";
 import { newId, titleFrom, useNoveraHistory, type Chat, type ChatMessage } from "./noveraHistory";
 
 interface NoveraChatWindowProps {
@@ -91,7 +91,7 @@ export default function NoveraChatWindow({ open, onClose, initial }: NoveraChatW
 
   const send = (text: string, chatId: string | null = currentId) => {
     const question = text.trim();
-    if (!question || busy || !available) return;
+    if (!question || question.length > MAX_QUESTION_LENGTH || busy || !available) return;
     setDraft("");
 
     let id = chatId;
@@ -146,7 +146,8 @@ export default function NoveraChatWindow({ open, onClose, initial }: NoveraChatW
     if (checking) return;
     handledNonce.current = initial.nonce;
     setCurrentId(null);
-    if (available && !busy) {
+    // A question over the limit waits in the composer, where its counter says why.
+    if (available && !busy && initial.question.trim().length <= MAX_QUESTION_LENGTH) {
       send(initial.question, null);
     } else {
       setDraft(initial.question);
@@ -200,6 +201,7 @@ export default function NoveraChatWindow({ open, onClose, initial }: NoveraChatW
             removeChat(id);
             if (id === currentId) setCurrentId(null);
           }}
+          onRestore={addChat}
           onHide={hideHistory}
         />
       )}
@@ -281,6 +283,8 @@ export default function NoveraChatWindow({ open, onClose, initial }: NoveraChatW
           onSend={() => send(draft)}
           available={available}
           busy={busy}
+          checking={checking}
+          newChat={!current || current.messages.length === 0}
         />
       </Box>
     </Dialog>

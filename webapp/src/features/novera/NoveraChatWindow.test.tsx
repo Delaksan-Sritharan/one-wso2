@@ -84,8 +84,9 @@ describe("NoveraChatWindow chat history at every screen width", () => {
   });
 
   it("wide screens: history shows beside the chat, and the header buttons appear once it is hidden", async () => {
+    // Only the width query matches: "(pointer: coarse)" would make it a touch screen.
     window.matchMedia = ((query: string) => ({
-      matches: true,
+      matches: query.includes("width"),
       media: query,
       onchange: null,
       addListener: () => {},
