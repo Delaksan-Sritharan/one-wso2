@@ -308,3 +308,74 @@ describe("ActionPlanCard completion", () => {
     expect(screen.queryByRole("button", { name: "Mark Done" })).not.toBeInTheDocument();
   });
 });
+
+describe("ActionPlanCard: Complete Action Plan", () => {
+  const donePlan = {
+    id: 5,
+    risk_id: 1,
+    action_owner_id: 20,
+    description: "Patch servers",
+    status: "IN_PROGRESS",
+    completed_date: null,
+    plan_type: "STANDARD",
+    created_by: null,
+    steps: [{ id: 9, plan_id: 5, step_no: 1, description: "Apply patch", status: "COMPLETED", completed_date: null }],
+  } as ActionPlanWithSteps;
+
+  const evidence = [
+    {
+      id: 1,
+      risk_id: 1,
+      action_plan_id: 5,
+      file_name: "proof.png",
+      file_path: "p",
+      note: "",
+      evidence_type: "FINAL_APPROVAL_ATTACHMENT",
+      created_by: "u",
+      created_at: "2026-12-03T10:00:00Z",
+    },
+  ] as unknown as Parameters<typeof ActionPlanCard>[0]["evidence"];
+
+  const card = (props: {
+    userId: number;
+    canManagePlans: boolean;
+    evidence?: typeof evidence;
+    riskStatus?: string;
+  }) =>
+    render(
+      <ActionPlanCard
+        riskId={1}
+        plan={donePlan}
+        evidence={props.evidence ?? []}
+        currentUserId={props.userId}
+        canManagePlans={props.canManagePlans}
+        disabled={false}
+        riskStatus={props.riskStatus ?? "APPROVED"}
+        userNames={new Map()}
+        onCompleteStep={vi.fn()}
+        onCompletePlan={vi.fn()}
+        onEvidenceUploaded={vi.fn()}
+        onEvidenceDeleted={vi.fn()}
+      />,
+    );
+
+  it("is disabled for an assigner who is not the owner until completion evidence is attached", () => {
+    card({ userId: 10, canManagePlans: true });
+    expect(screen.getByRole("button", { name: "Complete Action Plan" })).toBeDisabled();
+  });
+
+  it("is enabled for an assigner who is not the owner once evidence is attached", () => {
+    card({ userId: 10, canManagePlans: true, evidence });
+    expect(screen.getByRole("button", { name: "Complete Action Plan" })).toBeEnabled();
+  });
+
+  it("is hidden from someone who is neither the owner nor allowed to manage plans", () => {
+    card({ userId: 10, canManagePlans: false, evidence });
+    expect(screen.queryByRole("button", { name: "Complete Action Plan" })).not.toBeInTheDocument();
+  });
+
+  it("is hidden once the risk is no longer being remediated", () => {
+    card({ userId: 10, canManagePlans: true, evidence, riskStatus: "PENDING_OWNER_COMPLETION_APPROVAL" });
+    expect(screen.queryByRole("button", { name: "Complete Action Plan" })).not.toBeInTheDocument();
+  });
+});
