@@ -78,6 +78,10 @@ describe("positiveCount", () => {
     expect(positiveCount("abc")).toBe("");
     expect(positiveCount("0")).toBe("1");
     expect(positiveCount("-5")).toBe("1");
+    expect(positiveCount("Infinity")).toBe("");
+    expect(positiveCount("-Infinity")).toBe("");
+    expect(positiveCount("1e999")).toBe("");
+    expect(positiveCount("1e21")).toBe(String(Number.MAX_SAFE_INTEGER));
     expect(positiveCount("7")).toBe("7");
     expect(positiveCount("7.9")).toBe("7");
   });

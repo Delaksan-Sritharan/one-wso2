@@ -80,11 +80,11 @@ export function previewWindow(data: IndexStatusPage, limit: number, pageSize: nu
   return { ...data, totalCount, totalPages, page, items: data.items.slice(0, Math.max(0, remaining)) };
 }
 
-/** A number typed in a box: empty or not a number is "none", otherwise at least 1 (as a whole number). */
+/** A number typed in a box: empty or not a real number is "none", otherwise a whole number from 1 up to the largest a browser holds exactly. */
 export function positiveCount(typed: string): string {
   if (typed.trim() === "") return "";
   const n = Number(typed);
-  return Number.isNaN(n) ? "" : String(Math.max(1, Math.floor(n)));
+  return Number.isFinite(n) ? String(Math.min(Number.MAX_SAFE_INTEGER, Math.max(1, Math.floor(n)))) : "";
 }
 
 export function indexEverythingMessage(started: boolean, retryFailed: boolean, limit: string): string {
