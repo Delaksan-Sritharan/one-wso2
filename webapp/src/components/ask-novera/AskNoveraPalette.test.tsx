@@ -166,7 +166,8 @@ describe("AskNoveraPalette", () => {
     const dialog = screen.getByRole("dialog", { name: "Ask Novera app search" });
     expect(dialog).toHaveAttribute("aria-modal", "true");
     expect(dialog).toHaveAttribute("aria-labelledby", "ask-novera-palette-title");
-    expect(screen.getByPlaceholderText("Search apps, or ask Novera a question…")).toBeInTheDocument();
+    // Without Novera (no onAskNovera), the placeholder doesn't invite a question.
+    expect(screen.getByPlaceholderText("Search apps by name, description, or keyword...")).toBeInTheDocument();
   });
 
   it("falls back to a catalog entry that belongs to no app when it matches best (settings)", () => {
@@ -553,7 +554,7 @@ describe("TopBar Search Integration", () => {
   });
 });
 
-describe("AskNoveraPalette search: nothing matched goes to Novera", () => {
+describe("AskNoveraPalette search: Enter searches, Novera is asked only when chosen", () => {
   function renderWithNovera(initialQuery: string, onAskNovera = vi.fn()) {
     render(
       <MemoryRouter>
@@ -563,13 +564,15 @@ describe("AskNoveraPalette search: nothing matched goes to Novera", () => {
     return onAskNovera;
   }
 
-  it("Enter hands the text to Novera when no application matched", async () => {
+  it("Enter with no application matched opens the results page, as in the top bar, not Novera", async () => {
     const onAskNovera = renderWithNovera("quarterly offsite");
     expect(screen.getByText(/No apps found matching/)).toBeInTheDocument();
+    // Enter doesn't ask Novera, so nothing says it does.
+    expect(screen.queryByText("or press Enter")).not.toBeInTheDocument();
     await userEvent.setup().type(screen.getByPlaceholderText(/Search apps, or ask Novera/), "{Enter}");
-    expect(onAskNovera).toHaveBeenCalledWith("quarterly offsite");
+    expect(mockNavigate).toHaveBeenCalledWith("/search?q=quarterly%20offsite");
+    expect(onAskNovera).not.toHaveBeenCalled();
     expect(onClose).toHaveBeenCalled();
-    expect(mockNavigate).not.toHaveBeenCalled();
   });
 
   it("the Ask Novera button hands the text to Novera", async () => {
@@ -579,14 +582,32 @@ describe("AskNoveraPalette search: nothing matched goes to Novera", () => {
     expect(onAskNovera).toHaveBeenCalledWith("explain");
   });
 
-  it("without Novera, Enter on a search that matched nothing does nothing", async () => {
+  it("without Novera, Enter on a search that matched nothing opens the results page too", async () => {
     renderPalette("quarterly offsite");
     await userEvent.setup().type(screen.getByPlaceholderText(/Search apps/), "{Enter}");
-    expect(mockNavigate).not.toHaveBeenCalled();
-    expect(onClose).not.toHaveBeenCalled();
+    expect(mockNavigate).toHaveBeenCalledWith("/search?q=quarterly%20offsite");
+    expect(onClose).toHaveBeenCalled();
   });
 
-  it("does not go to Novera when an application matched", async () => {
+  it("whitespace only: no Ask Novera panel, Enter does nothing, the Novera button opens Novera unasked", async () => {
+    const onAskNovera = vi.fn();
+    const onOpenNovera = vi.fn();
+    render(
+      <MemoryRouter>
+        <AskNoveraPalette onClose={onClose} initialQuery="   " onAskNovera={onAskNovera} onOpenNovera={onOpenNovera} />
+      </MemoryRouter>,
+    );
+    const user = userEvent.setup();
+    expect(screen.queryByRole("button", { name: /Ask Novera “/ })).not.toBeInTheDocument();
+    await user.type(screen.getByPlaceholderText(/Search apps, or ask Novera/), "{Enter}");
+    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Ask Novera" }));
+    expect(onAskNovera).not.toHaveBeenCalled();
+    expect(onOpenNovera).toHaveBeenCalled();
+  });
+
+  it("Enter opens the matched application, not Novera", async () => {
     const onAskNovera = renderWithNovera("leave");
     await userEvent.setup().type(screen.getByPlaceholderText(/Search apps, or ask Novera/), "{Enter}");
     expect(onAskNovera).not.toHaveBeenCalled();
@@ -616,12 +637,6 @@ describe("AskNoveraPalette search: nothing matched goes to Novera", () => {
     expect(screen.getByRole("button", { name: /Ask Novera “how to apply leave”/ })).toBeInTheDocument();
   });
 
-  it("a plain word still opens its app", async () => {
-    const onAskNovera = renderWithNovera("leave");
-    await userEvent.setup().type(screen.getByPlaceholderText(/Search apps, or ask Novera/), "{Enter}");
-    expect(onAskNovera).not.toHaveBeenCalled();
-    expect(mockNavigate).toHaveBeenCalledWith("/me");
-  });
 });
 
 describe("AskNoveraPalette: Ask Novera button (in the search field)", () => {
@@ -683,13 +698,6 @@ describe("AskNoveraPalette: Ask Novera button (in the search field)", () => {
     expect(button.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("does not submit the search (Enter still opens the app)", async () => {
-    const { onAskNovera } = renderWithButton("leave");
-    await userEvent.setup().type(screen.getByPlaceholderText(/Search apps, or ask Novera/), "{Enter}");
-    expect(onAskNovera).not.toHaveBeenCalled();
-    expect(mockNavigate).toHaveBeenCalledWith("/me");
-  });
-
   it("is not shown when the palette has no way to reach Novera", () => {
     renderPalette("leave");
     expect(screen.queryByRole("button", { name: "Ask Novera" })).not.toBeInTheDocument();
@@ -707,7 +715,7 @@ describe("TopBar: Novera behind its preview flag", () => {
   it("shows no Novera button while the novera flag is off", () => {
     noveraOff();
     renderTopBar();
-    expect(screen.queryByRole("button", { name: "Novera chat" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ask Novera" })).not.toBeInTheDocument();
   });
 
   it("shows no Ask Novera row in the suggestions while the novera flag is off; the search still works", async () => {
@@ -724,9 +732,12 @@ describe("TopBar: Novera behind its preview flag", () => {
   it("the phone full-screen search offers no Novera while the flag is off", async () => {
     noveraOff();
     renderTopBar();
-    await userEvent.setup().click(screen.getByRole("button", { name: "Ask Novera" }));
+    await userEvent.setup().click(screen.getByRole("button", { name: "Search" }));
     const palette = screen.getByRole("dialog", { name: "Ask Novera app search" });
     expect(within(palette).queryByRole("button", { name: "Ask Novera" })).not.toBeInTheDocument();
+    // Nor invites a question: the placeholder is the one from before Novera.
+    expect(within(palette).getByPlaceholderText("Search apps by name, description, or keyword...")).toBeInTheDocument();
+    expect(within(palette).queryByPlaceholderText(/ask Novera/)).not.toBeInTheDocument();
   });
 
   it("the suggestion rows end with Show all results unless Novera is asked for", () => {
@@ -735,13 +746,21 @@ describe("TopBar: Novera behind its preview flag", () => {
   });
 });
 
-describe("TopBar: Novera chat button", () => {
-  it("is an icon button with a tooltip that says Ask Novera", async () => {
+describe("TopBar: Ask Novera button and row", () => {
+  it("is an icon button named Ask Novera, which its tooltip describes rather than renames", async () => {
     renderTopBar();
-    const button = screen.getByRole("button", { name: "Novera chat" });
+    const button = screen.getByRole("button", { name: "Ask Novera" });
     expect(button).not.toHaveTextContent("Novera");
     await userEvent.setup().hover(button);
     expect(await screen.findByRole("tooltip")).toHaveTextContent("Ask Novera");
+    // While the tooltip shows, the name stays "Ask Novera"; the tooltip is the description.
+    expect(button).toHaveAccessibleName("Ask Novera");
+    expect(button).toHaveAccessibleDescription(/Chat with Novera/);
+  });
+
+  it("the phone-only button that opens the full-screen search is named Search", () => {
+    renderTopBar();
+    expect(screen.getByRole("button", { name: "Search" })).toBeInTheDocument();
   });
 
   it("ends the suggestions with Ask Novera, below Show all results", async () => {
@@ -768,21 +787,22 @@ describe("TopBar: Novera chat button", () => {
     renderTopBar();
     const user = userEvent.setup();
     // The phone-only button opens the full-screen search; its Novera button opens the chat.
-    await user.click(screen.getByRole("button", { name: "Ask Novera" }));
+    await user.click(screen.getByRole("button", { name: "Search" }));
     let palette = screen.getByRole("dialog", { name: "Ask Novera app search" });
     await user.click(within(palette).getByRole("button", { name: "Ask Novera" }));
     expect(mockNavigate).toHaveBeenLastCalledWith("/novera");
 
-    // With text that matches nothing, Enter asks Novera, in router state.
-    await user.click(screen.getByRole("button", { name: "Ask Novera" }));
+    // Its Ask Novera panel asks the typed text, in router state.
+    await user.click(screen.getByRole("button", { name: "Search" }));
     palette = screen.getByRole("dialog", { name: "Ask Novera app search" });
-    await user.type(within(palette).getByPlaceholderText(/Search apps/), "zzqx{Enter}");
+    await user.type(within(palette).getByPlaceholderText(/Search apps/), "zzqx");
+    await user.click(within(palette).getByRole("button", { name: /Ask Novera “zzqx”/ }));
     expect(mockNavigate).toHaveBeenLastCalledWith("/novera", { state: { q: "zzqx" } });
   });
 
   it("opens the Novera page directly when nothing is typed", async () => {
     renderTopBar();
-    await userEvent.setup().click(screen.getByRole("button", { name: "Novera chat" }));
+    await userEvent.setup().click(screen.getByRole("button", { name: "Ask Novera" }));
     expect(mockNavigate).toHaveBeenCalledWith("/novera");
     expect(screen.queryByRole("dialog", { name: "Ask Novera app search" })).not.toBeInTheDocument();
   });
@@ -792,17 +812,61 @@ describe("TopBar: Novera chat button", () => {
     const user = userEvent.setup();
     await user.click(screen.getByPlaceholderText("Search apps"));
     await user.keyboard("how do I apply leave");
-    await user.click(screen.getByRole("button", { name: "Novera chat" }));
+    await user.click(screen.getByRole("button", { name: "Ask Novera" }));
     expect(mockNavigate).toHaveBeenCalledWith("/novera", { state: { q: "how do I apply leave" } });
     expect(mockNavigate).not.toHaveBeenCalledWith(expect.stringContaining("?q="));
     expect(screen.queryByRole("listbox", { name: "Search suggestions" })).not.toBeInTheDocument();
+  });
+
+  it("Enter with nothing matched opens the results page, not Novera", async () => {
+    renderTopBar();
+    const user = userEvent.setup();
+    await user.click(screen.getByPlaceholderText("Search apps"));
+    await user.keyboard("quarterly offsite{Enter}");
+    expect(mockNavigate.mock.calls.at(-1)?.[0]).toBe("/search?q=quarterly%20offsite");
+    expect(mockNavigate).not.toHaveBeenCalledWith("/novera", expect.anything());
+  });
+
+  it("↓ then ↑ wraps round to the Ask Novera row, and Enter asks it", async () => {
+    renderTopBar();
+    const user = userEvent.setup();
+    await user.click(screen.getByPlaceholderText("Search apps"));
+    await user.keyboard("legal{ArrowDown}{ArrowUp}");
+    const field = screen.getByRole("combobox", { name: "Search apps" });
+    const active = document.getElementById(field.getAttribute("aria-activedescendant") ?? "");
+    expect(active).toHaveTextContent("Ask Novera “legal”");
+    await user.keyboard("{Enter}");
+    expect(mockNavigate).toHaveBeenCalledWith("/novera", { state: { q: "legal" } });
+  });
+
+  it("Esc with the Ask Novera row highlighted asks nothing, and empties the search", async () => {
+    renderTopBar();
+    const user = userEvent.setup();
+    await user.click(screen.getByPlaceholderText("Search apps"));
+    await user.keyboard("legal{ArrowUp}{Escape}");
+    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(screen.queryByRole("listbox", { name: "Search suggestions" })).not.toBeInTheDocument();
+    expect(screen.getByPlaceholderText("Search apps")).toHaveValue("");
+  });
+
+  it("hands a question over 2,000 characters over whole; Novera holds it in the composer, unsent", async () => {
+    // The limit is enforced where every question goes, NoveraChatWindow's send();
+    // a question from the search over it waits in the composer with its counter
+    // (NoveraChatWindow.chat.test: "a question over the length limit waits…").
+    renderTopBar();
+    const user = userEvent.setup();
+    const long = "x".repeat(2001);
+    await user.click(screen.getByPlaceholderText("Search apps"));
+    await user.paste(long);
+    await user.click(screen.getByRole("button", { name: "Ask Novera" }));
+    expect(mockNavigate).toHaveBeenCalledWith("/novera", { state: { q: long } });
   });
 
   it("sits inside the search pill, before the search text", () => {
     renderTopBar();
     const input = screen.getByRole("combobox", { name: "Search apps" });
     const pill = input.closest("form") as HTMLElement;
-    const button = within(pill).getByRole("button", { name: "Novera chat" });
+    const button = within(pill).getByRole("button", { name: "Ask Novera" });
     expect(button.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });

@@ -29,8 +29,7 @@ import { useSearchScreenGate } from "./useSearchScreenGate";
  *    appSearch.ts). When no Switch-app app matches, the top DIRECTORY_CATALOG
  *    entry and the other entries in its category, as before.
  * 2. Novera: the palette's last panel asks Novera the text, for every search.
- *    Enter asks Novera only when nothing matched (offerNovera); otherwise Enter
- *    opens the Best Match.
+ *    Enter never asks Novera: it opens the Best Match, or the results page.
  */
 export function useSearchResults(query: string, userCaps?: Set<Capability>) {
   const trimmed = query.trim();
@@ -57,8 +56,6 @@ export function useSearchResults(query: string, userCaps?: Set<Capability>) {
   const moreIn = appMatch ? appMatch.app.title : (fallbackApp?.category ?? "");
 
   const nothingMatched = Boolean(trimmed) && !primaryApp;
-  // Enter asks Novera when nothing matched; the Ask Novera panel is always there.
-  const offerNovera = nothingMatched;
 
   return {
     trimmed,
@@ -66,6 +63,5 @@ export function useSearchResults(query: string, userCaps?: Set<Capability>) {
     subApps,
     moreIn,
     nothingMatched,
-    offerNovera,
   };
 }

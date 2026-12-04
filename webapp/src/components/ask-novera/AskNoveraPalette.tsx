@@ -168,9 +168,6 @@ export default function AskNoveraPalette({
   // Panel 3, Ask Novera "<text>": the last panel of every search, under the
   // results, so Novera is always one click away.
   const showNoveraPanel = Boolean(onAskNovera) && Boolean(canvasQuery.trim());
-  // Enter goes to Novera only when nothing matched; otherwise Enter opens the
-  // Best Match (see handleCanvasSearchSubmit). Any text can be asked from panel 3.
-  const canAskNovera = Boolean(onAskNovera) && results.offerNovera;
 
   const askNovera = (): void => {
     const question = canvasQuery.trim();
@@ -195,11 +192,15 @@ export default function AskNoveraPalette({
 
   const handleCanvasSearchSubmit = (e: FormEvent<HTMLFormElement>): void => {
     e.preventDefault();
-    // Enter opens the Best Match app; with no match, it asks Novera.
+    // Enter always searches, as in the top bar: it opens the Best Match app,
+    // or with no match the results page. Novera is asked only when chosen
+    // (panel 3 or the Ask Novera button), never by Enter.
+    const q = canvasQuery.trim();
     if (primaryApp) {
       handleOpenApp(primaryApp.href, primaryApp.isExternal);
-    } else if (canAskNovera) {
-      askNovera();
+    } else if (q) {
+      navigate(`/search?q=${encodeURIComponent(q)}`);
+      onClose();
     }
   };
 
@@ -339,6 +340,7 @@ export default function AskNoveraPalette({
                 opens Novera with the typed text (if any). */}
             {showNoveraButton ? (
               <Tooltip
+                describeChild
                 arrow
                 placement="bottom-start"
                 title={
@@ -380,7 +382,8 @@ export default function AskNoveraPalette({
                 setCanvasQuery(e.target.value);
                 onQueryChange?.(e.target.value);
               }}
-              placeholder="Search apps, or ask Novera a question…"
+              // Without Novera (its flag off), the search reads as before.
+              placeholder={onAskNovera ? "Search apps, or ask Novera a question…" : "Search apps by name, description, or keyword..."}
               inputProps={{ "aria-label": "Search query" }}
               sx={{
                 flex: 1,
@@ -654,12 +657,6 @@ export default function AskNoveraPalette({
               >
                 Ask Novera &ldquo;{canvasQuery.trim()}&rdquo;
               </Button>
-              {/* Only when Enter actually asks Novera (nothing matched). */}
-              {canAskNovera ? (
-                <Typography variant="caption" sx={{ color: "text.secondary" }}>
-                  or press Enter
-                </Typography>
-              ) : null}
             </Box>
           ) : null}
         </Box>

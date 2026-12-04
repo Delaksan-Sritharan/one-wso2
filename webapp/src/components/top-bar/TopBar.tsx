@@ -274,7 +274,8 @@ export default function TopBar({
       <IconButton
         size="small"
         onClick={() => setResultsOpen(true)}
-        aria-label="Ask Novera"
+        // Opens the full-screen search (phones), which also reaches Novera.
+        aria-label="Search"
         sx={{
           display: { xs: "inline-flex", sm: "none" },
           color: "text.secondary",
@@ -311,7 +312,7 @@ export default function TopBar({
               // A 20px corner: well rounded, but still a search field rather than a capsule.
               borderRadius: "20px",
               // Room for the Novera button at the start of the pill when it is shown.
-              pl: noveraEnabled ? 0.75 : 1.75,
+              pl: noveraEnabled ? (hasPinned ? { sm: 1.75, md: 0.75 } : 0.75) : 1.75,
               pr: 1.75,
               py: 0.5,
               minHeight: 40,
@@ -328,10 +329,14 @@ export default function TopBar({
               "&:hover": { borderColor: isFocused ? "primary.main" : "text.disabled" },
             }}
           >
-            {/* Novera: an icon button first in the search pill; opens Novera directly,
-                without the search. Its tooltip always says what it does. */}
+            {/* Ask Novera: an icon button first in the search pill; asks Novera the
+                typed text, or opens Novera when nothing is typed. Its tooltip
+                describes it (describeChild keeps the button's own name). Hidden
+                below md when pinned apps leave the pill only 200px; the Ask Novera
+                row in the suggestions still reaches Novera there. */}
             {noveraEnabled ? (
               <Tooltip
+                describeChild
                 arrow
                 placement="bottom-start"
                 title={
@@ -355,8 +360,9 @@ export default function TopBar({
                     closeSuggestions();
                     openNovera(searchQuery.trim() || undefined);
                   }}
-                  aria-label="Novera chat"
+                  aria-label="Ask Novera"
                   sx={{
+                    display: hasPinned ? { sm: "none", md: "inline-flex" } : "inline-flex",
                     flexShrink: 0,
                     width: 30,
                     height: 30,

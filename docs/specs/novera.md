@@ -61,9 +61,20 @@ its answers; it knows nothing about the domains behind it.
 
 All behind the `novera` flag:
 
-- A **Novera button** inside the top-bar search pill.
+- An **Ask Novera button** inside the top-bar search pill. It asks the text in the search bar, or
+  opens Novera to start a chat when nothing (or only spaces) is typed. Below `md`, when pinned apps
+  leave the pill only 200px, the button is hidden; the row below still reaches Novera.
 - An **"Ask Novera “…”" row** at the bottom of the search suggestions, below "Show all results".
-- On phones, the full-screen search keeps its **Ask Novera** panel.
+- On phones, the full-screen search adds an **Ask Novera** panel under the results ("Ask Novera “…”",
+  for any text) and an **Ask Novera** button in its field, which behaves as the top-bar button.
+  Its placeholder reads "Search apps, or ask Novera a question…"; with the flag off it is unchanged.
+
+**One rule on every screen size:** Novera is asked only when chosen (the button or the Ask Novera
+row/panel). **Enter always searches:** it opens the highlighted row, or the Best Match app, or with no
+match the results page; it never asks Novera by itself, so a typo or an unknown name isn't sent to it.
+
+The question's length is checked where every question goes, the chat's `send()`: one over 2,000
+characters is not sent, and waits in the composer with its counter.
 
 **The question is handed over in router state only** (`NoveraPageState { q }`), never in the URL. A
 question in the URL (`/novera?q=…`) would be sent the moment anyone opened a link to it, with the
