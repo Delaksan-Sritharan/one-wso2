@@ -25,6 +25,8 @@ import {
   otherAppRow,
   otherAppsSections,
   restrictedOtherAppItemIds,
+  restrictedOtherAppPerspectives,
+  unknownOtherAppGroupIds,
 } from "./otherApps";
 
 const originalConfig = window.config;
@@ -115,6 +117,26 @@ describe("otherAppItemAllowed", () => {
     expect([...ids]).toEqual(["other-app-netsuite"]);
     const rows = otherAppsSections("finance", { netsuite: "https://netsuite.example" }).map((row) => row.id);
     expect(rows).toContain("other-app-netsuite");
+  });
+});
+
+describe("restrictedOtherAppPerspectives", () => {
+  it("lists only the perspectives that link a restricted app", () => {
+    expect([...restrictedOtherAppPerspectives({ netsuite: ["finance-team"], ats: ["employees"] })].sort()).toEqual([
+      "finance",
+      "people",
+    ]);
+    expect(restrictedOtherAppPerspectives({}).size).toBe(0);
+  });
+});
+
+describe("unknownOtherAppGroupIds", () => {
+  it("names the ids that match no linked app, case-sensitively", () => {
+    expect(unknownOtherAppGroupIds({ ATS: ["employees"], netsuite: ["finance-team"], nope: ["x"] })).toEqual([
+      "ATS",
+      "nope",
+    ]);
+    expect(unknownOtherAppGroupIds({ ats: ["employees"] })).toEqual([]);
   });
 });
 
