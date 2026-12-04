@@ -109,5 +109,8 @@ describe("toCsv", () => {
       ["Tags", "api, iam", null],
     ]);
     expect(rowDetails({ first_name: "Kim", last_name: "Lee" }).title).toBe("Kim Lee");
+    expect(rowDetails({ company: " ", first_name: "Kim", last_name: "Lee" }).title).toBe("Kim Lee");
+    expect(rowDetails({ company: "", email: "a@x.com" }).title).toBe("a@x.com");
+    expect(rowDetails({ phone: "1" }).title).toBe("Row details");
   });
 });

@@ -182,9 +182,9 @@ function detailValue(key: string, v: unknown): string {
 
 /** Every field of an enriched row with a value, and who filled it. The table shows a few; this shows them all. */
 export function rowDetails(it: Item): { title: string; fields: { key: string; label: string; value: string; by: string | null }[] } {
-  const title = String(
-    it.Company ?? it.company ?? it.canonical_name ?? ([it.first_name, it.last_name].filter(Boolean).join(" ") || it.email || "Row details"),
-  );
+  const name = [it.first_name, it.last_name].filter(Boolean).join(" ");
+  const title =
+    [it.Company, it.company, it.canonical_name, name, it.email].map((v) => (typeof v === "string" ? v.trim() : "")).find(Boolean) ?? "Row details";
   const fields = Object.entries(it)
     .filter(([k, v]) => !k.startsWith("_") && v !== null && v !== undefined && v !== "" && !(Array.isArray(v) && !v.length))
     .map(([k, v]) => ({ key: k, label: humanize(k), value: detailValue(k, v), by: filledBy(it, k) }));
