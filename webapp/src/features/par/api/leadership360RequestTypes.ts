@@ -38,8 +38,8 @@ export interface Leadership360GroupCandidates {
   people: Leadership360Candidate[];
 }
 
-/** A member of the leadership team and the people to ask about them. Nobody is listed twice, and never the leader
- * or their PAR lead. */
+/** A member of the leadership team and the people to ask about them. Nobody is listed twice, and never the leader,
+ * their PAR lead or the PAR admin asking. */
 export interface Leadership360RequestLeader {
   workEmail: string;
   employeeName: string;
@@ -66,6 +66,7 @@ export interface Leadership360RequestList {
 
 /** GET .../leadership-360-requests/{leaderEmail}/calendar-suggestions: the first 8, anyone already asked marked. */
 export interface Leadership360CalendarSuggestions {
+  /** The first day of the meetings counted (YYYY-MM-DD). */
   meetingsSince: string;
   people: Leadership360Candidate[];
 }
@@ -79,12 +80,15 @@ export interface Leadership360RequestBatchItem {
 /** What one leader's requests came to. */
 export interface Leadership360RequestResult {
   leaderEmail: string;
+  /** How many people were asked about the leader in this send. */
   requested: number;
+  /** The people sent for the leader who were left out because they had been asked already. */
   alreadyAsked: string[];
   /** Why none were asked, when the leader's requests couldn't be made. */
   error?: string;
 }
 
+/** What a send came to: one result per leader sent, a leader's error never stopping the others. */
 export interface Leadership360RequestResults {
   results: Leadership360RequestResult[];
 }

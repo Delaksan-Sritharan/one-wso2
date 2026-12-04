@@ -254,32 +254,46 @@ export default function ParLeadership360RequestDialog({
 
   const handleSend = () => {
     if (toSend.length === 0) return;
-    send.mutate(
-      toSend.map((item) => ({ leaderEmail: item.leader.workEmail, reviewerEmails: item.toAsk.map((p) => p.workEmail) })),
-      {
-        onSuccess: (data) => {
-          const nameOf = new Map(roundLeaders.map((l) => [lower(l.workEmail), l.employeeName]));
-          const failed = data.results
-            .filter((r) => r.error)
-            .map((r) => ({ name: nameOf.get(lower(r.leaderEmail)) ?? r.leaderEmail, error: r.error! }));
-          // The leaders sent start over from the refreshed list; a failed one keeps the admin's changes.
-          const sentEmails = data.results.filter((r) => !r.error).map((r) => r.leaderEmail);
-          setRemoved((prev) => Object.fromEntries(Object.entries(prev).filter(([e]) => !sentEmails.includes(e))));
-          setAdded((prev) => Object.fromEntries(Object.entries(prev).filter(([e]) => !sentEmails.includes(e))));
-          if (failed.length > 0) {
-            setFailures(failed);
-            return;
-          }
-          showSuccess("Successfully sent");
-          if (round + 1 < roundCount) {
-            goToRound(round + 1, true);
-          } else {
-            onClose();
-          }
-        },
-        onError: (err) => showError(describeError(err)),
+    const batch = toSend.map((item) => ({
+      leaderEmail: item.leader.workEmail,
+      reviewerEmails: item.toAsk.map((p) => p.workEmail),
+    }));
+    send.mutate(batch, {
+      onSuccess: (data) => {
+        const nameOf = new Map(roundLeaders.map((l) => [lower(l.workEmail), l.employeeName]));
+        const failed = data.results
+          .filter((r) => r.error)
+          .map((r) => ({ name: nameOf.get(lower(r.leaderEmail)) ?? r.leaderEmail, error: r.error! }));
+        // People removed stay removed while the dialog is open: they weren't asked, so a later send (a retry for a
+        // leader that failed) mustn't ask them. The people added and sent for a leader are asked now, so they go;
+        // anyone added since, while the send was on its way, stays.
+        const sentLeaders = new Set(data.results.filter((r) => !r.error).map((r) => lower(r.leaderEmail)));
+        const sentTo = new Map(
+          batch
+            .filter((item) => sentLeaders.has(lower(item.leaderEmail)))
+            .map((item) => [item.leaderEmail, new Set(item.reviewerEmails.map(lower))]),
+        );
+        setAdded((prev) =>
+          Object.fromEntries(
+            Object.entries(prev).map(([leaderEmail, people]) => {
+              const asked = sentTo.get(leaderEmail);
+              return [leaderEmail, asked ? people.filter((p) => !asked.has(lower(p.workEmail))) : people];
+            }),
+          ),
+        );
+        if (failed.length > 0) {
+          setFailures(failed);
+          return;
+        }
+        showSuccess("Successfully sent");
+        if (round + 1 < roundCount) {
+          goToRound(round + 1, true);
+        } else {
+          onClose();
+        }
       },
-    );
+      onError: (err) => showError(describeError(err)),
+    });
   };
 
   const first = round * LEADERS_PER_SEND + 1;

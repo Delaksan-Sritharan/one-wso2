@@ -75,9 +75,10 @@ export default function ParOrgSummary({
   const closeCycle = useSetParCycleStatus(cycle.parCycleId);
   const { showSuccess, showError } = useNotifications();
   // PAR admins ask for Leadership 360° feedback in bulk while an open PAR 2.0 cycle takes 360° feedback.
-  const { showsPar2 } = useParShowsPar2(historyMode ? undefined : cycle.parCycleId);
-  const canRequestLeadership360 =
-    !historyMode && showsPar2 && cycle.parCycleStatus === "OPEN" && !isDeadlinePassed(cycle.parThreeSixtyRatingDeadline);
+  const par2 = useParShowsPar2(historyMode ? undefined : cycle.parCycleId);
+  const takes360Feedback =
+    !historyMode && cycle.parCycleStatus === "OPEN" && !isDeadlinePassed(cycle.parThreeSixtyRatingDeadline);
+  const canRequestLeadership360 = takes360Feedback && par2.showsPar2;
 
   const [tab, setTab] = useState(0);
   const [selectedTeam, setSelectedTeam] = useState<ParTeamSummary | undefined>(undefined);
@@ -223,6 +224,11 @@ export default function ParOrgSummary({
       </Stack>
 
       {teams.isLoading && <Skeleton variant="rectangular" height={100} sx={{ borderRadius: 2 }} />}
+      {takes360Feedback && par2.error && (
+        <ErrorNotice error={par2.error} onRetry={par2.retry} retrying={par2.retrying}>
+          Couldn't check whether Leadership 360° feedback can be requested in this cycle.
+        </ErrorNotice>
+      )}
       {teams.isError && (
         <ErrorNotice error={teams.error} onRetry={() => teams.refetch()} retrying={teams.isFetching}>
           Couldn't load completion status.

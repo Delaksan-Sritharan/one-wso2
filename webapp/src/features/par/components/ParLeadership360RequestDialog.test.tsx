@@ -15,7 +15,7 @@
 // under the License.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type {
   Leadership360CalendarSuggestions,
@@ -82,6 +82,7 @@ vi.mock("../api/usePar360", () => ({
     data: [
       { workEmail: "nora@example.com", employeeName: "Nora Lindqvist" },
       { workEmail: "jordan@example.com", employeeName: "Jordan Lee" },
+      { workEmail: "tara@example.com", employeeName: "Tara Quinn" },
     ],
     isLoading: false,
     isError: false,
@@ -209,5 +210,52 @@ describe("ParLeadership360RequestDialog", () => {
     await user.click(screen.getByRole("button", { name: "Send Requests" }));
     expect(screen.getByText(/Nobody was asked about Ben Test \(Has no PAR in this cycle\.\)/)).toBeInTheDocument();
     expect(screen.getByText("Leaders 1–10 of 12")).toBeInTheDocument();
+  });
+
+  // Amara's requests are made and Ben's aren't: the round stays open for a retry.
+  const amaraSentBenFailed: Leadership360RequestResults = {
+    results: [
+      { leaderEmail: "amara@example.com", requested: 2, alreadyAsked: [] },
+      { leaderEmail: "ben@example.com", requested: 0, alreadyAsked: [], error: "Has no PAR in this cycle." },
+    ],
+  };
+
+  it("keeps the people removed out of a retry after part of a send failed", async () => {
+    const user = userEvent.setup();
+    mutate.mockImplementation(
+      (_leaders: unknown, options: { onSuccess: (data: Leadership360RequestResults) => void }) =>
+        options.onSuccess(amaraSentBenFailed),
+    );
+    render(<ParLeadership360RequestDialog open cycle={cycle} onClose={() => {}} />);
+    await user.click(screen.getByRole("button", { name: "Remove Elena Costa" }));
+    await user.click(screen.getByRole("button", { name: "Send Requests" }));
+    expect(screen.getByText(/Nobody was asked about Ben Test/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Send Requests" }));
+    const retried = mutate.mock.calls[1][0] as { leaderEmail: string; reviewerEmails: string[] }[];
+    const amara = retried.find((l) => l.leaderEmail === "amara@example.com");
+    expect(amara?.reviewerEmails ?? []).not.toContain("elena@example.com");
+  });
+
+  it("keeps someone added while a send is on its way, and drops the people it asked", async () => {
+    const user = userEvent.setup();
+    let pending: { onSuccess: (data: Leadership360RequestResults) => void } | undefined;
+    mutate.mockImplementation((_leaders: unknown, options: { onSuccess: (data: Leadership360RequestResults) => void }) => {
+      pending = options;
+    });
+    render(<ParLeadership360RequestDialog open cycle={cycle} onClose={() => {}} />);
+    const search = () => screen.getByRole("combobox", { name: "Search people" });
+    await user.type(search(), "Nora");
+    await user.click(screen.getByRole("option", { name: /Nora Lindqvist/ }));
+    await user.click(screen.getByRole("button", { name: "Send Requests" }));
+    expect((mutate.mock.calls[0][0] as { reviewerEmails: string[] }[])[0].reviewerEmails).toContain("nora@example.com");
+
+    await user.clear(search());
+    await user.type(search(), "Tara");
+    await user.click(screen.getByRole("option", { name: /Tara Quinn/ }));
+    act(() => pending!.onSuccess(amaraSentBenFailed));
+
+    expect(within(section(/Added/)).getByText("Tara Quinn")).toBeInTheDocument();
+    expect(within(section(/Added/)).queryByText("Nora Lindqvist")).not.toBeInTheDocument();
   });
 });
