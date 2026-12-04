@@ -194,8 +194,8 @@ export default function ActionPlanDialog({
   }
 
   function resetState(): void {
-    // The dialog stays mounted between opens (the parent renders it
-    // unconditionally, toggling only MUI's `open` prop), so a debounced
+    // The dialog stays mounted between opens while a risk drawer is open (the
+    // parent toggles only MUI's `open` prop), so a debounced
     // search left pending across a close/reopen would fire mid-way through
     // the next session and overwrite ownerOptions with stale results.
     if (ownerDebounce.current) clearTimeout(ownerDebounce.current);
@@ -211,10 +211,8 @@ export default function ActionPlanDialog({
     setSuggestError(null);
   }
 
-  // Belt-and-suspenders: this dialog doesn't currently unmount in practice
-  // (see resetState's comment), but clear the timer on unmount too in case
-  // that ever changes — e.g. a future refactor to conditionally render this
-  // dialog only while open.
+  // The parent mounts this dialog only while a risk drawer is open, so it
+  // does unmount (when the drawer closes): clear any pending search timer then.
   useEffect(() => {
     return () => {
       if (ownerDebounce.current) clearTimeout(ownerDebounce.current);

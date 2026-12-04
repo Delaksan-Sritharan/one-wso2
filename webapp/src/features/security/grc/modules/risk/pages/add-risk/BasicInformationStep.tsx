@@ -39,7 +39,7 @@ import {
   Typography,
 } from "@wso2/oxygen-ui";
 import type { JSX } from "react";
-import { categoryBasis, suggestionIsCurrent } from "./suggestionBasis";
+import { categoryBasis, isLatestSuggestionRequest, startSuggestionRequest, suggestionIsCurrent } from "./suggestionBasis";
 import type { AddRiskFormValues } from "./types";
 import { QUARTERS, RISK_ACCEPTORS, YEAR_OPTIONS } from "./constants";
 import FieldLabel from "./FieldLabel";
@@ -109,8 +109,16 @@ export default function BasicInformationStep({
   const aiCategorySuggestion = useWatch({ control, name: "aiCategorySuggestion" });
   const [suggesting, setSuggesting] = useState(false);
   const [suggestError, setSuggestError] = useState<string | null>(null);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   const handleSuggestCategory = useCallback(async () => {
+    const requestId = startSuggestionRequest(control, "category");
     setSuggesting(true);
     setSuggestError(null);
     const requestBasis = categoryBasis(riskTitle, riskDescription, complianceReferences);
@@ -127,6 +135,7 @@ export default function BasicInformationStep({
       // the user picked meanwhile, is dropped.
       const now = getValues();
       if (
+        !isLatestSuggestionRequest(control, "category", requestId) ||
         categoryBasis(now.riskTitle, now.riskDescription, now.complianceReferences) !== requestBasis ||
         now.riskCategory !== requestCategory
       ) {
@@ -141,9 +150,12 @@ export default function BasicInformationStep({
       });
       clearErrors("riskCategory");
     } catch (err) {
+      // A stale failure must not clear a newer suggestion or error.
+      if (!isLatestSuggestionRequest(control, "category", requestId)) return;
       // A failed request must not leave the previous suggestion behind: the
       // banner is hidden, but the old one would still be saved.
       setValue("aiCategorySuggestion", null);
+      if (!mounted.current) return;
       const status = (err as { status?: number }).status;
       const message = err instanceof Error ? err.message : undefined;
       setSuggestError(
@@ -152,9 +164,9 @@ export default function BasicInformationStep({
           : `Couldn't get a suggestion${message ? `: ${message}` : ""} — please pick a category manually.`,
       );
     } finally {
-      setSuggesting(false);
+      if (mounted.current) setSuggesting(false);
     }
-  }, [authFetch, riskTitle, riskDescription, complianceReferences, setValue, getValues, clearErrors]);
+  }, [authFetch, riskTitle, riskDescription, complianceReferences, setValue, getValues, clearErrors, control]);
 
   // Risk Assigned To is restricted to users who already hold RISK_CREATE in
   // the chosen source register — the same grant handleCreateRisk itself

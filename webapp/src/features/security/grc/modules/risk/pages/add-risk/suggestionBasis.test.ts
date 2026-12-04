@@ -1,8 +1,25 @@
+// Copyright (c) 2026 WSO2 LLC. (https://www.wso2.com).
+//
+// WSO2 LLC. licenses this file to you under the Apache License,
+// Version 2.0 (the "License"); you may not use this file except
+// in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing,
+// software distributed under the License is distributed on an
+// "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+// KIND, either express or implied.  See the License for the
+// specific language governing permissions and limitations
+// under the License.
 import { describe, expect, it } from "vitest";
 import {
   actionPlanBasis,
   actionPlanStillUsed,
   suggestionIsCurrent,
+  startSuggestionRequest,
+  isLatestSuggestionRequest,
   categoryBasis,
   likelihoodBasis,
   suggestionsToSend,
@@ -112,5 +129,24 @@ describe("suggestionIsCurrent", () => {
   it("is false when there is no suggestion", () => {
     expect(suggestionIsCurrent(null, catBasis)).toBe(false);
     expect(suggestionIsCurrent(undefined, catBasis)).toBe(false);
+  });
+});
+
+describe("suggestion request tracking", () => {
+  it("treats only the newest request of a kind as latest", () => {
+    const owner = {};
+    const first = startSuggestionRequest(owner, "likelihood");
+    const second = startSuggestionRequest(owner, "likelihood");
+    expect(isLatestSuggestionRequest(owner, "likelihood", first)).toBe(false);
+    expect(isLatestSuggestionRequest(owner, "likelihood", second)).toBe(true);
+  });
+
+  it("tracks kinds and form owners independently", () => {
+    const a = {};
+    const b = {};
+    const id = startSuggestionRequest(a, "category");
+    startSuggestionRequest(a, "likelihood");
+    startSuggestionRequest(b, "category");
+    expect(isLatestSuggestionRequest(a, "category", id)).toBe(true);
   });
 });

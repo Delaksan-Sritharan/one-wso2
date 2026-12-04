@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Controller, useFormContext, useWatch } from "react-hook-form";
 import {
   AdapterDateFns,
@@ -32,7 +32,7 @@ import {
 } from "@wso2/oxygen-ui";
 import { Info } from "@wso2/oxygen-ui-icons-react";
 import type { JSX, ReactNode } from "react";
-import { likelihoodBasis, suggestionIsCurrent } from "./suggestionBasis";
+import { isLatestSuggestionRequest, likelihoodBasis, startSuggestionRequest, suggestionIsCurrent } from "./suggestionBasis";
 import type { AddRiskFormValues, ImpactLevel, LikelihoodLevel } from "./types";
 import type { RiskScore } from "../../api/riskApi";
 import { suggestLikelihood } from "../../api/riskApi";
@@ -115,6 +115,13 @@ export default function RiskAssessmentStep({ riskScores }: RiskAssessmentStepPro
   const aiLikelihoodSuggestion = useWatch({ control, name: "aiLikelihoodSuggestion" });
   const [suggesting, setSuggesting] = useState(false);
   const [suggestError, setSuggestError] = useState<string | null>(null);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   // Guidance and the highlighted row describe the inputs the suggestion was
   // made for; once any of them changes they are hidden.
@@ -130,6 +137,7 @@ export default function RiskAssessmentStep({ riskScores }: RiskAssessmentStepPro
 
   const handleSuggestLikelihood = useCallback(async () => {
     if (riskCategory === "" || sourceRegister === "") return;
+    const requestId = startSuggestionRequest(control, "likelihood");
     setSuggesting(true);
     setSuggestError(null);
     try {
@@ -142,6 +150,9 @@ export default function RiskAssessmentStep({ riskScores }: RiskAssessmentStepPro
         riskCategory,
         sourceRegister,
       );
+      // A newer request (possibly made after leaving and re-entering this
+      // step) owns the form value; this response is stale.
+      if (!isLatestSuggestionRequest(control, "likelihood", requestId)) return;
       setValue("aiLikelihoodSuggestion", {
         score: result.score,
         reason: result.reason,
@@ -149,8 +160,11 @@ export default function RiskAssessmentStep({ riskScores }: RiskAssessmentStepPro
         basis: likelihoodBasis(riskTitle, riskDescription, impactDescription, complianceReferences, riskCategory, sourceRegister),
       });
     } catch (err) {
+      // A stale failure must not clear a newer suggestion or error.
+      if (!isLatestSuggestionRequest(control, "likelihood", requestId)) return;
       // A failed request must not leave the previous suggestion behind.
       setValue("aiLikelihoodSuggestion", null);
+      if (!mounted.current) return;
       const status = (err as { status?: number }).status;
       const message = err instanceof Error ? err.message : undefined;
       setSuggestError(
@@ -159,9 +173,9 @@ export default function RiskAssessmentStep({ riskScores }: RiskAssessmentStepPro
           : `Couldn't get a suggestion${message ? `: ${message}` : ""} — please pick a score manually.`,
       );
     } finally {
-      setSuggesting(false);
+      if (mounted.current) setSuggesting(false);
     }
-  }, [authFetch, riskTitle, riskDescription, impactDescription, complianceReferences, riskCategory, sourceRegister, setValue]);
+  }, [authFetch, riskTitle, riskDescription, impactDescription, complianceReferences, riskCategory, sourceRegister, setValue, control]);
 
   return (
     <LocalizationProvider dateAdapter={AdapterDateFns}>

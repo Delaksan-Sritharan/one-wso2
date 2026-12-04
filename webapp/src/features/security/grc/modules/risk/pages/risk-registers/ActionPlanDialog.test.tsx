@@ -53,6 +53,26 @@ describe("ActionPlanDialog", () => {
     expect(screen.getByRole("button", { name: "Use This Suggestion" })).toBeEnabled();
   });
 
+  it("sends the suggestion, marked used, with the created plan", async () => {
+    suggestActionPlan.mockResolvedValue({ description: "Rotate the keys.", reason: "r", confidence: "high" });
+    const onConfirm = vi.fn().mockResolvedValue(undefined);
+    const detail = riskDetail({ risk_categories: [{ id: 7, name: "Secrets", description: null }] });
+    render(<ActionPlanDialog open onClose={vi.fn()} onConfirm={onConfirm} riskDetail={detail} />);
+
+    await userEvent.click(screen.getByRole("button", { name: "Generate Action Description" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Use This Suggestion" }));
+    await userEvent.type(screen.getByPlaceholderText("Describe action step 1…"), "Rotate now");
+    await userEvent.click(screen.getByRole("button", { name: "Create Plan" }));
+
+    await waitFor(() => expect(onConfirm).toHaveBeenCalled());
+    expect(onConfirm.mock.calls[0][0].aiActionPlanSuggestion).toMatchObject({
+      description: "Rotate the keys.",
+      reason: "r",
+      confidence: "high",
+      used: true,
+    });
+  });
+
   it("does not show a draft that arrives after the dialog moved to another risk", async () => {
     let resolve!: (v: { description: string; reason: string; confidence: string }) => void;
     suggestActionPlan.mockReturnValue(new Promise((r) => (resolve = r)));

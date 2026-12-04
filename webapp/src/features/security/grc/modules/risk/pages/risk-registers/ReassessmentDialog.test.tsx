@@ -352,6 +352,25 @@ describe("ReassessmentDialog likelihood suggestion", () => {
     expect(screen.getByText(/Actively exploited/)).toBeInTheDocument();
   });
 
+  it("sends the suggestion with the saved assessment", async () => {
+    candidateFetchers.suggestLikelihood.mockResolvedValue({ score: 3, reason: "Actively exploited", confidence: "high" });
+    const onSubmit = vi.fn<(p: CreateAssessmentPayload) => Promise<void>>().mockResolvedValue();
+    const u = userEvent.setup();
+    render(<ReassessmentDialog {...props} onSubmit={onSubmit} detail={riskDetail({ risk_categories: category })} />);
+
+    await u.click(screen.getByRole("button", { name: "Suggest Likelihood" }));
+    await screen.findByText(/Suggested Likelihood: 3/);
+    await fillAssessment(u);
+    await u.click(screen.getByRole("button", { name: "Save Assessment" }));
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    expect(onSubmit.mock.calls[0][0].ai_likelihood_suggestion).toMatchObject({
+      score: 3,
+      reason: "Actively exploited",
+      confidence: "high",
+    });
+  });
+
   it("says the feature is not enabled when the backend answers 404", async () => {
     candidateFetchers.suggestLikelihood.mockRejectedValue(Object.assign(new Error("not found"), { status: 404 }));
     render(<ReassessmentDialog {...props} detail={riskDetail({ risk_categories: category })} />);

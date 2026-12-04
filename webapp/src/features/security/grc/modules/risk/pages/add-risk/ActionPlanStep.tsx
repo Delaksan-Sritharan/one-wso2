@@ -35,7 +35,13 @@ import { Plus, Trash2 } from "@wso2/oxygen-ui-icons-react";
 import type { JSX, ReactNode } from "react";
 import EvidenceAttachments from "@features/security/grc/components/evidence-attachments/EvidenceAttachments";
 import AIDraftNotice from "./AIDraftNotice";
-import { actionPlanBasis, actionPlanStillUsed, suggestionIsCurrent } from "./suggestionBasis";
+import {
+  actionPlanBasis,
+  actionPlanStillUsed,
+  isLatestSuggestionRequest,
+  startSuggestionRequest,
+  suggestionIsCurrent,
+} from "./suggestionBasis";
 import type { AddRiskFormValues } from "./types";
 import { TREATMENT_STRATEGIES } from "./constants";
 import {
@@ -213,11 +219,19 @@ export default function ActionPlanStep({
   const aiActionPlanSuggestion = useWatch({ control, name: "aiActionPlanSuggestion" });
   const [suggestingActionPlan, setSuggestingActionPlan] = useState(false);
   const [actionPlanSuggestError, setActionPlanSuggestError] = useState<string | null>(null);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   const canSuggestActionPlan = treatmentStrategy !== "" && riskCategory !== "";
 
   const handleSuggestActionPlan = useCallback(async () => {
     if (treatmentStrategy === "" || riskCategory === "") return;
+    const requestId = startSuggestionRequest(control, "actionPlan");
     setSuggestingActionPlan(true);
     setActionPlanSuggestError(null);
     try {
@@ -229,6 +243,9 @@ export default function ActionPlanStep({
         complianceReferences ?? [],
         treatmentStrategy,
       );
+      // A newer request (possibly made after leaving and re-entering this
+      // step) owns the form value; this response is stale.
+      if (!isLatestSuggestionRequest(control, "actionPlan", requestId)) return;
       // Recorded as `used: false` right away — flipped to true only if "Use
       // this suggestion" below is clicked. This is the snapshot sent on
       // submit if the user never clicks it.
@@ -240,8 +257,11 @@ export default function ActionPlanStep({
         basis: actionPlanBasis(riskTitle, riskDescription, riskCategory, complianceReferences, treatmentStrategy),
       });
     } catch (err) {
+      // A stale failure must not clear a newer suggestion or error.
+      if (!isLatestSuggestionRequest(control, "actionPlan", requestId)) return;
       // A failed request must not leave the previous suggestion behind.
       setValue("aiActionPlanSuggestion", null);
+      if (!mounted.current) return;
       const status = (err as { status?: number }).status;
       const message = err instanceof Error ? err.message : undefined;
       setActionPlanSuggestError(
@@ -250,9 +270,9 @@ export default function ActionPlanStep({
           : `Couldn't get a suggestion${message ? `: ${message}` : ""} — please write a description manually.`,
       );
     } finally {
-      setSuggestingActionPlan(false);
+      if (mounted.current) setSuggestingActionPlan(false);
     }
-  }, [authFetch, riskTitle, riskDescription, riskCategory, complianceReferences, treatmentStrategy, setValue]);
+  }, [authFetch, riskTitle, riskDescription, riskCategory, complianceReferences, treatmentStrategy, setValue, control]);
 
   const handleUseActionPlanSuggestion = (): void => {
     if (!aiActionPlanSuggestion) return;
