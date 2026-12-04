@@ -19,7 +19,11 @@ import { authedPatch, authedPost, authedPut } from "@api/http";
 import { useAccessToken } from "@hooks/useAccessToken";
 import { parServiceUrls } from "@config/apiConfig";
 import { digiopsHeaders } from "@features/my/util/digiopsHeaders";
-import type { Leadership360RequestBatchItem, Leadership360RequestResults } from "./leadership360RequestTypes";
+import type {
+  Leadership360CalendarSuggestions,
+  Leadership360RequestBatchItem,
+  Leadership360RequestResults,
+} from "./leadership360RequestTypes";
 import type {
   ParCycle,
   ParCycleConfigurations,
@@ -141,7 +145,9 @@ export function useRestoreRejectedReview(parCycleId: number | undefined) {
 }
 
 // PAR admins asking for Leadership 360° feedback on up to 10 leaders. No email goes out; the people asked find the
-// requests in the app. The leaders' lists are refreshed to mark the people just asked.
+// requests in the app. The leaders' lists are refreshed to mark the people just asked. Their calendar suggestions
+// aren't read again (a calendar can take up to 30 seconds, or fail): the people sent for each leader are marked as
+// asked in the suggestions already loaded.
 export function useSendLeadership360Requests(parCycleId: number | undefined) {
   const getAccessToken = useAccessToken();
   const qc = useQueryClient();
@@ -157,10 +163,26 @@ export function useSendLeadership360Requests(parCycleId: number | undefined) {
       );
       return results ?? { results: [] };
     },
+    onSuccess: (data, leaders) => {
+      for (const result of data.results) {
+        if (result.error) continue;
+        const sent = leaders.find((l) => l.leaderEmail.toLowerCase() === result.leaderEmail.toLowerCase());
+        const asked = new Set((sent?.reviewerEmails ?? []).map((e) => e.trim().toLowerCase()));
+        qc.setQueryData<Leadership360CalendarSuggestions>(
+          ["par-admin-l360-calendar", parCycleId, sent?.leaderEmail ?? result.leaderEmail],
+          (calendar) =>
+            calendar && {
+              ...calendar,
+              people: calendar.people.map((p) =>
+                asked.has(p.workEmail.toLowerCase()) ? { ...p, alreadyAsked: true } : p,
+              ),
+            },
+        );
+      }
+    },
     onSettled: async () => {
       await Promise.all([
         qc.invalidateQueries({ queryKey: ["par-admin-l360-requests", parCycleId] }),
-        qc.invalidateQueries({ queryKey: ["par-admin-l360-calendar", parCycleId] }),
         qc.invalidateQueries({ queryKey: ["par-360-reviewers", parCycleId] }),
       ]);
     },
