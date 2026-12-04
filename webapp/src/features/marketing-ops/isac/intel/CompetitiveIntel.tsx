@@ -324,7 +324,7 @@ function Landscape({ alerts, trends }: { alerts: CompetitiveAlert[]; trends: Ret
           ) : (
             <ResponsiveContainer width="100%" height={trends.data.by_product.length * 52 + 40}>
               <BarChart
-                data={trends.data.by_product.map((p) => ({ ...p, name: shortProduct(p.product).replace(" Platform", "") }))}
+                data={trends.data.by_product.map((p) => ({ ...p, name: shortProduct(p.product).replace(" Platform", ""), total: p.comparison_views + p.competitor_views }))}
                 layout="vertical"
                 margin={{ right: 50 }}
               >
@@ -335,7 +335,8 @@ function Landscape({ alerts, trends }: { alerts: CompetitiveAlert[]; trends: Ret
                 <Legend />
                 <Bar dataKey="comparison_views" stackId="a" fill={orange} name="Comparison views" />
                 <Bar dataKey="competitor_views" stackId="a" fill={red} name="Competitor views">
-                  <LabelList dataKey="competitor_views" {...barValue} />
+                  {/* The whole bar's length, as ISAC writes it. */}
+                  <LabelList dataKey="total" {...barValue} />
                 </Bar>
               </BarChart>
             </ResponsiveContainer>

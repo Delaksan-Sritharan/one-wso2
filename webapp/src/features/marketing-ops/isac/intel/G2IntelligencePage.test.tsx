@@ -159,7 +159,9 @@ describe("G2 Intelligence", () => {
     await waitFor(
       () => {
         const labels = [...container.querySelectorAll(".recharts-label-list text")].map((t) => t.textContent);
-        expect(labels).toContain("1,273");
+        // Comparison plus competitor views: the whole stacked bar.
+        expect(labels).toContain("1,313");
+        expect(labels).not.toContain("1,273");
         expect(labels).toContain("5");
       },
       { timeout: 4000 },
