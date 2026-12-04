@@ -654,17 +654,18 @@ function CompletionEvidenceSection({
 }
 
 // One card per action plan (STANDARD and/or MANAGEMENT). Step completion and
-// the final "Complete Action Plan" button are shown only to the plan's own
-// action_owner_id, uniformly for both plan types. That ownership IS the
-// authorisation — there is no privilege to check, which is why this takes no
-// `can`: see canComplete below. plan_type is always STANDARD for new plans;
+// the final "Complete Action Plan" button are shown to the plan's own
+// action_owner_id and to anyone who may manage action plans in the risk's
+// register (the Risk Assigner, and the compliance-admin override), uniformly
+// for both plan types — see canComplete below. plan_type is always STANDARD for new plans;
 // MANAGEMENT only appears on historical rows, from when an escalation was
 // answered with its own plan rather than with a comment.
-function ActionPlanCard({
+export function ActionPlanCard({
   riskId,
   plan,
   evidence,
   currentUserId,
+  canManagePlans,
   disabled,
   riskStatus,
   userNames,
@@ -677,6 +678,9 @@ function ActionPlanCard({
   plan: ActionPlanWithSteps;
   evidence: RiskEvidence[];
   currentUserId: number | null;
+  // Holds RISK_MANAGE_ACTION_PLANS: mirrors the backend's canCompleteActionItemsIn,
+  // which lets an assigner complete steps and plans whoever the action owner is.
+  canManagePlans: boolean;
   disabled: boolean;
   riskStatus: string;
   userNames: Map<number, string>;
@@ -689,12 +693,12 @@ function ActionPlanCard({
   // Mirrors the backend gate: steps/plan can only be completed while the
   // risk is actively being remediated, not before compliance approval.
   const riskActive = riskStatus === "APPROVED" || riskStatus === "ESCALATED";
-  // Being the plan's action owner IS the authorisation — no privilege check.
+  // Two ways in. Being the plan's action owner needs no privilege —
   // RISK_COMPLETE_ACTION_STEPS was retired along with the action-owner role,
-  // because an Action Owner may be any employee and hold no role at all; the
-  // server now authorises this purely on action_owner_id. Gating on a privilege
-  // nobody can hold would hide the button from the only person who may use it.
-  const canComplete = isOwner && riskActive;
+  // because an Action Owner may be any employee and hold no role at all.
+  // Holding RISK_MANAGE_ACTION_PLANS (Risk Assigner, compliance admin) lets
+  // someone complete any plan in the register, as the server now allows.
+  const canComplete = (isOwner || canManagePlans) && riskActive;
   const allStepsDone = plan.steps.length > 0 && plan.steps.every((s) => s.status === "COMPLETED");
   const isManagement = plan.plan_type === "MANAGEMENT";
   const ownerName = plan.action_owner_id !== null ? (userNames.get(plan.action_owner_id) ?? null) : null;
@@ -904,8 +908,10 @@ export function ActionFooter({
       // At least one action plan must be COMPLETED first — not necessarily
       // all of them, since an abandoned STANDARD plan from a prior
       // escalation cycle shouldn't permanently block resubmission.
-      const showComplete =
-        can(RiskPrivilege.CompleteRisk) && isRiskAssigner && actionPlans.some((p) => p.status === "COMPLETED");
+      // Register-wide, not per-assigner: the backend gates this on RISK_COMPLETE
+      // in the risk's register alone, so it is deliberately not tied to
+      // isRiskAssigner (the named assigner).
+      const showComplete = can(RiskPrivilege.CompleteRisk) && actionPlans.some((p) => p.status === "COMPLETED");
       // Additional plans are the assigner's call — typically after an
       // escalation review asked for more work.
       const showAddPlan = can(RiskPrivilege.ManageActionPlans) && isRiskAssigner;
@@ -1417,6 +1423,7 @@ export default function RiskDetailDrawer({
                       (e) => e.action_plan_id === plan.id && e.evidence_type === "FINAL_APPROVAL_ATTACHMENT",
                     )}
                     currentUserId={currentUserId}
+                    canManagePlans={can(RiskPrivilege.ManageActionPlans)}
                     disabled={actionsDisabled}
                     riskStatus={status}
                     userNames={userNames}
