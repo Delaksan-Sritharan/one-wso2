@@ -102,12 +102,12 @@ export interface DirectoryEntry {
   keywords: string[];
 }
 
-// Declared before DIRECTORY_CATALOG, whose initializer reads them through
-// otherAppDirectoryEntries.
-/** Text appended to an external tool's search hint. */
 /** The CSM Portal's own search entry. It stands for the "csm" other app, whose groups also decide it. */
 export const CSM_DIRECTORY_ENTRY_ID = "csm-portal";
 
+// Declared before DIRECTORY_CATALOG, whose initializer reads them through
+// otherAppDirectoryEntries.
+/** Text appended to an external tool's search hint. */
 const OPENS_IN_NEW_TAB_HINT = "Opens in a new tab";
 
 /** Text appended to the search hint of a tool reachable only on the VPN. */
