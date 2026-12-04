@@ -38,11 +38,18 @@ its answers; it knows nothing about the domains behind it.
 - **An empty chat** shows a greeting and four starter questions.
 - **Composer:** Enter sends, Shift+Enter adds a line, at most 2,000 characters. Disabled while Novera
   isn't available; Send is disabled while the text is empty or a question is on its way.
-- **Answers** render as text: paragraphs, bullet and numbered lists, headings and `**bold**`. HTML is
-  never interpreted. A Markdown link becomes a link only when its target is a One WSO2 path (`/me/leave`);
-  it opens in the app. Any other target stays plain text. Each answer has a Copy button.
+- **Answers** render as text: paragraphs (line breaks kept), bullet and numbered lists (numbering
+  carries on across a sub-bullet or paragraph; indented bullets nest under their step), headings,
+  `**bold**` and ```` ``` ```` code blocks. Long words wrap. HTML is never interpreted. A Markdown link
+  becomes a link only when its target is a One WSO2 path (`/me/leave`); it opens in the app. Any other
+  link shows its label only: its address is not shown, so an answer cannot send people to another site.
+- **Copy** under each answer copies it as plain text (no Markdown symbols); "Copied" is also announced
+  to screen readers. Messages from before today show their date as well as the time.
 - **Refusals and errors:** an out-of-scope refusal shows as an info notice; a failed request shows the
-  error as an error notice, in the chat.
+  error as an error notice, in the chat. Both render links and bold like an answer, and are polite
+  (`role="status"`), so reopening a chat does not announce old errors again.
+- **Thinking…** shows while an answer is on its way, in a live region that is always on the page, so
+  screen readers announce it.
 - **Not available:** when `ONE_WSO2_NOVERA_URL` is unset or `/health` fails, the page says
   "Novera isn't available to you yet." and the composer is disabled.
 

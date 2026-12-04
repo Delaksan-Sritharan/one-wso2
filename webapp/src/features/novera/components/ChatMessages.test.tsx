@@ -15,7 +15,7 @@
 // under the License.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ChatMessage } from "../noveraHistory";
 import ChatMessages from "./ChatMessages";
@@ -75,9 +75,25 @@ describe("ChatMessages", () => {
     expect(screen.getByRole("button", { name: "approval" })).toBeInTheDocument();
     expect(screen.getByText("Out of scope.").closest(".MuiAlert-standardInfo")).not.toBeNull();
     expect(screen.getByText("Novera is unreachable.").closest(".MuiAlert-standardError")).not.toBeNull();
+    // Saved notices are polite: reopening a chat must not announce old errors urgently.
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     // Only the answer can be copied.
     expect(screen.getAllByRole("button", { name: "Copy answer" })).toHaveLength(1);
     expect(screen.queryByText("How can I help today?")).not.toBeInTheDocument();
+  });
+
+  it("a refusal shows its links and Markdown like an answer", async () => {
+    const { onOpenLink } = renderMessages({
+      messages: [msg("1", { text: "I can't help with **leave** here; try the [Leave app](/me/leave).", outOfScope: true })],
+    });
+    expect(screen.queryByText(/\*\*/)).not.toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole("button", { name: "Leave app" }));
+    expect(onOpenLink).toHaveBeenCalledWith("/me/leave");
+  });
+
+  it("shows the date as well as the time for a message that isn't from today", () => {
+    renderMessages({ messages: [msg("1", { role: "user", text: "Old question", at: "2026-01-15T09:15:00Z" })] });
+    expect(screen.getByText(/Jan/)).toBeInTheDocument();
   });
 
   it("an in-app link in an answer opens the page", async () => {
@@ -93,17 +109,30 @@ describe("ChatMessages", () => {
     return user;
   };
 
-  it("copies an answer, and says so briefly", async () => {
-    const writeText = vi.fn(async () => {});
-    const user = withClipboard(writeText);
-    renderMessages({ messages: [msg("1", { text: "The answer." })] });
-    const copy = screen.getByRole("button", { name: "Copy answer" });
-    await user.click(copy);
-    expect(writeText).toHaveBeenCalledWith("The answer.");
-    // Its tooltip says Copied, then, after a moment, Copy answer again.
-    await user.hover(copy);
-    expect(await screen.findByRole("tooltip")).toHaveTextContent("Copied");
-    await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent("Copy answer"), { timeout: 3000 });
+  it("copies an answer as plain text, and says so briefly, to screen readers too", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const writeText = vi.fn(async () => {});
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+      renderMessages({ messages: [msg("1", { text: "**Submit** via the [NDA Generator](/legal/nda)." })] });
+      const copy = screen.getByRole("button", { name: "Copy answer" });
+      await user.click(copy);
+      // No Markdown symbols in the pasted text.
+      expect(writeText).toHaveBeenCalledWith("Submit via the NDA Generator.");
+      // Announced in a polite live region, and shown in the tooltip.
+      await waitFor(() => expect(screen.getAllByRole("status").some((s) => s.textContent === "Copied")).toBe(true));
+      await user.hover(copy);
+      expect(await screen.findByRole("tooltip")).toHaveTextContent("Copied");
+      // Back to "Copy answer" after 1.5 s, without waiting in real time.
+      act(() => {
+        vi.advanceTimersByTime(1500);
+      });
+      await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent("Copy answer"));
+      expect(screen.getAllByRole("status").some((s) => s.textContent === "Copied")).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("a blocked clipboard is ignored", async () => {
@@ -116,10 +145,28 @@ describe("ChatMessages", () => {
     expect(await screen.findByRole("tooltip")).toHaveTextContent("Copy answer");
   });
 
-  it("shows Thinking… while an answer is on its way", () => {
-    renderMessages({ messages: [msg("1", { role: "user", text: "Q?" })], busy: true, pending: true });
-    const status = screen.getByRole("status", { name: "Novera is typing" });
-    expect(status).toBeInTheDocument();
-    expect(within(status.parentElement as HTMLElement).getByText("Thinking…")).toBeInTheDocument();
+  it("announces Thinking… in a live region that is always on the page", () => {
+    const { rerender } = render(
+      <ChatMessages messages={[msg("1", { role: "user", text: "Q?" })]} available checking={false} busy={false} pending={false} onAsk={vi.fn()} onOpenLink={vi.fn()} />,
+    );
+    // Present, and empty, before anything is pending: a region must exist before
+    // its text changes for screen readers to announce the change.
+    const status = screen.getByRole("status");
+    expect(status).toHaveAttribute("aria-live", "polite");
+    expect(status).toBeEmptyDOMElement();
+
+    rerender(
+      <ChatMessages messages={[msg("1", { role: "user", text: "Q?" })]} available checking={false} busy pending onAsk={vi.fn()} onOpenLink={vi.fn()} />,
+    );
+    // The same region now holds the text; the dots are hidden from screen readers.
+    expect(screen.getByRole("status")).toBe(status);
+    expect(within(status).getByText("Thinking…")).toBeInTheDocument();
+    expect(status.querySelector('[aria-hidden="true"]')).not.toBeNull();
+
+    rerender(
+      <ChatMessages messages={[msg("1", { role: "user", text: "Q?" })]} available checking={false} busy={false} pending={false} onAsk={vi.fn()} onOpenLink={vi.fn()} />,
+    );
+    expect(screen.queryByText("Thinking…")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toBe(status);
   });
 });

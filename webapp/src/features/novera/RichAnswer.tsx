@@ -21,15 +21,31 @@ import { Box, Link, Typography } from "@wso2/oxygen-ui";
 // The theme's text colour, readable on every One WSO2 theme and mode.
 const BLACK = "text.primary";
 
+/** A list item, and the indented bullets under it (shown as a list nested in the item). */
+interface Item {
+  text: string;
+  sub: string[];
+}
+
 type Block =
   | { kind: "p"; text: string }
-  | { kind: "ul"; items: string[] }
-  | { kind: "ol"; items: string[] }
-  | { kind: "h"; text: string };
+  | { kind: "ul"; items: Item[] }
+  // `start` is the first item's own number: a list split by a sub-bullet or a
+  // paragraph carries on from it ("2.") instead of restarting at 1.
+  | { kind: "ol"; start: number; items: Item[] }
+  | { kind: "h"; text: string }
+  // A fenced ``` block, shown as written.
+  | { kind: "code"; text: string };
 
 const BULLET = /^\s*(?:[-*•]|•)\s+(.*)$/;
-const NUMBERED = /^\s*\d+[.)]\s+(.*)$/;
+const NUMBERED = /^\s*(\d+)[.)]\s+(.*)$/;
+// A line indented this much or more under a list item belongs to that item.
+const INDENT = /^\s{2,}\S/;
 const HEADING = /^\s*#{1,4}\s+(.*)$/;
+const FENCE = /^\s*```/;
+
+const isList = (b: Block | undefined): b is Extract<Block, { kind: "ul" | "ol" }> =>
+  b?.kind === "ul" || b?.kind === "ol";
 
 // Splits Novera's plain-text answer into paragraphs, bullet and numbered
 // lists, and headings. Novera is told to answer in clean bullet lists without
@@ -38,11 +54,29 @@ const HEADING = /^\s*#{1,4}\s+(.*)$/;
 function toBlocks(text: string): Block[] {
   const blocks: Block[] = [];
   let para: string[] = [];
+  // Line breaks inside a paragraph are kept ("**Leave type:** Annual" then
+  // "**Days:** 3" stay on two lines); the paragraph is shown with pre-line.
   const flushPara = () => {
-    if (para.length) blocks.push({ kind: "p", text: para.join(" ") });
+    if (para.length) blocks.push({ kind: "p", text: para.join("\n") });
     para = [];
   };
+  let code: string[] | null = null;
   for (const raw of text.replace(/\r\n/g, "\n").split("\n")) {
+    // Inside a ``` block every line is kept as written, until the closing fence.
+    if (code) {
+      if (FENCE.test(raw)) {
+        blocks.push({ kind: "code", text: code.join("\n") });
+        code = null;
+      } else {
+        code.push(raw);
+      }
+      continue;
+    }
+    if (FENCE.test(raw)) {
+      flushPara();
+      code = [];
+      continue;
+    }
     const line = raw.trimEnd();
     const bullet = BULLET.exec(line);
     const numbered = NUMBERED.exec(line);
@@ -52,22 +86,32 @@ function toBlocks(text: string): Block[] {
     } else if (heading) {
       flushPara();
       blocks.push({ kind: "h", text: heading[1] });
-    } else if (bullet || numbered) {
+    } else if ((bullet || numbered) && INDENT.test(raw) && !para.length && isList(blocks[blocks.length - 1])) {
+      // An indented bullet (or numbered line) under a list item is a sub-point
+      // of that item: "1. Submit the form" then "   - attach the PDF".
+      const last = blocks[blocks.length - 1] as Extract<Block, { kind: "ul" | "ol" }>;
+      last.items[last.items.length - 1].sub.push(bullet ? bullet[1] : numbered![2]);
+    } else if (bullet) {
       flushPara();
-      const kind = bullet ? "ul" : "ol";
-      const item = (bullet ?? numbered)![1];
       const last = blocks[blocks.length - 1];
-      if (last && last.kind === kind) last.items.push(item);
-      else blocks.push({ kind, items: [item] });
-    } else if (/^\s{2,}\S/.test(raw) && blocks.length && blocks[blocks.length - 1].kind !== "p" && !para.length) {
-      // An indented line under a list item continues that item.
+      if (last && last.kind === "ul") last.items.push({ text: bullet[1], sub: [] });
+      else blocks.push({ kind: "ul", items: [{ text: bullet[1], sub: [] }] });
+    } else if (numbered) {
+      flushPara();
       const last = blocks[blocks.length - 1];
-      if (last.kind === "ul" || last.kind === "ol") last.items[last.items.length - 1] += ` ${line.trim()}`;
-      else para.push(line.trim());
+      if (last && last.kind === "ol") last.items.push({ text: numbered[2], sub: [] });
+      else blocks.push({ kind: "ol", start: Number(numbered[1]), items: [{ text: numbered[2], sub: [] }] });
+    } else if (INDENT.test(raw) && !para.length && isList(blocks[blocks.length - 1])) {
+      // An indented line under a list item continues that item (or its last sub-point).
+      const last = blocks[blocks.length - 1] as Extract<Block, { kind: "ul" | "ol" }>;
+      const item = last.items[last.items.length - 1];
+      if (item.sub.length) item.sub[item.sub.length - 1] += ` ${line.trim()}`;
+      else item.text += ` ${line.trim()}`;
     } else {
       para.push(line.trim());
     }
   }
+  if (code) blocks.push({ kind: "code", text: code.join("\n") });
   flushPara();
   return blocks;
 }
@@ -118,29 +162,52 @@ function inline(text: string, onOpenLink?: (path: string) => void): ReactNode[] 
 export default function RichAnswer({ text, onOpenLink }: { text: string; onOpenLink?: (path: string) => void }) {
   const blocks = toBlocks(text);
   return (
-    <Box sx={{ display: "flex", flexDirection: "column", gap: 1, "& ul, & ol": { m: 0, pl: 2.5 } }}>
+    // overflowWrap: a long URL or document ID in a list or heading wraps instead
+    // of widening the column (paragraphs alone used to break words).
+    <Box sx={{ display: "flex", flexDirection: "column", gap: 1, overflowWrap: "anywhere", "& ul, & ol": { m: 0, pl: 2.5 } }}>
       {blocks.map((b, i) => {
         switch (b.kind) {
           case "h":
             return (
-              <Typography key={i} variant="subtitle2" sx={{ fontWeight: 700, color: BLACK }}>
+              // A paragraph styled as a heading: subtitle2 would render an <h6> and
+              // put skipped-level headings into the page outline.
+              <Typography key={i} variant="subtitle2" component="p" sx={{ fontWeight: 700, color: BLACK }}>
                 {inline(b.text, onOpenLink)}
               </Typography>
             );
           case "ul":
           case "ol":
             return (
-              <Box key={i} component={b.kind}>
+              <Box key={i} component={b.kind} start={b.kind === "ol" ? b.start : undefined}>
                 {b.items.map((item, j) => (
                   <Typography key={j} component="li" variant="body2" sx={{ mb: 0.5, lineHeight: 1.55, color: BLACK }}>
-                    {inline(item, onOpenLink)}
+                    {inline(item.text, onOpenLink)}
+                    {item.sub.length > 0 ? (
+                      <Box component="ul" sx={{ mt: 0.5 }}>
+                        {item.sub.map((s, k) => (
+                          <Typography key={k} component="li" variant="body2" sx={{ mb: 0.25, lineHeight: 1.55, color: BLACK }}>
+                            {inline(s, onOpenLink)}
+                          </Typography>
+                        ))}
+                      </Box>
+                    ) : null}
                   </Typography>
                 ))}
               </Box>
             );
+          case "code":
+            return (
+              <Box
+                key={i}
+                component="pre"
+                sx={{ m: 0, p: 1.5, overflowX: "auto", overflowWrap: "normal", borderRadius: 1, bgcolor: "action.hover", fontSize: 12.5, color: BLACK }}
+              >
+                <code>{b.text}</code>
+              </Box>
+            );
           default:
             return (
-              <Typography key={i} variant="body2" sx={{ lineHeight: 1.6, wordBreak: "break-word", color: BLACK }}>
+              <Typography key={i} variant="body2" sx={{ lineHeight: 1.6, whiteSpace: "pre-line", color: BLACK }}>
                 {inline(b.text, onOpenLink)}
               </Typography>
             );

@@ -36,9 +36,63 @@ describe("RichAnswer", () => {
     expect([...ol.querySelectorAll("li")].map((li) => li.textContent)).toEqual(["first", "second"]);
   });
 
-  it("an indented line after a paragraph stays in the paragraph", () => {
-    render(<RichAnswer text={"### Title\n  indented line"} />);
-    expect(screen.getByText("indented line")).toBeInTheDocument();
+  it("keeps numbered steps in one list, with their sub-bullets nested under each step", () => {
+    const { container } = render(
+      <RichAnswer
+        text={["1. **Submit** the form", "   - attach the PDF", "2. **Wait** for approval", "   - Legal replies", "3. Download"].join("\n")}
+      />,
+    );
+    const lists = container.querySelectorAll(":scope > div > ol");
+    expect(lists).toHaveLength(1);
+    const steps = [...lists[0].children];
+    expect(steps).toHaveLength(3);
+    expect(steps[0].querySelector("ul")?.textContent).toBe("attach the PDF");
+    expect(steps[1].querySelector("ul")?.textContent).toBe("Legal replies");
+    expect(steps[2].querySelector("ul")).toBeNull();
+  });
+
+  it("carries on the step number after a paragraph between steps", () => {
+    const { container } = render(<RichAnswer text={"1. Open the NDA Generator.\n\nCheck the counterparty first.\n\n2. Click Download."} />);
+    const lists = [...container.querySelectorAll("ol")];
+    expect(lists.map((ol) => ol.getAttribute("start"))).toEqual(["1", "2"]);
+    expect(lists[1]).toHaveTextContent("Click Download.");
+  });
+
+  it("an indented line after a heading becomes the paragraph under it, not part of the heading", () => {
+    const { container } = render(<RichAnswer text={"### Title\n  indented line"} />);
+    const [heading, paragraph] = [...container.querySelectorAll(":scope > div > p")];
+    expect(heading).toHaveTextContent(/^Title$/);
+    expect(paragraph).toHaveTextContent(/^indented line$/);
+  });
+
+  it("keeps line breaks inside a paragraph", () => {
+    render(<RichAnswer text={"**Leave type:** Annual\n**Days:** 3"} />);
+    const paragraph = screen.getByText(/Leave type:/).closest("p") as HTMLElement;
+    expect(paragraph.textContent).toBe("Leave type: Annual\nDays: 3");
+    expect(getComputedStyle(paragraph).whiteSpace).toBe("pre-line");
+  });
+
+  it("shows a fenced code block as written", () => {
+    const { container } = render(<RichAnswer text={["Run:", "```", "# not a heading", "- not a bullet", "```", "Done."].join("\n")} />);
+    expect(container.querySelector("pre")?.textContent).toBe("# not a heading\n- not a bullet");
+    expect(container.querySelector("ul")).toBeNull();
+    expect(screen.getByText("Done.")).toBeInTheDocument();
+  });
+
+  it("an unclosed code block still shows its lines", () => {
+    const { container } = render(<RichAnswer text={"```\nline one"} />);
+    expect(container.querySelector("pre")?.textContent).toBe("line one");
+  });
+
+  it("shows headings in bold without adding <h6> headings to the page", () => {
+    const { container } = render(<RichAnswer text={"### Steps\nText"} />);
+    expect(container.querySelector("h1, h2, h3, h4, h5, h6")).toBeNull();
+    expect(screen.getByText("Steps").tagName).toBe("P");
+  });
+
+  it("wraps long text anywhere instead of widening the column", () => {
+    const { container } = render(<RichAnswer text={"- https://example.wso2.com/a-very-long-document-id-without-spaces"} />);
+    expect(getComputedStyle(container.firstElementChild as HTMLElement).overflowWrap).toBe("anywhere");
   });
 
   it("shows **bold** as bold, and never interprets HTML", () => {
@@ -61,6 +115,8 @@ describe("RichAnswer", () => {
     await userEvent.setup().click(links[0]);
     expect(onOpenLink).toHaveBeenCalledWith("/me/leave");
     expect(screen.getByText(/Evil/)).toBeInTheDocument();
+    // By design, a link to anywhere else shows its label only: no address.
+    expect(screen.queryByText(/evil\.example|javascript:/)).not.toBeInTheDocument();
   });
 
   it("without onOpenLink, links are plain text", () => {

@@ -18,6 +18,8 @@ import { useState, type JSX } from "react";
 import { Alert, Box, IconButton, Tooltip, Typography } from "@wso2/oxygen-ui";
 import { CheckIcon, CopyIcon, FileTextIcon, GavelIcon, ScaleIcon, SparklesIcon } from "@wso2/oxygen-ui-icons-react";
 import RichAnswer from "../RichAnswer";
+import { answerPlainText } from "../answerText";
+import { messageTime } from "../messageTime";
 import type { ChatMessage } from "../noveraHistory";
 import NoveraMark from "./NoveraMark";
 
@@ -32,13 +34,21 @@ const STARTERS: { icon: typeof ScaleIcon; text: string }[] = [
   { icon: GavelIcon, text: "Can I give a gift to a government official?" },
 ];
 
-const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
+// Read by screen readers, not shown.
+const VISUALLY_HIDDEN = {
+  position: "absolute",
+  width: 1,
+  height: 1,
+  overflow: "hidden",
+  clip: "rect(0 0 0 0)",
+  whiteSpace: "nowrap",
+} as const;
 
+// Decoration only: screen readers hear the "Thinking…" text next to it instead.
 function TypingDots() {
   return (
     <Box
-      role="status"
-      aria-label="Novera is typing"
+      aria-hidden
       sx={{
         display: "inline-flex",
         gap: 0.5,
@@ -52,6 +62,8 @@ function TypingDots() {
           borderRadius: "50%",
           bgcolor: "primary.main",
           animation: "noveraDot 1.2s infinite ease-in-out",
+          // Still dots for people who ask their system for less motion.
+          "@media (prefers-reduced-motion: reduce)": { animation: "none", opacity: 0.6 },
         },
         "& span:nth-of-type(2)": { animationDelay: ".15s" },
         "& span:nth-of-type(3)": { animationDelay: ".3s" },
@@ -64,27 +76,34 @@ function TypingDots() {
   );
 }
 
+// Copies the answer as plain text (no Markdown symbols), and says "Copied" in a
+// polite live region as well as the tooltip, so screen readers hear it too.
 function CopyButton({ text }: { text: string }): JSX.Element {
   const [copied, setCopied] = useState(false);
   return (
-    <Tooltip title={copied ? "Copied" : "Copy answer"}>
-      <IconButton
-        size="small"
-        aria-label="Copy answer"
-        onClick={async () => {
-          try {
-            await navigator.clipboard.writeText(text);
-            setCopied(true);
-            setTimeout(() => setCopied(false), 1500);
-          } catch {
-            /* clipboard blocked */
-          }
-        }}
-        sx={{ color: "text.secondary" }}
-      >
-        {copied ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
-      </IconButton>
-    </Tooltip>
+    <>
+      <Tooltip title={copied ? "Copied" : "Copy answer"}>
+        <IconButton
+          size="small"
+          aria-label="Copy answer"
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(answerPlainText(text));
+              setCopied(true);
+              setTimeout(() => setCopied(false), 1500);
+            } catch {
+              /* clipboard blocked */
+            }
+          }}
+          sx={{ color: "text.secondary" }}
+        >
+          {copied ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
+        </IconButton>
+      </Tooltip>
+      <Box component="span" role="status" sx={VISUALLY_HIDDEN}>
+        {copied ? "Copied" : ""}
+      </Box>
+    </>
   );
 }
 
@@ -164,15 +183,18 @@ function Message({ message: m, onOpenLink }: { message: ChatMessage; onOpenLink:
           </Typography>
         </Box>
         <Typography variant="caption" color="text.secondary" sx={{ display: "block", textAlign: "right", mt: 0.5 }}>
-          {timeFormat.format(new Date(m.at))}
+          {messageTime(m.at)}
         </Typography>
       </Box>
     );
   }
   if (m.error || m.outOfScope) {
     return (
-      <Alert severity={m.error ? "error" : "info"} sx={{ borderRadius: 1 }}>
-        {m.text}
+      // role="status", not MUI's default "alert": reopening a saved chat must not
+      // announce its old errors again, urgently. The text can hold Markdown and
+      // links ("try the [Leave app](/me/leave)"), so it is rendered like an answer.
+      <Alert severity={m.error ? "error" : "info"} role="status" sx={{ borderRadius: 1 }}>
+        <RichAnswer text={m.text} onOpenLink={onOpenLink} />
       </Alert>
     );
   }
@@ -185,7 +207,7 @@ function Message({ message: m, onOpenLink }: { message: ChatMessage; onOpenLink:
         <RichAnswer text={m.text} onOpenLink={onOpenLink} />
         <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, mt: 0.5 }}>
           <Typography variant="caption" color="text.secondary">
-            Novera · {timeFormat.format(new Date(m.at))}
+            Novera · {messageTime(m.at)}
           </Typography>
           <CopyButton text={m.text} />
         </Box>
@@ -237,15 +259,20 @@ export default function ChatMessages({
       {messages.map((m) => (
         <Message key={m.id} message={m} onOpenLink={onOpenLink} />
       ))}
-      {pending && (
-        <Box sx={{ display: "flex", gap: 1.5, alignItems: "center" }}>
-          <NoveraMark size={26} />
-          <TypingDots />
-          <Typography variant="body2" color="text.secondary">
-            Thinking…
-          </Typography>
-        </Box>
-      )}
+      {/* Always on the page, so screen readers announce "Thinking…" when it
+          appears in it. A region that only appears together with its text is
+          not announced by most screen readers, nor is a change to a label. */}
+      <Box role="status" aria-live="polite">
+        {pending && (
+          <Box sx={{ display: "flex", gap: 1.5, alignItems: "center" }}>
+            <NoveraMark size={26} />
+            <TypingDots />
+            <Typography variant="body2" color="text.secondary">
+              Thinking…
+            </Typography>
+          </Box>
+        )}
+      </Box>
     </Box>
   );
 }
