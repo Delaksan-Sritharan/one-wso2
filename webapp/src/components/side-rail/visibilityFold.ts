@@ -44,7 +44,7 @@ import {
 } from "@constants/perspectives";
 import { PROCUREMENT_GATED_ITEM_IDS } from "@constants/procurementApps";
 import { SECURITY_ITEM_IDS } from "@constants/securityApps";
-import { OTHER_APP_RESTRICTED_ITEM_IDS } from "@constants/otherApps";
+import { OTHER_APP_RESTRICTED_ITEM_IDS, OTHER_APP_RESTRICTED_PERSPECTIVES } from "@constants/otherApps";
 import { CADO2_ITEM_IDS } from "@constants/cado2Apps";
 import { ENGAGEMENT_ITEM_IDS } from "@constants/engagementApps";
 import { SWAG_STORE_ADMIN_ITEM_IDS } from "@features/swag-store/admin/swagStoreAdminItems";
@@ -282,10 +282,9 @@ export function claimsForPerspective(perspectiveKey: string): AdapterName[] {
   // /users/me when they are absent would hold People Ops on a backend with nothing to show.
   if (perspectiveKey === "people" && isPreviewEnabled("swagStore")) names.push("swag-store-admin");
   if (perspectiveKey === "procurement") names.push("procurement");
-  // Linked apps sit in most perspectives, so the groups check is in play on
-  // every one, but only when some app is restricted: otherwise it has nothing
-  // to answer and could only hold a landing up.
-  if (OTHER_APP_RESTRICTED_ITEM_IDS.size > 0) names.push("other-apps");
+  // The groups check is in play only on a perspective that links a restricted
+  // app. Anywhere else it has nothing to answer and could only hold a landing up.
+  if (OTHER_APP_RESTRICTED_PERSPECTIVES.has(perspectiveKey)) names.push("other-apps");
   names.push("subscriptions");
   return names;
 }
