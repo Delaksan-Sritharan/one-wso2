@@ -91,9 +91,23 @@ describe("ChatMessages", () => {
     expect(onOpenLink).toHaveBeenCalledWith("/me/leave");
   });
 
+  it("shows when a refusal or error was said, with the date for an older one", () => {
+    const at = "2026-01-15T09:15:00Z";
+    renderMessages({
+      messages: [msg("1", { text: "Out of scope.", outOfScope: true, at }), msg("2", { text: "Failed.", error: true, at })],
+    });
+    const date = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" }).format(new Date(at));
+    const stamps = screen.getAllByText(/^Novera · /);
+    expect(stamps).toHaveLength(2);
+    stamps.forEach((s) => expect(s.textContent).toContain(date));
+  });
+
   it("shows the date as well as the time for a message that isn't from today", () => {
-    renderMessages({ messages: [msg("1", { role: "user", text: "Old question", at: "2026-01-15T09:15:00Z" })] });
-    expect(screen.getByText(/Jan/)).toBeInTheDocument();
+    const at = "2026-01-15T09:15:00Z";
+    renderMessages({ messages: [msg("1", { role: "user", text: "Old question", at })] });
+    // Built with the same Intl options as the component, so any locale passes.
+    const date = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" }).format(new Date(at));
+    expect(screen.getByText(new RegExp(date.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")))).toBeInTheDocument();
   });
 
   it("an in-app link in an answer opens the page", async () => {

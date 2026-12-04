@@ -119,42 +119,71 @@ function toBlocks(text: string): Block[] {
 // Only One WSO2 paths ("/me/leave"), never another site or a scheme.
 const IN_APP_PATH = /^\/(?!\/)[A-Za-z0-9\-._~/?=&%]*$/;
 const LINK = /\[([^\]]+)\]\(([^)\s]+)\)/g;
+// A **bold** span, which may hold a link.
+const BOLD_SPAN = /\*\*(.+?)\*\*/g;
 
 // "**bold**" → <strong>, and "[label](/path)" → an in-app link when
 // `onOpenLink` is given and the target is a One WSO2 path. Everything else is
 // plain text: no HTML is ever interpreted, so an answer can't inject markup,
 // and a link to anywhere else stays plain text.
 function inline(text: string, onOpenLink?: (path: string) => void): ReactNode[] {
-  const out: ReactNode[] = [];
   let key = 0;
-  const bold = (s: string) =>
-    s.split(/(\*\*[^*]+\*\*)/g).forEach((part) => {
-      if (part.startsWith("**") && part.endsWith("**") && part.length > 4) out.push(<strong key={key++}>{part.slice(2, -2)}</strong>);
-      else if (part) out.push(part);
-    });
-  let last = 0;
-  for (const m of text.matchAll(LINK)) {
-    const [whole, label, target] = m;
-    const at = m.index ?? 0;
-    bold(text.slice(last, at));
-    if (onOpenLink && IN_APP_PATH.test(target)) {
-      out.push(
-        <Link
-          key={key++}
-          component="button"
-          type="button"
-          onClick={() => onOpenLink(target)}
-          sx={{ fontWeight: 600, verticalAlign: "baseline", font: "inherit", color: "primary.main" }}
-        >
-          {label}
-        </Link>,
+  // Bold in plain text, e.g. a link's label: "**x**" → <strong>x</strong>.
+  const boldText = (s: string): ReactNode[] =>
+    s
+      .split(/(\*\*[^*]+\*\*)/g)
+      .flatMap<ReactNode>((part) =>
+        part.startsWith("**") && part.endsWith("**") && part.length > 4
+          ? [<strong key={key++}>{part.slice(2, -2)}</strong>]
+          : part
+            ? [part]
+            : [],
       );
-    } else {
-      out.push(label);
+  // Links in a piece of text, with bold in the text between and in their labels.
+  const links = (s: string): ReactNode[] => {
+    const out: ReactNode[] = [];
+    let last = 0;
+    for (const m of s.matchAll(LINK)) {
+      const [whole, label, target] = m;
+      const at = m.index ?? 0;
+      out.push(...boldText(s.slice(last, at)));
+      if (onOpenLink && IN_APP_PATH.test(target)) {
+        out.push(
+          <Link
+            key={key++}
+            component="button"
+            type="button"
+            onClick={() => onOpenLink(target)}
+            sx={{ fontWeight: 600, verticalAlign: "baseline", font: "inherit", color: "primary.main" }}
+          >
+            {boldText(label)}
+          </Link>,
+        );
+      } else {
+        out.push(...boldText(label));
+      }
+      last = at + whole.length;
     }
-    last = at + whole.length;
+    out.push(...boldText(s.slice(last)));
+    return out;
+  };
+  // Bold spans first, so a bold span that holds a link ("**see [Leave](/me/leave)**")
+  // stays one span, with the link inside it, instead of showing its "**". A bold
+  // span that would cut through a link ("[**Payroll**](/x)") is left to the link,
+  // whose label keeps its own bold.
+  const linkRanges = [...text.matchAll(LINK)].map((m) => [m.index ?? 0, (m.index ?? 0) + m[0].length]);
+  const cutsALink = (start: number, end: number) =>
+    linkRanges.some(([ls, le]) => (start > ls && start < le) || (end > ls && end < le));
+  const out: ReactNode[] = [];
+  let last = 0;
+  for (const m of text.matchAll(BOLD_SPAN)) {
+    const at = m.index ?? 0;
+    if (cutsALink(at, at + m[0].length)) continue;
+    out.push(...links(text.slice(last, at)));
+    out.push(<strong key={key++}>{links(m[1])}</strong>);
+    last = at + m[0].length;
   }
-  bold(text.slice(last));
+  out.push(...links(text.slice(last)));
   return out;
 }
 

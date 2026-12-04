@@ -21,13 +21,22 @@
  * ``` fences go. List markers ("1.", "-") and line breaks are kept.
  */
 export function answerPlainText(markdown: string): string {
-  return markdown
-    .replace(/\r\n/g, "\n")
-    .split("\n")
-    .filter((line) => !/^\s*```/.test(line))
-    .map((line) => line.replace(/^(\s*)#{1,4}\s+/, "$1"))
-    .join("\n")
-    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, "$1")
-    .replace(/\*\*([^*]+)\*\*/g, "$1")
-    .trim();
+  let inCode = false;
+  const lines: string[] = [];
+  for (const line of markdown.replace(/\r\n/g, "\n").split("\n")) {
+    if (/^\s*```/.test(line)) {
+      inCode = !inCode;
+      continue;
+    }
+    // Inside a code block every line is copied as written ("# install", "**x**").
+    lines.push(
+      inCode
+        ? line
+        : line
+            .replace(/^(\s*)#{1,4}\s+/, "$1")
+            .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, "$1")
+            .replace(/\*\*([^*]+)\*\*/g, "$1"),
+    );
+  }
+  return lines.join("\n").trim();
 }

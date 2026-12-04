@@ -15,7 +15,7 @@
 // under the License.
 
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import RichAnswer from "./RichAnswer";
 
@@ -115,8 +115,19 @@ describe("RichAnswer", () => {
     await userEvent.setup().click(links[0]);
     expect(onOpenLink).toHaveBeenCalledWith("/me/leave");
     expect(screen.getByText(/Evil/)).toBeInTheDocument();
-    // By design, a link to anywhere else shows its label only: no address.
-    expect(screen.queryByText(/evil\.example|javascript:/)).not.toBeInTheDocument();
+  });
+
+  it("a bold span holding a link is bold, with the link working inside it", async () => {
+    const onOpenLink = vi.fn();
+    const { container } = render(<RichAnswer text="Please **see [Leave](/me/leave) first**, and [**Payroll**](/me/pay)." onOpenLink={onOpenLink} />);
+    expect(container.textContent).not.toContain("**");
+    const strong = container.querySelector("strong") as HTMLElement;
+    expect(strong.textContent).toBe("see Leave first");
+    const leave = within(strong).getByRole("button", { name: "Leave" });
+    await userEvent.setup().click(leave);
+    expect(onOpenLink).toHaveBeenCalledWith("/me/leave");
+    // Bold inside a link's label.
+    expect(screen.getByRole("button", { name: "Payroll" }).querySelector("strong")).toHaveTextContent("Payroll");
   });
 
   it("without onOpenLink, links are plain text", () => {

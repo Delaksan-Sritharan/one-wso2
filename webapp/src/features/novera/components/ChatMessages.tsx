@@ -193,9 +193,15 @@ function Message({ message: m, onOpenLink }: { message: ChatMessage; onOpenLink:
       // role="status", not MUI's default "alert": reopening a saved chat must not
       // announce its old errors again, urgently. The text can hold Markdown and
       // links ("try the [Leave app](/me/leave)"), so it is rendered like an answer.
-      <Alert severity={m.error ? "error" : "info"} role="status" sx={{ borderRadius: 1 }}>
-        <RichAnswer text={m.text} onOpenLink={onOpenLink} />
-      </Alert>
+      <Box>
+        <Alert severity={m.error ? "error" : "info"} role="status" sx={{ borderRadius: 1 }}>
+          <RichAnswer text={m.text} onOpenLink={onOpenLink} />
+        </Alert>
+        {/* When it was said, like an answer: a saved notice from before today shows its date. */}
+        <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.5 }}>
+          Novera · {messageTime(m.at)}
+        </Typography>
+      </Box>
     );
   }
   return (

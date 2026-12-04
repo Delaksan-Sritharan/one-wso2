@@ -23,20 +23,31 @@ describe("answerPlainText", () => {
     const md = ["### Steps", "1. **Submit** the form", "   - see the [NDA Generator](/legal/nda)", "```", "code", "```"].join("\n");
     expect(answerPlainText(md)).toBe(["Steps", "1. Submit the form", "   - see the NDA Generator", "code"].join("\n"));
   });
+
+  it("copies a code block's lines as written", () => {
+    const md = ["Run:", "```", "# install dependencies", "**not bold** [not](a-link)", "```", "**Done**"].join("\n");
+    expect(answerPlainText(md)).toBe(["Run:", "# install dependencies", "**not bold** [not](a-link)", "Done"].join("\n"));
+  });
 });
 
 describe("messageTime", () => {
   const now = new Date(2026, 11, 4, 15, 0);
+  // The expected text is built with the same Intl options messageTime uses, so the
+  // test passes in any locale ("20 Nov", "Nov 20", "20 nov.", "20. Nov."…).
+  const dayMonth = (d: Date) => new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" }).format(d);
+  const dayMonthYear = (d: Date) =>
+    new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" }).format(d);
 
   it("shows only the time for a message from today", () => {
-    expect(messageTime(new Date(2026, 11, 4, 9, 15).toISOString(), now)).not.toMatch(/Dec/);
+    const today = new Date(2026, 11, 4, 9, 15);
+    expect(messageTime(today.toISOString(), now)).not.toContain(dayMonth(today));
   });
 
   it("adds the date for an older message, and the year when it isn't this year", () => {
-    const older = messageTime(new Date(2026, 10, 20, 9, 15).toISOString(), now);
-    expect(older).toMatch(/20/);
-    expect(older).toMatch(/Nov/);
-    expect(older).not.toMatch(/2026/);
-    expect(messageTime(new Date(2025, 11, 30, 9, 15).toISOString(), now)).toMatch(/2025/);
+    const older = new Date(2026, 10, 20, 9, 15);
+    expect(messageTime(older.toISOString(), now)).toContain(dayMonth(older));
+    expect(messageTime(older.toISOString(), now)).not.toContain(dayMonthYear(older));
+    const lastYear = new Date(2025, 11, 30, 9, 15);
+    expect(messageTime(lastYear.toISOString(), now)).toContain(dayMonthYear(lastYear));
   });
 });
