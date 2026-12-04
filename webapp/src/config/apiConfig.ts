@@ -381,6 +381,12 @@ export const parServiceUrls = {
   // employee, their leads and PAR admins).
   parReviewerSuggestions: (parCycleId: number, workEmail: string) =>
     `${parBackendUrl}/par-cycles/${parCycleId}/employees/${encodeURIComponent(workEmail)}/reviewer-suggestions`,
+  // GET — PAR admins: the leadership team with the people to ask about each. POST — ask for Leadership 360°
+  // feedback on up to 10 of them.
+  parLeadership360Requests: (parCycleId: number) => `${parBackendUrl}/par-cycles/${parCycleId}/leadership-360-requests`,
+  // GET — a leader's first calendar suggestions for those requests.
+  parLeadership360CalendarSuggestions: (parCycleId: number, leaderEmail: string) =>
+    `${parBackendUrl}/par-cycles/${parCycleId}/leadership-360-requests/${encodeURIComponent(leaderEmail)}/calendar-suggestions`,
   // GET — a lead's members' 360° indexes and the team average.
   parReviewIndexes: (parCycleId: number, leadEmail: string) =>
     `${parBackendUrl}/par-cycles/${parCycleId}/review-indexes?leadEmail=${encodeURIComponent(leadEmail)}`,

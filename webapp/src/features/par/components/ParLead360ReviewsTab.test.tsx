@@ -22,6 +22,14 @@ const reviewers: Par360Reviewer[] = [
   { reviewerEmail: "sam@example.com", reviewerName: "Sam Perera", reviewStatus: "SHARED", isEmployeeRequested: true, isLeadRequested: false },
   { reviewerEmail: "maya@example.com", reviewerName: "Maya Fernando", reviewStatus: "PENDING", isEmployeeRequested: false, isLeadRequested: true },
   { reviewerEmail: "jordan@example.com", reviewerName: "Jordan Silva", reviewStatus: "SHARED", isEmployeeRequested: false, isLeadRequested: false },
+  {
+    reviewerEmail: "nora@example.com",
+    reviewerName: "Nora Lindqvist",
+    reviewStatus: "PENDING",
+    isEmployeeRequested: false,
+    isLeadRequested: false,
+    isAdminRequested: true,
+  },
 ];
 
 vi.mock("@features/my/api/useMeProfile", () => ({
@@ -46,12 +54,15 @@ const { default: ParLead360ReviewsTab } = await import("./ParLead360ReviewsTab")
 const cycle = { parCycleId: 7, parThreeSixtyRatingDeadline: "2999-12-31" } as ParCycle;
 
 describe("ParLead360ReviewsTab", () => {
-  it("says who asked each reviewer, and Voluntary for feedback nobody asked for", () => {
+  it("says who asked each reviewer, PAR admin included, and Voluntary for feedback nobody asked for", () => {
     render(<ParLead360ReviewsTab cycle={cycle} employeeEmail="alex@example.com" leadStatus="DRAFT" leadStatusKnown structured />);
     const row = (name: string) => screen.getByText(name).closest("tr") as HTMLElement;
     expect(within(row("Sam Perera")).getByText("Employee")).toBeInTheDocument();
     expect(within(row("Maya Fernando")).getByText("Lead")).toBeInTheDocument();
     expect(within(row("Jordan Silva")).getByText("Voluntary")).toBeInTheDocument();
+    // A Leadership 360° request a PAR admin sent in bulk.
+    expect(within(row("Nora Lindqvist")).getByText("PAR admin")).toBeInTheDocument();
+    expect(within(row("Nora Lindqvist")).queryByText("Voluntary")).not.toBeInTheDocument();
     expect(screen.queryByText("Offered")).not.toBeInTheDocument();
   });
 

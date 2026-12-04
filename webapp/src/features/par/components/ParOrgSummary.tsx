@@ -35,10 +35,12 @@ import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { useNotifications } from "@context/notifications/NotificationsContext";
 import ConfirmationDialog, { type ConfirmationContent } from "@components/confirmation-dialog/ConfirmationDialog";
 import { formatShortDate } from "../util/parDate";
+import { isDeadlinePassed } from "../util/parDeadline";
 import { calculateCycleActiveStep } from "../util/parCycleActiveStep";
 import { calculateTeamsCompletionTotals } from "../util/parTeamsSummary";
 import { useParAdminTeams } from "../api/useParAdmin";
 import { useSetParCycleStatus } from "../api/useParMutations";
+import { useParShowsPar2 } from "../api/useReview360";
 import ParCompletionKpiTile from "./ParCompletionKpiTile";
 import ParCompletionOverview from "./ParCompletionOverview";
 import ParCycleDatesDialog from "./ParCycleDatesDialog";
@@ -49,6 +51,7 @@ import ParOrgEmployeeViewTab from "./ParOrgEmployeeViewTab";
 import ParOrgRejectedReviewsTab from "./ParOrgRejectedReviewsTab";
 import ParOrgQuotaAllocationsTab from "./ParOrgQuotaAllocationsTab";
 import ParBulkReminderDialog from "./ParBulkReminderDialog";
+import ParLeadership360RequestDialog from "./ParLeadership360RequestDialog";
 import ParCycleSettingsDialog from "./ParCycleSettingsDialog";
 import ParSyncEmployeeDialog from "./ParSyncEmployeeDialog";
 import ParViewReportsDialog from "./ParViewReportsDialog";
@@ -71,6 +74,10 @@ export default function ParOrgSummary({
   const teams = useParAdminTeams(cycle.parCycleId);
   const closeCycle = useSetParCycleStatus(cycle.parCycleId);
   const { showSuccess, showError } = useNotifications();
+  // PAR admins ask for Leadership 360° feedback in bulk while an open PAR 2.0 cycle takes 360° feedback.
+  const { showsPar2 } = useParShowsPar2(historyMode ? undefined : cycle.parCycleId);
+  const canRequestLeadership360 =
+    !historyMode && showsPar2 && cycle.parCycleStatus === "OPEN" && !isDeadlinePassed(cycle.parThreeSixtyRatingDeadline);
 
   const [tab, setTab] = useState(0);
   const [selectedTeam, setSelectedTeam] = useState<ParTeamSummary | undefined>(undefined);
@@ -80,6 +87,7 @@ export default function ParOrgSummary({
   const [cycleDatesOpen, setCycleDatesOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [bulkReminderOpen, setBulkReminderOpen] = useState(false);
+  const [leadership360RequestsOpen, setLeadership360RequestsOpen] = useState(false);
   const [syncEmployeeOpen, setSyncEmployeeOpen] = useState(false);
   const [viewReportsOpen, setViewReportsOpen] = useState(false);
   const [closeConfirm, setCloseConfirm] = useState<ConfirmationContent | null>(null);
@@ -167,6 +175,16 @@ export default function ParOrgSummary({
               <Button variant="outlined" size="small" startIcon={<SendIcon size={16} />} onClick={() => setBulkReminderOpen(true)}>
                 Bulk Reminders
               </Button>
+              {canRequestLeadership360 && (
+                <Button
+                  variant="outlined"
+                  size="small"
+                  startIcon={<UsersIcon size={16} />}
+                  onClick={() => setLeadership360RequestsOpen(true)}
+                >
+                  Request Leadership 360°
+                </Button>
+              )}
               <Tooltip title="Sync an Employee" arrow>
                 <IconButton size="small" onClick={() => setSyncEmployeeOpen(true)} aria-label="sync an employee">
                   <RefreshCwIcon size={17} />
@@ -270,6 +288,10 @@ export default function ParOrgSummary({
           (and fresh form state) mounts each time it's opened. */}
       {settingsOpen && <ParCycleSettingsDialog open onClose={() => setSettingsOpen(false)} cycle={cycle} />}
       <ParBulkReminderDialog open={bulkReminderOpen} onClose={() => setBulkReminderOpen(false)} />
+      {/* A fresh instance each time it opens, so no ticks or edits carry over. */}
+      {leadership360RequestsOpen && (
+        <ParLeadership360RequestDialog open cycle={cycle} onClose={() => setLeadership360RequestsOpen(false)} />
+      )}
       <ParSyncEmployeeDialog open={syncEmployeeOpen} onClose={() => setSyncEmployeeOpen(false)} cycle={cycle} />
       <ParViewReportsDialog open={viewReportsOpen} onClose={() => setViewReportsOpen(false)} cycle={cycle} />
       <ConfirmationDialog content={closeConfirm} onClose={() => setCloseConfirm(null)} />

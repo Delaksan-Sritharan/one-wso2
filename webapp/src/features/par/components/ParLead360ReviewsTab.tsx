@@ -195,13 +195,15 @@ export default function ParLead360ReviewsTab({
                 </TableCell>
                 <TableCell>
                   {structured ? (
-                    // PAR 2.0: who asked, by role; nobody asking means the reviewer gave it voluntarily.
+                    // PAR 2.0: who asked, by role (a PAR admin for Leadership 360° requests sent in bulk); nobody
+                    // asking means the reviewer gave it voluntarily.
                     <Box sx={{ display: "flex", gap: 0.5, flexWrap: "wrap" }}>
                       {reviewer.isEmployeeRequested && (
                         <Chip size="small" variant="outlined" color="error" label="Employee" />
                       )}
                       {reviewer.isLeadRequested && <Chip size="small" variant="outlined" color="info" label="Lead" />}
-                      {!reviewer.isLeadRequested && !reviewer.isEmployeeRequested && (
+                      {reviewer.isAdminRequested && <Chip size="small" variant="outlined" label="PAR admin" />}
+                      {!reviewer.isLeadRequested && !reviewer.isEmployeeRequested && !reviewer.isAdminRequested && (
                         <Chip size="small" variant="outlined" label="Voluntary" />
                       )}
                     </Box>
