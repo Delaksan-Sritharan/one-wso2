@@ -529,6 +529,48 @@ export function restrictedOtherAppItemIds(
 export const OTHER_APP_RESTRICTED_ITEM_IDS: ReadonlySet<string> = restrictedOtherAppItemIds();
 
 /**
+ * The perspectives whose rail links at least one restricted app. Each linked
+ * app's row is only ever in its own perspective, so these are the only ones
+ * the groups check has anything to answer on.
+ *
+ * @param groups - App id → the groups that may see it; defaults to `ONE_WSO2_OTHER_APP_GROUPS`.
+ * @returns The perspective keys.
+ */
+export function restrictedOtherAppPerspectives(
+  groups: Readonly<Record<string, readonly string[]>> = otherAppGroups,
+): ReadonlySet<string> {
+  const restricted = new Set(Object.keys(groups));
+  return new Set(OTHER_APPS.filter((app) => restricted.has(app.id)).map((app) => app.perspective));
+}
+
+/** The perspectives that link a restricted app in this deployment. */
+export const OTHER_APP_RESTRICTED_PERSPECTIVES: ReadonlySet<string> = restrictedOtherAppPerspectives();
+
+/**
+ * The ids in `groups` that name no app in `OTHER_APPS`. Such an entry
+ * restricts nothing, so the app it meant stays open to everyone.
+ *
+ * @param groups - App id → the groups that may see it; defaults to `ONE_WSO2_OTHER_APP_GROUPS`.
+ * @returns The unknown ids, in config order.
+ */
+export function unknownOtherAppGroupIds(
+  groups: Readonly<Record<string, readonly string[]>> = otherAppGroups,
+): string[] {
+  const known = new Set(OTHER_APPS.map((app) => app.id));
+  return Object.keys(groups).filter((id) => !known.has(id));
+}
+
+// A misspelt id ("ATS" for "ats") would leave that app open to everyone with
+// no other sign, so say so once when the config is read.
+const unknownGroupIds = unknownOtherAppGroupIds();
+if (unknownGroupIds.length > 0) {
+  console.warn(
+    `[other-apps] ONE_WSO2_OTHER_APP_GROUPS names no linked app with the id ${unknownGroupIds.map((id) => `"${id}"`).join(", ")}. ` +
+      `Those entries restrict nothing. Ids are case-sensitive and match the ones in ONE_WSO2_OTHER_APP_URLS.`,
+  );
+}
+
+/**
  * Whether someone in `userGroups` may see the linked app with this rail or Ask
  * Novera id: always for an app with no groups set, otherwise only when they are
  * in one of its groups. Group names must match exactly. Presentation only: the
