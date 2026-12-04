@@ -100,7 +100,7 @@ export function openTargetOf(c: Pick<FlightDeckContent, "contentLink">): string 
 export function usableContents(list: readonly FlightDeckContent[] | undefined): FlightDeckContent[] {
   const seen = new Set<number>();
   const out: FlightDeckContent[] = [];
-  for (const c of list ?? []) {
+  for (const c of Array.isArray(list) ? list : []) {
     if (!c || typeof c.contentId !== "number" || typeof c.description !== "string") continue;
     if (c.contentType === "route_content" || c.isVisible === false || seen.has(c.contentId)) continue;
     seen.add(c.contentId);

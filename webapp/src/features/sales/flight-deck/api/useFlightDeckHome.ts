@@ -25,7 +25,7 @@ import { useAsgardeoSub } from "@hooks/useAsgardeoSub";
 import { isSmartSearchBackendConfigured, flightDeckServiceUrls } from "@config/apiConfig";
 import { usableContents } from "../util/contentLook";
 import { eventBody, refreshInsights } from "./analyticsEvents";
-import { ROOT } from "./flightDeckClient";
+import { ROOT, listOf } from "./flightDeckClient";
 import type { FlightDeckContent, FlightDeckTestimonial } from "./flightDeckTypes";
 
 interface BoardPage {
@@ -114,7 +114,7 @@ export function useMustReadsPage() {
     queryFn: async ({ pageParam }): Promise<BoardPage> => {
       const token = await getAccessToken();
       // One more than a page, to know whether there is another.
-      const raw = (await authedGet<FlightDeckContent[]>(flightDeckServiceUrls.mustReads(MUST_READS_PAGE_SIZE + 1, pageParam), token)) ?? [];
+      const raw = listOf<FlightDeckContent>(await authedGet<FlightDeckContent[]>(flightDeckServiceUrls.mustReads(MUST_READS_PAGE_SIZE + 1, pageParam), token));
       return { items: usableContents(raw.slice(0, MUST_READS_PAGE_SIZE)), hasMore: raw.length > MUST_READS_PAGE_SIZE };
     },
     getNextPageParam: (last, _all, lastParam) => (last.hasMore ? lastParam + MUST_READS_PAGE_SIZE : undefined),
@@ -137,7 +137,7 @@ export function useBoardSection(panel: BoardPanel, enabled: boolean) {
       const token = await getAccessToken();
       // One more than a page, to know whether there is another.
       const url = (panel === "pinned" ? flightDeckServiceUrls.boardPinned : flightDeckServiceUrls.boardEssentials)(BOARD_PAGE_SIZE + 1, pageParam);
-      const raw = (await authedGet<FlightDeckContent[]>(url, token)) ?? [];
+      const raw = listOf<FlightDeckContent>(await authedGet<FlightDeckContent[]>(url, token));
       return { items: usableContents(raw.slice(0, BOARD_PAGE_SIZE)), hasMore: raw.length > BOARD_PAGE_SIZE };
     },
     getNextPageParam: (last, _all, lastParam) => (last.hasMore ? lastParam + BOARD_PAGE_SIZE : undefined),
@@ -174,7 +174,7 @@ export function useTestimonials() {
     queryFn: async () => {
       const token = await getAccessToken();
       const list = await authedGet<FlightDeckTestimonial[]>(flightDeckServiceUrls.testimonials(), token);
-      return (list ?? []).filter((t) => t && typeof t.id === "number" && typeof t.name === "string" && t.name.trim() !== "");
+      return listOf<FlightDeckTestimonial>(list).filter((t) => t && typeof t.id === "number" && typeof t.name === "string" && t.name.trim() !== "");
     },
     staleTime: 5 * 60 * 1000,
     retry: httpRetry,

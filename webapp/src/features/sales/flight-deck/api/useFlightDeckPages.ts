@@ -21,7 +21,7 @@ import { httpRetry } from "@api/errors";
 import { flightDeckServiceUrls } from "@config/apiConfig";
 import { openTargetOf, usableContents } from "../util/contentLook";
 import { findRouteOrNamed, PRODUCTS_PATH, salesAssetRoutes, visibleChildren } from "../util/routeTree";
-import { ROOT } from "./flightDeckClient";
+import { ROOT, listOf } from "./flightDeckClient";
 import { useFlightDeckBasis } from "./useFlightDeckHome";
 import type { FlightDeckContent, FlightDeckPageDetails, FlightDeckRoute, FlightDeckSection } from "./flightDeckTypes";
 
@@ -91,7 +91,7 @@ export function usePageSections(routePath: string | null) {
     enabled: ready && routePath !== null,
     queryFn: async () => {
       const token = await getAccessToken();
-      const list = (await authedGet<FlightDeckSection[]>(flightDeckServiceUrls.pageSections(routePath as string, SECTIONS_MAX), token)) ?? [];
+      const list = listOf<FlightDeckSection>(await authedGet<FlightDeckSection[]>(flightDeckServiceUrls.pageSections(routePath as string, SECTIONS_MAX), token));
       // Only real sections (the backend's negative ids are its own lists), kept in the order people see.
       return list.filter((s) => s && typeof s.sectionId === "number" && s.sectionId > 0);
     },
@@ -110,7 +110,7 @@ export function useAllSectionContents(sectionId: number | null) {
     enabled: ready && sectionId !== null,
     queryFn: async () => {
       const token = await getAccessToken();
-      const raw = (await authedGet<FlightDeckContent[]>(flightDeckServiceUrls.sectionContents(sectionId as number, SECTION_REORDER_MAX), token)) ?? [];
+      const raw = listOf<FlightDeckContent>(await authedGet<FlightDeckContent[]>(flightDeckServiceUrls.sectionContents(sectionId as number, SECTION_REORDER_MAX), token));
       const seen = new Set<number>();
       return raw.filter((c) => c && typeof c.contentId === "number" && typeof c.description === "string" && c.contentType !== "route_content" && !seen.has(c.contentId) && seen.add(c.contentId));
     },
@@ -137,7 +137,7 @@ export function useSectionContents(sectionId: number) {
     queryFn: async ({ pageParam }): Promise<SectionPage> => {
       const token = await getAccessToken();
       // One more than a page, to know whether there is another.
-      const raw = (await authedGet<FlightDeckContent[]>(flightDeckServiceUrls.sectionPage(sectionId, SECTION_PAGE_SIZE + 1, pageParam), token)) ?? [];
+      const raw = listOf<FlightDeckContent>(await authedGet<FlightDeckContent[]>(flightDeckServiceUrls.sectionPage(sectionId, SECTION_PAGE_SIZE + 1, pageParam), token));
       return { items: usableContents(raw.slice(0, SECTION_PAGE_SIZE)), hasMore: raw.length > SECTION_PAGE_SIZE };
     },
     getNextPageParam: (last, _all, lastParam) => (last.hasMore ? lastParam + SECTION_PAGE_SIZE : undefined),
@@ -159,7 +159,7 @@ export function useLinkedContent(sectionId: number | null, contentId: number | n
     queryFn: async () => {
       const token = await getAccessToken();
       for (let page = 0; page < LINK_MAX_PAGES; page += 1) {
-        const raw = (await authedGet<FlightDeckContent[]>(flightDeckServiceUrls.sectionPage(sectionId as number, LINK_PAGE, page * LINK_PAGE), token)) ?? [];
+        const raw = listOf<FlightDeckContent>(await authedGet<FlightDeckContent[]>(flightDeckServiceUrls.sectionPage(sectionId as number, LINK_PAGE, page * LINK_PAGE), token));
         const found = usableContents(raw).find((c) => c.contentId === contentId);
         if (found) return found;
         if (raw.length < LINK_PAGE) return null;

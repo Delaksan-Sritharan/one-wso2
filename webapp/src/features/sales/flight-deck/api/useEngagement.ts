@@ -20,7 +20,7 @@ import { authedDeleteJson, authedGet, authedPatch, authedPost } from "@api/http"
 import { httpRetry } from "@api/errors";
 import { useAccessToken } from "@hooks/useAccessToken";
 import { flightDeckServiceUrls } from "@config/apiConfig";
-import { ROOT } from "./flightDeckClient";
+import { ROOT, listOf } from "./flightDeckClient";
 import { useFlightDeckBasis } from "./useFlightDeckHome";
 import type { FlightDeckComment, FlightDeckLiker, FlightDeckPerson } from "./flightDeckTypes";
 
@@ -35,7 +35,7 @@ export function useComments(contentId: number, enabled: boolean) {
     enabled: ready && enabled,
     queryFn: async () => {
       const token = await getAccessToken();
-      const list = (await authedGet<FlightDeckComment[]>(flightDeckServiceUrls.comments(contentId), token)) ?? [];
+      const list = listOf<FlightDeckComment>(await authedGet<FlightDeckComment[]>(flightDeckServiceUrls.comments(contentId), token));
       return list.filter((c) => c && typeof c.commentId === "number" && typeof c.comment === "string");
     },
     staleTime: 0,
@@ -100,7 +100,7 @@ export function useLikers(contentId: number, enabled: boolean) {
     enabled: ready && enabled,
     queryFn: async () => {
       const token = await getAccessToken();
-      const list = (await authedGet<FlightDeckLiker[]>(flightDeckServiceUrls.likers(contentId), token)) ?? [];
+      const list = listOf<FlightDeckLiker>(await authedGet<FlightDeckLiker[]>(flightDeckServiceUrls.likers(contentId), token));
       return list.filter((l) => l && typeof l.email === "string");
     },
     staleTime: 0,
@@ -117,7 +117,7 @@ export function useEmployeeSearch(term: string) {
     enabled: ready && query.length >= 2,
     queryFn: async () => {
       const token = await getAccessToken();
-      const list = (await authedPost<FlightDeckPerson[]>(flightDeckServiceUrls.employeeSearch(), token, { searchQuery: query })) ?? [];
+      const list = listOf<FlightDeckPerson>(await authedPost<FlightDeckPerson[]>(flightDeckServiceUrls.employeeSearch(), token, { searchQuery: query }));
       return list.filter((p) => p && typeof p.workEmail === "string" && typeof p.firstName === "string");
     },
     staleTime: 5 * 60 * 1000,

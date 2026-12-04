@@ -22,7 +22,7 @@ import { httpRetry } from "@api/errors";
 import { useAccessToken } from "@hooks/useAccessToken";
 import { flightDeckServiceUrls } from "@config/apiConfig";
 import { usableContents } from "../util/contentLook";
-import { ROOT } from "./flightDeckClient";
+import { ROOT, listOf } from "./flightDeckClient";
 import { eventBody } from "./analyticsEvents";
 import { useFlightDeckBasis } from "./useFlightDeckHome";
 import type { FlightDeckContent, FlightDeckTag } from "./flightDeckTypes";
@@ -39,7 +39,7 @@ export function useTags() {
     enabled: ready,
     queryFn: async () => {
       const token = await getAccessToken();
-      const list = (await authedGet<FlightDeckTag[]>(flightDeckServiceUrls.tags(), token)) ?? [];
+      const list = listOf<FlightDeckTag>(await authedGet<FlightDeckTag[]>(flightDeckServiceUrls.tags(), token));
       return list.filter((t) => t && typeof t.tagName === "string" && t.tagName.trim() !== "");
     },
     staleTime: 5 * 60 * 1000,
@@ -56,7 +56,7 @@ export function useLibrarySearch(search: LibraryQuery | null) {
     queryFn: async () => {
       const token = await getAccessToken();
       const url = search && search.tags.length > 0 ? flightDeckServiceUrls.filterByTags(search.tags) : flightDeckServiceUrls.searchByText(search?.text ?? "");
-      return usableContents(await authedPost<FlightDeckContent[]>(url, token, undefined) ?? []);
+      return usableContents(listOf<FlightDeckContent>(await authedPost<FlightDeckContent[]>(url, token, undefined)));
     },
     staleTime: 30 * 1000,
     retry: httpRetry,

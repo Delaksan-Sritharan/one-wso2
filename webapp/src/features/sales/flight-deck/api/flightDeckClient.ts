@@ -17,4 +17,7 @@
 
 export const ROOT = "flight-deck-home";
 
-
+/** What the backend sent as a list: the answer when it is one, and nothing when it is anything else (an error envelope, say). */
+export function listOf<T>(raw: unknown): T[] {
+  return Array.isArray(raw) ? (raw as T[]) : [];
+}
