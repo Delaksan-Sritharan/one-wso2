@@ -29,6 +29,9 @@ import { useAccessToken } from "@hooks/useAccessToken";
 // preview flag may be turned on anywhere (see docs/specs/novera.md, "Auth").
 export const NOVERA_CHANNEL = "onewso2_web";
 
+/** How long a question may take before it fails with a timeout error. */
+export const CHAT_TIMEOUT_MS = 120_000;
+
 /** The orchestrator's bucket when it refuses a question as out of scope. */
 const OUT_OF_SCOPE = "OUT_OF_SCOPE";
 
@@ -71,6 +74,10 @@ export function useNoveraChat() {
           ...(sessionId ? { session_id: sessionId } : {}),
           context: { channel: NOVERA_CHANNEL, ...(timezone ? { timezone } : {}) },
         },
+        undefined,
+        // A generous limit, so one stuck request can't block Send for good: it
+        // ends with the usual "didn't answer in time" error, shown in the chat.
+        { timeoutMs: CHAT_TIMEOUT_MS },
       );
       const answer = typeof data?.response === "string" ? data.response.trim() : "";
       if (!answer) throw new Error("Novera returned an empty answer.");
