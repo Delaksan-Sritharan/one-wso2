@@ -121,10 +121,9 @@ export function createTimeTracker(options: TimeTrackerOptions, startMs: number) 
       }
       const seconds = Math.floor((now - lastTick) / 1000);
       const idle = Math.floor((now - lastActivity) / 1000);
-      // A gap that long is a computer that slept: none of it counts.
+      // A gap that long is a computer that slept: the gap doesn't count, and what was counted before it stays.
       if (seconds > MAX_ALLOWED_GAP_SECONDS) {
         lastTick = now;
-        active = 0;
         return;
       }
       if (idle <= MAX_IDLE_SECONDS) {

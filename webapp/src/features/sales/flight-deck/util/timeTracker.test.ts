@@ -100,12 +100,14 @@ describe("counting", () => {
     expect(x.t.totals().sent + x.t.totals().waiting).toBe(before + 10);
   });
 
-  it("counts none of a long gap between checks: a computer that was asleep", async () => {
+  it("counts none of a long gap between checks (a computer that was asleep) but keeps what was counted before it", async () => {
     const x = setup();
     await x.use(10);
     x.advance((MAX_ALLOWED_GAP_SECONDS + 1) * 1000);
     await x.t.tick(x.now(), true);
-    expect(x.t.totals()).toEqual({ sent: 0, waiting: 0 });
+    expect(x.t.totals()).toEqual({ sent: 0, waiting: 10 });
+    await x.t.flush(x.now(), true);
+    expect(x.beacons.at(-1)?.durationSeconds).toBe(10);
   });
 
   it("starts counting afresh when the tab comes back into view", async () => {
