@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { SIGNING_OUT_EVENT } from "@constants/appEvents";
 import { useAsgardeoSub } from "@hooks/useAsgardeoSub";
 
@@ -82,6 +82,12 @@ function historyKeys(): string[] {
   }
   return keys;
 }
+
+// Fired in this tab after the history is saved. The browser's `storage` event
+// reaches only the OTHER tabs; this one tells any Novera page open in this tab,
+// e.g. one reopened while an answer from before was still on its way, to read
+// the saved history again.
+const HISTORY_SAVED_EVENT = "novera:history-saved";
 
 // Set by a deliberate sign-out: from then on nothing is saved again, so an
 // answer arriving between the sign-out and the redirect (or a chat still open
@@ -232,6 +238,7 @@ function save(sub: string, chats: Chat[]) {
     try {
       if (list.length === 0) window.localStorage.removeItem(key);
       else window.localStorage.setItem(key, json);
+      window.dispatchEvent(new CustomEvent(HISTORY_SAVED_EVENT, { detail: key }));
       return;
     } catch (error) {
       // Blocked, or full (QuotaExceededError): try again without the oldest chat.
@@ -288,8 +295,15 @@ export function useNoveraHistory() {
   const chats = history.chats;
   // Saved once when the account becomes known: what was asked before then, and
   // the loaded list without its expired chats. Each later change saves itself.
+  // Once per account, not once per effect run: React runs effects a second time
+  // in StrictMode (development), and that second run would save this render's
+  // list over a chat added since, e.g. the question the search hands to Novera,
+  // sent by the window's own effect in between, which then disappeared.
+  const savedFor = useRef<string | null>(null);
   useEffect(() => {
-    if (history.sub) save(history.sub, history.chats);
+    if (!history.sub || savedFor.current === history.sub) return;
+    savedFor.current = history.sub;
+    save(history.sub, history.chats);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the account changes
   }, [history.sub]);
 
@@ -302,14 +316,22 @@ export function useNoveraHistory() {
   useEffect(() => {
     if (!sub) return;
     const clear = () => setHistory((h) => ({ ...h, chats: [] }));
+    const reload = () => setHistory((h) => ({ ...h, chats: load(sub) ?? h.chats }));
     const onStorage = (e: StorageEvent) => {
-      if (e.key === null || e.key === keyFor(sub)) setHistory((h) => ({ ...h, chats: load(sub) ?? h.chats }));
+      if (e.key === null || e.key === keyFor(sub)) reload();
+    };
+    // A save in this tab: by this page, or by one that has closed since (an
+    // answer that arrived after Novera was closed is saved, and shows here).
+    const onSaved = (e: Event) => {
+      if ((e as CustomEvent<string>).detail === keyFor(sub)) reload();
     };
     window.addEventListener(SIGNING_OUT_EVENT, clear);
     window.addEventListener("storage", onStorage);
+    window.addEventListener(HISTORY_SAVED_EVENT, onSaved);
     return () => {
       window.removeEventListener(SIGNING_OUT_EVENT, clear);
       window.removeEventListener("storage", onStorage);
+      window.removeEventListener(HISTORY_SAVED_EVENT, onSaved);
     };
   }, [sub]);
 

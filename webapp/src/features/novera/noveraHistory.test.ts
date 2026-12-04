@@ -15,6 +15,7 @@
 // under the License.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { StrictMode, useEffect, useRef } from "react";
 import { act, renderHook } from "@testing-library/react";
 import { SIGNING_OUT_EVENT } from "@constants/appEvents";
 import type { SubState } from "@hooks/useAsgardeoSub";
@@ -467,3 +468,36 @@ describe("Novera chat history: tabs racing, and storage failures", () => {
   });
 });
 
+describe("Novera chat history: one tab, two pages", () => {
+  it("a save by one page shows in another open in the same tab", () => {
+    const closing = renderHook(() => useNoveraHistory());
+    const reopened = renderHook(() => useNoveraHistory());
+    act(() => closing.result.current.addChat(chat("a", "asked, then Novera was closed")));
+    closing.unmount();
+    expect(reopened.result.current.chats.map((c) => c.id)).toEqual(["a"]);
+  });
+});
+
+describe("Novera chat history in StrictMode (as the app runs in development)", () => {
+  it("keeps a chat added in the page's first effects, when React runs the effects again", () => {
+    // The search's question is sent in the chat window's first effects. StrictMode
+    // then runs every effect again, and saving the account's history a second
+    // time, from the first render's empty list, would wipe that chat.
+    const { result } = renderHook(
+      () => {
+        const history = useNoveraHistory();
+        const asked = useRef(false);
+        useEffect(() => {
+          if (asked.current) return;
+          asked.current = true;
+          history.addChat(chat("a", "handed over by the search"));
+          // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the window asks once
+        }, []);
+        return history;
+      },
+      { wrapper: StrictMode },
+    );
+    expect(result.current.chats.map((c) => c.id)).toEqual(["a"]);
+    expect(localStorage.getItem(KEY_A)).toContain("handed over by the search");
+  });
+});
