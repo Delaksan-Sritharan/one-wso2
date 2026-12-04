@@ -116,10 +116,52 @@ const ISAC_APP: MenuApp = {
       path: "/marketing-ops/isac/dashboard",
     },
     {
+      id: "mops-isac-ask",
+      label: "Ask AI",
+      desc: "Ask about accounts, people or intent in plain words; ISAC searches and shows the results.",
+      path: "/marketing-ops/isac/ask",
+    },
+    {
+      id: "mops-isac-companies",
+      label: "Companies",
+      desc: "Every company on the buying journey, scored for intent and awareness, with its signals and history.",
+      path: "/marketing-ops/isac/companies",
+    },
+    {
       id: "mops-isac-leads",
       label: "Leads",
       desc: "Every lead with its funnel stage, region and enrichment state; filter, export and enrich them.",
       path: "/marketing-ops/isac/leads",
+    },
+    {
+      id: "mops-isac-advanced-search",
+      label: "Advanced Search",
+      desc: "Find companies and people in ISAC's intent data or Apollo's live database, and add new ones to ISAC.",
+      path: "/marketing-ops/isac/advanced-search",
+    },
+    {
+      id: "mops-isac-reo-leads",
+      label: "Reo Leads",
+      desc: "Developer and buyer leads from Reo.dev, kept apart from your leads until you promote them.",
+      path: "/marketing-ops/isac/reo-leads",
+    },
+    {
+      id: "mops-isac-g2-intelligence",
+      label: "G2 Intelligence",
+      desc: "Companies evaluating competitors on G2, ranked by churn risk, and how they engage with WSO2 there.",
+      path: "/marketing-ops/isac/g2-intelligence",
+    },
+    {
+      id: "mops-isac-ingestion",
+      label: "Data Ingestion",
+      desc: "The daily sync, a sync of one source on demand, and CSV upload when a source's API is down.",
+      path: "/marketing-ops/isac/ingestion",
+    },
+    {
+      id: "mops-isac-signals",
+      label: "Signal Data",
+      desc: "The raw records from each source: Salesforce accounts, certifications, Pardot, LinkedIn and G2.",
+      path: "/marketing-ops/isac/signals",
     },
   ],
 };
@@ -456,6 +498,25 @@ export const MARKETING_OPS_APPS: readonly MenuApp[] = [
         requires: ["admin"],
         path: "/marketing-ops/admin/events-notifications",
       },
+      // ISAC's admin tasks. ISAC also checks its own admin role before acting.
+      ...(isPreviewEnabled("isac")
+        ? [
+            {
+              id: "mops-admin-isac-data",
+              label: "ISAC Data Management",
+              desc: "ISAC's data maintenance: lead backfill, enrichment, the Salesforce sync and stage alerts.",
+              requires: ["admin" as const],
+              path: "/marketing-ops/admin/isac-data",
+            },
+            {
+              id: "mops-admin-isac-activity",
+              label: "ISAC Activity Log",
+              desc: "Who uses ISAC, for what and how much, with each person's actions.",
+              requires: ["admin" as const],
+              path: "/marketing-ops/admin/isac-activity",
+            },
+          ]
+        : []),
     ],
   },
 ];

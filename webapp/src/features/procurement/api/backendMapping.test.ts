@@ -210,13 +210,14 @@ describe("backend mapping", () => {
   });
 
   it("builds the signed-in user from the token and the backend's roles and team lead", () => {
-    expect(toMe({ email: "me@example.com", roles: ["procurement_user"] }, { approvalExempt: false, teamLead: { email: "lead@example.com", name: "Lead" } }, signedIn)).toMatchObject({
+    expect(toMe({ email: "me@example.com", roles: ["procurement_user"], isApprover: true }, { approvalExempt: false, teamLead: { email: "lead@example.com", name: "Lead" } }, signedIn)).toMatchObject({
       name: "Me Myself",
       roles: ["procurement_user"],
       teamLead: { name: "Lead", email: "lead@example.com" },
       approvalExempt: false,
+      isApprover: true,
     });
-    expect(toMe({ email: "me@example.com", roles: [] }, { approvalExempt: true }, signedIn)).toMatchObject({ teamLead: null, approvalExempt: true });
+    expect(toMe({ email: "me@example.com", roles: [], isApprover: false }, { approvalExempt: true }, signedIn)).toMatchObject({ teamLead: null, approvalExempt: true, isApprover: false });
   });
 
   it("turns lists into choices, an engagement as code and name, and approver ids into strings", () => {

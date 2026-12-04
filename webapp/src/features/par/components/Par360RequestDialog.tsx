@@ -18,7 +18,6 @@ import { useMemo, useState } from "react";
 import {
   Alert,
   Autocomplete,
-  Avatar,
   Box,
   Button,
   Chip,
@@ -35,7 +34,9 @@ import VirtualizedListbox from "@components/virtualized-listbox/VirtualizedListb
 import { employeeDisplayName } from "@features/leave/util/employeeName";
 import { useLeaveEmployees } from "@features/leave/api/useLeaveData";
 import { useParticipants } from "../api/usePar360";
+import { useEmployeeThumbnails } from "../api/useEmployeeThumbnails";
 import { useReviewerSuggestions } from "../api/useReviewerSuggestions";
+import ParPersonAvatar from "./ParPersonAvatar";
 import { describeError } from "@api/errors";
 
 // Picks colleagues to add as 360° reviewers — par-app's ReviewRequestModal,
@@ -112,6 +113,8 @@ export function Par360RequestPicker({
 }) {
   const directory = useLeaveEmployees(open && parCycleId === undefined);
   const participants = useParticipants(parCycleId, open && parCycleId !== undefined);
+  // A cycle's participants come without photos: theirs are looked up in the directory, without waiting for it.
+  const thumbnailOf = useEmployeeThumbnails(open && parCycleId !== undefined);
   const employees = parCycleId === undefined ? directory : participants;
   const [selected, setSelected] = useState<string[]>([]);
   const [inputValue, setInputValue] = useState("");
@@ -125,8 +128,12 @@ export function Par360RequestPicker({
         ? (directory.data ?? [])
             .filter((e) => e.employeeStatus !== "Left" && e.workEmail)
             .map((e) => ({ workEmail: e.workEmail, name: employeeDisplayName(e), thumbnail: e.employeeThumbnail }))
-        : (participants.data ?? []).map((p) => ({ workEmail: p.workEmail, name: p.employeeName })),
-    [parCycleId, directory.data, participants.data],
+        : (participants.data ?? []).map((p) => ({
+            workEmail: p.workEmail,
+            name: p.employeeName,
+            thumbnail: thumbnailOf(p.workEmail),
+          })),
+    [parCycleId, directory.data, participants.data, thumbnailOf],
   );
   const offerable = useMemo(
     () =>
@@ -206,7 +213,19 @@ export function Par360RequestPicker({
                   key={s.workEmail}
                   variant="outlined"
                   icon={<PlusIcon size={14} />}
-                  label={s.employeeName}
+                  // The photo goes in the label, as the chip's own avatar would replace the +. Initials hold
+                  // its place until it comes in, so the chips don't move when it does.
+                  label={
+                    <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
+                      <ParPersonAvatar
+                        src={byEmail.get(s.workEmail)?.thumbnail ?? undefined}
+                        sx={{ width: 20, height: 20, fontSize: 11, ml: -0.25 }}
+                      >
+                        {s.employeeName.charAt(0).toUpperCase()}
+                      </ParPersonAvatar>
+                      {s.employeeName}
+                    </Box>
+                  }
                   aria-label={`Add ${s.employeeName}`}
                   onClick={() => setSelected((prev) => [...prev, s.workEmail])}
                   sx={
@@ -245,19 +264,19 @@ export function Par360RequestPicker({
           // Row is one line (~30px) inside VirtualizedListbox's fixed 52px
           // slot (sized for Leave's two-line rows) — the gap under each row
           // is that mismatch, not a bug here.
-          // EmailAutocomplete.tsx's own row: a plain Avatar (no fallback
-          // text, so a missing photo shows MUI's generic person icon, never
-          // an initial letter) beside the name, then the raw address in grey.
+          // A row: the person's photo over their initial, their name, then
+          // the raw address in grey.
           renderOption={(props, option) => {
             const employee = byEmail.get(option);
             return (
               <li {...props} key={option}>
                 <Box sx={{ display: "flex", alignItems: "center", height: 30 }}>
-                  <Avatar
+                  <ParPersonAvatar
                     src={employee?.thumbnail || undefined}
-                    slotProps={{ img: { referrerPolicy: "no-referrer" } }}
-                    sx={{ width: 24, height: 24, marginRight: "8px" }}
-                  />
+                    sx={{ width: 24, height: 24, marginRight: "8px", fontSize: 12 }}
+                  >
+                    {(employee?.name ?? option).charAt(0).toUpperCase()}
+                  </ParPersonAvatar>
                   {employee?.name}
                   <Typography component="span" variant="body2" color="text.secondary" sx={{ ml: 1 }}>
                     {option}
@@ -266,9 +285,8 @@ export function Par360RequestPicker({
               </li>
             );
           }}
-          // EmailAutocomplete.tsx's own tag: the same plain avatar (shown
-          // only when there's a thumbnail, per source) beside the raw
-          // address — not the display name.
+          // A picked person's tag: the same avatar, shown only when they have
+          // a photo, beside the raw address — not the display name.
           renderTags={(value, getTagProps) =>
             value.map((option, index) => {
               const employee = byEmail.get(option);
@@ -280,11 +298,12 @@ export function Par360RequestPicker({
                   label={
                     <Box sx={{ display: "flex", alignItems: "center" }}>
                       {employee?.thumbnail && (
-                        <Avatar
+                        <ParPersonAvatar
                           src={employee.thumbnail}
-                          slotProps={{ img: { referrerPolicy: "no-referrer" } }}
-                          sx={{ width: 24, height: 24, marginRight: "8px", marginLeft: "-8px" }}
-                        />
+                          sx={{ width: 24, height: 24, marginRight: "8px", marginLeft: "-8px", fontSize: 12 }}
+                        >
+                          {employee.name.charAt(0).toUpperCase()}
+                        </ParPersonAvatar>
                       )}
                       {option}
                     </Box>

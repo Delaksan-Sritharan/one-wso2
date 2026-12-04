@@ -56,6 +56,8 @@ export interface ProcurementMe extends Person {
   teamLead: Person | null;
   /** True for someone whose requests need no approver, such as the CEO. */
   approvalExempt: boolean;
+  /** Whether the Approvals screen is meant for the user: a team lead, or named on a request as an approver. */
+  isApprover: boolean;
 }
 
 export interface Integration {

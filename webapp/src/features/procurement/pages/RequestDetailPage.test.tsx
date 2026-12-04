@@ -59,7 +59,7 @@ vi.mock("../api/useProcurement", async () => {
   };
 });
 const person = { id: "lead@example.com", name: "Team Lead", email: "lead@example.com" };
-const me: ProcurementMe = { id: "me@example.com", name: "Me Myself", email: "me@example.com", roles: [], teamLead: person, approvalExempt: false };
+const me: ProcurementMe = { id: "me@example.com", name: "Me Myself", email: "me@example.com", roles: [], teamLead: person, approvalExempt: false, isApprover: false };
 const lookups: ProcurementLookups = { budgetCategories: [], businessUnits: [], products: [], regions: [] };
 
 const request = (id: string, patch: Partial<PurchaseRequest> = {}): PurchaseRequest => ({
@@ -140,6 +140,14 @@ describe("RequestDetailPage", () => {
     renderAt("/me/procurement/requests/1");
     expect(screen.getByRole("button", { name: "Cancel request" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Edit and resubmit" })).toBeInTheDocument();
+  });
+
+  it("tells the requester who is handling the request and how urgent it is, once either is set", () => {
+    renderAt("/me/procurement/requests/1");
+    expect(screen.queryByText(/Handled by|Priority P/)).not.toBeInTheDocument();
+    state.requests = { "1": request("1", { assignee: "buyer@example.com", priority: "P2" }) };
+    renderAt("/me/procurement/requests/1");
+    expect(screen.getByText("Handled by buyer@example.com · Priority P2")).toBeInTheDocument();
   });
 
   it("says who made the decision, and when it was a Procurement review", () => {

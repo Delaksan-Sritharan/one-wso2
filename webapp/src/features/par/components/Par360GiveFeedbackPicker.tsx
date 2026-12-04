@@ -31,6 +31,7 @@ import {
 import { describeError } from "@api/errors";
 import { useOfferToReview, useParticipants } from "../api/usePar360";
 import { useOwnReports } from "../api/useLeadTeams";
+import { useEmployeeThumbnails } from "../api/useEmployeeThumbnails";
 import type { ParCycle } from "../api/types";
 import type { Leadership360CurrentSurvey, Leadership360Leader } from "../api/leadership360Types";
 import {
@@ -40,6 +41,7 @@ import {
   type PickerPerson,
 } from "../util/par360Feedback";
 import { isDeadlinePassed } from "../util/parDeadline";
+import ParPersonAvatar from "./ParPersonAvatar";
 
 export type FeedbackStart =
   | { kind: "PAR"; email: string; name: string }
@@ -84,6 +86,7 @@ export default function Par360GiveFeedbackPicker({
   const ownReports = useOwnReports(workEmail, cycle.parCycleId, held);
   const parClosed = isDeadlinePassed(cycle.parThreeSixtyRatingDeadline);
   const leaderByEmail = useMemo(() => new Map(leaders.map((l) => [l.workEmail.toLowerCase(), l])), [leaders]);
+  const thumbnailOf = useEmployeeThumbnails();
 
   const people = useMemo(() => {
     const byEmail = new Map<string, { email: string; name: string; jobRole?: string | null }>();
@@ -161,6 +164,12 @@ export default function Par360GiveFeedbackPicker({
           return (
             <li {...props} key={p.email}>
               <Box sx={{ display: "flex", alignItems: "center", gap: 1, width: "100%" }}>
+                <ParPersonAvatar
+                  src={thumbnailOf(p.email) ?? leaderByEmail.get(p.email.toLowerCase())?.employeeThumbnail ?? undefined}
+                  sx={{ width: 32, height: 32, fontSize: 14 }}
+                >
+                  {p.name.charAt(0).toUpperCase()}
+                </ParPersonAvatar>
                 <Box sx={{ flex: 1, minWidth: 0 }}>
                   <Typography variant="body2">{p.name}</Typography>
                   <Typography variant="caption" color="text.secondary">

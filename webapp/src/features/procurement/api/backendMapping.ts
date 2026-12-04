@@ -133,6 +133,7 @@ export function toMe(user: BackendUser, lead: BackendTeamLeadResult, signedIn: P
     roles: user.roles,
     teamLead: lead.teamLead ? toPerson(lead.teamLead) : null,
     approvalExempt: lead.approvalExempt,
+    isApprover: user.isApprover,
   };
 }
 

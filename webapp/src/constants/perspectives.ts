@@ -196,6 +196,10 @@ function appsToSections(apps: readonly MenuApp[]): PerspectiveSection[] {
 // DUE_DILIGENCE_APPS already uses for Finance+Legal. Gated on the banking
 // backend's own GET /employee-privileges, not `requires` — see
 // useBankingAdminAccess and this id's dispatch in usePerspectiveVisibility.
+// Not an admin-only section: the read-only report viewer role gets past that
+// gate too, for the Report tab alone, and because this is one shared object
+// it shows up in whichever of the two rails they open. Intended — the role
+// grants one read-only screen either way.
 // Its route lives OUTSIDE both perspectives, at a neutral top-level
 // /banking/admin (see App.tsx): the URL picks the rail first
 // (findPerspectiveByPath), so a screen under either rail's prefix would switch
@@ -919,7 +923,7 @@ export const PERSPECTIVES: readonly PerspectiveDef[] = [
   // Procurement: the team that assigns and handles approved purchase requests.
   // Everyone else raises and tracks requests under Me. `externallyGated`
   // because who belongs to the team is the backend's own role, read from its
-  // /me -- see useProcurementTeamRailGate. Held behind the `procurement` flag.
+  // /me -- see useProcurementRailGate. Held behind the `procurement` flag.
   ...(isPreviewEnabled("procurement")
     ? [
         {

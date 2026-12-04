@@ -381,6 +381,12 @@ export const parServiceUrls = {
   // employee, their leads and PAR admins).
   parReviewerSuggestions: (parCycleId: number, workEmail: string) =>
     `${parBackendUrl}/par-cycles/${parCycleId}/employees/${encodeURIComponent(workEmail)}/reviewer-suggestions`,
+  // GET — PAR admins: the leadership team with the people to ask about each. POST — ask for Leadership 360°
+  // feedback on up to 10 of them.
+  parLeadership360Requests: (parCycleId: number) => `${parBackendUrl}/par-cycles/${parCycleId}/leadership-360-requests`,
+  // GET — a leader's first calendar suggestions for those requests.
+  parLeadership360CalendarSuggestions: (parCycleId: number, leaderEmail: string) =>
+    `${parBackendUrl}/par-cycles/${parCycleId}/leadership-360-requests/${encodeURIComponent(leaderEmail)}/calendar-suggestions`,
   // GET — a lead's members' 360° indexes and the team average.
   parReviewIndexes: (parCycleId: number, leadEmail: string) =>
     `${parBackendUrl}/par-cycles/${parCycleId}/review-indexes?leadEmail=${encodeURIComponent(leadEmail)}`,
@@ -406,10 +412,6 @@ export const parServiceUrls = {
   // GET .../teams/{teamId} — one team's roster (ParTeamDetails.details).
   parTeamDetails: (parCycleId: number, parTeamId: number) =>
     `${parBackendUrl}/par-cycles/${parCycleId}/teams/${parTeamId}`,
-  // PATCH .../reminders/schedule-360-reminders — no body; scoped to the
-  // calling lead's own reports server-side (isLeadInActiveParCycle), not a
-  // global send. MultiTeamSummary.tsx's "Send 360° Reminder" button.
-  parSchedule360Reminders: () => `${parBackendUrl}/reminders/schedule-360-reminders`,
   // GET .../special-rating-groups-quota?leadEmail= — SpecialRatingAllocationView's
   // own fetchQuotaGroupRatings. Non-admin callers may only pass their own
   // email (enforced server-side); leadEmail stays a required param here
@@ -473,9 +475,10 @@ export const parServiceUrls = {
     `${parBackendUrl}/par-cycles/${parCycleId}/employees/${encodeURIComponent(workEmail)}/sync`,
   // Restoring a rejected review reuses par360Review's PATCH above, called
   // here on the reviewee's behalf by an admin — no separate endpoint.
-  // Distinct from parSchedule360Reminders above (a different resource,
-  // gated on isLeadInActiveParCycle, scoped to the caller's own reports).
-  parBulkReminder: (kind: "employee") =>
+  // PATCH .../reminders/schedule-{employee|360}-reminders — no body; PAR
+  // admins only. "360" reminds every reviewer in the open cycle who hasn't
+  // submitted the 360° feedback asked of them.
+  parBulkReminder: (kind: "employee" | "360") =>
     `${parBackendUrl}/reminders/schedule-${kind}-reminders`,
   // GET every distinct legacy (pre-par-app) cycle, org-wide — the History
   // tab's merged cycle list, admin-gated the same way as the per-employee
@@ -1162,15 +1165,44 @@ export const marketingOpsServiceUrls = {
     `${marketingOpsBackendUrl}/api/events/submissions/${encodeURIComponent(id)}/payload`,
   eventsSubmissionSuggest: (id: string) =>
     `${marketingOpsBackendUrl}/api/events/submissions/${encodeURIComponent(id)}/suggest`,
+  eventsSubmissionTitles: (id: string) =>
+    `${marketingOpsBackendUrl}/api/events/submissions/${encodeURIComponent(id)}/titles`,
   eventsSubmissionSubmit: (id: string) =>
     `${marketingOpsBackendUrl}/api/events/submissions/${encodeURIComponent(id)}/submit`,
+  eventsCampaign: (campaignId: string) =>
+    `${marketingOpsBackendUrl}/api/events/campaigns/${encodeURIComponent(campaignId)}`,
+  eventsSubmissionReview: (id: string) =>
+    `${marketingOpsBackendUrl}/api/events/submissions/${encodeURIComponent(id)}/review`,
+  eventsSubmissionEscalate: (id: string) =>
+    `${marketingOpsBackendUrl}/api/events/submissions/${encodeURIComponent(id)}/escalate`,
   eventsSubmissionWithdraw: (id: string) =>
     `${marketingOpsBackendUrl}/api/events/submissions/${encodeURIComponent(id)}/withdraw`,
+  // Pushing an approved list to Salesforce: how it went (GET) and Retry (POST). The
+  // review routes are the admin's view of any list.
+  eventsSubmissionPush: (id: string) =>
+    `${marketingOpsBackendUrl}/api/events/submissions/${encodeURIComponent(id)}/push`,
+  eventsReviewPush: (id: string) =>
+    `${marketingOpsBackendUrl}/api/events/review/submissions/${encodeURIComponent(id)}/push`,
+  // The leads the last push couldn't put in Salesforce, with the reason for each (CSV).
+  eventsSubmissionPushFailed: (id: string) =>
+    `${marketingOpsBackendUrl}/api/events/submissions/${encodeURIComponent(id)}/push/failed.csv`,
+  eventsReviewPushFailed: (id: string) =>
+    `${marketingOpsBackendUrl}/api/events/review/submissions/${encodeURIComponent(id)}/push/failed.csv`,
   eventsSubmissionComments: (id: string) =>
     `${marketingOpsBackendUrl}/api/events/submissions/${encodeURIComponent(id)}/comments`,
   eventsEventNames: (q: string) =>
     `${marketingOpsBackendUrl}/api/events/event-names?q=${encodeURIComponent(q)}`,
   eventsReference: `${marketingOpsBackendUrl}/api/events/reference`,
+  // Countries and states, a copy of Salesforce's: freshness (open) and Sync now (admin).
+  eventsGeography: `${marketingOpsBackendUrl}/api/events/geography`,
+  eventsGeographySync: `${marketingOpsBackendUrl}/api/events/geography/sync`,
+  // Pick list columns copied from Salesforce (Industry): status (open) and Sync (admin).
+  eventsPicklists: `${marketingOpsBackendUrl}/api/events/picklists`,
+  eventsPicklistsSync: `${marketingOpsBackendUrl}/api/events/picklists/sync`,
+  // Job titles taken as not English, and marking one as English (both admin).
+  eventsFlaggedTitles: (q: string) =>
+    `${marketingOpsBackendUrl}/api/events/titles/flagged${q ? `?q=${encodeURIComponent(q)}` : ""}`,
+  eventsMarkTitleEnglish: `${marketingOpsBackendUrl}/api/events/titles/mark-english`,
   eventsFields: `${marketingOpsBackendUrl}/api/events/fields`,
   eventsFieldsForTab: (tab: string) =>
     `${marketingOpsBackendUrl}/api/events/fields/${encodeURIComponent(tab)}`,
@@ -1178,6 +1210,7 @@ export const marketingOpsServiceUrls = {
     `${marketingOpsBackendUrl}/api/events/statuses${includeDisabled ? "?include_disabled=true" : ""}`,
   eventsStatus: (name: string) =>
     `${marketingOpsBackendUrl}/api/events/statuses/${encodeURIComponent(name)}`,
+  eventsStatusOrder: `${marketingOpsBackendUrl}/api/events/statuses/order`,
   eventsStatusDuplicate: (source: string) =>
     `${marketingOpsBackendUrl}/api/events/statuses/${encodeURIComponent(source)}/duplicate`,
   // Submission emails — admin only, reading included.
@@ -1644,6 +1677,17 @@ export const isacServiceUrls = {
     isacQuery("/lead-enrichment/preview", new URLSearchParams({ lead_id: String(leadId) })),
   // POST {lead_id, selections: [{field, value, source}]} — writes the chosen values.
   leadApply: `${isacBackendUrl}/lead-enrichment/apply`,
+  // Ask AI. POST /ask streams server-sent events; the session endpoints hold the
+  // conversations; /ask/resolve re-runs a search's saved filters.
+  ask: `${isacBackendUrl}/ask`,
+  askSessions: `${isacBackendUrl}/ask/sessions`,
+  askSession: (id: number) => `${isacBackendUrl}/ask/sessions/${id}`,
+  askRating: (sessionId: number, turnId: string) =>
+    `${isacBackendUrl}/ask/sessions/${sessionId}/turns/${encodeURIComponent(turnId)}/rating`,
+  askResolve: `${isacBackendUrl}/ask/resolve`,
+  askEnrichCsv: `${isacBackendUrl}/ask/enrich-csv`,
+  askAccountContacts: `${isacBackendUrl}/ask/account-contacts`,
+  askDiscoverContacts: `${isacBackendUrl}/ask/account-contacts/discover`,
   dashboard: `${isacBackendUrl}/dashboard`,
   trends: `${isacBackendUrl}/trends/overview`,
   myFollows: `${isacBackendUrl}/users/me/follows`,
@@ -1659,6 +1703,101 @@ export const isacServiceUrls = {
   // GET — region → member countries, and country → states/provinces.
   regionMap: `${isacBackendUrl}/countries/region-map`,
   subdivisions: `${isacBackendUrl}/countries/subdivisions`,
+  // Data ingestion. A source is a /sync path segment (sf-leads, g2, …); its run type
+  // in /sync/active-runs and /sync/{type}/reset is the same name with underscores.
+  sourceState: (source: string) => `${isacBackendUrl}/sync/${source}/state`,
+  sourceSync: (source: string) => `${isacBackendUrl}/sync/${source}`,
+  sourceFullSync: (source: string) => `${isacBackendUrl}/sync/${source}/full`,
+  sourceRun: (source: string, runId: string) =>
+    `${isacBackendUrl}/sync/${source}/${encodeURIComponent(runId)}`,
+  syncReset: (syncType: string) => `${isacBackendUrl}/sync/${syncType}/reset`,
+  // A dry run still re-links; it only reports the domain claims instead of making them.
+  relink: (domainDryRun: boolean) =>
+    `${isacBackendUrl}/sync/relink-companies${domainDryRun ? "?domain_dry_run=true" : ""}`,
+  activeRuns: `${isacBackendUrl}/sync/active-runs`,
+  lastCycle: `${isacBackendUrl}/sync/last-cycle`,
+  lastLeadCycle: `${isacBackendUrl}/sync/last-lead-cycle`,
+  startCycle: `${isacBackendUrl}/sync/cycle`,
+  startLeadCycle: `${isacBackendUrl}/sync/lead-cycle`,
+  syncSchedule: `${isacBackendUrl}/sync/schedule`,
+  // Signal Data: ISAC's raw source tables, each paginated with sort_by/sort_dir and cf_* column filters.
+  signals: {
+    sfAccounts: (params: URLSearchParams) => isacQuery("/sf-accounts", params),
+    certifications: (params: URLSearchParams) => isacQuery("/certifications", params),
+    pardotLeads: (params: URLSearchParams) => isacQuery("/pardot-leads", params),
+    pardotSnapshots: (params: URLSearchParams) => isacQuery("/pardot-snapshots", params),
+    linkedinCampaignGroups: (params: URLSearchParams) => isacQuery("/linkedin/campaign-groups", params),
+    linkedinCampaigns: (params: URLSearchParams) => isacQuery("/linkedin/campaigns", params),
+    linkedinAds: (params: URLSearchParams) => isacQuery("/linkedin/stats/ads", params),
+    linkedinJobTitleStats: (params: URLSearchParams) => isacQuery("/linkedin/stats/job-title", params),
+    linkedinCompanyStats: (params: URLSearchParams) => isacQuery("/linkedin/stats/company", params),
+    g2Intent: (params: URLSearchParams) => isacQuery("/g2/intent", params),
+  },
+  linkedinStatCampaigns: `${isacBackendUrl}/linkedin/stats/campaigns`,
+  companyList: (params: URLSearchParams) => isacQuery("/companies", params),
+  companyCounts: (params: URLSearchParams) => isacQuery("/companies/counts", params),
+  companyExport: (params: URLSearchParams) => isacQuery("/companies/export", params),
+  companyProfile: (companyId: number) => `${isacBackendUrl}/companies/${companyId}/profile`,
+  companyEngagement: (companyId: number, params: URLSearchParams) =>
+    isacQuery(`/companies/${companyId}/engagement`, params),
+  companyEnrichment: (companyId: number) => `${isacBackendUrl}/company-enrichment/company/${companyId}`,
+  companyHistory: (companyId: number, params: URLSearchParams) =>
+    isacQuery(`/company-enrichment/company/${companyId}/history`, params),
+  // GET reads, POST follows, DELETE unfollows; each answers the follow status.
+  companyFollow: (companyId: number) => `${isacBackendUrl}/companies/${companyId}/follow`,
+  // Company actions. Previews and discovery are live provider lookups; reveals spend credits.
+  companyEnrichPreview: (companyId: number) =>
+    isacQuery("/company-enrichment/preview", new URLSearchParams({ company_id: String(companyId) })),
+  companyEnrichApply: `${isacBackendUrl}/company-enrichment/apply`,
+  companyBulkEnrich: `${isacBackendUrl}/company-enrichment/progressive`,
+  companyBulkEnrichRun: (runId: string) =>
+    `${isacBackendUrl}/company-enrichment/progressive/${encodeURIComponent(runId)}`,
+  companyContacts: (companyId: number) => `${isacBackendUrl}/contact-enrichment/company/${companyId}`,
+  contactDiscover: (companyId: number) =>
+    isacQuery("/contact-enrichment/discover", new URLSearchParams({ company_id: String(companyId) })),
+  contactSave: `${isacBackendUrl}/contact-enrichment/save`,
+  contactRevealEstimate: `${isacBackendUrl}/contact-enrichment/reveal/estimate`,
+  contactRevealBulk: `${isacBackendUrl}/contact-enrichment/reveal/bulk`,
+  companyAdExclusion: (companyId: number) => `${isacBackendUrl}/ad-audiences/companies/${companyId}/exclusion`,
+  companySync: `${isacBackendUrl}/crm-sync/accounts`,
+  companyReo: (companyId: number) => `${isacBackendUrl}/reo/company/${companyId}`,
+  reoLeadPromote: (reoLeadId: number) => `${isacBackendUrl}/reo/leads/${reoLeadId}/promote`,
+  reoLeadDismiss: (reoLeadId: number) => `${isacBackendUrl}/reo/leads/${reoLeadId}/dismiss`,
+  reoLeads: (params: URLSearchParams) => isacQuery("/reo/leads", params),
+  // G2 Intelligence: competitor evaluations, their trend, and G2 signal analytics.
+  g2CompetitiveAlerts: (params: URLSearchParams) => isacQuery("/g2/competitive-alerts", params),
+  g2CompetitiveTrends: (params: URLSearchParams) => isacQuery("/g2/competitive-trends", params),
+  g2SignalsAnalytics: (params: URLSearchParams) => isacQuery("/g2/signals-analytics", params),
+  // Advanced Search: ISAC's own data or Apollo's live database.
+  prospectFacets: `${isacBackendUrl}/prospect-search/facets`,
+  prospectAiParse: `${isacBackendUrl}/prospect-search/ai-parse`,
+  prospectCompanies: `${isacBackendUrl}/prospect-search/companies`,
+  prospectPeople: `${isacBackendUrl}/prospect-search/people`,
+  prospectSaveApolloList: `${isacBackendUrl}/prospect-search/save-apollo-list`,
+  prospectImportCompany: `${isacBackendUrl}/prospect-search/import-company`,
+  prospectPromotePerson: `${isacBackendUrl}/prospect-search/promote-person`,
+  // Admin: data maintenance and the activity log (ISAC refuses these to non-admins).
+  leadBackfill: `${isacBackendUrl}/sync/backfill-leads`,
+  leadBackfillRunning: `${isacBackendUrl}/sync/backfill-leads/running`,
+  leadBackfillRun: (runId: string) => `${isacBackendUrl}/sync/backfill-leads/${encodeURIComponent(runId)}`,
+  enrichBackfill: `${isacBackendUrl}/enrichment-backfill/run`,
+  enrichBackfillRunning: `${isacBackendUrl}/enrichment-backfill/running`,
+  enrichBackfillRun: (runId: string) => `${isacBackendUrl}/enrichment-backfill/${encodeURIComponent(runId)}`,
+  enrichBackfillCancel: (runId: string) => `${isacBackendUrl}/enrichment-backfill/${encodeURIComponent(runId)}/cancel`,
+  leadSyncBulk: `${isacBackendUrl}/crm-sync/leads/bulk`,
+  leadSyncBulkRunning: `${isacBackendUrl}/crm-sync/leads/bulk/running`,
+  leadSyncBulkRuns: (params: URLSearchParams) => isacQuery("/crm-sync/leads/bulk/runs", params),
+  leadSyncBulkCancel: (runId: string) => `${isacBackendUrl}/crm-sync/leads/bulk/${encodeURIComponent(runId)}/cancel`,
+  leadSyncBulkReport: (runId: string, params?: URLSearchParams) =>
+    isacQuery(`/crm-sync/leads/bulk/${encodeURIComponent(runId)}/report`, params),
+  leadSyncFailed: (params: URLSearchParams) => isacQuery("/crm-sync/leads/failed", params),
+  stageAlertsStatus: `${isacBackendUrl}/admin/stage-alerts/status`,
+  stageAlertsTestEmail: `${isacBackendUrl}/admin/stage-alerts/test-email`,
+  stageAlertsRun: `${isacBackendUrl}/admin/stage-alerts/run`,
+  activitySummary: (params: URLSearchParams) => isacQuery("/activity-logs/summary", params),
+  activityLogs: (params: URLSearchParams) => isacQuery("/activity-logs", params),
+  upload: (endpoint: string) => `${isacBackendUrl}/upload/${endpoint}`,
+  dataImport: (importId: number) => `${isacBackendUrl}/data-imports/${importId}`,
 };
 
 // CSM — a separate application this webapp does not host. Its launcher tile

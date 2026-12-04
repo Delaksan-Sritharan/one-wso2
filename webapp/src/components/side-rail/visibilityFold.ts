@@ -42,7 +42,7 @@ import {
   UMT_ITEM_IDS,
   type PerspectiveSection,
 } from "@constants/perspectives";
-import { PROCUREMENT_TEAM_ITEM_IDS } from "@constants/procurementApps";
+import { PROCUREMENT_GATED_ITEM_IDS } from "@constants/procurementApps";
 import { SECURITY_ITEM_IDS } from "@constants/securityApps";
 import { OTHER_APP_RESTRICTED_ITEM_IDS } from "@constants/otherApps";
 import { CADO2_ITEM_IDS } from "@constants/cado2Apps";
@@ -233,7 +233,7 @@ export function claimOf(name: AdapterName): SectionClaim {
     case "swag-store-admin":
       return { kind: "sections", ids: SWAG_STORE_ADMIN_ITEM_IDS };
     case "procurement":
-      return { kind: "sections", ids: PROCUREMENT_TEAM_ITEM_IDS };
+      return { kind: "sections", ids: PROCUREMENT_GATED_ITEM_IDS };
     case "other-apps":
       // Only the linked apps ONE_WSO2_OTHER_APP_GROUPS restricts. The others
       // stay unclaimed, so they show as they did before groups existed.

@@ -48,7 +48,7 @@ vi.mock("../api/useProcurement", () => {
 });
 
 const lead: Person = { id: "lead@example.com", name: "Team Lead", email: "lead@example.com" };
-const me: ProcurementMe = { id: "requester@example.com", name: "Req Uester", email: "requester@example.com", roles: [], teamLead: lead, approvalExempt: false };
+const me: ProcurementMe = { id: "requester@example.com", name: "Req Uester", email: "requester@example.com", roles: [], teamLead: lead, approvalExempt: false, isApprover: false };
 const lookups: ProcurementLookups = {
   budgetCategories: [{ value: "CAT-1", label: "Facilities & Office" }],
   businessUnits: [

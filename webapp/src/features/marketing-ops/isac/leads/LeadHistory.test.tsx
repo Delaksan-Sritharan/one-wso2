@@ -35,7 +35,7 @@ const EVENT = {
 
 const fetchNextPage = vi.fn();
 vi.mock("../api/useIsac", () => ({
-  useIsacLeadHistory: () => ({
+  useIsacHistory: () => ({
     data: { pages: [{ items: [EVENT], next_before_id: 1 }] },
     isPending: false,
     isError: true,

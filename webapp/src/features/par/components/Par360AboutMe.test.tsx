@@ -69,8 +69,10 @@ vi.mock("../api/useReviewerSuggestions", () => ({
     data: { meetingsSince: "2026-08-13", suggestions: [{ workEmail: "maya@example.com", employeeName: "Maya Fernando" }] },
   }),
 }));
+// The employee directory, where photos come from; a fresh list per test (its lookup is kept per list).
+let directory: { workEmail: string; employeeThumbnail: string }[] = [];
 vi.mock("@features/leave/api/useLeaveData", () => ({
-  useLeaveEmployees: () => ({ data: [], isLoading: false, isError: false }),
+  useLeaveEmployees: () => ({ data: directory, isLoading: false, isError: false }),
 }));
 
 const { default: Par360AboutMe } = await import("./Par360AboutMe");
@@ -82,6 +84,7 @@ const alex: Reviewer = { reviewerEmail: "alex@example.com", reviewerName: "Alex 
 const count = () => screen.getByText("Feedback requests").parentElement;
 
 beforeEach(() => {
+  directory = [];
   rating = { parLeadStatus: "PENDING", parIsLeadershipEmployee: false };
   reviewers = [alex];
   leadershipResponses = 0;
@@ -208,5 +211,15 @@ describe("Par360AboutMe", () => {
     expect(screen.queryByText(/feedback responses received/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(retryRating).toHaveBeenCalled();
+  });
+});
+
+describe("Par360AboutMe: photos", () => {
+  it("shows the photo of each person asked, and initials for anyone the directory doesn't have", () => {
+    reviewers = [alex, { reviewerEmail: "sam@example.com", reviewerName: "Sam Lee", reviewStatus: "PENDING" }];
+    directory = [{ workEmail: "alex@example.com", employeeThumbnail: "https://photos.test/alex.jpg" }];
+    render(<Par360AboutMe cycle={cycle(OPEN)} workEmail="ravi@example.com" />);
+    expect(document.querySelector('img[src="https://photos.test/alex.jpg"]')).toHaveAttribute("referrerpolicy", "no-referrer");
+    expect(screen.getByText("SL")).toBeInTheDocument();
   });
 });

@@ -440,8 +440,23 @@ describe("the Marketing Ops rail", () => {
     const isac = sections.find((section) => section.id === "sec-app-isac");
     expect(isac?.children?.map((child) => child.path)).toEqual([
       "/marketing-ops/isac/dashboard",
+      "/marketing-ops/isac/ask",
+      "/marketing-ops/isac/companies",
       "/marketing-ops/isac/leads",
+      "/marketing-ops/isac/advanced-search",
+      "/marketing-ops/isac/reo-leads",
+      "/marketing-ops/isac/g2-intelligence",
+      "/marketing-ops/isac/ingestion",
+      "/marketing-ops/isac/signals",
     ]);
+  });
+
+  it("adds ISAC's admin pages to Marketing Admin, admin-only, only while the isac flag is on", async () => {
+    const adminPaths = (sections: Awaited<ReturnType<typeof marketingSections>>) =>
+      (sections.find((section) => section.children?.some((c) => c.path === "/marketing-ops/admin/utm"))?.children ?? []).map((c) => c.path);
+    expect(adminPaths(await marketingSections({}))).not.toContain("/marketing-ops/admin/isac-data");
+    const on = adminPaths(await marketingSections({ isac: true }));
+    expect(on.slice(-2)).toEqual(["/marketing-ops/admin/isac-data", "/marketing-ops/admin/isac-activity"]);
   });
 });
 

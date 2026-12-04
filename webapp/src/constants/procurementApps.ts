@@ -55,10 +55,11 @@ export const PROCUREMENT_WORKSPACE_ITEM = {
 } as const;
 
 /**
- * The rail rows only the Procurement team sees, and Settings only for its admins. Approvals is open to everyone,
- * so the team's role check does not claim it.
+ * The rail rows decided by the procurement backend's answer about the user: the team's Requests, Settings for its
+ * admins, and Approvals for approvers.
  */
-export const PROCUREMENT_TEAM_ITEM_IDS: ReadonlySet<string> = new Set([
+export const PROCUREMENT_GATED_ITEM_IDS: ReadonlySet<string> = new Set([
+  PROCUREMENT_WORKSPACE_ITEM.approvals,
   PROCUREMENT_WORKSPACE_ITEM.queue,
   PROCUREMENT_WORKSPACE_ITEM.settings,
 ]);

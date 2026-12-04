@@ -169,9 +169,6 @@ export default function HandlingPanel({ request, me }: { request: PurchaseReques
         )}
       </Stack>
       <Stack spacing={0.5}>
-        <Typography variant="body2" color="text.secondary">
-          Collaborators
-        </Typography>
         <Autocomplete
           multiple
           // No clear-all: it would take off every collaborator in one change, and a change is handled one person at a time.
@@ -208,8 +205,9 @@ export default function HandlingPanel({ request, me }: { request: PurchaseReques
           renderInput={(params) => (
             <TextField
               {...params}
+              label="Collaborators"
               placeholder={collaborators.length ? "" : "Search by email"}
-              slotProps={{ htmlInput: { ...params.inputProps, "aria-label": "Collaborators" } }}
+              slotProps={{ inputLabel: { ...params.InputLabelProps, shrink: true }, htmlInput: { ...params.inputProps, "aria-label": "Collaborators" } }}
             />
           )}
         />

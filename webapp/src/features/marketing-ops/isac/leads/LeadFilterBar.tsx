@@ -200,7 +200,17 @@ export default function LeadFilterBar({
 // What is being typed vs. what the list is filtered by: committed on Search or
 // Enter, so a half-typed name never fires a query. Emptying the box clears the
 // search at once, so a blank box never hides a filter.
-function SearchBox({ value, onCommit }: { value: string; onCommit: (search: string) => void }) {
+export function SearchBox({
+  value,
+  onCommit,
+  placeholder = "Search name, email, job title or company",
+  label = "Search leads",
+}: {
+  value: string;
+  onCommit: (search: string) => void;
+  placeholder?: string;
+  label?: string;
+}) {
   const [draft, setDraft] = useState(value);
   const commit = () => onCommit(draft.trim());
   return (
@@ -208,7 +218,7 @@ function SearchBox({ value, onCommit }: { value: string; onCommit: (search: stri
       <TextField
         size="small"
         fullWidth
-        placeholder="Search name, email, job title or company"
+        placeholder={placeholder}
         value={draft}
         onChange={(e) => {
           setDraft(e.target.value);
@@ -218,7 +228,7 @@ function SearchBox({ value, onCommit }: { value: string; onCommit: (search: stri
           if (e.key === "Enter") commit();
         }}
         slotProps={{
-          htmlInput: { "aria-label": "Search leads" },
+          htmlInput: { "aria-label": label },
           input: {
             startAdornment: (
               <InputAdornment position="start">
@@ -235,14 +245,18 @@ function SearchBox({ value, onCommit }: { value: string; onCommit: (search: stri
   );
 }
 
-function ExportMenu({
+export function ExportMenu({
   disabled,
   busy,
   onExport,
+  linkedinHint = "Campaign Manager contact match template",
+  csvHint = "Every matching lead, not just this page",
 }: {
   disabled: boolean;
   busy: boolean;
   onExport: (format: "isac" | "linkedin") => void;
+  linkedinHint?: string;
+  csvHint?: string;
 }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const pick = (format: "isac" | "linkedin") => {
@@ -264,10 +278,10 @@ function ExportMenu({
       </Button>
       <Menu anchorEl={anchor} open={anchor !== null} onClose={() => setAnchor(null)}>
         <MenuItem onClick={() => pick("isac")}>
-          <ListItemText primary="CSV" secondary="Every matching lead, not just this page" />
+          <ListItemText primary="CSV" secondary={csvHint} />
         </MenuItem>
         <MenuItem onClick={() => pick("linkedin")}>
-          <ListItemText primary="LinkedIn CSV" secondary="Campaign Manager contact match template" />
+          <ListItemText primary="LinkedIn CSV" secondary={linkedinHint} />
         </MenuItem>
       </Menu>
     </>

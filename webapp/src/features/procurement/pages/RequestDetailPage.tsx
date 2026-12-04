@@ -160,6 +160,11 @@ function RequestDetailContent() {
         {data && (
           <Stack spacing={2}>
             <DecisionNotice request={data} />
+            {!editing && (data.assignee || data.priority) && (
+              <Typography variant="body2" color="text.secondary">
+                {[data.assignee && `Handled by ${data.assignee}`, data.priority && `Priority ${data.priority}`].filter(Boolean).join(" · ")}
+              </Typography>
+            )}
             {!editing && !me.data && me.isError && (
               <Alert
                 severity="error"
