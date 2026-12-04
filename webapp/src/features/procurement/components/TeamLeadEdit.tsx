@@ -78,7 +78,14 @@ function TeamLeadForm({ request, onClose }: { request: PurchaseRequest; onClose:
             if (!change.isPending) change.reset();
           }}
           onInputChange={(_, next, reason) => setQuery(reason === "input" ? next : "")}
-          renderInput={(params) => <TextField {...params} label="New team lead" placeholder="Search by email" slotProps={{ inputLabel: { ...params.InputLabelProps, shrink: true } }} />}
+          renderInput={(params) => (
+            <TextField
+              {...params}
+              label="New team lead"
+              placeholder="Search by email"
+              slotProps={{ inputLabel: { ...params.InputLabelProps, shrink: true } }}
+            />
+          )}
         />
         {search.isError && (
           <Alert severity="error" sx={{ mt: 2 }}>

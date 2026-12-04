@@ -32,11 +32,11 @@ export const hasTeamRole = (roles: readonly string[]): boolean => roles.some((ro
 /** Whether a person's roles let them change Procurement's settings. */
 export const hasAdminRole = (roles: readonly string[]): boolean => roles.includes(ADMIN_ROLE);
 
-export interface ProcurementTeamRailGate {
+export interface ProcurementRailGate {
   canSee: boolean;
   /** Whether the person holds the Procurement admin role. */
   isAdmin: boolean;
-  /** Whether Approvals is meant for the person. Kept when the read failed, so an approver is never locked out. */
+  /** Whether Approvals is meant for the person: the backend's answer, or true when the read failed. */
   isApprover: boolean;
   isResolving: boolean;
   error: string | undefined;
@@ -44,12 +44,13 @@ export interface ProcurementTeamRailGate {
 }
 
 /**
- * Hidden while the roles are in flight, so the row never flashes in for someone
- * without a role, and when they could not be read (reported through `error`).
+ * The team and admin rows are hidden while the roles are in flight, so a row never flashes in for someone
+ * without a role, and when they could not be read (reported through `error`). Approvals is hidden while they
+ * are in flight and shown when they could not be read.
  *
  * @param enabled - Whether the Procurement perspective is the open one
  */
-export function useProcurementTeamRailGate(enabled: boolean): ProcurementTeamRailGate {
+export function useProcurementRailGate(enabled: boolean): ProcurementRailGate {
   const active = enabled && isProcurementAvailable();
   const me = useProcurementMe(active);
   return {
@@ -62,7 +63,7 @@ export function useProcurementTeamRailGate(enabled: boolean): ProcurementTeamRai
   };
 }
 
-export function procurementTeamVisibility(gate: ProcurementTeamRailGate): VisibilityAnswer {
+export function procurementRailVisibility(gate: ProcurementRailGate): VisibilityAnswer {
   const canSee = (sectionId: string) => {
     if (sectionId === PROCUREMENT_WORKSPACE_ITEM.settings) return gate.isAdmin;
     if (sectionId === PROCUREMENT_WORKSPACE_ITEM.approvals) return gate.isApprover;

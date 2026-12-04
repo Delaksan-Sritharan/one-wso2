@@ -33,7 +33,7 @@ import { dueDiligenceVisibility, useDueDiligenceGate } from "@features/due-dilig
 import { securityVisibility, useSecurityGate } from "@features/security/api/useSecurityGate";
 import { salesVisibility, useSalesRailGate } from "@features/sales/api/useSalesGate";
 import { cado2Visibility, useCado2RailGate } from "@features/sales/cado2/api/useCado2RailGate";
-import { procurementTeamVisibility, useProcurementTeamRailGate } from "@features/procurement/workspace/teamAccess";
+import { procurementRailVisibility, useProcurementRailGate } from "@features/procurement/workspace/teamAccess";
 import {
   engagementVisibility,
   useEngagementRailGate,
@@ -227,8 +227,8 @@ export function usePerspectiveVisibility(): PerspectiveVisibility {
   // The Swag Store admin rows sit in People Ops only while the store's flag is
   // on; its /users/me is asked only then -- see useSwagStoreAdminGate.
   const swagStoreAdminGate = useSwagStoreAdminRailGate(active.key === "people" && isPreviewEnabled("swagStore"));
-  // The Procurement team's row is decided by the procurement backend's roles -- see useProcurementTeamRailGate.
-  const procurementTeamGate = useProcurementTeamRailGate(active.key === "procurement");
+  // The Procurement team's row is decided by the procurement backend's roles -- see useProcurementRailGate.
+  const procurementGate = useProcurementRailGate(active.key === "procurement");
 
   // Subscriptions (PickMe Commute / LaaS) is the same shape of problem once
   // more, with one extra wrinkle worth naming: its backend publishes the
@@ -357,7 +357,7 @@ export function usePerspectiveVisibility(): PerspectiveVisibility {
       case "swag-store-admin":
         return swagStoreAdminVisibility(swagStoreAdminGate);
       case "procurement":
-        return procurementTeamVisibility(procurementTeamGate);
+        return procurementRailVisibility(procurementGate);
       case "promotion":
         return promotionVisibility(promotionLeadPortalGate, promotionEmployeeGate, meProfile.isError);
       case "security":

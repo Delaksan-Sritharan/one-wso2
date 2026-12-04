@@ -30,9 +30,9 @@ import TeamRequestPage from "./pages/TeamRequestPage";
 import WorkspacePage from "./pages/WorkspacePage";
 import { WORKSPACE_PATH } from "./workspacePaths";
 
-// Approvals is open to everyone: the backend lists only the requests that name the caller, and
-// checks again on every decision. The queue and the handling page are for the Procurement team,
-// whose role TeamOnlyRoute checks; the backend checks it again on every call. Settings is
+// Approvals is open to everyone, though its rail row shows only to approvers: the backend lists only the
+// requests that name the caller, and checks again on every decision. The queue and the handling page are for
+// the Procurement team, whose role TeamOnlyRoute checks; the backend checks it again on every call. Settings is
 // for the team's admins.
 export const procurementWorkspaceRoutes = (
   <Route path={WORKSPACE_PATH.replace(/^\//, "")} element={<WorkspacePage />}>

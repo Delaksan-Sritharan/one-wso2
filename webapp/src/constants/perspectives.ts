@@ -923,7 +923,7 @@ export const PERSPECTIVES: readonly PerspectiveDef[] = [
   // Procurement: the team that assigns and handles approved purchase requests.
   // Everyone else raises and tracks requests under Me. `externallyGated`
   // because who belongs to the team is the backend's own role, read from its
-  // /me -- see useProcurementTeamRailGate. Held behind the `procurement` flag.
+  // /me -- see useProcurementRailGate. Held behind the `procurement` flag.
   ...(isPreviewEnabled("procurement")
     ? [
         {

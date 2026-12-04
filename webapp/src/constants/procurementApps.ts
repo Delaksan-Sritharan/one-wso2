@@ -58,7 +58,7 @@ export const PROCUREMENT_WORKSPACE_ITEM = {
  * The rail rows decided by the procurement backend's answer about the user: the team's Requests, Settings for its
  * admins, and Approvals for approvers.
  */
-export const PROCUREMENT_TEAM_ITEM_IDS: ReadonlySet<string> = new Set([
+export const PROCUREMENT_GATED_ITEM_IDS: ReadonlySet<string> = new Set([
   PROCUREMENT_WORKSPACE_ITEM.approvals,
   PROCUREMENT_WORKSPACE_ITEM.queue,
   PROCUREMENT_WORKSPACE_ITEM.settings,
