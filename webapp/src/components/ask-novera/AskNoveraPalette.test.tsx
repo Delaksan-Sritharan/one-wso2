@@ -780,11 +780,22 @@ describe("TopBar: Novera chat button", () => {
     expect(mockNavigate).toHaveBeenLastCalledWith("/novera", { state: { q: "zzqx" } });
   });
 
-  it("opens the Novera page directly, without the search", async () => {
+  it("opens the Novera page directly when nothing is typed", async () => {
     renderTopBar();
     await userEvent.setup().click(screen.getByRole("button", { name: "Novera chat" }));
     expect(mockNavigate).toHaveBeenCalledWith("/novera");
     expect(screen.queryByRole("dialog", { name: "Ask Novera app search" })).not.toBeInTheDocument();
+  });
+
+  it("asks Novera what is typed in the search bar, in router state", async () => {
+    renderTopBar();
+    const user = userEvent.setup();
+    await user.click(screen.getByPlaceholderText("Search apps"));
+    await user.keyboard("how do I apply leave");
+    await user.click(screen.getByRole("button", { name: "Novera chat" }));
+    expect(mockNavigate).toHaveBeenCalledWith("/novera", { state: { q: "how do I apply leave" } });
+    expect(mockNavigate).not.toHaveBeenCalledWith(expect.stringContaining("?q="));
+    expect(screen.queryByRole("listbox", { name: "Search suggestions" })).not.toBeInTheDocument();
   });
 
   it("sits inside the search pill, before the search text", () => {

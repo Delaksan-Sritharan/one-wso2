@@ -349,7 +349,11 @@ export default function TopBar({
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
-                    openNovera();
+                    // Asks Novera what is typed in the search bar, as the same
+                    // button does in the phone search; with nothing typed, it
+                    // opens Novera to start a chat.
+                    closeSuggestions();
+                    openNovera(searchQuery.trim() || undefined);
                   }}
                   aria-label="Novera chat"
                   sx={{
