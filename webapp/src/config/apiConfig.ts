@@ -2963,7 +2963,6 @@ export const flightDeckServiceUrls = {
   updateCustomButton: (buttonId: number): string => `${smartSearchBackendUrl}/contents/${buttonId}/custom-buttons`,
   mustRead: (contentId: number): string => `${smartSearchBackendUrl}/contents/${contentId}/must-read`,
   testimonials: (): string => `${smartSearchBackendUrl}/testimonials`,
-  pinned: (): string => `${smartSearchBackendUrl}/contents/pinned?limit=200&offset=0`,
   // One page of My Board: the caller's pinned contents, or the Essentials section (id -4).
   boardPinned: (limit: number, offset: number): string => `${smartSearchBackendUrl}/contents/pinned?limit=${limit}&offset=${offset}`,
   boardEssentials: (limit: number, offset: number): string => `${smartSearchBackendUrl}/contents?sectionId=-4&limit=${limit}&offset=${offset}`,

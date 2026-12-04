@@ -181,6 +181,10 @@ export function useTestimonials() {
   });
 }
 
+const PINNED_PAGE_SIZE = 200;
+/** A stop, in case the backend never answers short: 10,000 pins. */
+const PINNED_MAX_PAGES = 50;
+
 export function usePinnedIds() {
   const { getAccessToken, userSub, ready } = useFlightDeckBasis();
   return useQuery<number[]>({
@@ -188,8 +192,15 @@ export function usePinnedIds() {
     enabled: ready,
     queryFn: async () => {
       const token = await getAccessToken();
-      const list = await authedGet<FlightDeckContent[]>(flightDeckServiceUrls.pinned(), token);
-      return (list ?? []).map((c) => c.contentId);
+      // Read page by page until one comes back short, so a person with many pins still sees every one of them as pinned.
+      const ids = new Set<number>();
+      for (let page = 0; page < PINNED_MAX_PAGES; page++) {
+        const list = await authedGet<FlightDeckContent[]>(flightDeckServiceUrls.boardPinned(PINNED_PAGE_SIZE, page * PINNED_PAGE_SIZE), token);
+        const items = Array.isArray(list) ? list : [];
+        items.forEach((c) => typeof c?.contentId === "number" && ids.add(c.contentId));
+        if (items.length < PINNED_PAGE_SIZE) break;
+      }
+      return [...ids];
     },
     staleTime: 60 * 1000,
     retry: httpRetry,
