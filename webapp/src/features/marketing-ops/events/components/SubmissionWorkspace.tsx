@@ -1987,7 +1987,7 @@ const REVIEW_STEPS: Omit<ReviewStep, "state">[] = [
   { key: "rows", label: "Every row has a name, a company, a valid email and confirmed opt-in" },
   { key: "duplicates", label: "No one is listed twice" },
   { key: "event", label: "The event date is set" },
-  { key: "owner", label: "A Lead Owner is set" },
+  { key: "owner", label: "A Lead Owner is set, and any SDR owner is a WSO2 address" },
   { key: "titles", label: "Job titles are in English" },
   { key: "campaign", label: "The campaign exists in Salesforce" },
   { key: "statuses", label: "The campaign has a member status for each lead type" },
