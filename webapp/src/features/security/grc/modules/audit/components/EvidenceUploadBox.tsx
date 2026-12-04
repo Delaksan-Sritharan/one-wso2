@@ -60,6 +60,13 @@ interface EvidenceUploadBoxProps {
    * submission / post-rejection resubmission case).
    */
   evidenceMode?: "new" | "append";
+  /**
+   * Whether Submit asks for confirmation first. Pass false for "Add Files"
+   * style callers that only add to a submission already made (the population
+   * "Add Files" case); evidence "Add Files" is already skipped via
+   * evidenceMode="append". Defaults to true (initial submit / resubmit).
+   */
+  confirmSubmit?: boolean;
 }
 
 /**
@@ -77,6 +84,7 @@ export default function EvidenceUploadBox({
   onSubmitted,
   phase = "evidence",
   evidenceMode = "new",
+  confirmSubmit = true,
 }: EvidenceUploadBoxProps): JSX.Element {
   const [files, setFiles] = useState<File[]>([]);
   const [sizeError, setSizeError] = useState<string | null>(null);
@@ -97,6 +105,7 @@ export default function EvidenceUploadBox({
     : evidenceMode === "append" ? addEvidenceFiles
     : submitEvidence;
   const busy = submit.isPending;
+  const needsConfirmation = confirmSubmit && evidenceMode !== "append";
   // Fileless completion, gated differently per phase: evidence restricts it to
   // ManageControls admins (a control-level exception); population is open to
   // whoever can submit population files at all, matching sample selection's
@@ -305,8 +314,8 @@ export default function EvidenceUploadBox({
         disableElevation
         startIcon={busy ? <CircularProgress size={15} color="inherit" /> : <FileUp size={15} />}
         disabled={submitDisabled}
-        // "Add Files" only appends to a round already submitted, so it is not a phase submission.
-        onClick={evidenceMode === "append" && phase === "evidence" ? handleSubmit : () => setConfirmOpen(true)}
+        // "Add Files" only adds to a submission already made, so it is not a phase submission.
+        onClick={needsConfirmation ? () => setConfirmOpen(true) : handleSubmit}
         sx={{ textTransform: "none", fontWeight: 600 }}
       >
         {busy ? "Uploading…" : buttonLabel}

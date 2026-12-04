@@ -1091,6 +1091,7 @@ function PopulationSubmissionCard({
             phase="population"
             hint="CSV or XLSX complete list of in-scope items"
             buttonLabel="Add Files"
+            confirmSubmit={false}
             onSubmitted={() => onStatusChange("POPULATION_INTERNAL_REVIEW")}
           />
         </Box>

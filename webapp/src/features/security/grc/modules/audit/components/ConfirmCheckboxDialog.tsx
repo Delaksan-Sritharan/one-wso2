@@ -58,6 +58,9 @@ function ConfirmBody({
   onClose,
 }: ConfirmCheckboxDialogProps): JSX.Element {
   const [checked, setChecked] = useState(false);
+  // The dialog body stays mounted through its exit transition, so without this
+  // a second click in that window would fire onConfirm again.
+  const [confirmed, setConfirmed] = useState(false);
   return (
     <>
       <DialogTitle sx={{ fontWeight: 700 }}>{title}</DialogTitle>
@@ -73,8 +76,9 @@ function ConfirmBody({
         <Button onClick={onClose} variant="outlined">Cancel</Button>
         <Button
           variant="contained"
-          disabled={!checked}
+          disabled={!checked || confirmed}
           onClick={() => {
+            setConfirmed(true);
             onConfirm();
             onClose();
           }}

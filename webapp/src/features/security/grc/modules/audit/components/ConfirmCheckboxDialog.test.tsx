@@ -111,3 +111,15 @@ describe("ConfirmCheckboxDialog", () => {
     expect(screen.getByRole("button", { name: "Submit" })).toBeDisabled();
   });
 });
+
+describe("ConfirmCheckboxDialog double activation", () => {
+  it("confirms only once when Confirm is clicked twice before the dialog unmounts", async () => {
+    const user = userEvent.setup();
+    const { onConfirm } = renderDialog(); // onClose is a mock, so the dialog stays open
+    await user.click(screen.getByRole("checkbox", { name: "I confirm I want to approve" }));
+    const button = screen.getByRole("button", { name: "Approve" });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+  });
+});
