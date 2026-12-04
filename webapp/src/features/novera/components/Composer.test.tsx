@@ -158,16 +158,17 @@ describe("Composer", () => {
   describe("the length limit", () => {
     it("shows a counter near the limit, and none for a short question", () => {
       const { unmount } = render(<Harness initialDraft="short" />);
-      expect(screen.queryByText(/\/ 2,000/)).not.toBeInTheDocument();
+      expect(screen.queryByText(new RegExp(`/ ${(2000).toLocaleString()}`))).not.toBeInTheDocument();
       unmount();
       render(<Harness initialDraft={"x".repeat(1850)} />);
-      expect(screen.getByText("1,850 / 2,000")).toBeInTheDocument();
+      // Numbers formatted as the component formats them, so any locale passes.
+      expect(screen.getByText(`${(1850).toLocaleString()} / ${(2000).toLocaleString()}`)).toBeInTheDocument();
     });
 
     it("a question over the limit (set from code) can't be sent, and the counter says why", async () => {
       const onSend = vi.fn();
       render(<Harness initialDraft={"x".repeat(2100)} onSend={onSend} />);
-      expect(screen.getByText(/2,100 \/ 2,000 — too long to send/)).toBeInTheDocument();
+      expect(screen.getByText(`${(2100).toLocaleString()} / ${(2000).toLocaleString()} — too long to send`)).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
       screen.getByRole("textbox", { name: "Message Novera" }).focus();
       await userEvent.setup().keyboard("{Enter}");

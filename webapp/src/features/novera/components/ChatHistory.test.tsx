@@ -15,7 +15,7 @@
 // under the License.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Chat } from "../noveraHistory";
 import ChatHistory from "./ChatHistory";
@@ -126,5 +126,35 @@ describe("ChatHistory", () => {
     expect(within(today).getAllByRole("listitem")).toHaveLength(2);
     expect(within(today).getByRole("button", { name: "Untitled chat" })).toBeInTheDocument();
     expect(within(today).getByRole("button", { name: "Delete chat: Untitled chat" })).toBeInTheDocument();
+  });
+
+  it("a group whose caption has spaces (Previous 7 days) is named by it", () => {
+    const fourDaysAgo = new Date(Date.now() - 4 * 86_400_000).toISOString();
+    renderHistory({ chats: [chat("a", "Older chat", fourDaysAgo)] });
+    expect(screen.getByRole("list", { name: "Previous 7 days" })).toBeInTheDocument();
+  });
+
+  it("a second delete gets its own Undo time, not what was left of the first one's", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      renderHistory({ chats: [chat("a", "First"), chat("b", "Second")] });
+      await user.click(screen.getByRole("button", { name: "Delete chat: First" }));
+      act(() => {
+        vi.advanceTimersByTime(5000);
+      });
+      await user.click(screen.getByRole("button", { name: "Delete chat: Second" }));
+      // 2 s later the first timer would have run out; the second one hasn't.
+      act(() => {
+        vi.advanceTimersByTime(2000);
+      });
+      expect(screen.getByRole("button", { name: "Undo" })).toBeInTheDocument();
+      act(() => {
+        vi.advanceTimersByTime(5000);
+      });
+      await waitFor(() => expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument());
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

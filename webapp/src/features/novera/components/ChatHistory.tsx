@@ -114,14 +114,14 @@ export default function ChatHistory({
             // "Today, list, 3 items" rather than a flat run of buttons.
             <Box key={group.label} sx={{ mb: 1.5 }}>
               <Typography
-                id={`${groupIdPrefix}-${group.label}`}
+                id={`${groupIdPrefix}-${group.label.replace(/\s+/g, "-")}`}
                 variant="caption"
                 color="text.secondary"
                 sx={{ display: "block", px: 1.25, py: 0.5, fontWeight: 600 }}
               >
                 {group.label}
               </Typography>
-              <Box role="list" aria-labelledby={`${groupIdPrefix}-${group.label}`}>
+              <Box role="list" aria-labelledby={`${groupIdPrefix}-${group.label.replace(/\s+/g, "-")}`}>
                 {group.chats.map((c) => {
                   const selected = c.id === currentId;
                   // A stored chat can have an empty title: it still needs a name.
@@ -203,6 +203,9 @@ export default function ChatHistory({
         Chats are kept in this browser only.
       </Typography>
       <Snackbar
+        // A new key per deleted chat restarts the timer: a second delete gets its
+        // own 6 seconds of Undo, not what was left of the first one's.
+        key={deleted?.id}
         open={deleted !== null}
         autoHideDuration={6000}
         onClose={(_event, reason) => {
