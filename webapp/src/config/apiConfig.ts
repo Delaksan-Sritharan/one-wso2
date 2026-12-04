@@ -2908,8 +2908,8 @@ export function buildMeetingsUrl(params: {
   return `${salesServiceUrls.meetings}?${qs.toString()}`;
 }
 
-// Smart Search — Sales → Library, the plain-language search over Pitstop's content. It is served by
-// the Pitstop backend, which re-checks every result against what the caller may see in Pitstop, so
+// Smart Search — Sales → Library, the plain-language search over Flight Deck's content. It is served by
+// the Flight Deck backend, which re-checks every result against what the caller may see in Flight Deck, so
 // nothing is filtered here. The base URL includes its version segment. Unset means "not connected":
 // the page says so and makes no requests.
 export const smartSearchBackendUrl: string = stripTrailingSlashes(
@@ -2927,6 +2927,94 @@ export const smartSearchServiceUrls = {
     `${smartSearchBackendUrl}/smart-search?userQuery=${encodeURIComponent(userQuery)}&includeAnswer=${includeAnswer}`,
   // Writes a short message from the results of a search, all of them together.
   compose: (): string => `${smartSearchBackendUrl}/smart-search/compose`,
+};
+
+// Section ids -1 and -3 are the backend's own: what's new in the last month, and suggestions from what
+// the caller viewed and searched for.
+export const flightDeckServiceUrls = {
+  whatsNew: (): string => `${smartSearchBackendUrl}/contents?sectionId=-1`,
+  forYou: (): string => `${smartSearchBackendUrl}/contents?sectionId=-3`,
+  trending: (): string => `${smartSearchBackendUrl}/trending-contents`,
+  recentlyViewed: (limit: number): string => `${smartSearchBackendUrl}/users/me/recently-viewed?limit=${limit}`,
+  mustReads: (limit: number, offset: number): string => `${smartSearchBackendUrl}/must-reads?limit=${limit}&offset=${offset}`,
+  smartSearchUnindexed: (): string => `${smartSearchBackendUrl}/smart-search/unindexed`,
+  smartSearchRetry: (contentId: number): string => `${smartSearchBackendUrl}/smart-search/documents/${contentId}/retry-index`,
+  smartSearchStatus: (query: { contentType?: string; contentSubtype?: string; status?: string; page: number; count: number }): string => {
+    const params = new URLSearchParams({ page: String(query.page), count: String(query.count) });
+    if (query.contentType) params.set("contentType", query.contentType);
+    if (query.contentSubtype) params.set("contentSubtype", query.contentSubtype);
+    if (query.status) params.set("status", query.status);
+    return `${smartSearchBackendUrl}/smart-search/backfill-status?${params.toString()}`;
+  },
+  smartSearchIndexAll: (query: { contentType?: string; contentSubtype?: string; maxCount?: number; retryFailed?: boolean }): string => {
+    const params = new URLSearchParams();
+    if (query.contentType) params.set("contentType", query.contentType);
+    if (query.contentSubtype) params.set("contentSubtype", query.contentSubtype);
+    if (query.maxCount) params.set("maxCount", String(query.maxCount));
+    if (query.retryFailed) params.set("retryFailed", "true");
+    const text = params.toString();
+    return `${smartSearchBackendUrl}/smart-search/backfill-index-all${text ? `?${text}` : ""}`;
+  },
+  // The custom buttons of one content (GET), and adding one (POST), removing one (DELETE), changing one (PATCH). The
+  // number in the PATCH path is the button's own id, though the path says "contents".
+  contentButtons: (contentId: number): string => `${smartSearchBackendUrl}/contents/${contentId}/custom-buttons`,
+  customButtons: (): string => `${smartSearchBackendUrl}/custom-buttons`,
+  customButton: (buttonId: number): string => `${smartSearchBackendUrl}/custom-buttons/${buttonId}`,
+  updateCustomButton: (buttonId: number): string => `${smartSearchBackendUrl}/contents/${buttonId}/custom-buttons`,
+  mustRead: (contentId: number): string => `${smartSearchBackendUrl}/contents/${contentId}/must-read`,
+  testimonials: (): string => `${smartSearchBackendUrl}/testimonials`,
+  pinned: (): string => `${smartSearchBackendUrl}/contents/pinned?limit=200&offset=0`,
+  // One page of My Board: the caller's pinned contents, or the Essentials section (id -4).
+  boardPinned: (limit: number, offset: number): string => `${smartSearchBackendUrl}/contents/pinned?limit=${limit}&offset=${offset}`,
+  boardEssentials: (limit: number, offset: number): string => `${smartSearchBackendUrl}/contents?sectionId=-4&limit=${limit}&offset=${offset}`,
+  sectionContents: (sectionId: number, limit: number): string => `${smartSearchBackendUrl}/contents?sectionId=${sectionId}&limit=${limit}&offset=0`,
+  comments: (contentId: number): string => `${smartSearchBackendUrl}/comments?contentId=${contentId}`,
+  postComment: (): string => `${smartSearchBackendUrl}/comments`,
+  comment: (commentId: number): string => `${smartSearchBackendUrl}/comments/${commentId}`,
+  likers: (contentId: number): string => `${smartSearchBackendUrl}/contents/${contentId}/likes`,
+  // A POST that only reads: the search text goes in the body.
+  employeeSearch: (): string => `${smartSearchBackendUrl}/employees/search`,
+  tags: (): string => `${smartSearchBackendUrl}/tags`,
+  // DELETE hides a tag from the list for everyone; POST /tags (the address above) adds one: { tagName }.
+  tag: (tagName: string): string => `${smartSearchBackendUrl}/tags/${encodeURIComponent(tagName)}`,
+  // A POST that only reads. The backend takes the text, or the tags, in the query string.
+  searchByText: (text: string): string => `${smartSearchBackendUrl}/search-content?userInput=${encodeURIComponent(text)}`,
+  filterByTags: (tags: string[]): string => `${smartSearchBackendUrl}/filter-content?${tags.map((t) => `inputTags=${encodeURIComponent(t)}`).join("&")}`,
+  routes: (): string => `${smartSearchBackendUrl}/routes`,
+  route: (routeId: number): string => `${smartSearchBackendUrl}/routes/${routeId}`,
+  // PATCH moves pages (with the pages under them) under another page: { newParentId, routeIds }.
+  reparentRoutes: (): string => `${smartSearchBackendUrl}/routes/reparent`,
+  sections: (): string => `${smartSearchBackendUrl}/sections`,
+  section: (sectionId: number): string => `${smartSearchBackendUrl}/sections/${sectionId}`,
+  testimonial: (id: number): string => `${smartSearchBackendUrl}/testimonials/${id}`,
+  page: (routePath: string): string => `${smartSearchBackendUrl}/routes?routePath=${encodeURIComponent(routePath)}`,
+  pageSections: (routePath: string, limit: number): string => `${smartSearchBackendUrl}/routes/sections?limit=${limit}&offset=0&routePath=${encodeURIComponent(routePath)}`,
+  sectionPage: (sectionId: number, limit: number, offset: number): string => `${smartSearchBackendUrl}/contents?sectionId=${sectionId}&limit=${limit}&offset=${offset}`,
+  // What the caller may do in Flight Deck, as numbers; 537 means Sales admin.
+  privileges: (): string => `${smartSearchBackendUrl}/employee-privileges`,
+  adminContents: (query: { search: string; status: string; area: string; limit: number; offset: number; contentId?: number }): string => {
+    const params = new URLSearchParams({ limit: String(query.limit), offset: String(query.offset) });
+    if (query.contentId !== undefined) params.set("contentId", String(query.contentId));
+    if (query.search) params.set("search", query.search);
+    if (query.status) params.set("status", query.status);
+    if (query.area) params.set("area", query.area);
+    return `${smartSearchBackendUrl}/admin/contents?${params.toString()}`;
+  },
+  contents: (): string => `${smartSearchBackendUrl}/contents`,
+  content: (contentId: number): string => `${smartSearchBackendUrl}/contents/${contentId}`,
+  transcriptLink: (contentId: number): string => `${smartSearchBackendUrl}/contents/${contentId}/transcript-link`,
+  homeLayout: (): string => `${smartSearchBackendUrl}/home-layout`,
+  publishHomeLayout: (): string => `${smartSearchBackendUrl}/admin/home-layout`,
+  pin: (): string => `${smartSearchBackendUrl}/users/me/pinned-contents`,
+  unpin: (contentId: number): string => `${smartSearchBackendUrl}/users/me/pinned-contents/${contentId}`,
+  // The backend flips the caller's like each time this is called.
+  toggleLike: (contentId: number): string => `${smartSearchBackendUrl}/contents/${contentId}/likes`,
+  events: (): string => `${smartSearchBackendUrl}/analytics/events`,
+  // One card by its part, or every total at once with no part. `query` starts with "?".
+  analytics: (part: string, query: string): string => `${smartSearchBackendUrl}/analytics/summary${part ? `/${part}` : ""}${query}`,
+  analyticsRoutes: (): string => `${smartSearchBackendUrl}/analytics/routes`,
+  appInfo: (): string => `${smartSearchBackendUrl}/app-info`,
+  verifyPreview: (url: string): string => `${smartSearchBackendUrl}/verify-preview?url=${encodeURIComponent(url)}`,
 };
 
 // Finance MIS backend (digiops-finance/apps/mis) — the ARR service. The port

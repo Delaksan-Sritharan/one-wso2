@@ -129,7 +129,14 @@ export type PreviewFeature =
    * backend calls. Held back while the app is being built: attachments,
    * Marketing & Events and the rest of the team's screens are not in yet.
    */
-  | "procurement";
+  | "procurement"
+  /**
+   * Sales → Flight Deck, the sales content hub that replaces Sales Pitstop: its Home, Library and
+   * Admin Panel (editor, search index, insights), with Ask Sales under it. With the flag off the
+   * Sales rail keeps the Sales Pitstop group with Ask Sales on its old address, and none of the
+   * Flight Deck routes exist. Held back while Flight Deck is tested in staging.
+   */
+  | "flightDeck";
 
 /**
  * Whether a preview feature should be shown.
