@@ -56,41 +56,67 @@ const keyFor = (sub: string) => `${KEY_PREFIX}.${sub}`;
 const MAX_CHATS = 50;
 // Answers can hold HR or legal content, and stay in this browser until a
 // deliberate sign-out (a session that simply expires leaves them). So the
-// history is kept short: chats untouched for MAX_AGE_DAYS are dropped when it
-// is loaded, and each chat keeps only its latest MAX_MESSAGES messages, so one
-// long chat cannot fill the storage quota and stop saving without a word.
+// history is kept short: chats untouched for MAX_AGE_DAYS are dropped, each chat
+// keeps only its latest MAX_MESSAGES messages, and the whole account's history
+// stays under MAX_STORED_CHARS. localStorage holds about 5 MB for the whole One
+// WSO2 site (pinned items, drafts…); 50 long chats could fill it, after which
+// every save on the site fails.
 export const MAX_AGE_DAYS = 30;
 export const MAX_MESSAGES = 100;
+export const MAX_STORED_CHARS = 1_000_000;
 const DAY_MS = 86_400_000;
 
-// Builds before per-account history kept every chat under the bare prefix,
-// shared by everyone on the browser. Nobody can be told whose those are, so
-// they are deleted, never adopted.
-function dropUnscopedHistory() {
-  try {
-    window.localStorage.removeItem(KEY_PREFIX);
-  } catch {
-    /* storage blocked */
+/** The keys of every account's Novera history in this browser. */
+function historyKeys(): string[] {
+  const keys: string[] = [];
+  for (let i = 0; i < window.localStorage.length; i++) {
+    const key = window.localStorage.key(i);
+    if (key?.startsWith(`${KEY_PREFIX}.`)) keys.push(key);
   }
+  return keys;
 }
+
+// Set by a deliberate sign-out: from then on nothing is saved again, so an
+// answer arriving between the sign-out and the redirect (or a chat still open
+// in this tab) cannot write the history back after it was deleted.
+let signedOut = false;
 
 /** Removes every account's Novera history from this browser. */
 export function clearNoveraHistory(): void {
+  signedOut = true;
   try {
-    const keys: string[] = [];
-    for (let i = 0; i < window.localStorage.length; i++) {
-      const key = window.localStorage.key(i);
-      if (key === KEY_PREFIX || key?.startsWith(`${KEY_PREFIX}.`)) keys.push(key);
-    }
-    keys.forEach((key) => window.localStorage.removeItem(key));
+    historyKeys().forEach((key) => window.localStorage.removeItem(key));
   } catch {
     /* storage blocked */
   }
 }
 
-// A deliberate sign-out removes the history. Registered at module load, as
-// pinnedStore.ts does, so it fires wherever sign-out is triggered from; the
-// event is never dispatched by a silent re-auth.
+/**
+ * Drops chats older than MAX_AGE_DAYS from every account's history, and the
+ * keys left empty. Run once when Novera loads: an account whose session simply
+ * expired never opens Novera again, so its own load never prunes its key.
+ */
+export function pruneExpiredHistory(now = Date.now()): void {
+  try {
+    for (const key of historyKeys()) {
+      const parsed: unknown = JSON.parse(window.localStorage.getItem(key) ?? "[]");
+      const kept = Array.isArray(parsed) ? parsed.filter(isChat).filter((c) => isRecent(c, now)) : [];
+      if (kept.length === 0) window.localStorage.removeItem(key);
+      else if (Array.isArray(parsed) && kept.length !== parsed.length) window.localStorage.setItem(key, JSON.stringify(kept));
+    }
+  } catch {
+    /* storage blocked, or a key holding something that isn't JSON: left for its own load */
+  }
+}
+
+/** Only for tests: forget a sign-out seen by an earlier test. */
+export function __resetForTests(): void {
+  signedOut = false;
+}
+
+// A deliberate sign-out removes the history (and stops further saves).
+// Registered at module load, as pinnedStore.ts does, so it fires wherever
+// sign-out is triggered from; the event is never dispatched by a silent re-auth.
 if (typeof window !== "undefined") {
   window.addEventListener(SIGNING_OUT_EVENT, clearNoveraHistory);
 }
@@ -141,8 +167,10 @@ export function trimMessages(chat: Chat): Chat {
   return chat.messages.length > MAX_MESSAGES ? { ...chat, messages: chat.messages.slice(-MAX_MESSAGES) } : chat;
 }
 
+// Expired chats of every account, dropped once when Novera loads (see pruneExpiredHistory).
+if (typeof window !== "undefined") pruneExpiredHistory();
+
 function load(sub: string): Chat[] {
-  dropUnscopedHistory();
   try {
     const raw = window.localStorage.getItem(keyFor(sub));
     const parsed: unknown = raw ? JSON.parse(raw) : [];
@@ -152,11 +180,33 @@ function load(sub: string): Chat[] {
   }
 }
 
+/**
+ * Saves the account's chats, newest first: at most MAX_CHATS, each trimmed to
+ * MAX_MESSAGES, and only as many as fit in MAX_STORED_CHARS. When the browser
+ * still refuses (storage full with other data), the oldest chats are dropped
+ * until it accepts. If none fit, the key is removed rather than left as it was:
+ * a stale copy would bring back a chat the user had just deleted.
+ */
 function save(sub: string, chats: Chat[]) {
-  try {
-    window.localStorage.setItem(keyFor(sub), JSON.stringify(chats.slice(0, MAX_CHATS).map(trimMessages)));
-  } catch {
-    /* storage blocked or full — the history just isn't kept */
+  if (signedOut) return;
+  const key = keyFor(sub);
+  let list = chats.slice(0, MAX_CHATS).map(trimMessages);
+  let json = JSON.stringify(list);
+  while (list.length > 0 && json.length > MAX_STORED_CHARS) {
+    list = list.slice(0, -1);
+    json = JSON.stringify(list);
+  }
+  for (;;) {
+    try {
+      if (list.length === 0) window.localStorage.removeItem(key);
+      else window.localStorage.setItem(key, json);
+      return;
+    } catch {
+      // Blocked, or full (QuotaExceededError): try again without the oldest chat.
+      if (list.length === 0) return;
+      list = list.slice(0, -1);
+      json = JSON.stringify(list);
+    }
   }
 }
 
@@ -179,26 +229,52 @@ export function useNoveraHistory() {
   const { state } = useAsgardeoSub();
   const sub = state.status === "ready" ? state.sub : null;
 
-  // The chats in memory, and whose they are. Nothing is read or saved until the
-  // account is known; until then the chat still works, from memory only.
-  const [history, setHistory] = useState<{ sub: string | null; chats: Chat[] }>(() => ({
+  // The chats in memory, whose they are, and whether an account was ever known
+  // here. Nothing is read or saved until the account is known; until then the
+  // chat still works, from memory only.
+  const [history, setHistory] = useState<{ sub: string | null; chats: Chat[]; everKnown: boolean }>(() => ({
     sub,
     chats: sub ? load(sub) : [],
+    everKnown: sub !== null,
   }));
 
   // The account changed (set while rendering, as React recommends for state
-  // that follows a value). Becoming known keeps what was said meanwhile, so a
-  // question asked before then is not lost; a different account starts from
-  // its own history only, never with the previous account's chats.
+  // that follows a value). The account becoming known for the first time keeps
+  // what was said meanwhile, so a question asked before then is not lost. Any
+  // later change (signed out, or another account) starts from that account's
+  // own history only: what was typed while no account was known could belong to
+  // either.
   if (history.sub !== sub) {
-    const kept = history.sub === null ? history.chats : [];
-    setHistory({ sub, chats: sub ? [...kept, ...load(sub)] : [] });
+    const kept = history.sub === null && !history.everKnown ? history.chats : [];
+    setHistory({ sub, chats: sub ? [...kept, ...load(sub)] : [], everKnown: history.everKnown || sub !== null });
   }
 
   const chats = history.chats;
   useEffect(() => {
     if (history.sub) save(history.sub, history.chats);
   }, [history]);
+
+  // A sign-out in this tab empties the chats shown, as well as the storage.
+  // Another tab's change to this account's history (the `storage` event fires
+  // only in the OTHER tabs) is taken as it is: removed on sign-out there, so
+  // this tab clears too and cannot write the old history back; changed by a
+  // chat there, so this tab reloads it rather than overwriting it with its
+  // older list. Every tab saves on every change, so storage is always the
+  // latest list.
+  useEffect(() => {
+    if (!sub) return;
+    const clear = () => setHistory((h) => ({ ...h, chats: [] }));
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === null) clear();
+      else if (e.key === keyFor(sub)) setHistory((h) => ({ ...h, chats: e.newValue === null ? [] : load(sub) }));
+    };
+    window.addEventListener(SIGNING_OUT_EVENT, clear);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener(SIGNING_OUT_EVENT, clear);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, [sub]);
 
   const setChats = useCallback(
     (change: (list: Chat[]) => Chat[]) => setHistory((h) => ({ ...h, chats: change(h.chats) })),
@@ -227,14 +303,17 @@ export function useNoveraHistory() {
 
 /** Sidebar groups: Today, Yesterday, Previous 7 days, Older. */
 export function groupByDay(chats: Chat[], now = new Date()): { label: string; chats: Chat[] }[] {
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const day = 86_400_000;
+  // Calendar days, not 24-hour steps: a daylight-saving day is 23 or 25 hours.
+  const daysAgo = (n: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - n).getTime();
+  const startOfToday = daysAgo(0);
+  const startOfYesterday = daysAgo(1);
+  const startOfWeek = daysAgo(7);
   const groups: Record<string, Chat[]> = { Today: [], Yesterday: [], "Previous 7 days": [], Older: [] };
   for (const c of chats) {
     const t = new Date(c.updatedAt).getTime();
     if (t >= startOfToday) groups.Today.push(c);
-    else if (t >= startOfToday - day) groups.Yesterday.push(c);
-    else if (t >= startOfToday - 7 * day) groups["Previous 7 days"].push(c);
+    else if (t >= startOfYesterday) groups.Yesterday.push(c);
+    else if (t >= startOfWeek) groups["Previous 7 days"].push(c);
     else groups.Older.push(c);
   }
   return Object.entries(groups)
