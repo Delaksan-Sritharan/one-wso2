@@ -46,7 +46,7 @@ export function useComments(contentId: number, enabled: boolean) {
 /** Item lists show comment counts, so they are refetched whenever a comment is added, changed or removed. */
 function refreshCounts(queryClient: QueryClient, userSub: string | undefined, contentId: number) {
   void queryClient.invalidateQueries({ queryKey: [ROOT, userSub, "comments", contentId] });
-  for (const part of ["feed", "board", "recent", "section"]) void queryClient.invalidateQueries({ queryKey: [ROOT, userSub, part] });
+  for (const part of ["feed", "board", "recent", "section", "must-reads"]) void queryClient.invalidateQueries({ queryKey: [ROOT, userSub, part] });
 }
 
 /** Adds a comment; people named in `mentionedEmails` get an email from the backend. */

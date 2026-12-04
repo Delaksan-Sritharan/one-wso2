@@ -226,25 +226,23 @@ export function usePinToggle() {
   });
 }
 
+/** Every kind of cached list that can hold the same item: the Home, Library, Board, Must-reads and Related lists. */
+const LIKE_LISTS = ["feed", "library-search", "recent", "section", "board", "must-reads"] as const;
+
 /** Moves one item's like in every cached list, so the heart and the count agree wherever the item shows. */
 function setLikeEverywhere(queryClient: QueryClient, userSub: string | undefined, contentId: number, liked: boolean) {
-  for (const part of ["feed", "library-search"]) {
-    queryClient.setQueriesData<FlightDeckContent[]>({ queryKey: [ROOT, userSub, part] }, (list) =>
-      list?.map((c) => {
-        if (c.contentId !== contentId || Boolean(c.status) === liked) return c;
-        return { ...c, status: liked, likesCount: Math.max(0, c.likesCount + (liked ? 1 : -1)) };
-      }),
-    );
-  }
-  queryClient.setQueriesData<InfiniteData<BoardPage>>({ queryKey: [ROOT, userSub, "board"] }, (data) =>
-    data && {
-      ...data,
-      pages: data.pages.map((page) => ({
-        ...page,
-        items: page.items.map((c) => (c.contentId !== contentId || Boolean(c.status) === liked ? c : { ...c, status: liked, likesCount: Math.max(0, c.likesCount + (liked ? 1 : -1)) })),
-      })),
-    },
-  );
+  const moved = (c: FlightDeckContent): FlightDeckContent =>
+    c.contentId !== contentId || Boolean(c.status) === liked ? c : { ...c, status: liked, likesCount: Math.max(0, c.likesCount + (liked ? 1 : -1)) };
+  // A list is either a plain array of items or pages of them ("Show more").
+  const patch = (data: unknown): unknown => {
+    if (Array.isArray(data)) return data.map((c) => (c && typeof c === "object" ? moved(c as FlightDeckContent) : c));
+    if (data && typeof data === "object" && Array.isArray((data as InfiniteData<BoardPage>).pages)) {
+      const paged = data as InfiniteData<BoardPage>;
+      return { ...paged, pages: paged.pages.map((page) => ({ ...page, items: page.items.map(moved) })) };
+    }
+    return data;
+  };
+  for (const part of LIKE_LISTS) queryClient.setQueriesData<unknown>({ queryKey: [ROOT, userSub, part] }, patch);
 }
 
 export function useLikeToggle() {
@@ -258,12 +256,8 @@ export function useLikeToggle() {
       await authedPost(flightDeckServiceUrls.toggleLike(contentId), token, undefined);
     },
     onMutate: async ({ contentId, liked }) => {
-      await Promise.all(["feed", "library-search", "board"].map((part) => queryClient.cancelQueries({ queryKey: [ROOT, userSub, part] })));
-      const snapshot = [
-        ...queryClient.getQueriesData<FlightDeckContent[]>({ queryKey: [ROOT, userSub, "feed"] }),
-        ...queryClient.getQueriesData<FlightDeckContent[]>({ queryKey: [ROOT, userSub, "library-search"] }),
-        ...queryClient.getQueriesData<InfiniteData<BoardPage>>({ queryKey: [ROOT, userSub, "board"] }),
-      ];
+      await Promise.all(LIKE_LISTS.map((part) => queryClient.cancelQueries({ queryKey: [ROOT, userSub, part] })));
+      const snapshot = LIKE_LISTS.flatMap((part) => queryClient.getQueriesData<unknown>({ queryKey: [ROOT, userSub, part] }));
       setLikeEverywhere(queryClient, userSub, contentId, liked);
       return { snapshot };
     },
@@ -271,11 +265,7 @@ export function useLikeToggle() {
       context?.snapshot.forEach(([k, data]) => queryClient.setQueryData(k, data));
     },
     // Settle on what the backend holds, whatever happened, so a stale heart can't stay.
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: [ROOT, userSub, "board"] });
-      void queryClient.invalidateQueries({ queryKey: [ROOT, userSub, "library-search"] });
-      return queryClient.invalidateQueries({ queryKey: [ROOT, userSub, "feed"] });
-    },
+    onSettled: () => Promise.all(LIKE_LISTS.map((part) => queryClient.invalidateQueries({ queryKey: [ROOT, userSub, part] }))).then(() => undefined),
   });
 }
 
