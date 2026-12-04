@@ -56,6 +56,9 @@ const MESSAGES: Readonly<Record<string, (values: RewardsMessageValues) => string
       : `You have already claimed this for ${year} (${used} of ${max}). ` +
         "If a claim is rejected or withdrawn, you can claim again.",
   no_wallet: () => "You need a wallet to claim coins.",
+  no_lead: () =>
+    "HR has no lead on your record, so no one can approve this claim. " +
+    "Ask People Operations to add your lead, then send it again.",
   wallet_not_owned: () => "That wallet isn't one of yours any more. Pick another.",
   organizer_is_self: () => "You can't be the organizer of your own claim. Leave it blank if you organized it.",
   event_name_required: () => "Enter the hackathon's name.",

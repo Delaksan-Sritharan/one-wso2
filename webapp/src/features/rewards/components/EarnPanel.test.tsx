@@ -26,7 +26,7 @@ const UNREAD: RewardsMe = me({ hrAvailable: false, leadName: null, house: null, 
 describe("EarnPanel: the approver line of every row of the table in frontend-spec 6.2", () => {
   const rows = [
     ["a lead activity, HR read", activity({ approver: "LEAD" }), me(), "Your lead, Nimal Perera"],
-    ["a lead activity, no lead in HR", activity({ approver: "LEAD" }), me({ leadName: null }), "People Operations"],
+    ["a lead activity, no lead in HR", activity({ approver: "LEAD" }), me({ leadName: null }), "Your lead"],
     ["a lead activity, HR down", activity({ approver: "LEAD" }), UNREAD, "Your lead"],
     [
       "a House activity, HR read",
