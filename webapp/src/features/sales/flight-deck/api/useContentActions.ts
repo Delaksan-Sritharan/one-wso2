@@ -16,21 +16,21 @@
 
 
 import { useCallback, useRef } from "react";
-import { useLikeToggle, usePinToggle, useTrackView } from "./useFlightDeckHome";
+import { useLikeToggle, usePinToggle, useTrackView, type ContentSurface } from "./useFlightDeckHome";
 import type { FlightDeckContent } from "./flightDeckTypes";
 import { openTargetOf } from "../util/contentLook";
 
 /** Opening an item: a new tab without the opener, and the view counted in Flight Deck. Nothing happens for an unsafe link. */
-export function useOpenContent() {
+export function useOpenContent(surface: ContentSurface = "home") {
   const trackView = useTrackView();
   return useCallback(
     (item: FlightDeckContent) => {
       const url = openTargetOf(item);
       if (!url) return;
       window.open(url, "_blank", "noopener,noreferrer");
-      trackView(item);
+      trackView(item, surface);
     },
-    [trackView],
+    [trackView, surface],
   );
 }
 

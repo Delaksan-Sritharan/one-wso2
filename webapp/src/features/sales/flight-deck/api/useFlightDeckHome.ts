@@ -269,13 +269,16 @@ export function useLikeToggle() {
   });
 }
 
+/** Where an item was opened from, so the activity log can tell the screens apart. */
+export type ContentSurface = "home" | "library" | "board" | "must_reads" | "page";
+
 /** Tells Flight Deck the person opened an item so trending and suggestions count it. Failures are ignored. */
 export function useTrackView() {
   const getAccessToken = useAccessToken();
   const { userSub, ready } = useFlightDeckBasis();
   const queryClient = useQueryClient();
   return useCallback(
-    (item: FlightDeckContent) => {
+    (item: FlightDeckContent, surface: ContentSurface = "home") => {
       if (!ready) return;
       void (async () => {
         try {
@@ -289,7 +292,7 @@ export function useTrackView() {
               contentSubtype: item.contentSubtype,
               activeDwellSeconds: 0,
               verifiedView: true,
-              source: "home_open_in_new_tab",
+              source: `${surface}_open_in_new_tab`,
             }),
           );
           await queryClient.invalidateQueries({ queryKey: [ROOT, userSub, "recent"] });
