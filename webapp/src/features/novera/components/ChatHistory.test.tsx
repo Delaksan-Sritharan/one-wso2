@@ -14,8 +14,8 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Chat } from "../noveraHistory";
 import ChatHistory from "./ChatHistory";
@@ -24,7 +24,7 @@ const now = new Date().toISOString();
 const chat = (id: string, title: string, updatedAt = now): Chat => ({ id, title, messages: [], updatedAt });
 
 function renderHistory(props: Partial<Parameters<typeof ChatHistory>[0]> = {}) {
-  const handlers = { onSelect: vi.fn(), onNewChat: vi.fn(), onDelete: vi.fn(), onHide: vi.fn() };
+  const handlers = { onSelect: vi.fn(), onNewChat: vi.fn(), onDelete: vi.fn(), onRestore: vi.fn(), onHide: vi.fn() };
   render(<ChatHistory chats={[]} currentId={null} pendingChatId={null} {...handlers} {...props} />);
   return handlers;
 }
@@ -62,5 +62,69 @@ describe("ChatHistory", () => {
   it("a chat waiting for its answer can't be deleted", () => {
     renderHistory({ chats: [chat("a", "Leave")], pendingChatId: "a" });
     expect(screen.getByRole("button", { name: "Delete chat: Leave" })).toBeDisabled();
+  });
+
+  describe("deleting", () => {
+    afterEach(() => vi.restoreAllMocks());
+    const three = [chat("a", "First"), chat("b", "Second", new Date(Date.now() - 1000).toISOString()), chat("c", "Third", new Date(Date.now() - 2000).toISOString())];
+
+    it("moves focus to the next chat, else the previous one, else New chat", async () => {
+      const user = userEvent.setup();
+      const { onDelete } = renderHistory({ chats: three });
+      screen.getByRole("button", { name: "Delete chat: Second" }).focus();
+      await user.keyboard("{Enter}");
+      expect(onDelete).toHaveBeenCalledWith("b");
+      expect(screen.getByRole("button", { name: "Third" })).toHaveFocus();
+
+      screen.getByRole("button", { name: "Delete chat: Third" }).focus();
+      await user.keyboard("{Enter}");
+      expect(screen.getByRole("button", { name: "Second" })).toHaveFocus();
+    });
+
+    it("moves focus to New chat when the last chat is deleted", async () => {
+      renderHistory({ chats: [chat("a", "Only")] });
+      screen.getByRole("button", { name: "Delete chat: Only" }).focus();
+      await userEvent.setup().keyboard("{Enter}");
+      expect(screen.getByRole("button", { name: "New chat" })).toHaveFocus();
+    });
+
+    it("offers Undo, which puts the chat back", async () => {
+      const user = userEvent.setup();
+      const { onRestore } = renderHistory({ chats: three });
+      await user.click(screen.getByRole("button", { name: "Delete chat: Second" }));
+      expect(screen.getByText("Chat deleted")).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Undo" }));
+      expect(onRestore).toHaveBeenCalledWith(three[1]);
+      // The snackbar animates out.
+      await waitFor(() => expect(screen.queryByText("Chat deleted")).not.toBeInTheDocument());
+    });
+
+    it("while a chat waits for its answer, its delete button is disabled and says why, without a Tooltip warning", async () => {
+      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      renderHistory({ chats: [chat("a", "Leave")], pendingChatId: "a" });
+      const button = screen.getByRole("button", { name: "Delete chat: Leave" });
+      expect(button).toBeDisabled();
+      await userEvent.setup().hover(button.parentElement as HTMLElement);
+      expect(await screen.findByRole("tooltip")).toHaveTextContent("Waiting for the answer…");
+      expect(error.mock.calls.flat().join(" ")).not.toMatch(/disabled `button` child/);
+    });
+  });
+
+  it("lists each day's chats newest first, whatever the stored order", () => {
+    const earlier = new Date(Date.now() - 60_000).toISOString();
+    renderHistory({ chats: [chat("old", "Earlier today", earlier), chat("new", "Just now")] });
+    const rows = within(screen.getByRole("navigation", { name: "Chat history" }))
+      .getAllByRole("button")
+      .map((b) => b.textContent)
+      .filter((t) => t === "Earlier today" || t === "Just now");
+    expect(rows).toEqual(["Just now", "Earlier today"]);
+  });
+
+  it("each day is a list labelled by its caption, and a chat with no title is named Untitled chat", () => {
+    renderHistory({ chats: [chat("a", "Leave"), chat("b", "   ")] });
+    const today = screen.getByRole("list", { name: "Today" });
+    expect(within(today).getAllByRole("listitem")).toHaveLength(2);
+    expect(within(today).getByRole("button", { name: "Untitled chat" })).toBeInTheDocument();
+    expect(within(today).getByRole("button", { name: "Delete chat: Untitled chat" })).toBeInTheDocument();
   });
 });

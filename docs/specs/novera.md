@@ -36,8 +36,12 @@ its answers; it knows nothing about the domains behind it.
   screens (below `md`) history starts closed, opens over the conversation at full width, and closes
   when a chat is picked or a new one started; New chat and Show history are in the header.
 - **An empty chat** shows a greeting and four starter questions.
-- **Composer:** Enter sends, Shift+Enter adds a line, at most 2,000 characters. Disabled while Novera
-  isn't available; Send is disabled while the text is empty or a question is on its way.
+- **Composer:** Enter sends, Shift+Enter adds a line (on a touch screen, Enter adds a line and Send
+  sends); an Enter that accepts an IME conversion never sends. At most 2,000 characters, with a counter
+  near the limit; a longer question (e.g. handed over from the search) waits in the composer and can't
+  be sent. Nothing is sent while the text is blank or a question is on its way. Says "Connecting to
+  Novera…" while availability is checked, then "Novera is not available" if it isn't; the placeholder
+  is "Ask Novera…" on a new chat and "Reply to Novera…" after.
 - **Answers** render as text: paragraphs (line breaks kept), bullet and numbered lists (numbering
   carries on across a sub-bullet or paragraph; indented bullets nest under their step), headings,
   `**bold**` and ```` ``` ```` code blocks. Long words wrap. HTML is never interpreted. A Markdown link
@@ -85,8 +89,11 @@ asked once, then removed from the history entry, so a reload or Back does not as
   site). If the browser still refuses, the oldest chats are dropped until it accepts, or the key is
   removed, so a deleted chat never comes back. Chats untouched for 30 days are dropped from every
   account's history when Novera loads.
-- Grouped in the sidebar by Today, Yesterday, Previous 7 days and Older. A chat can be deleted, except
-  while it waits for an answer.
+- Grouped in the sidebar by Today, Yesterday, Previous 7 days and Older, newest first within each day;
+  each day is a list labelled by its caption, and a chat without a title shows as "Untitled chat".
+- A chat can be deleted, except while it waits for an answer ("Waiting for the answer…"). Delete shows
+  on hover or focus, and always on touch screens. Deleting offers **Undo** for a few seconds, and moves
+  focus to the next chat, else the previous one, else New chat.
 
 ## 5. Auth
 
@@ -122,7 +129,7 @@ In development, Vite proxies `/novera-api` to an orchestrator on `localhost:8000
 ## 7. Out of scope
 
 - The orchestrator, its routing, and the MCPs behind it.
-- Streaming answers; attachments; sharing chats; history on the server.
+- Streaming answers; attachments; sharing chats; renaming chats; history on the server.
 
 ## 8. Tests
 
