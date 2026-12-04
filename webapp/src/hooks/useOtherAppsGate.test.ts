@@ -93,9 +93,10 @@ describe("otherAppsGate", () => {
 });
 
 describe("the rail, with some linked apps restricted", () => {
-  it("puts the linked-apps check in play on every perspective", () => {
+  it("puts the linked-apps check in play only on the perspectives that link a restricted app", () => {
     for (const perspective of PERSPECTIVES) {
-      expect(claimsForPerspective(perspective.key), perspective.key).toContain("other-apps");
+      const expected = perspective.key === "finance" || perspective.key === "sales";
+      expect(claimsForPerspective(perspective.key).includes("other-apps"), perspective.key).toBe(expected);
     }
   });
 
