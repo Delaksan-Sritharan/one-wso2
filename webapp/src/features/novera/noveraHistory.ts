@@ -66,6 +66,13 @@ export const MAX_MESSAGES = 100;
 export const MAX_STORED_CHARS = 1_000_000;
 const DAY_MS = 86_400_000;
 
+// Storage failures are logged with what failed and the error's type only: never
+// a chat, a question or an account id.
+function warn(operation: string, error: unknown) {
+  const name = typeof error === "object" && error !== null && "name" in error ? String(error.name) : typeof error;
+  console.warn(`Novera history: ${operation} failed`, name);
+}
+
 /** The keys of every account's Novera history in this browser. */
 function historyKeys(): string[] {
   const keys: string[] = [];
@@ -86,8 +93,8 @@ export function clearNoveraHistory(): void {
   signedOut = true;
   try {
     historyKeys().forEach((key) => window.localStorage.removeItem(key));
-  } catch {
-    /* storage blocked */
+  } catch (error) {
+    warn("clearing on sign-out", error);
   }
 }
 
@@ -97,15 +104,29 @@ export function clearNoveraHistory(): void {
  * expired never opens Novera again, so its own load never prunes its key.
  */
 export function pruneExpiredHistory(now = Date.now()): void {
+  let keys: string[];
   try {
-    for (const key of historyKeys()) {
+    keys = historyKeys();
+  } catch (error) {
+    warn("listing for pruning", error);
+    return;
+  }
+  // One account at a time: a broken key must not stop the others being pruned.
+  for (const key of keys) {
+    try {
       const parsed: unknown = JSON.parse(window.localStorage.getItem(key) ?? "[]");
       const kept = Array.isArray(parsed) ? parsed.filter(isChat).filter((c) => isRecent(c, now)) : [];
       if (kept.length === 0) window.localStorage.removeItem(key);
       else if (Array.isArray(parsed) && kept.length !== parsed.length) window.localStorage.setItem(key, JSON.stringify(kept));
+    } catch (error) {
+      // Not JSON: nothing in it can be shown, so it goes.
+      warn("pruning an account", error);
+      try {
+        window.localStorage.removeItem(key);
+      } catch {
+        /* storage blocked: already logged */
+      }
     }
-  } catch {
-    /* storage blocked, or a key holding something that isn't JSON: left for its own load */
   }
 }
 
@@ -170,12 +191,23 @@ export function trimMessages(chat: Chat): Chat {
 // Expired chats of every account, dropped once when Novera loads (see pruneExpiredHistory).
 if (typeof window !== "undefined") pruneExpiredHistory();
 
-function load(sub: string): Chat[] {
+/**
+ * The account's chats as stored: [] when there are none (or none valid), null
+ * when storage can't be read at all (blocked), so callers keep what they have.
+ */
+function load(sub: string): Chat[] | null {
+  let raw: string | null;
   try {
-    const raw = window.localStorage.getItem(keyFor(sub));
+    raw = window.localStorage.getItem(keyFor(sub));
+  } catch (error) {
+    warn("reading", error);
+    return null;
+  }
+  try {
     const parsed: unknown = raw ? JSON.parse(raw) : [];
     return Array.isArray(parsed) ? parsed.filter(isChat).filter((c) => isRecent(c)) : [];
-  } catch {
+  } catch (error) {
+    warn("parsing", error);
     return [];
   }
 }
@@ -201,9 +233,13 @@ function save(sub: string, chats: Chat[]) {
       if (list.length === 0) window.localStorage.removeItem(key);
       else window.localStorage.setItem(key, json);
       return;
-    } catch {
+    } catch (error) {
       // Blocked, or full (QuotaExceededError): try again without the oldest chat.
-      if (list.length === 0) return;
+      // Logged once, when nothing more can be dropped, not on every retry.
+      if (list.length === 0) {
+        warn("saving", error);
+        return;
+      }
       list = list.slice(0, -1);
       json = JSON.stringify(list);
     }
@@ -234,7 +270,7 @@ export function useNoveraHistory() {
   // chat still works, from memory only.
   const [history, setHistory] = useState<{ sub: string | null; chats: Chat[]; everKnown: boolean }>(() => ({
     sub,
-    chats: sub ? load(sub) : [],
+    chats: sub ? (load(sub) ?? []) : [],
     everKnown: sub !== null,
   }));
 
@@ -246,27 +282,28 @@ export function useNoveraHistory() {
   // either.
   if (history.sub !== sub) {
     const kept = history.sub === null && !history.everKnown ? history.chats : [];
-    setHistory({ sub, chats: sub ? [...kept, ...load(sub)] : [], everKnown: history.everKnown || sub !== null });
+    setHistory({ sub, chats: sub ? [...kept, ...(load(sub) ?? [])] : [], everKnown: history.everKnown || sub !== null });
   }
 
   const chats = history.chats;
+  // Saved once when the account becomes known: what was asked before then, and
+  // the loaded list without its expired chats. Each later change saves itself.
   useEffect(() => {
     if (history.sub) save(history.sub, history.chats);
-  }, [history]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the account changes
+  }, [history.sub]);
 
   // A sign-out in this tab empties the chats shown, as well as the storage.
   // Another tab's change to this account's history (the `storage` event fires
-  // only in the OTHER tabs) is taken as it is: removed on sign-out there, so
-  // this tab clears too and cannot write the old history back; changed by a
-  // chat there, so this tab reloads it rather than overwriting it with its
-  // older list. Every tab saves on every change, so storage is always the
-  // latest list.
+  // only in the OTHER tabs) is read back from storage, never inferred from the
+  // event: events are queued, so a removal can arrive after this tab saved a new
+  // chat, and storage then holds that newer list. A removal with no later save
+  // reads back as no chats.
   useEffect(() => {
     if (!sub) return;
     const clear = () => setHistory((h) => ({ ...h, chats: [] }));
     const onStorage = (e: StorageEvent) => {
-      if (e.key === null) clear();
-      else if (e.key === keyFor(sub)) setHistory((h) => ({ ...h, chats: e.newValue === null ? [] : load(sub) }));
+      if (e.key === null || e.key === keyFor(sub)) setHistory((h) => ({ ...h, chats: load(sub) ?? h.chats }));
     };
     window.addEventListener(SIGNING_OUT_EVENT, clear);
     window.addEventListener("storage", onStorage);
@@ -276,9 +313,24 @@ export function useNoveraHistory() {
     };
   }, [sub]);
 
+  // Each change is applied to the list in storage, the latest any tab saved, not
+  // to this tab's copy, then saved and shown. So a chat another tab saved a
+  // moment ago, whose storage event hasn't arrived yet, is never overwritten.
+  // Until the account is known (or if storage can't be read), the change applies
+  // to the chats in memory.
+  const owner = history.sub;
   const setChats = useCallback(
-    (change: (list: Chat[]) => Chat[]) => setHistory((h) => ({ ...h, chats: change(h.chats) })),
-    [],
+    (change: (list: Chat[]) => Chat[]) => {
+      const stored = owner ? load(owner) : null;
+      if (owner && stored) {
+        const next = change(stored);
+        save(owner, next);
+        setHistory((h) => (h.sub === owner ? { ...h, chats: next } : h));
+      } else {
+        setHistory((h) => ({ ...h, chats: change(h.chats) }));
+      }
+    },
+    [owner],
   );
 
   /** Applies `change` to one chat and moves it to the top. */

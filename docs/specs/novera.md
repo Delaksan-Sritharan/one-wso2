@@ -67,8 +67,10 @@ asked once, then removed from the history entry, so a reload or Back does not as
 - **Per account:** stored under `one.novera.chats.v1.<sub>`. Another account on the same browser never
   sees the first account's chats.
 - **Wiped on sign-out** (`SIGNING_OUT_EVENT`), for every account on the browser. Nothing is saved after
-  it, so a late answer cannot write the history back. Other open tabs clear their chats when the key
-  is removed, and reload them when another tab saves, so one tab never overwrites another's newer list.
+  it, so a late answer cannot write the history back. Other open tabs read the history back from
+  storage whenever another tab changes it (so they clear when it is removed), and every change is applied
+  to the latest saved list rather than a tab's own copy, so one tab never overwrites another's newer chats.
+  Storage failures are logged (the operation and error type only, never chat text or the account).
 - **Validated when loaded:** each chat and message is checked in full; a malformed record is dropped
   and the rest are kept.
 - **Kept short:** at most 50 chats; each keeps its latest 100 messages; and the whole history stays

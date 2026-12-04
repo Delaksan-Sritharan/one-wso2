@@ -395,3 +395,75 @@ describe("Novera chat history: switching accounts while mounted", () => {
     expect(localStorage.getItem("one.novera.chats.v1.account-b") ?? "").not.toContain("gap");
   });
 });
+
+describe("Novera chat history: tabs racing, and storage failures", () => {
+  it("two tabs saving before seeing each other's events keep both chats", () => {
+    // Same browser storage, no storage events between them (they would be queued).
+    const tabA = renderHook(() => useNoveraHistory());
+    const tabB = renderHook(() => useNoveraHistory());
+    act(() => tabA.result.current.addChat(chat("a", "from tab A")));
+    act(() => tabB.result.current.addChat(chat("b", "from tab B")));
+    expect(storedFor().map((c) => c.id).sort()).toEqual(["a", "b"]);
+    expect(tabB.result.current.chats.map((c) => c.id).sort()).toEqual(["a", "b"]);
+  });
+
+  it("a removal event arriving after this tab saved a new chat keeps that chat", () => {
+    const { result } = renderHook(() => useNoveraHistory());
+    act(() => result.current.addChat(chat("new", "saved here just now")));
+    // Another tab removed the key earlier; its event is only delivered now.
+    otherTabWrote(KEY_A, null);
+    expect(result.current.chats.map((c) => c.id)).toEqual(["new"]);
+    expect(storedFor().map((c) => c.id)).toEqual(["new"]);
+  });
+
+  it("a delete in one tab isn't undone by another tab's next change", () => {
+    const tabA = renderHook(() => useNoveraHistory());
+    const tabB = renderHook(() => useNoveraHistory());
+    act(() => tabA.result.current.addChat(chat("x", "to delete")));
+    act(() => tabB.result.current.addChat(chat("y", "kept")));
+    act(() => tabA.result.current.removeChat("x"));
+    // Tab B never heard of the delete, and changes something.
+    act(() => tabB.result.current.updateChat("y", (c) => ({ ...c, title: "kept, edited" })));
+    expect(storedFor().map((c) => c.id)).toEqual(["y"]);
+  });
+
+  it("a broken account key doesn't stop the others being pruned, and is removed", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const old = new Date(Date.now() - (MAX_AGE_DAYS + 1) * DAY_MS).toISOString();
+    localStorage.setItem("one.novera.chats.v1.account-a", "{not json");
+    localStorage.setItem("one.novera.chats.v1.account-b", JSON.stringify([chat("b-old", "old", old), chat("b-new", "new")]));
+    pruneExpiredHistory();
+    expect(localStorage.getItem("one.novera.chats.v1.account-a")).toBeNull();
+    expect(storedFor("one.novera.chats.v1.account-b").map((c) => c.id)).toEqual(["b-new"]);
+    expect(warn).toHaveBeenCalledWith("Novera history: pruning an account failed", "SyntaxError");
+  });
+
+  it("logs a save that fails for good, without chat content or the account id", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { result } = renderHook(() => useNoveraHistory());
+    vi.spyOn(localStorage, "setItem").mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    vi.spyOn(localStorage, "removeItem").mockImplementation(() => {
+      throw new DOMException("blocked", "SecurityError");
+    });
+    act(() => result.current.addChat(chat("secret", "my HR question")));
+    // The last failure is the removal (nothing fitted), logged by its error name.
+    expect(warn).toHaveBeenCalledWith("Novera history: saving failed", "SecurityError");
+    const logged = JSON.stringify(warn.mock.calls);
+    expect(logged).not.toContain("HR question");
+    expect(logged).not.toContain("account-a");
+  });
+
+  it("keeps working from memory when storage can't be read", () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { result } = renderHook(() => useNoveraHistory());
+    vi.spyOn(localStorage, "getItem").mockImplementation(() => {
+      throw new DOMException("blocked", "SecurityError");
+    });
+    act(() => result.current.addChat(chat("1", "first")));
+    act(() => result.current.addChat(chat("2", "second")));
+    expect(result.current.chats.map((c) => c.id)).toEqual(["2", "1"]);
+  });
+});
+
