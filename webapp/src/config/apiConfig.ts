@@ -1159,15 +1159,44 @@ export const marketingOpsServiceUrls = {
     `${marketingOpsBackendUrl}/api/events/submissions/${encodeURIComponent(id)}/payload`,
   eventsSubmissionSuggest: (id: string) =>
     `${marketingOpsBackendUrl}/api/events/submissions/${encodeURIComponent(id)}/suggest`,
+  eventsSubmissionTitles: (id: string) =>
+    `${marketingOpsBackendUrl}/api/events/submissions/${encodeURIComponent(id)}/titles`,
   eventsSubmissionSubmit: (id: string) =>
     `${marketingOpsBackendUrl}/api/events/submissions/${encodeURIComponent(id)}/submit`,
+  eventsCampaign: (campaignId: string) =>
+    `${marketingOpsBackendUrl}/api/events/campaigns/${encodeURIComponent(campaignId)}`,
+  eventsSubmissionReview: (id: string) =>
+    `${marketingOpsBackendUrl}/api/events/submissions/${encodeURIComponent(id)}/review`,
+  eventsSubmissionEscalate: (id: string) =>
+    `${marketingOpsBackendUrl}/api/events/submissions/${encodeURIComponent(id)}/escalate`,
   eventsSubmissionWithdraw: (id: string) =>
     `${marketingOpsBackendUrl}/api/events/submissions/${encodeURIComponent(id)}/withdraw`,
+  // Pushing an approved list to Salesforce: how it went (GET) and Retry (POST). The
+  // review routes are the admin's view of any list.
+  eventsSubmissionPush: (id: string) =>
+    `${marketingOpsBackendUrl}/api/events/submissions/${encodeURIComponent(id)}/push`,
+  eventsReviewPush: (id: string) =>
+    `${marketingOpsBackendUrl}/api/events/review/submissions/${encodeURIComponent(id)}/push`,
+  // The leads the last push couldn't put in Salesforce, with the reason for each (CSV).
+  eventsSubmissionPushFailed: (id: string) =>
+    `${marketingOpsBackendUrl}/api/events/submissions/${encodeURIComponent(id)}/push/failed.csv`,
+  eventsReviewPushFailed: (id: string) =>
+    `${marketingOpsBackendUrl}/api/events/review/submissions/${encodeURIComponent(id)}/push/failed.csv`,
   eventsSubmissionComments: (id: string) =>
     `${marketingOpsBackendUrl}/api/events/submissions/${encodeURIComponent(id)}/comments`,
   eventsEventNames: (q: string) =>
     `${marketingOpsBackendUrl}/api/events/event-names?q=${encodeURIComponent(q)}`,
   eventsReference: `${marketingOpsBackendUrl}/api/events/reference`,
+  // Countries and states, a copy of Salesforce's: freshness (open) and Sync now (admin).
+  eventsGeography: `${marketingOpsBackendUrl}/api/events/geography`,
+  eventsGeographySync: `${marketingOpsBackendUrl}/api/events/geography/sync`,
+  // Pick list columns copied from Salesforce (Industry): status (open) and Sync (admin).
+  eventsPicklists: `${marketingOpsBackendUrl}/api/events/picklists`,
+  eventsPicklistsSync: `${marketingOpsBackendUrl}/api/events/picklists/sync`,
+  // Job titles taken as not English, and marking one as English (both admin).
+  eventsFlaggedTitles: (q: string) =>
+    `${marketingOpsBackendUrl}/api/events/titles/flagged${q ? `?q=${encodeURIComponent(q)}` : ""}`,
+  eventsMarkTitleEnglish: `${marketingOpsBackendUrl}/api/events/titles/mark-english`,
   eventsFields: `${marketingOpsBackendUrl}/api/events/fields`,
   eventsFieldsForTab: (tab: string) =>
     `${marketingOpsBackendUrl}/api/events/fields/${encodeURIComponent(tab)}`,
@@ -1175,6 +1204,7 @@ export const marketingOpsServiceUrls = {
     `${marketingOpsBackendUrl}/api/events/statuses${includeDisabled ? "?include_disabled=true" : ""}`,
   eventsStatus: (name: string) =>
     `${marketingOpsBackendUrl}/api/events/statuses/${encodeURIComponent(name)}`,
+  eventsStatusOrder: `${marketingOpsBackendUrl}/api/events/statuses/order`,
   eventsStatusDuplicate: (source: string) =>
     `${marketingOpsBackendUrl}/api/events/statuses/${encodeURIComponent(source)}/duplicate`,
   // Submission emails — admin only, reading included.
