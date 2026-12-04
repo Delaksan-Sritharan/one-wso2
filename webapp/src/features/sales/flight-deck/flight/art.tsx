@@ -202,7 +202,8 @@ export function FlightScene({ scene, accent = "orange", motion = false, height =
   const id = useId().replace(/:/g, "");
   const [a, b] = ACCENT[accent];
   const photos = SCENE_PHOTOS[scene];
-  if (photos?.length) return <ScenePhoto name={photos[pick ? hash(pick) % photos.length : 0]} tint={accent === "orange" ? undefined : a} motion={motion} height={height} />;
+  // Keyed by the photo, so a card shown another picture starts again from the blurred copy.
+  if (photos?.length) return <ScenePhoto key={photos[pick ? hash(pick) % photos.length : 0]} name={photos[pick ? hash(pick) % photos.length : 0]} tint={accent === "orange" ? undefined : a} motion={motion} height={height} />;
   const moving = motion
     ? {
         "& .drift": { animation: `${drift} 6s ease-in-out infinite alternate` },
