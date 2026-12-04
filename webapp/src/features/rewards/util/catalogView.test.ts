@@ -98,8 +98,8 @@ describe("approverLine: the approver table of frontend-spec 6.2", () => {
     it("names the lead when HR was read", () => {
       expect(approverLine(byApprover("LEAD"), me({ leadName: "Nimal Perera" }))).toBe("Your lead, Nimal Perera");
     });
-    it("says People Operations when HR was read and has no lead", () => {
-      expect(approverLine(byApprover("LEAD"), me({ leadName: null }))).toBe("People Operations");
+    it("says only 'Your lead' when HR was read but names no lead (the backend refuses with no_lead)", () => {
+      expect(approverLine(byApprover("LEAD"), me({ leadName: null }))).toBe("Your lead");
     });
     it("says only 'Your lead' when HR could not be read", () => {
       const unread = me({ hrAvailable: false, leadName: null, house: null, employeeStatus: null, canClaim: null });

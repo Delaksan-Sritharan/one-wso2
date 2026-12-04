@@ -98,6 +98,19 @@ describe("sendFailureOf", () => {
     expect(result.field).toBeUndefined();
   });
 
+  it("asks for a lead in HR for no_lead, with no field and no retry", () => {
+    const result = sendFailureOf(failure(409, { message: "Server words.", errorCode: "no_lead" }), values);
+    expect(result).toMatchObject({
+      message:
+        "HR has no lead on your record, so no one can approve this claim. " +
+        "Ask People Operations to add your lead, then send it again.",
+      retryable: false,
+      code: "no_lead",
+    });
+    expect(result.field).toBeUndefined();
+    expect(result.refetch).toBeUndefined();
+  });
+
   it("offers a retry for a 503, in Rewards' words for hr_unavailable", () => {
     const result = sendFailureOf(failure(503, { message: "Server words.", errorCode: "hr_unavailable" }), values);
     expect(result).toMatchObject({

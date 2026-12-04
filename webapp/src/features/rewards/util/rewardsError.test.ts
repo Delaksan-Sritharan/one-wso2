@@ -44,6 +44,11 @@ describe("messageFor: every code in the error copy table", () => {
     ["evidence_required", "Add at least one file or link."],
     ["invalid_link", "Use a full link that starts with https://."],
     ["no_wallet", "You need a wallet to claim coins."],
+    [
+      "no_lead",
+      "HR has no lead on your record, so no one can approve this claim. " +
+        "Ask People Operations to add your lead, then send it again.",
+    ],
     ["wallet_not_owned", "That wallet isn't one of yours any more. Pick another."],
     [
       "organizer_is_self",
