@@ -119,7 +119,7 @@ export function AskBar({
 }) {
   const [q, setQ] = useState("");
   const [launching, setLaunching] = useState(false);
-  // One launch at a time, even for two sends in the same moment; and none after the person has left the page.
+  // One launch at a time, even for two sends in the same moment; none after the person has left the page; free again once it has asked.
   const launched = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -129,7 +129,15 @@ export function AskBar({
     if (reducedMotion()) return onAsk(question);
     launched.current = true;
     setLaunching(true);
-    timer.current = setTimeout(() => onAsk(question), 620);
+    timer.current = setTimeout(() => {
+      try {
+        onAsk(question);
+      } finally {
+        // A page that stays (a preview, say) can be asked again; one that goes simply isn't there to notice.
+        launched.current = false;
+        setLaunching(false);
+      }
+    }, 620);
   };
   return (
     <Box>

@@ -58,10 +58,36 @@ describe("asking from the AskBar", () => {
     fireEvent.submit(form);
     fireEvent.submit(form);
     fireEvent.click(screen.getByText("Pricing"));
+    act(() => { vi.advanceTimersByTime(300); });
+    expect(container.querySelector("button[type=submit]")).toBeDisabled();
     act(() => { vi.advanceTimersByTime(2000); });
     expect(onAsk).toHaveBeenCalledTimes(1);
     expect(onAsk).toHaveBeenCalledWith("First");
-    expect(container.querySelector("button[type=submit]")).toBeDisabled();
+  });
+
+  it("can ask again once it has asked, when the page stays", () => {
+    const onAsk = vi.fn();
+    const { container } = render(<AskBar onAsk={onAsk} />);
+    typeAndSend("First");
+    act(() => { vi.advanceTimersByTime(700); });
+    expect(onAsk).toHaveBeenCalledTimes(1);
+    expect(container.querySelector("button[type=submit]")).toBeEnabled();
+    typeAndSend("Second");
+    act(() => { vi.advanceTimersByTime(700); });
+    expect(onAsk).toHaveBeenCalledTimes(2);
+    expect(onAsk).toHaveBeenLastCalledWith("Second");
+  });
+
+  it("is free again even when asking throws", () => {
+    const onAsk = vi.fn().mockImplementationOnce(() => { throw new Error("nope"); });
+    const { container } = render(<AskBar onAsk={onAsk} />);
+    typeAndSend("First");
+    expect(() => act(() => { vi.advanceTimersByTime(700); })).toThrow("nope");
+    act(() => undefined);
+    expect(container.querySelector("button[type=submit]")).toBeEnabled();
+    typeAndSend("Second");
+    act(() => { vi.advanceTimersByTime(700); });
+    expect(onAsk).toHaveBeenLastCalledWith("Second");
   });
 
   it("asks at once when motion is reduced", () => {
