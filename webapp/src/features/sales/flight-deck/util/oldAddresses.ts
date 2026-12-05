@@ -18,6 +18,7 @@
 import { libraryPath } from "../../smartSearch/smartSearchPaths";
 import { SALES_ADMIN_EDITOR_PATH, SALES_ADMIN_INSIGHTS_PATH, SALES_ADMIN_SEARCH_INDEX_PATH } from "../admin/adminPaths";
 import { flightDeckPagePath, SALES_FLIGHT_DECK_BOARD_PATH, SALES_FLIGHT_DECK_LIBRARY_PATH, SALES_FLIGHT_DECK_SEARCH_PATH } from "../flightDeckPaths";
+import { clipText } from "./clipText";
 import { deepLinkFrom } from "./deepLink";
 
 // Addresses of the old Pitstop app, only for addresses nothing else in One App answers to.
@@ -32,12 +33,14 @@ const SCREENS: Record<string, string> = {
   "/report": SALES_ADMIN_EDITOR_PATH,
 };
 
+const clipOptional = (text: string | null, max: number): string | undefined => (text === null ? undefined : clipText(text, max));
+
 const normal = (pathname: string) => (pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname);
 
 /** Where an old Pitstop screen address goes in One App, or null when it isn't one. Ask Sales keeps its question (?q=). */
 export function oldScreenTarget(pathname: string, search: string): string | null {
   const path = normal(pathname).toLowerCase();
-  if (path === "/smart-search" || path === "/smart-search-poc" || path === "/sales/library") return libraryPath(new URLSearchParams(search).get("q")?.slice(0, 300), SALES_FLIGHT_DECK_SEARCH_PATH);
+  if (path === "/smart-search" || path === "/smart-search-poc" || path === "/sales/library") return libraryPath(clipOptional(new URLSearchParams(search).get("q"), 300), SALES_FLIGHT_DECK_SEARCH_PATH);
   return SCREENS[path] ?? null;
 }
 

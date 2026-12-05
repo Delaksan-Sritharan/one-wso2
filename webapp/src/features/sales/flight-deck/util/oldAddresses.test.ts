@@ -42,6 +42,9 @@ describe("old Pitstop screens", () => {
     expect(oldScreenTarget("/smart-search-poc", "")).toBe("/sales/flight-deck/search");
     expect(oldScreenTarget("/sales/library", "?q=pricing")).toBe("/sales/flight-deck/search?q=pricing");
     expect(oldScreenTarget("/smart-search", `?q=${"a".repeat(400)}`)).toBe(`/sales/flight-deck/search?q=${"a".repeat(300)}`);
+    // 299 letters and an emoji: cutting at 300 would leave half the emoji, which can't be put in an address.
+    expect(oldScreenTarget("/smart-search", `?q=${"a".repeat(299)}${encodeURIComponent("😀")}`)).toBe(`/sales/flight-deck/search?q=${"a".repeat(299)}`);
+    expect(oldScreenTarget("/smart-search", `?q=${"a".repeat(298)}${encodeURIComponent("😀")}`)).toBe(`/sales/flight-deck/search?q=${"a".repeat(298)}${encodeURIComponent("😀")}`);
   });
 
   it("leave alone what has no equivalent, and what isn't an old screen", () => {
