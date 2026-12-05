@@ -33,20 +33,43 @@ const isDriveFolder = (link: string): boolean => {
   }
 };
 
-/** Whether an address is on the list of those that can't be framed: the same address, or a page of the same site. */
+const withoutTrailingSlash = (path: string): string => (path.length > 1 && path.endsWith("/") ? path.slice(0, -1) : path);
+
+/** A blocked entry as a site and, when it names one, a part of that site: "https://wiki.example.com/hr" or "wiki.example.com/hr". */
+function parseEntry(entry: string): { host: string; path: string | null } | null {
+  const text = entry.trim();
+  if (text === "") return null;
+  try {
+    const url = new URL(text);
+    if (url.hostname !== "") return { host: url.hostname.toLowerCase(), path: url.pathname };
+  } catch {
+    // Written without https://, like wiki.example.com/hr.
+  }
+  const slash = text.indexOf("/");
+  const host = (slash > 0 ? text.slice(0, slash) : text).toLowerCase();
+  return host === "" ? null : { host, path: slash > 0 ? text.slice(slash) : null };
+}
+
+/**
+ * Whether an address is on the list of those that can't be framed: that site or one of its subdomains, and, when the entry
+ * names a part of the site, only that part. The site is compared as a whole name, never as the start of the address.
+ */
 export function isBlockedLink(link: string, blocked: readonly string[]): boolean {
   let host = "";
+  let path = "";
   try {
-    host = new URL(link).hostname.toLowerCase();
+    const url = new URL(link);
+    host = url.hostname.toLowerCase();
+    path = withoutTrailingSlash(url.pathname);
   } catch {
     return false;
   }
   return blocked.some((entry) => {
-    const e = entry.trim().toLowerCase();
-    if (e === "") return false;
-    if (link.toLowerCase().startsWith(e)) return true;
-    const entryHost = e.replace(/^https?:\/\//, "").split("/")[0];
-    return entryHost !== "" && (host === entryHost || host.endsWith(`.${entryHost}`));
+    const parsed = parseEntry(entry);
+    if (!parsed || !(host === parsed.host || host.endsWith(`.${parsed.host}`))) return false;
+    if (!parsed.path || parsed.path === "/") return true;
+    const part = withoutTrailingSlash(parsed.path);
+    return path === part || path.startsWith(`${part}/`);
   });
 }
 

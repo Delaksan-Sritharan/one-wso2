@@ -46,6 +46,19 @@ describe("isBlockedLink", () => {
     expect(isBlockedLink("https://team.wiki.example.com/x", ["wiki.example.com"])).toBe(true);
     expect(isBlockedLink("https://WIKI.example.com/x", ["Wiki.Example.com"])).toBe(true);
   });
+  it("keeps to the part of a site that an entry names, on a whole path name", () => {
+    expect(isBlockedLink("https://wiki.example.com/hr", ["https://wiki.example.com/hr"])).toBe(true);
+    expect(isBlockedLink("https://wiki.example.com/hr/", ["wiki.example.com/hr/"])).toBe(true);
+    expect(isBlockedLink("https://wiki.example.com/hr/policies", ["wiki.example.com/hr"])).toBe(true);
+    expect(isBlockedLink("https://wiki.example.com/other", ["https://wiki.example.com/hr"])).toBe(false);
+    expect(isBlockedLink("https://wiki.example.com/hrx", ["https://wiki.example.com/hr"])).toBe(false);
+    expect(isBlockedLink("https://wiki.example.com/anything", ["https://wiki.example.com/"])).toBe(true);
+  });
+  it("doesn't take an entry for the start of an address: a longer site name is another site", () => {
+    expect(isBlockedLink("https://wiki.example.com.evil.io/page", ["https://wiki.example.com"])).toBe(false);
+    expect(isBlockedLink("https://wiki.example.com.evil.io/page", ["wiki.example.com"])).toBe(false);
+    expect(plan({ contentLink: "https://wiki.example.com.evil.io/page" }, ["https://wiki.example.com"])).toEqual({ kind: "check", link: "https://wiki.example.com.evil.io/page" });
+  });
   it("doesn't match another site, a look-alike, or an empty entry", () => {
     expect(isBlockedLink("https://example.com/x", ["wiki.example.com"])).toBe(false);
     expect(isBlockedLink("https://notwiki.example.com.evil.io/x", ["wiki.example.com"])).toBe(false);
