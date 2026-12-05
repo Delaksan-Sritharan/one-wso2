@@ -52,7 +52,11 @@ export function useAdminContents(query: AdminContentQuery, enabled: boolean) {
   });
 }
 
-/** Null when the backend didn't send that content; the row is taken by its own id, never the first one returned. */
+/**
+ * Null when the backend didn't send that content; the row is taken by its own id, never the first one returned.
+ * The backend filters by `contentId` itself (Pitstop `adminContentConditions`: `AND c.content_id = ...`), so the row comes back
+ * whatever page of the list it would be on.
+ */
 export function useAdminContentRow(contentId: number, enabled: boolean) {
   const { getAccessToken, userSub, ready } = useFlightDeckBasis();
   return useQuery<AdminContentRow | null>({
