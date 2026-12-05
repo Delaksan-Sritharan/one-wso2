@@ -110,6 +110,17 @@ export function sectionLabels(sections: readonly Pick<FlightDeckSection, "sectio
   const count = new Map<string, number>();
   base.forEach((label) => count.set(label, (count.get(label) ?? 0) + 1));
   const labels = new Map<number, string>();
-  sections.forEach((s, i) => labels.set(s.sectionId, (count.get(base[i]) ?? 0) > 1 ? `${base[i]} #${i + 1}` : base[i]));
+  // A title that is only used once keeps its name, so a made-up "#2" never takes it.
+  const taken = new Set(base.filter((label) => count.get(label) === 1));
+  sections.forEach((s, i) => {
+    if (count.get(base[i]) === 1) {
+      labels.set(s.sectionId, base[i]);
+      return;
+    }
+    let label = `${base[i]} #${i + 1}`;
+    while (taken.has(label)) label = `${label} (${s.sectionId})`;
+    taken.add(label);
+    labels.set(s.sectionId, label);
+  });
   return labels;
 }

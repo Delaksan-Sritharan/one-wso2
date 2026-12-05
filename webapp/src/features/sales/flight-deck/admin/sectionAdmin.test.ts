@@ -129,6 +129,16 @@ describe("sectionLabels", () => {
     expect(labels.get(14)).toBe("Other");
   });
 
+  it("never gives two sections the same label, even when a made-up number matches a real title", () => {
+    const labels = sectionLabels([sec(1, "Decks"), sec(2, "Decks"), sec(3, "Decks #1")]);
+    expect(labels.get(3)).toBe("Decks #1");
+    expect(labels.get(2)).toBe("Decks #2");
+    expect(labels.get(1)).toBe("Decks #1 (1)");
+    expect(new Set(labels.values()).size).toBe(3);
+    const many = sectionLabels([sec(1, "A"), sec(2, "A"), sec(3, "A #1"), sec(4, "A #1"), sec(5, "A #2")]);
+    expect(new Set(many.values()).size).toBe(5);
+  });
+
   it("is empty for no sections", () => {
     expect(sectionLabels([]).size).toBe(0);
   });
