@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Alert, Autocomplete, Box, IconButton, TextField, Tooltip } from "@wso2/oxygen-ui";
 import { Trash2Icon } from "@wso2/oxygen-ui-icons-react";
 import ConfirmDelete from "./ConfirmDelete";
@@ -27,6 +27,11 @@ type Option = { kind: "tag"; name: string } | { kind: "add"; name: string };
 export default function TagsField({ value, existing, onChange, onPending }: { value: string[]; existing: readonly string[]; onChange: (tags: string[]) => void; /** Told when a new tag is being made, so what holds this field can wait for it before saving. */ onPending?: (pending: boolean) => void }) {
   const create = useCreateTag();
   const remove = useDeleteTag();
+  // What is chosen right now, for a tag that finishes being made after the person has chosen more.
+  const latest = useRef(value);
+  useEffect(() => {
+    latest.current = value;
+  }, [value]);
   const [text, setText] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const [asking, setAsking] = useState<string | null>(null);
@@ -69,7 +74,7 @@ export default function TagsField({ value, existing, onChange, onPending }: { va
           setProblem(serverReason(error, `Couldn't add the tag “${name}”. Try again.`));
         }
       }
-      if (created.length > 0) onChange(uniqueTags([...keep, ...created]));
+      if (created.length > 0) onChange(uniqueTags([...latest.current, ...created]));
     } finally {
       if (made.length > 0) onPending?.(false);
     }

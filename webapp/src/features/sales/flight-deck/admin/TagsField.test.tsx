@@ -16,7 +16,7 @@
 
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpError } from "@api/http";
 
@@ -54,6 +54,35 @@ describe("tags the content already has", () => {
     await user.click(await screen.findByRole("option", { name: "Banking" }));
     expect(chosenNames()).toEqual(["Retired tag", "Banking"]);
     expect(mocks.create).not.toHaveBeenCalled();
+  });
+});
+
+describe("a new tag that takes a moment to make", () => {
+  it("joins what was chosen meanwhile, and doesn't undo it", async () => {
+    const user = userEvent.setup();
+    let finish: () => void = () => undefined;
+    mocks.create.mockReturnValue(new Promise<void>((resolve) => { finish = resolve; }));
+    render(<Harness />);
+    await user.type(field(), "Webinars{Enter}");
+    expect(mocks.create).toHaveBeenCalledWith({ tagName: "Webinars" });
+    // Before it is made, Banking is chosen.
+    await user.click(field());
+    await user.click(await screen.findByRole("option", { name: "Banking" }));
+    expect(chosenNames()).toEqual(["Banking"]);
+    finish();
+    await waitFor(() => expect(chosenNames()).toEqual(["Banking", "Webinars"]));
+  });
+
+  it("joins what is left when a tag is taken away meanwhile", async () => {
+    const user = userEvent.setup();
+    let finish: () => void = () => undefined;
+    mocks.create.mockReturnValue(new Promise<void>((resolve) => { finish = resolve; }));
+    render(<Harness start={["APIM"]} />);
+    await user.type(field(), "Webinars{Enter}");
+    await user.click(within(document.querySelector(".MuiChip-root") as HTMLElement).getByTestId("CancelIcon"));
+    expect(chosenNames()).toEqual([]);
+    finish();
+    await waitFor(() => expect(chosenNames()).toEqual(["Webinars"]));
   });
 });
 
