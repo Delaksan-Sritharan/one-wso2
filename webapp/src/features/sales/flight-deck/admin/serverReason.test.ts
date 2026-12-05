@@ -19,8 +19,17 @@ import { HttpError } from "@api/http";
 import { serverReason } from "./serverReason";
 
 describe("serverReason", () => {
-  it("shows a plain sentence the backend wrote", () => {
+  it("shows a plain sentence the backend wrote when it refuses what was sent", () => {
     expect(serverReason(new HttpError("u", 400, "A Google Doc link is required for this content type"), "fallback")).toBe("A Google Doc link is required for this content type");
+  });
+
+  it("never shows a plain-text body from a server fault, which can name internal things", () => {
+    expect(serverReason(new HttpError("u", 500, "SQL relation internal_accounts does not exist"), "fallback")).toBe("fallback");
+    expect(serverReason(new HttpError("u", 503, "Service unavailable"), "fallback")).toBe("fallback");
+  });
+
+  it("still reads a JSON message from a server fault, which the backend wrote for the person", () => {
+    expect(serverReason(new HttpError("u", 500, JSON.stringify({ message: "Try again in a moment." })), "fallback")).toBe("Try again in a moment.");
   });
 
   it("shows a message from a JSON body, or a JSON string", () => {

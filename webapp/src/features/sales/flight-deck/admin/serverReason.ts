@@ -16,7 +16,11 @@
 
 import { HttpError } from "@api/http";
 
-/** The backend's reason when it is a short sentence, else `fallback`; `byStatus` gives the words for a bare status such as 409. */
+/**
+ * The backend's reason when it is a short sentence, else `fallback`; `byStatus` gives the words for a bare status such as 409.
+ * A JSON message is read for any status. A plain-text sentence is read only for a refusal of what the person sent (400 to 499),
+ * which Pitstop writes for them; a server fault (500 and up) never shows its body, since that can name internal things.
+ */
 export function serverReason(error: unknown, fallback: string, byStatus: Readonly<Record<number, string>> = {}): string {
   if (!(error instanceof HttpError)) return fallback;
   // A refusal the dialog knows the plain meaning of (a 409 "already exists", say) is put in its own words, whatever else came with it.
@@ -30,7 +34,7 @@ export function serverReason(error: unknown, fallback: string, byStatus: Readonl
     if (typeof parsed === "string") text = parsed;
     else if (typeof parsed === "object" && parsed !== null && typeof (parsed as { message?: unknown }).message === "string") text = (parsed as { message: string }).message;
   } catch {
-    if (!body.startsWith("<")) text = body;
+    if (error.status < 500 && !body.startsWith("<")) text = body;
   }
   text = text?.trim();
   return text && text.length <= 200 && !text.includes("\n") ? text : fallback;
