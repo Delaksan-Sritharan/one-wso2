@@ -34,8 +34,10 @@ export interface FlightDeckAdminGate {
 
 /** `enabled` so the question is only asked while Sales is open; with no answer the admin screens are never shown. */
 export function useFlightDeckAdminGate(enabled: boolean): FlightDeckAdminGate {
-  const { getAccessToken, userSub, configured } = useFlightDeckBasis();
+  const { getAccessToken, userSub, configured, subState, retryIdentity } = useFlightDeckBasis();
   const ask = enabled && configured;
+  // Who the person is could not be worked out: that is a failure to show, not more waiting.
+  const identityFailed = ask && subState.status === "error";
   const query = useQuery<number[]>({
     queryKey: [ROOT, userSub, "privileges"],
     enabled: ask && Boolean(userSub),
@@ -53,9 +55,9 @@ export function useFlightDeckAdminGate(enabled: boolean): FlightDeckAdminGate {
     isAdmin,
     isAnalyticsViewer,
     canViewInsights: isAdmin || isAnalyticsViewer,
-    isResolving: ask && (query.isPending || Boolean(!userSub)),
-    isError: ask && query.isError,
-    retry: () => void query.refetch(),
+    isResolving: ask && !identityFailed && (query.isPending || Boolean(!userSub)),
+    isError: identityFailed || (ask && query.isError),
+    retry: () => (identityFailed ? retryIdentity() : void query.refetch()),
   };
 }
 

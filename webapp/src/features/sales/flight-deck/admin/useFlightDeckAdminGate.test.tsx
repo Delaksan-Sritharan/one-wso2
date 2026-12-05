@@ -23,7 +23,7 @@ import { FLIGHT_DECK_ADMIN_GROUP_ID, FLIGHT_DECK_EDITOR_ID, FLIGHT_DECK_INSIGHTS
 
 vi.setConfig({ testTimeout: 20_000 });
 
-const mocks = vi.hoisted(() => ({ get: vi.fn() }));
+const mocks = vi.hoisted(() => ({ get: vi.fn(), retryIdentity: vi.fn(), userSub: "u1" as string | undefined, subState: { status: "ready", sub: "u1" } as { status: string; sub?: string; message?: string } }));
 vi.mock("@api/http", () => ({
   authedGet: mocks.get,
   HttpError: class HttpError extends Error {
@@ -31,7 +31,7 @@ vi.mock("@api/http", () => ({
   },
 }));
 vi.mock("@config/apiConfig", () => ({ flightDeckServiceUrls: { privileges: () => "https://fd.test/employee-privileges" } }));
-vi.mock("../api/useFlightDeckHome", () => ({ useFlightDeckBasis: () => ({ getAccessToken: async () => "tok", userSub: "u1", configured: true }) }));
+vi.mock("../api/useFlightDeckHome", () => ({ useFlightDeckBasis: () => ({ getAccessToken: async () => "tok", userSub: mocks.userSub, configured: true, subState: mocks.subState, retryIdentity: mocks.retryIdentity }) }));
 
 import { flightDeckAdminVisibility, useFlightDeckAdminGate, type FlightDeckAdminGate } from "./useFlightDeckAdminGate";
 
@@ -41,7 +41,30 @@ const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider 
 
 beforeEach(() => {
   mocks.get.mockReset();
+  mocks.retryIdentity.mockReset();
+  mocks.userSub = "u1";
+  mocks.subState = { status: "ready", sub: "u1" };
   client = new QueryClient();
+});
+
+describe("when who the person is can't be worked out", () => {
+  it("keeps waiting while the identity is still loading", () => {
+    mocks.userSub = undefined;
+    mocks.subState = { status: "loading" };
+    const { result } = renderHook(() => useFlightDeckAdminGate(true), { wrapper });
+    expect(result.current).toMatchObject({ isResolving: true, isError: false });
+    expect(mocks.get).not.toHaveBeenCalled();
+  });
+
+  it("reports the failure instead of waiting for ever, and retries the identity, not the privilege list", () => {
+    mocks.userSub = undefined;
+    mocks.subState = { status: "error", message: "could not read the sign-in" };
+    const { result } = renderHook(() => useFlightDeckAdminGate(true), { wrapper });
+    expect(result.current).toMatchObject({ isResolving: false, isError: true, isAdmin: false, canViewInsights: false });
+    result.current.retry();
+    expect(mocks.retryIdentity).toHaveBeenCalledTimes(1);
+    expect(mocks.get).not.toHaveBeenCalled();
+  });
 });
 
 describe("who the gate says someone is", () => {
