@@ -15,7 +15,7 @@
 // under the License.
 
 
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link } from "react-router";
 import { Box, Button, Card, CardActionArea, Chip, InputBase, keyframes, Stack, ToggleButton, ToggleButtonGroup, Typography } from "@wso2/oxygen-ui";
 import {
@@ -119,12 +119,17 @@ export function AskBar({
 }) {
   const [q, setQ] = useState("");
   const [launching, setLaunching] = useState(false);
+  // One launch at a time, even for two sends in the same moment; and none after the person has left the page.
+  const launched = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
   const send = (text: string) => {
     const question = text.trim();
-    if (!question || launching) return;
+    if (!question || launched.current) return;
     if (reducedMotion()) return onAsk(question);
+    launched.current = true;
     setLaunching(true);
-    setTimeout(() => onAsk(question), 620);
+    timer.current = setTimeout(() => onAsk(question), 620);
   };
   return (
     <Box>
