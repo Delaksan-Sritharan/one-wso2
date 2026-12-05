@@ -88,10 +88,10 @@ window.config = {
   // (a dev build serves sample data instead).
   // ONE_WSO2_PROCUREMENT_BACKEND_URL: "<your-procurement-backend-url>",
 
-  // Pitstop backend that serves Smart Search — powers Sales → Library, the
-  // plain-language search over Pitstop's content. Include the version segment.
+  // Flight Deck backend that serves Smart Search — powers Sales → Library, the
+  // plain-language search over Flight Deck's content. Include the version segment.
   // When this is unset, the page says "not connected" and makes no requests.
-  // ONE_WSO2_SMART_SEARCH_BACKEND_URL: "<your-pitstop-backend-url>",
+  // ONE_WSO2_SMART_SEARCH_BACKEND_URL: "<your-flight-deck-backend-url>",
 
   // Promotion backend. Requests carry the x-user-timezone-offset header.
   // Also powers the Me page's "Last promotion" row.
@@ -285,7 +285,7 @@ window.config = {
   // ONE_WSO2_PREVIEW_FEATURES: {
   //   infra: false, quickquote: false, nda: false, amplify: false,
   //   marketingCalendar: false, eventsLeadImport: false, swagStore: false,
-  //   procurement: false, novera: false, isac: false
+  //   procurement: false, novera: false, isac: false, flightDeck: false
   // },
 
 };
