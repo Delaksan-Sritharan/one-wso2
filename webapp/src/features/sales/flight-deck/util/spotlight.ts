@@ -17,13 +17,14 @@
 
 import type { FlightDeckTestimonial } from "../api/flightDeckTypes";
 
-export function initialsOf(name: string): string {
+/** The first letter of each word, up to `max` of them; an emoji counts as one letter. */
+export function initialsOf(name: string, max = 3): string {
   return name
     .trim()
     .split(/\s+/)
     .map((w) => Array.from(w)[0] ?? "")
+    .slice(0, max)
     .join("")
-    .slice(0, 3)
     .toUpperCase();
 }
 

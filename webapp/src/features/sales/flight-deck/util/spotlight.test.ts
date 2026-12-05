@@ -30,6 +30,10 @@ describe("initialsOf", () => {
     expect(initialsOf("Acme")).toBe("A");
     expect(initialsOf("Élan Group")).toBe("ÉG");
     expect(initialsOf("🚀 Rocket")).toBe("🚀R");
+    expect(initialsOf("🚀 🌟 Labs")).toBe("🚀🌟L");
+    expect(initialsOf("🚀 🌟 🌍 Labs")).toBe("🚀🌟🌍");
+    expect(initialsOf("🚀 🌟 Labs", 2)).toBe("🚀🌟");
+    expect(initialsOf("Ada Lovelace Byron", 2)).toBe("AL");
   });
 
   it("is empty for a blank name", () => {
