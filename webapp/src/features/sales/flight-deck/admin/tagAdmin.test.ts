@@ -38,8 +38,10 @@ describe("readTagInput", () => {
   it("refuses a name that would split a content's tags or break an address", () => {
     for (const bad of ["a,b", "a/b", "a\\b", "a?b", "a#b", "100%"]) expect(readTagInput(bad, existing)).toMatchObject({ kind: "invalid", message: expect.stringMatching(/can't have a comma/) });
   });
-  it("matches an existing tag even if its own name has an odd character", () => {
-    expect(readTagInput("a,b", ["a,b"])).toEqual({ kind: "existing", name: "a,b" });
+  it("matches an existing tag even if its own name has an odd character, except a comma, which would split it in two", () => {
+    expect(readTagInput("a/b", ["a/b"])).toEqual({ kind: "existing", name: "a/b" });
+    expect(readTagInput("100%", ["100%"])).toEqual({ kind: "existing", name: "100%" });
+    expect(readTagInput("a,b", ["a,b"])).toMatchObject({ kind: "invalid", message: expect.stringMatching(/can't have a comma/) });
   });
 });
 

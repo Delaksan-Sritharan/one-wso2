@@ -25,6 +25,8 @@ export type TagInput = { kind: "existing"; name: string } | { kind: "new"; name:
 /** Matched to an existing tag regardless of case ("apim" is "APIM"): the backend treats them as two tags. */
 export function readTagInput(typed: string, existing: readonly string[]): TagInput {
   const name = typed.trim().replace(/\s+/g, " ");
+  // Tags are stored and searched as comma-separated text, so a comma can't be part of a tag, not even one that exists already.
+  if (name.includes(",")) return { kind: "invalid", name, message: "A tag can't have a comma, slash, backslash, question mark, hash or percent sign." };
   const found = existing.find((e) => e.toLowerCase() === name.toLowerCase());
   if (found) return { kind: "existing", name: found };
   if (name === "") return { kind: "invalid", name, message: "A tag needs a name." };
