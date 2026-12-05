@@ -82,14 +82,19 @@ export function viewOf(f: Frame, crop: CropSizing | null | undefined): View {
 
 /** The same picture cut to a crop, as an image address, or null when it can't be (the picture's site may not allow it). */
 export async function croppedImageUrl(src: string, crop: CropSizing): Promise<string | null> {
-  const image = await new Promise<HTMLImageElement>((resolve, reject) => {
-    const img = new Image();
-    img.crossOrigin = "anonymous";
-    img.referrerPolicy = "no-referrer";
-    img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error("The picture could not be loaded."));
-    img.src = src;
-  });
+  let image: HTMLImageElement;
+  try {
+    image = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.referrerPolicy = "no-referrer";
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error("The picture could not be loaded."));
+      img.src = src;
+    });
+  } catch {
+    return null;
+  }
   if (!validCrop(crop, image.naturalWidth, image.naturalHeight)) return null;
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(crop.width);
