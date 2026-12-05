@@ -20,6 +20,9 @@ import type { CustomStylingInfo, CustomTheme } from "../api/flightDeckTypes";
 // Values come from the backend, so each is checked before it is drawn.
 
 export const STYLE_SIZES: readonly number[] = [10, 15, 20, 30, 40, 50, 60, 70, 80, 90, 100];
+/** The smallest and largest text size, in pixels, that a stored style may ask for. */
+export const FONT_SIZE_MIN = 8;
+export const FONT_SIZE_MAX = 200;
 export const STYLE_FONTS: readonly string[] = ["Arial", "Times New Roman", "Courier New", "Ruda"];
 
 const COLOR = /^(#[0-9a-f]{3,8}|rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*(,\s*(0|1|0?\.\d+)\s*)?\)|[a-z]{3,20})$/i;
@@ -39,7 +42,7 @@ export function cssOf(info: CustomStylingInfo | null | undefined): CSSProperties
   if (color) css.color = color;
   const background = safeColor(info.background);
   if (background) css.backgroundColor = background;
-  if (typeof info.fontSize === "number" && info.fontSize >= 8 && info.fontSize <= 200) css.fontSize = info.fontSize;
+  if (typeof info.fontSize === "number" && info.fontSize >= FONT_SIZE_MIN && info.fontSize <= FONT_SIZE_MAX) css.fontSize = info.fontSize;
   if (typeof info.fontFamily === "string" && FONT.test(info.fontFamily)) css.fontFamily = info.fontFamily;
   if (info.underline === true) css.textDecoration = "underline";
   return css;

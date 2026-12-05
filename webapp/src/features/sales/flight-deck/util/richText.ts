@@ -15,11 +15,20 @@
 // under the License.
 
 import DOMPurify from "dompurify";
+import { FONT_SIZE_MAX, FONT_SIZE_MIN } from "./pageStyle";
 
 // The allow-list a note is shown through; everything else is dropped and the text kept.
 
 // Its own DOMPurify instance, so these hooks never touch another feature's sanitizing.
 const purify = typeof window === "undefined" ? null : DOMPurify(window);
+
+/** A size in px, pt, em or rem that works out to the same range a page's title and description may use; anything else is dropped. */
+function fontSizeAllowed(value: string): boolean {
+  const m = /^(\d+(?:\.\d+)?)(px|pt|em|rem)$/i.exec(value);
+  if (!m) return false;
+  const px = Number(m[1]) * ({ px: 1, pt: 4 / 3, em: 16, rem: 16 } as Record<string, number>)[m[2].toLowerCase()];
+  return px >= FONT_SIZE_MIN && px <= FONT_SIZE_MAX;
+}
 
 const ALLOWED_STYLE_PROPS = new Set(["color", "background-color", "font-weight", "font-style", "text-decoration", "font-size"]);
 
@@ -32,6 +41,7 @@ purify?.addHook("uponSanitizeAttribute", (_node, data) => {
       const prop = part.slice(0, i).trim().toLowerCase();
       const value = part.slice(i + 1).trim();
       if (!ALLOWED_STYLE_PROPS.has(prop) || value === "") continue;
+      if (prop === "font-size" && !fontSizeAllowed(value)) continue;
       if (/(javascript:|expression\(|url\(|@import|[<>\\])/i.test(value)) continue;
       kept.push(`${prop}: ${value}`);
     }

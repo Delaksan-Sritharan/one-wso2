@@ -52,6 +52,11 @@ describe("sanitizeNoteHtml: what is not", () => {
     expect(sanitizeNoteHtml('<img src=x onerror="alert(1)"><p>ok</p>')).toBe("<p>ok</p>");
     expect(sanitizeNoteHtml("<style>p{display:none}</style><p>ok</p>")).toBe("<p>ok</p>");
   });
+  it("keeps a text size within the range a title may use, and drops one that would break the layout", () => {
+    for (const size of ["8px", "18px", "200px", "12pt", "1.5em", "1rem", "12.5rem"]) expect(sanitizeNoteHtml(`<span style="font-size: ${size}">x</span>`)).toContain(`font-size: ${size}`);
+    for (const size of ["2000px", "7px", "0px", "13rem", "9999em", "200.1px", "100%", "50vw", "large", "-18px", "calc(1px + 1px)", "18"]) expect(sanitizeNoteHtml(`<span style="font-size: ${size}; color: red">x</span>`)).not.toContain("font-size");
+    expect(sanitizeNoteHtml('<span style="font-size: 2000px; color: red">x</span>')).toContain("color: red");
+  });
   it("drops data-* and aria-* attributes, even on an allowed tag, and a stray list marker", () => {
     const out = sanitizeNoteHtml('<p data-x="1" aria-label="hi">a</p><li data-list="bullet" data-id="2">loose item</li><span data-y="z">b</span>');
     expect(out).not.toMatch(/data-|aria-/);
