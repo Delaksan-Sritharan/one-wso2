@@ -29,6 +29,8 @@ export default function TagsField({ value, existing, onChange, onPending }: { va
   const remove = useDeleteTag();
   // What is chosen right now, for a tag that finishes being made after the person has chosen more.
   const latest = useRef(value);
+  // Batches of new tags being made at once: the field is only done when the last of them is.
+  const making = useRef(0);
   useEffect(() => {
     latest.current = value;
   }, [value]);
@@ -64,7 +66,10 @@ export default function TagsField({ value, existing, onChange, onPending }: { va
     }
     onChange(uniqueTags(keep));
     const created: string[] = [];
-    if (made.length > 0) onPending?.(true);
+    if (made.length > 0) {
+      making.current += 1;
+      onPending?.(true);
+    }
     try {
       for (const name of made) {
         try {
@@ -76,7 +81,10 @@ export default function TagsField({ value, existing, onChange, onPending }: { va
       }
       if (created.length > 0) onChange(uniqueTags([...latest.current, ...created]));
     } finally {
-      if (made.length > 0) onPending?.(false);
+      if (made.length > 0) {
+        making.current -= 1;
+        if (making.current === 0) onPending?.(false);
+      }
     }
   };
 

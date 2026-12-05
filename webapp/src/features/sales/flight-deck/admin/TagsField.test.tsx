@@ -23,7 +23,7 @@ import { HttpError } from "@api/http";
 vi.setConfig({ testTimeout: 20_000 });
 
 // Mocked: the Asgardeo package does not resolve under vitest's ESM loader.
-const mocks = vi.hoisted(() => ({ create: vi.fn(), remove: vi.fn(), changed: vi.fn() }));
+const mocks = vi.hoisted(() => ({ create: vi.fn(), remove: vi.fn(), changed: vi.fn(), pending: vi.fn() }));
 vi.mock("./useStructureAdmin", () => ({
   useCreateTag: () => ({ mutateAsync: mocks.create, isPending: false }),
   useDeleteTag: () => ({ mutateAsync: mocks.remove, isPending: false }),
@@ -35,13 +35,13 @@ const EXISTING = ["APIM", "Banking", "Case Studies"];
 
 function Harness({ start = [] as string[] }: { start?: string[] }) {
   const [tags, setTags] = useState(start);
-  return <TagsField value={tags} existing={EXISTING} onChange={(next) => { mocks.changed(next); setTags(next); }} />;
+  return <TagsField value={tags} existing={EXISTING} onChange={(next) => { mocks.changed(next); setTags(next); }} onPending={mocks.pending} />;
 }
 const field = () => screen.getByRole("combobox", { name: "Tags" });
 const chosenNames = () => Array.from(document.querySelectorAll(".MuiChip-label")).map((c) => c.textContent);
 
 beforeEach(() => {
-  [mocks.create, mocks.remove, mocks.changed].forEach((m) => m.mockReset());
+  [mocks.create, mocks.remove, mocks.changed, mocks.pending].forEach((m) => m.mockReset());
   mocks.create.mockResolvedValue(undefined);
   mocks.remove.mockResolvedValue(undefined);
 });
@@ -71,6 +71,24 @@ describe("a new tag that takes a moment to make", () => {
     expect(chosenNames()).toEqual(["Banking"]);
     finish();
     await waitFor(() => expect(chosenNames()).toEqual(["Banking", "Webinars"]));
+  });
+
+  it("says it is still busy until the last of two overlapping new tags is made", async () => {
+    const user = userEvent.setup();
+    const finish: (() => void)[] = [];
+    mocks.create.mockImplementation(() => new Promise<void>((resolve) => { finish.push(resolve); }));
+    render(<Harness />);
+    await user.type(field(), "Webinars{Enter}");
+    await user.type(field(), "Events{Enter}");
+    expect(mocks.create).toHaveBeenCalledTimes(2);
+    expect(mocks.pending.mock.calls.map((c) => c[0])).toEqual([true, true]);
+    finish[0]();
+    await waitFor(() => expect(chosenNames()).toContain("Webinars"));
+    expect(mocks.pending).not.toHaveBeenCalledWith(false);
+    finish[1]();
+    await waitFor(() => expect(mocks.pending).toHaveBeenLastCalledWith(false));
+    expect(mocks.pending.mock.calls.filter((c) => c[0] === false)).toHaveLength(1);
+    expect(chosenNames()).toEqual(expect.arrayContaining(["Webinars", "Events"]));
   });
 
   it("joins what is left when a tag is taken away meanwhile", async () => {
