@@ -22,12 +22,16 @@ import { FONT_SIZE_MAX, FONT_SIZE_MIN } from "./pageStyle";
 // Its own DOMPurify instance, so these hooks never touch another feature's sanitizing.
 const purify = typeof window === "undefined" ? null : DOMPurify(window);
 
-/** A size in px, pt, em or rem that works out to the same range a page's title and description may use; anything else is dropped. */
-function fontSizeAllowed(value: string): boolean {
-  const m = /^(\d+(?:\.\d+)?)(px|pt|em|rem)$/i.exec(value);
-  if (!m) return false;
-  const px = Number(m[1]) * ({ px: 1, pt: 4 / 3, em: 16, rem: 16 } as Record<string, number>)[m[2].toLowerCase()];
-  return px >= FONT_SIZE_MIN && px <= FONT_SIZE_MAX;
+/**
+ * A text size as plain pixels, from px, pt or rem, when it is in the range a page's title and description may use; else null.
+ * Never em or %: those follow the parent's size, so one inside another could grow past the limit. rem follows only the page's
+ * own base size, and is written out as pixels here so it can't change with it.
+ */
+function fontSizePx(value: string): string | null {
+  const m = /^(\d+(?:\.\d+)?)(px|pt|rem)$/i.exec(value);
+  if (!m) return null;
+  const px = Number(m[1]) * ({ px: 1, pt: 4 / 3, rem: 16 } as Record<string, number>)[m[2].toLowerCase()];
+  return px >= FONT_SIZE_MIN && px <= FONT_SIZE_MAX ? `${Math.round(px * 100) / 100}px` : null;
 }
 
 const ALLOWED_STYLE_PROPS = new Set(["color", "background-color", "font-weight", "font-style", "text-decoration", "font-size"]);
@@ -41,9 +45,10 @@ purify?.addHook("uponSanitizeAttribute", (_node, data) => {
       const prop = part.slice(0, i).trim().toLowerCase();
       const value = part.slice(i + 1).trim();
       if (!ALLOWED_STYLE_PROPS.has(prop) || value === "") continue;
-      if (prop === "font-size" && !fontSizeAllowed(value)) continue;
+      const size = prop === "font-size" ? fontSizePx(value) : null;
+      if (prop === "font-size" && size === null) continue;
       if (/(javascript:|expression\(|url\(|@import|[<>\\])/i.test(value)) continue;
-      kept.push(`${prop}: ${value}`);
+      kept.push(`${prop}: ${size ?? value}`);
     }
     if (kept.length === 0) data.keepAttr = false;
     else data.attrValue = kept.join("; ");
