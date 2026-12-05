@@ -57,6 +57,9 @@ const CONFIG = {
   ALLOWED_TAGS: ["p", "br", "strong", "b", "em", "i", "u", "sub", "sup", "ul", "ol", "li", "blockquote", "code", "pre", "span", "a"],
   ALLOWED_ATTR: ["href", "target", "rel", "style", "class"],
   ALLOWED_URI_REGEXP: /^(?:https?|mailto|tel):/i,
+  // The allow-list is the whole list: no data-* or aria-* attributes ride along on an allowed tag.
+  ALLOW_DATA_ATTR: false,
+  ALLOW_ARIA_ATTR: false,
 };
 
 /** The editor (Quill 2) writes bullets as <ol> with data-list on each item; this writes <ul> and <ol> the usual way. */

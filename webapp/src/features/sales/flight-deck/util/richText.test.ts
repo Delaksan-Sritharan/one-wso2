@@ -52,6 +52,12 @@ describe("sanitizeNoteHtml: what is not", () => {
     expect(sanitizeNoteHtml('<img src=x onerror="alert(1)"><p>ok</p>')).toBe("<p>ok</p>");
     expect(sanitizeNoteHtml("<style>p{display:none}</style><p>ok</p>")).toBe("<p>ok</p>");
   });
+  it("drops data-* and aria-* attributes, even on an allowed tag, and a stray list marker", () => {
+    const out = sanitizeNoteHtml('<p data-x="1" aria-label="hi">a</p><li data-list="bullet" data-id="2">loose item</li><span data-y="z">b</span>');
+    expect(out).not.toMatch(/data-|aria-/);
+    expect(out).toContain("a");
+    expect(out).toContain("b");
+  });
   it("drops a link that isn't a safe one, keeping its words", () => {
     for (const href of ["javascript:alert(1)", "data:text/html,<script>alert(1)</script>", "vbscript:x", " JaVaScRiPt:alert(1)", "ftp://example.com/x"]) {
       const out = sanitizeNoteHtml(`<a href="${href}">words</a>`);
