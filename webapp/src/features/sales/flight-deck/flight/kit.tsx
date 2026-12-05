@@ -94,7 +94,7 @@ export function FlightHero({
           <Display large={tall}>{title}</Display>
           {children && <Box sx={{ mt: 3 }}>{children}</Box>}
           {/* On phones the readouts sit under the words instead of over the scene. */}
-          {hud && hud.length > 0 && <Box sx={{ mt: 2.5, display: { xs: "block", md: "none" } }}><HudReadouts readouts={hud} track={track} compact /></Box>}
+          {((hud?.length ?? 0) > 0 || track) && <Box sx={{ mt: 2.5, display: { xs: "block", md: "none" } }}><HudReadouts readouts={hud ?? []} track={track} compact /></Box>}
         </Box>
       </Box>
     </Card>

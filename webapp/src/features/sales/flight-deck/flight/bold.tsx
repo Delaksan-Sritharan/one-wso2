@@ -242,9 +242,9 @@ export function HudOverlay({ heading = 340, readouts, track, tint = HUD, lines =
           {[0, 1, 2, 3, 4, 5, 6].map((k) => <path key={k} d={`M140 ${105 + k * 15} h${k % 2 ? 6 : 12} M462 ${105 + k * 15} h-${k % 2 ? 6 : 12}`} opacity="0.7" />)}
         </svg>
       </Box>}
-      {readouts && readouts.length > 0 && (
+      {((readouts?.length ?? 0) > 0 || track) && (
         <Box sx={{ position: "absolute", right: { md: 24 }, bottom: { md: 22 }, zIndex: 1, maxWidth: "60%" }}>
-          <HudReadouts readouts={readouts} track={track} />
+          <HudReadouts readouts={readouts ?? []} track={track} />
         </Box>
       )}
     </>
