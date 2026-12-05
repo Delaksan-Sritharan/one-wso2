@@ -54,6 +54,14 @@ describe("isBlockedLink", () => {
     expect(isBlockedLink("https://wiki.example.com/hrx", ["https://wiki.example.com/hr"])).toBe(false);
     expect(isBlockedLink("https://wiki.example.com/anything", ["https://wiki.example.com/"])).toBe(true);
   });
+  it("reads an entry the same way with or without https://, so a path with a space or a capital still matches", () => {
+    expect(isBlockedLink("https://wiki.example.com/hr%20policies", ["wiki.example.com/hr policies"])).toBe(true);
+    expect(isBlockedLink("https://wiki.example.com/hr%20policies", ["https://wiki.example.com/hr policies"])).toBe(true);
+    expect(isBlockedLink("https://wiki.example.com/hr%20policies/2026", ["wiki.example.com/hr policies"])).toBe(true);
+    expect(isBlockedLink("https://wiki.example.com/hr%20other", ["wiki.example.com/hr policies"])).toBe(false);
+    expect(isBlockedLink("https://wiki.example.com/hr", ["wiki.example.com:8443/hr"])).toBe(true);
+    expect(isBlockedLink("https://wiki.example.com/hr", ["not a site/hr"])).toBe(false);
+  });
   it("doesn't take an entry for the start of an address: a longer site name is another site", () => {
     expect(isBlockedLink("https://wiki.example.com.evil.io/page", ["https://wiki.example.com"])).toBe(false);
     expect(isBlockedLink("https://wiki.example.com.evil.io/page", ["wiki.example.com"])).toBe(false);

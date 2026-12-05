@@ -39,15 +39,13 @@ const withoutTrailingSlash = (path: string): string => (path.length > 1 && path.
 function parseEntry(entry: string): { host: string; path: string | null } | null {
   const text = entry.trim();
   if (text === "") return null;
+  // Written with or without https://, it is read as an address either way, so its site and path are cleaned up like any link's.
   try {
-    const url = new URL(text);
-    if (url.hostname !== "") return { host: url.hostname.toLowerCase(), path: url.pathname };
+    const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`);
+    return url.hostname === "" ? null : { host: url.hostname.toLowerCase(), path: url.pathname };
   } catch {
-    // Written without https://, like wiki.example.com/hr.
+    return null;
   }
-  const slash = text.indexOf("/");
-  const host = (slash > 0 ? text.slice(0, slash) : text).toLowerCase();
-  return host === "" ? null : { host, path: slash > 0 ? text.slice(slash) : null };
 }
 
 /**
