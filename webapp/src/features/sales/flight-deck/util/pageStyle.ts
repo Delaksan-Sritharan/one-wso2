@@ -63,9 +63,21 @@ export function pickStyle(info: CustomStylingInfo | null | undefined): CustomSty
 
 export const sameStyle = (a: CustomStylingInfo | null | undefined, b: CustomStylingInfo | null | undefined): boolean => JSON.stringify(pickStyle(a)) === JSON.stringify(pickStyle(b));
 
+const STYLE_KEYS: readonly string[] = ["fontWeight", "fontStyle", "color", "background", "fontSize", "fontFamily", "underline"];
+
+/** What a stored style holds besides what the picker sets (rich text and the like), so a style change doesn't drop it. */
+const beyondPicker = (info: CustomStylingInfo | null | undefined): CustomStylingInfo =>
+  info && typeof info === "object" ? (Object.fromEntries(Object.entries(info).filter(([key]) => !STYLE_KEYS.includes(key))) as CustomStylingInfo) : {};
+
+/** The style as the picker left it, plus whatever else was stored with it; nothing at all when both are empty. */
+function rebuilt(stored: CustomStylingInfo | null | undefined, edited: CustomStylingInfo): CustomStylingInfo | undefined {
+  const next = { ...beyondPicker(stored), ...(hasStyle(edited) ? pickStyle(edited) : {}) };
+  return Object.keys(next).length > 0 ? next : undefined;
+}
+
 export function themeWithStyles(theme: CustomTheme | null | undefined, title: CustomStylingInfo, description: CustomStylingInfo): CustomTheme {
-  const { title: _t, description: _d, ...rest } = theme ?? {};
-  void _t;
-  void _d;
-  return { ...rest, ...(hasStyle(title) ? { title: pickStyle(title) } : {}), ...(hasStyle(description) ? { description: pickStyle(description) } : {}) };
+  const { title: storedTitle, description: storedDescription, ...rest } = theme ?? {};
+  const nextTitle = rebuilt(storedTitle, title);
+  const nextDescription = rebuilt(storedDescription, description);
+  return { ...rest, ...(nextTitle ? { title: nextTitle } : {}), ...(nextDescription ? { description: nextDescription } : {}) };
 }

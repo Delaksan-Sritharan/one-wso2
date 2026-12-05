@@ -71,6 +71,11 @@ describe("styling a section's title and description", () => {
     expect(updateSectionPayload(original, original)).toBeNull();
     expect(updateSectionPayload(original, { ...original, descriptionStyle: { fontSize: 20 } })).toEqual({ customSectionTheme: { title: { color: "#ff0000" }, description: { fontSize: 20 }, cropSizing: { width: 10, height: 5, x: 1, y: 2 } } });
   });
+  it("keeps a title's stored rich text when only the description style changes", () => {
+    const original = formFromSection({ sectionId: 1, title: "Decks", sectionType: "section", sectionOrder: 1, customSectionTheme: { title: { color: "#ff0000", richText: true, htmlContent: "<p>Decks</p>" } } });
+    expect(updateSectionPayload(original, { ...original, descriptionStyle: { fontSize: 20 } })).toEqual({ customSectionTheme: { title: { richText: true, htmlContent: "<p>Decks</p>", color: "#ff0000" }, description: { fontSize: 20 } } });
+    expect(updateSectionPayload(original, { ...original, titleStyle: {} })).toEqual({ customSectionTheme: { title: { richText: true, htmlContent: "<p>Decks</p>" } } });
+  });
   it("takes a style out when it is cleared", () => {
     const original = formFromSection({ sectionId: 1, title: "Decks", sectionType: "section", sectionOrder: 1, customSectionTheme: { title: { color: "#ff0000" } } });
     expect(updateSectionPayload(original, { ...original, titleStyle: {} })).toEqual({ customSectionTheme: {} });

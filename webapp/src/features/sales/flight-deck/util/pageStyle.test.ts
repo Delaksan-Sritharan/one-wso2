@@ -15,7 +15,7 @@
 // under the License.
 
 import { describe, expect, it } from "vitest";
-import { cssOf, hasStyle, pickStyle, sameStyle, STYLE_FONTS, STYLE_SIZES } from "./pageStyle";
+import { cssOf, hasStyle, pickStyle, sameStyle, STYLE_FONTS, STYLE_SIZES, themeWithStyles } from "./pageStyle";
 
 describe("cssOf", () => {
   it("turns what the picker stores into CSS", () => {
@@ -64,5 +64,26 @@ describe("the rest", () => {
   it("offers Pitstop's sizes and fonts", () => {
     expect(STYLE_SIZES).toEqual([10, 15, 20, 30, 40, 50, 60, 70, 80, 90, 100]);
     expect(STYLE_FONTS).toEqual(["Arial", "Times New Roman", "Courier New", "Ruda"]);
+  });
+});
+
+describe("themeWithStyles", () => {
+  const stored = { title: { color: "#112233", richText: true, htmlContent: "<p>Hello</p>" }, description: { fontSize: 20 }, cropSizing: { x: 1 } } as never;
+
+  it("sets the styles from the picker and keeps what the picker doesn't edit, in both title and description", () => {
+    const theme = themeWithStyles(stored, { color: "#112233", fontWeight: "bold" }, { fontSize: 20, underline: true });
+    expect(theme.title).toEqual({ richText: true, htmlContent: "<p>Hello</p>", color: "#112233", fontWeight: "bold" });
+    expect(theme.description).toEqual({ fontSize: 20, underline: true });
+    expect((theme as { cropSizing?: unknown }).cropSizing).toEqual({ x: 1 });
+  });
+
+  it("takes a style away when it is cleared, but keeps the rich text next to it", () => {
+    const theme = themeWithStyles(stored, {}, { fontSize: 20 });
+    expect(theme.title).toEqual({ richText: true, htmlContent: "<p>Hello</p>" });
+  });
+
+  it("leaves out a title or description with nothing in it, and copes with no theme", () => {
+    expect(themeWithStyles(null, {}, {})).toEqual({});
+    expect(themeWithStyles({ title: { color: "#112233" } } as never, {}, {})).toEqual({});
   });
 });
