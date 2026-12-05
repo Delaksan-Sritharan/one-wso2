@@ -148,4 +148,10 @@ describe("riseIn", () => {
     expect(riseIn(40).animationDelay).toBe("600ms");
     expect(riseIn()["@media (prefers-reduced-motion: reduce)"]).toEqual({ animation: "none" });
   });
+
+  it("waits out its delay hidden, and lets go of the element afterwards so a hover style can apply", () => {
+    const { animation } = riseIn(2);
+    expect(animation).toMatch(/\bbackwards$/);
+    expect(animation).not.toMatch(/\b(both|forwards)\b/);
+  });
 });

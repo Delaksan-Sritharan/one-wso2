@@ -26,7 +26,8 @@ const rise = keyframes`
 
 export function riseIn(index = 0) {
   return {
-    animation: `${rise} 420ms cubic-bezier(.2,.7,.2,1) both`,
+    // Backwards, not both: the last frame must not be held, or it would override a hover lift on the same element.
+    animation: `${rise} 420ms cubic-bezier(.2,.7,.2,1) backwards`,
     animationDelay: `${Math.min(index, 10) * 60}ms`,
     [REDUCED]: { animation: "none" },
   } as const;
