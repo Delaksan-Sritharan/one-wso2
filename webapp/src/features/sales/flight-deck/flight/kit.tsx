@@ -224,7 +224,7 @@ export function PillTabs<T extends string>({ value, onChange, options, label }: 
     <ToggleButtonGroup
       exclusive
       value={value}
-      onChange={(_, v) => v && onChange(v)}
+      onChange={(_, v: T | null) => v !== null && onChange(v)}
       aria-label={label}
       sx={{ gap: 1, flexWrap: "wrap", "& .MuiToggleButtonGroup-grouped": { border: 1, borderColor: "divider", borderRadius: "999px !important", ml: "0 !important" } }}
     >
