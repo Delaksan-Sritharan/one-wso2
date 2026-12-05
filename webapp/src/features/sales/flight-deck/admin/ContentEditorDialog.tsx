@@ -49,7 +49,20 @@ import { useCreateContent, useTranscriptLink, useUpdateContent } from "./useAdmi
 const transcriptHelp = (type: string) =>
   type === "external" ? "A Google Doc with the video's transcript. Used only so Smart Search can find the video; never shown to anyone." : "A Google Doc describing this material. Used only so Smart Search can find it; never shown to anyone.";
 
-export default function ContentEditorDialog({ row, open, onClose, onDone, fixedSection }: { row: AdminContentRow | null; open: boolean; onClose: () => void; onDone: (message: string) => void; /** For a new content that goes to one fixed place (Essentials): no page or section is asked for. */ fixedSection?: { id: number; label: string } }) {
+type ContentEditorProps = { row: AdminContentRow | null; open: boolean; onClose: () => void; onDone: (message: string) => void; /** For a new content that goes to one fixed place (Essentials): no page or section is asked for. */ fixedSection?: { id: number; label: string } };
+
+/** Every opening, and every other content, starts from a fresh form: nothing typed for one is ever sent for another. */
+export default function ContentEditorDialog(props: ContentEditorProps) {
+  const [session, setSession] = useState(0);
+  const [wasOpen, setWasOpen] = useState(props.open);
+  if (props.open !== wasOpen) {
+    setWasOpen(props.open);
+    if (props.open) setSession((n) => n + 1);
+  }
+  return <ContentEditorSession key={`${props.row?.contentId ?? "new"}-${session}`} {...props} />;
+}
+
+function ContentEditorSession({ row, open, onClose, onDone, fixedSection }: ContentEditorProps) {
   const mode = row ? "edit" : "add";
   const isTile = row?.contentType === "route_content";
   const [form, setForm] = useState<ContentForm>(() => (row ? formFromRow(row) : fixedSection ? { ...BLANK_FORM, where: String(fixedSection.id) } : BLANK_FORM));
