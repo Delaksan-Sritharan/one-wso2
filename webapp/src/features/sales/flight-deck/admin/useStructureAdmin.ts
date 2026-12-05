@@ -19,12 +19,16 @@ import { flightDeckServiceUrls } from "@config/apiConfig";
 import type { ButtonChanges } from "./buttonAdmin";
 import { useChange } from "./useAdminContent";
 
-/** Deletes, then adds, then changes, one after another; stops at the first failure (what came before stays saved). */
+/**
+ * Adds, then changes, then deletes, one after another; stops at the first failure (what came before stays saved).
+ * Deletes go last because they can't be undone and adds and changes are the ones the backend may refuse: a failure then
+ * costs at most a button that is still there, never one that was lost. The backend has no limit or unique order to trip over.
+ */
 export function useSaveButtons() {
   return useChange<ButtonChanges>(async (changes, token) => {
-    for (const id of changes.remove) await authedDelete(flightDeckServiceUrls.customButton(id), token);
     for (const payload of changes.create) await authedPost(flightDeckServiceUrls.customButtons(), token, payload);
     for (const { id, payload } of changes.update) await authedPatch(flightDeckServiceUrls.updateCustomButton(id), token, payload);
+    for (const id of changes.remove) await authedDelete(flightDeckServiceUrls.customButton(id), token);
   });
 }
 

@@ -89,13 +89,13 @@ describe("after a change", () => {
 describe("saving a content's buttons", () => {
   const changes = { remove: [4], create: [{ label: "New" }], update: [{ id: 2, payload: { label: "Renamed" } }] };
 
-  it("deletes, then adds, then changes, one after another, each to its own address", async () => {
+  it("adds, then changes, then deletes, one after another, each to its own address", async () => {
     const order: string[] = [];
     http.del.mockImplementation(async () => void order.push("delete"));
     http.post.mockImplementation(async () => void order.push("add"));
     http.patch.mockImplementation(async () => void order.push("change"));
     await call(useSaveButtons, changes);
-    expect(order).toEqual(["delete", "add", "change"]);
+    expect(order).toEqual(["add", "change", "delete"]);
     expect(http.del).toHaveBeenLastCalledWith(expect.stringMatching(/\/custom-buttons\/4$/), "token");
     expect(http.post).toHaveBeenLastCalledWith(expect.stringMatching(/\/custom-buttons$/), "token", { label: "New" });
     // The number in the change address is the button's own id, though the path says "contents".
@@ -106,11 +106,23 @@ describe("saving a content's buttons", () => {
     http.del.mockReset();
     http.post.mockReset();
     http.patch.mockReset();
-    http.del.mockRejectedValueOnce(new Error("nope"));
+    http.post.mockRejectedValueOnce(new Error("nope"));
     const { result } = renderHook(useSaveButtons, { wrapper: wrapperFor(appLikeClient()) });
     await expect(act(async () => result.current.mutateAsync(changes))).rejects.toThrow("nope");
-    expect(http.post).not.toHaveBeenCalled();
     expect(http.patch).not.toHaveBeenCalled();
+    expect(http.del).not.toHaveBeenCalled();
+  });
+
+  it("deletes nothing when an add or a change is refused, so no button is lost", async () => {
+    http.del.mockReset();
+    http.post.mockReset();
+    http.patch.mockReset();
+    http.post.mockResolvedValue(undefined);
+    http.patch.mockRejectedValueOnce(new Error("refused"));
+    const { result } = renderHook(useSaveButtons, { wrapper: wrapperFor(appLikeClient()) });
+    await expect(act(async () => result.current.mutateAsync(changes))).rejects.toThrow("refused");
+    expect(http.post).toHaveBeenCalledTimes(1);
+    expect(http.del).not.toHaveBeenCalled();
   });
 
   it("reads the buttons of screens that aren't open again afterwards", async () => {
