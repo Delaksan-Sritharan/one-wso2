@@ -60,12 +60,16 @@ export function useDeleteSection() {
   return useChange<{ sectionId: number }>(({ sectionId }, token) => authedDelete(flightDeckServiceUrls.section(sectionId), token));
 }
 
+const TAG_LISTS = ["tags"] as const;
+
 export function useCreateTag() {
-  return useChange<{ tagName: string }>(({ tagName }, token) => authedPost(flightDeckServiceUrls.tags(), token, { tagName }));
+  // Only the tag list changes: no content has the new tag yet.
+  return useChange<{ tagName: string }>(({ tagName }, token) => authedPost(flightDeckServiceUrls.tags(), token, { tagName }), TAG_LISTS);
 }
 
 export function useDeleteTag() {
-  return useChange<{ tagName: string }>(({ tagName }, token) => authedDelete(flightDeckServiceUrls.tag(tagName), token));
+  // Only the tag list changes: contents that already have the tag keep it.
+  return useChange<{ tagName: string }>(({ tagName }, token) => authedDelete(flightDeckServiceUrls.tag(tagName), token), TAG_LISTS);
 }
 
 export function useCreateTestimonial() {

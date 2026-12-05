@@ -91,14 +91,17 @@ export function useAdminContentPicker(search: string, enabled: boolean) {
   });
 }
 
+const EVERY_LIST = ["admin-contents", "feed", "board", "section", "recent", "must-reads", "stats", "library-search", "page-sections", "page", "routes", "home-layout", "testimonials", "buttons", "tags"] as const;
+
 /** "all" also refetches lists of screens that aren't open: the app never re-reads a list when its screen opens again. */
-function refreshEverything(queryClient: QueryClient, userSub: string | undefined) {
-  for (const part of ["admin-contents", "feed", "board", "section", "recent", "must-reads", "stats", "library-search", "page-sections", "page", "routes", "home-layout", "testimonials", "buttons", "tags"]) {
+function refresh(queryClient: QueryClient, userSub: string | undefined, lists: readonly string[]) {
+  for (const part of lists) {
     void queryClient.invalidateQueries({ queryKey: [ROOT, userSub, part], refetchType: "all" });
   }
 }
 
-export function useChange<TVars>(run: (vars: TVars, token: string) => Promise<unknown>) {
+/** `lists` are the families the change can affect: all of them unless a change touches only a few (a new tag changes only the tag list). */
+export function useChange<TVars>(run: (vars: TVars, token: string) => Promise<unknown>, lists: readonly string[] = EVERY_LIST) {
   const getAccessToken = useAccessToken();
   const { userSub, ready } = useFlightDeckBasis();
   const queryClient = useQueryClient();
@@ -109,7 +112,7 @@ export function useChange<TVars>(run: (vars: TVars, token: string) => Promise<un
       if (!ready) throw new Error("Flight Deck isn't connected.");
       await run(vars, await getAccessToken());
     },
-    onSettled: () => refreshEverything(queryClient, userSub),
+    onSettled: () => refresh(queryClient, userSub, lists),
   });
 }
 
