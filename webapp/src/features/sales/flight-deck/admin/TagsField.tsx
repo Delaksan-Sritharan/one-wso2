@@ -24,7 +24,7 @@ import { useCreateTag, useDeleteTag } from "./useStructureAdmin";
 
 type Option = { kind: "tag"; name: string } | { kind: "add"; name: string };
 
-export default function TagsField({ value, existing, onChange }: { value: string[]; existing: readonly string[]; onChange: (tags: string[]) => void }) {
+export default function TagsField({ value, existing, onChange, onPending }: { value: string[]; existing: readonly string[]; onChange: (tags: string[]) => void; /** Told when a new tag is being made, so what holds this field can wait for it before saving. */ onPending?: (pending: boolean) => void }) {
   const create = useCreateTag();
   const remove = useDeleteTag();
   const [text, setText] = useState("");
@@ -59,15 +59,20 @@ export default function TagsField({ value, existing, onChange }: { value: string
     }
     onChange(uniqueTags(keep));
     const created: string[] = [];
-    for (const name of made) {
-      try {
-        await create.mutateAsync({ tagName: name });
-        created.push(name);
-      } catch (error) {
-        setProblem(serverReason(error, `Couldn't add the tag “${name}”. Try again.`));
+    if (made.length > 0) onPending?.(true);
+    try {
+      for (const name of made) {
+        try {
+          await create.mutateAsync({ tagName: name });
+          created.push(name);
+        } catch (error) {
+          setProblem(serverReason(error, `Couldn't add the tag “${name}”. Try again.`));
+        }
       }
+      if (created.length > 0) onChange(uniqueTags([...keep, ...created]));
+    } finally {
+      if (made.length > 0) onPending?.(false);
     }
-    if (created.length > 0) onChange(uniqueTags([...keep, ...created]));
   };
 
   const confirmDelete = async () => {

@@ -16,11 +16,13 @@
 
 
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { AdminContentRow } from "../api/flightDeckTypes";
 
 vi.setConfig({ testTimeout: 30_000 });
+
+const mocks = vi.hoisted(() => ({ makeTag: vi.fn() }));
 
 vi.mock("../api/useFlightDeckPages", () => ({ useRoutes: () => ({ data: [], isPending: false, isError: false }), usePageSections: () => ({ data: undefined, isPending: false, isError: false }) }));
 vi.mock("../api/useLibrary", () => ({ useTags: () => ({ data: [], isPending: false }), useTrackSearch: () => vi.fn() }));
@@ -28,7 +30,7 @@ vi.mock("./useAdminContent", () => ({
   useCreateContent: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useUpdateContent: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useTranscriptLink: () => ({ data: null, isPending: false, isError: false }),
-  useChange: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useChange: () => ({ mutateAsync: mocks.makeTag, isPending: false }),
 }));
 
 import ContentEditorDialog from "./ContentEditorDialog";
@@ -86,3 +88,24 @@ describe("the content editor's form", () => {
     expect(titleBox().value).toBe("First edited");
   });
 });
+
+describe("making a new tag while editing", () => {
+  it("holds the Save button until the tag is made and in the selection", async () => {
+    const user = userEvent.setup();
+    let finish: () => void = () => undefined;
+    mocks.makeTag.mockReset();
+    mocks.makeTag.mockReturnValue(new Promise<void>((resolve) => { finish = resolve; }));
+    render(<ContentEditorDialog row={null} open onClose={noop} onDone={noop} fixedSection={{ id: -4, label: "Essentials" }} />);
+    await user.type(screen.getByLabelText(/^Title/), "Pricing guide");
+    await user.type(screen.getAllByLabelText(/^Link/)[0], "https://example.com/pricing");
+    await user.type(screen.getByLabelText("Tags"), "Brand new{Enter}");
+
+    const waiting = await screen.findByRole("button", { name: "Adding the tag…" });
+    expect(waiting).toBeDisabled();
+    finish();
+    const save = await screen.findByRole("button", { name: "Add content" });
+    expect(save).toBeEnabled();
+    await waitFor(() => expect(screen.getByText("Brand new")).toBeInTheDocument());
+  });
+});
+

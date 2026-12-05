@@ -71,6 +71,8 @@ function ContentEditorSession({ row, open, onClose, onDone, fixedSection }: Cont
   const [typedTranscript, setTypedTranscript] = useState<string | null>(null);
   const [showErrors, setShowErrors] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  // A new tag is made as soon as it is chosen; saving waits until it is in the selection.
+  const [tagPending, setTagPending] = useState(false);
 
   const routes = useRoutes();
   const pages = flattenRoutes(routes.data);
@@ -91,12 +93,13 @@ function ContentEditorSession({ row, open, onClose, onDone, fixedSection }: Cont
   const tile = mode === "add" && !placed && form.where === TILE;
   const change = row ? updatePayload(row, fetchedTranscript, effective) : null;
   const waiting = mode === "edit" && transcriptApplies && (transcript.isPending || transcript.isError);
-  const busy = create.isPending || update.isPending;
+  const busy = create.isPending || update.isPending || tagPending;
   const canSave = !busy && !waiting && (mode === "add" || change !== null);
 
   const set = (patch: Partial<ContentForm>) => setForm((f) => ({ ...f, ...patch }));
 
   const save = async () => {
+    if (tagPending) return;
     setShowErrors(true);
     setProblem(null);
     if (Object.keys(validateForm(effective, mode, isTile || tile, placed, unchanged)).length > 0) return;
@@ -190,7 +193,7 @@ function ContentEditorSession({ row, open, onClose, onDone, fixedSection }: Cont
               )}
               <PicturePicker value={form.thumbnail} error={errors.thumbnail} onChange={(thumbnail) => set({ thumbnail })} />
               <RichNoteField label="Note (optional)" value={form.noteHtml} onChange={(noteHtml) => set({ noteHtml })} helperText="Shown with the content when it is opened. Select words to format them." />
-              <TagsField value={form.tags} existing={(tags.data ?? []).map((t) => t.tagName)} onChange={(next) => set({ tags: next })} />
+              <TagsField value={form.tags} existing={(tags.data ?? []).map((t) => t.tagName)} onChange={(next) => set({ tags: next })} onPending={setTagPending} />
               <FormControlLabel
                 control={<Checkbox checked={form.reused} onChange={(e) => set({ reused: e.target.checked })} />}
                 label={<Box component="span">Reused content<Typography variant="caption" color="text.secondary" component="span" sx={{ display: "block" }}>Tick this for a second copy of a content that is already somewhere else, so What&apos;s new and Trending count it once. It is not listed in the Content tab.</Typography></Box>}
@@ -210,7 +213,7 @@ function ContentEditorSession({ row, open, onClose, onDone, fixedSection }: Cont
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose} disabled={busy}>Cancel</Button>
-        <Button variant="contained" onClick={() => void save()} disabled={!canSave}>{busy ? "Saving…" : mode === "add" ? "Add content" : "Save changes"}</Button>
+        <Button variant="contained" onClick={() => void save()} disabled={!canSave}>{tagPending ? "Adding the tag…" : busy ? "Saving…" : mode === "add" ? "Add content" : "Save changes"}</Button>
       </DialogActions>
     </Dialog>
   );
