@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { Box, Button, Slider, Stack, Typography } from "@wso2/oxygen-ui";
 import type { CropSizing } from "../api/flightDeckTypes";
 import { clampView, cropOf, scaleOf, validFrame, viewOf, ZOOM_MAX, ZOOM_MIN, type Frame, type View } from "../util/cropImage";
@@ -74,6 +74,14 @@ export default function ImageCropper({ src, value, onChange }: { src: string; va
     if (d) apply({ zoom: view.zoom, dx: d.dx + e.clientX - d.x, dy: d.dy + e.clientY - d.y });
   };
   const onUp = () => { drag.current = null; };
+  // The arrow keys move the picture, ten pixels at a time (forty with Shift), through the same clamped path as dragging.
+  const onKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    const step = e.shiftKey ? 40 : 10;
+    const move = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
+    if (!move) return;
+    e.preventDefault();
+    apply({ zoom: view.zoom, dx: view.dx + move[0], dy: view.dy + move[1] });
+  };
 
   const s = frame ? scaleOf(frame, view.zoom) : 0;
   const top = (VIEW_HEIGHT - BOX_HEIGHT) / 2;
@@ -82,8 +90,10 @@ export default function ImageCropper({ src, value, onChange }: { src: string; va
       <Typography variant="body2" sx={{ fontWeight: 700, mb: 1 }}>Image preview &amp; crop</Typography>
       <Box
         ref={box}
-        role="img"
-        aria-label="The banner picture: drag to move it"
+        role="group"
+        tabIndex={0}
+        aria-label="The banner picture: drag to move it, or use the arrow keys"
+        onKeyDown={onKey}
         onPointerDown={onDown}
         onPointerMove={onMove}
         onPointerUp={onUp}
