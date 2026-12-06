@@ -92,6 +92,8 @@ function EngagementAllocations(): JSX.Element {
       type: "multi",
       options: [...new Set((types.data ?? []).flatMap((t) => t.allocationTypes.map((a) => a.name)))].sort().map(pair),
     },
+    { key: "account", label: "Account", type: "account" },
+    { key: "consultant", label: "Consultant", type: "person" },
     { key: "travelRequired", label: "Travel Required", type: "select", options: [["true", "Yes"], ["false", "No"]] },
     ...(budgetFilter ? [{ key: "budget", label: "Budget", type: "multi" as const, options: BUDGET_FILTER }] : []),
     { key: "startFrom", label: "Start Date From", type: "date" },

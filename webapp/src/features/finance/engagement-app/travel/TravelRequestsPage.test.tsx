@@ -112,3 +112,10 @@ describe("Travels sorting", () => {
     expect(last()).toMatchObject({ sort: "destination", search: "colombo" });
   });
 });
+
+describe("Travels traveller filter", () => {
+  it("sends the Traveller's Email from the address as one `traveller` parameter", () => {
+    draw("?traveller=a%40wso2.com");
+    expect(last()).toMatchObject({ traveller: "a@wso2.com" });
+  });
+});

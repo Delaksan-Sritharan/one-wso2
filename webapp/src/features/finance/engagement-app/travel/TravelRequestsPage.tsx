@@ -65,6 +65,7 @@ export default function TravelRequestsPage({ segment }: { segment: TravelSegment
     { key: "country", label: "Country", type: "multi", options: (ref.data?.countries ?? []).map(pair) },
     ...(agent ? [] : [{ key: "agency", label: "Travel Agent", type: "multi" as const, options: (ref.data?.travelAgents ?? []).map(pair) }]),
     { key: "status", label: "Travel Status", type: "multi", options: TRAVEL_STATUSES.map(pair) },
+    { key: "traveller", label: "Traveller's Email", type: "person" },
     { key: "startFrom", label: "Start Date From", type: "date" },
     { key: "endTo", label: "End Date To", type: "date" },
   ];
@@ -101,7 +102,7 @@ export default function TravelRequestsPage({ segment }: { segment: TravelSegment
         <RoutedTabs
           basePath={engagementPaths.travelRequests()}
           ariaLabel="Travel request status"
-          keepSearchParams={["q", "sort", "country", "agency", "status", "startFrom", "endTo"]}
+          keepSearchParams={["q", "sort", "country", "agency", "status", "traveller", "startFrom", "endTo"]}
           tabs={segments.map((s) => ({
             segment: s,
             label: LABEL[s],
