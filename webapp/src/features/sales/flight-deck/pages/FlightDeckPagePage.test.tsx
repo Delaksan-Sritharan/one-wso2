@@ -13,6 +13,7 @@
 // KIND, either express or implied.  See the License for the
 // specific language governing permissions and limitations
 
+import { usePageTimeTracker } from "../api/usePageTimeTracker";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -147,6 +148,29 @@ describe("a page before the page tree is known", () => {
     renderPage();
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Quarterly pricing");
     expect(screen.getByText(/currently hidden, so only admins can open it/)).toBeInTheDocument();
+  });
+});
+
+describe("the time counted for a page", () => {
+  const lastAddress = () => vi.mocked(usePageTimeTracker).mock.calls.at(-1)?.[0];
+
+  it("is counted for a page that is known and shown", () => {
+    renderPage();
+    expect(lastAddress()).toBe("/sales/flight-deck/library/page?path=%2Fproducts");
+  });
+
+  it("is not counted while the tree loads, for an address that isn't a page, or for a hidden page someone can't open", () => {
+    mocks.routes = q({ data: undefined, isPending: true });
+    renderPage();
+    expect(lastAddress()).toBeNull();
+    cleanup();
+    mocks.routes = ready([route(3, "/products")]);
+    renderPage("/not-in-the-tree");
+    expect(lastAddress()).toBeNull();
+    cleanup();
+    mocks.routes = ready([route(3, "/products", { isRouteVisible: false })]);
+    renderPage();
+    expect(lastAddress()).toBeNull();
   });
 });
 

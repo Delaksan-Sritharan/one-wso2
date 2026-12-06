@@ -55,7 +55,6 @@ function PageScreen() {
   const [params] = useSearchParams();
   const path = pagePathFrom(params.get("path"));
   const { configured, subState, retryIdentity } = useFlightDeckBasis();
-  usePageTimeTracker(path ? flightDeckPagePath(path) : null);
   const routes = useRoutes();
   const gate = useFlightDeckAdminGate(true);
   const details = usePageDetails(path);
@@ -158,6 +157,9 @@ function PageScreen() {
       </>
     );
   }
+
+  // Time is counted only for a page that is known and shown, never for an address that isn't a page or one this person can't see.
+  usePageTimeTracker(reveal && path ? flightDeckPagePath(path) : null);
 
   return (
     <Box sx={{ position: "relative", flex: "1 0 auto", m: -3, p: 3, pb: 6, minWidth: 0, overflowX: "clip", ...NIGHT_CANVAS_SX }}>
