@@ -155,7 +155,7 @@ describe("approverLine: the approver table of frontend-spec 6.2", () => {
   });
 
   it("never carries an email address", () => {
-    const line = approverLine(byApprover("LEAD"), me({ email: "sam.shopper@wso2.com" }));
+    const line = approverLine(byApprover("LEAD"), me({ email: "sam.shopper@example.com" }));
     expect(line).not.toMatch(/@/);
   });
 });

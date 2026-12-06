@@ -45,7 +45,7 @@ import { employee } from "../testing/fixtures";
 import OrganizerPicker from "./OrganizerPicker";
 
 const KAMAL = employee();
-const KAMALA = employee({ email: "kamala.fonseka@wso2.com", firstName: "Kamala", lastName: "Fonseka" });
+const KAMALA = employee({ email: "kamala.fonseka@example.com", firstName: "Kamala", lastName: "Fonseka" });
 
 function Harness({ initial = null, error }: { initial?: RewardsEmployee | null; error?: string }) {
   const [value, setValue] = useState<RewardsEmployee | null>(initial);
@@ -95,29 +95,29 @@ describe("OrganizerPicker", () => {
     renderPicker();
     await userEvent.type(box(), "kam");
     const option = await screen.findByRole("option", { name: /Kamal Silva/ });
-    expect(option).toHaveTextContent("kamal.silva@wso2.com");
+    expect(option).toHaveTextContent("kamal.silva@example.com");
     expect(screen.getByRole("option", { name: /Kamala Fonseka/ })).toBeInTheDocument();
     expect(http.authedGet).toHaveBeenCalledWith(`${rewardsServiceUrls.employees}?q=kam`, "token");
 
     await userEvent.click(option);
-    expect(screen.getByTestId("picked")).toHaveTextContent("kamal.silva@wso2.com");
+    expect(screen.getByTestId("picked")).toHaveTextContent("kamal.silva@example.com");
     expect(box()).toHaveValue("Kamal Silva");
   });
 
   it("tells two people of the same name apart by email, and picks the one chosen", async () => {
-    const first = employee({ email: "kasun.perera@wso2.com", firstName: "Kasun", lastName: "Perera" });
-    const second = employee({ email: "kasun.perera2@wso2.com", firstName: "Kasun", lastName: "Perera" });
+    const first = employee({ email: "kasun.perera@example.com", firstName: "Kasun", lastName: "Perera" });
+    const second = employee({ email: "kasun.perera2@example.com", firstName: "Kasun", lastName: "Perera" });
     http.authedGet.mockReset().mockResolvedValue([first, second]);
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     renderPicker();
     await userEvent.type(box(), "kas");
     const options = await screen.findAllByRole("option", { name: /Kasun Perera/ });
     expect(options).toHaveLength(2);
-    expect(options[0]).toHaveTextContent("kasun.perera@wso2.com");
-    expect(options[1]).toHaveTextContent("kasun.perera2@wso2.com");
+    expect(options[0]).toHaveTextContent("kasun.perera@example.com");
+    expect(options[1]).toHaveTextContent("kasun.perera2@example.com");
 
     await userEvent.click(options[1]);
-    expect(screen.getByTestId("picked")).toHaveTextContent("kasun.perera2@wso2.com");
+    expect(screen.getByTestId("picked")).toHaveTextContent("kasun.perera2@example.com");
     // React warns when two rows share a key, which is how a wrong row could be shown or chosen.
     expect(errors.mock.calls.filter(([message]) => /same key/i.test(String(message)))).toEqual([]);
     errors.mockRestore();
