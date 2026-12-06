@@ -208,7 +208,7 @@ describe("Flight Deck Home", () => {
     // It opens in the viewer first; "Open in New Window" is what goes to a new tab, and counts the view.
     await user.click(screen.getAllByRole("button", { name: "Open in New Window" })[0]);
     expect(openSpy).toHaveBeenCalledWith("https://example.com/2", "_blank", "noopener,noreferrer");
-    expect(viewer.report).toHaveBeenCalledWith(expect.objectContaining({ contentId: 2 }), expect.objectContaining({ verified: true }));
+    expect(viewer.report).toHaveBeenCalledWith(expect.objectContaining({ contentId: 2 }), expect.objectContaining({ verified: true }), "home");
   });
 
   it("shows what this person last viewed under Recently viewed, and opens it", async () => {
@@ -221,7 +221,7 @@ describe("Flight Deck Home", () => {
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Open" }));
     await user.click(screen.getAllByRole("button", { name: "Open in New Window" })[0]);
     expect(openSpy).toHaveBeenCalledWith("https://example.com/21", "_blank", "noopener,noreferrer");
-    expect(viewer.report).toHaveBeenCalledWith(expect.objectContaining({ contentId: 21 }), expect.objectContaining({ verified: true }));
+    expect(viewer.report).toHaveBeenCalledWith(expect.objectContaining({ contentId: 21 }), expect.objectContaining({ verified: true }), "home");
   });
 
   it("says so when nothing has been viewed yet", () => {

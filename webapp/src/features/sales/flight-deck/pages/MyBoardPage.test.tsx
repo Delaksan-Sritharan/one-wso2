@@ -154,7 +154,7 @@ describe("My Board", () => {
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Open" }));
     await user.click(screen.getAllByRole("button", { name: "Open in New Window" })[0]);
     expect(openSpy).toHaveBeenCalledWith("https://example.com/2", "_blank", "noopener,noreferrer");
-    expect(viewer.report).toHaveBeenCalledWith(expect.objectContaining({ contentId: 2 }), expect.objectContaining({ verified: true }));
+    expect(viewer.report).toHaveBeenCalledWith(expect.objectContaining({ contentId: 2 }), expect.objectContaining({ verified: true }), "board");
   });
 
   it("says what is missing when a panel is empty", async () => {
