@@ -14,11 +14,11 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { Autocomplete, TextField } from "@wso2/oxygen-ui";
+import { Autocomplete, Button, TextField } from "@wso2/oxygen-ui";
 import type { FlightDeckRoute } from "../api/flightDeckTypes";
 import { pageChoices } from "./pageAdmin";
 
-export default function PagePicker({ tree, value, onChange, loading, error, help, repeat }: { tree: readonly FlightDeckRoute[] | undefined; value: string; onChange: (path: string) => void; loading?: boolean; error?: string; help: string; repeat?: string }) {
+export default function PagePicker({ tree, value, onChange, loading, failed, onRetry, error, help, repeat }: { tree: readonly FlightDeckRoute[] | undefined; value: string; onChange: (path: string) => void; loading?: boolean; /** The pages could not be loaded, so an empty list means nothing was read. */ failed?: boolean; onRetry?: () => void; error?: string; help: string; repeat?: string }) {
   const choices = pageChoices(tree);
   const options = value && !choices.some((o) => o.path === value) ? [...choices, { path: value, label: `${value} (not found)`, hidden: false }] : choices;
   const selected = options.find((o) => o.path === value) ?? null;
@@ -37,7 +37,7 @@ export default function PagePicker({ tree, value, onChange, loading, error, help
         const words = inputValue.toLowerCase().split(/\s+/).filter(Boolean);
         return all.filter((o) => words.every((w) => o.label.toLowerCase().includes(w)));
       }}
-      noOptionsText="No page matches that."
+      noOptionsText={failed ? <>Couldn&apos;t load the pages. <Button size="small" onMouseDown={(e) => e.preventDefault()} onClick={onRetry}>Retry</Button></> : "No page matches that."}
       onChange={(_, option) => onChange(option?.path ?? "")}
       renderInput={(params) => (
         <TextField {...params} label="Page or folder" placeholder="Type to search, or choose" error={Boolean(error)} color={repeat && !error ? "warning" : undefined} focused={repeat && !error ? true : undefined} helperText={error ?? repeat ?? help} />

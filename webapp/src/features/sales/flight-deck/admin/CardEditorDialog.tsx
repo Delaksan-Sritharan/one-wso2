@@ -148,7 +148,7 @@ export default function CardEditorDialog({ card, isNew, taken, open, onClose, on
       <DialogContent dividers>
         <Stack spacing={2} sx={{ pt: 0.5 }}>
           {featured ? (
-            <PagePicker tree={routes.data} value={pagePath} onChange={setPagePath} loading={routes.isPending} error={pageError} repeat={pageRepeat} help="People who click the card go to this page, and see its sub-folders and contents." />
+            <PagePicker tree={routes.data} value={pagePath} onChange={setPagePath} loading={routes.isPending} failed={routes.isError && !routes.data} onRetry={() => void routes.refetch()} error={pageError} repeat={pageRepeat} help="People who click the card go to this page, and see its sub-folders and contents." />
           ) : (
             <MaterialPicker value={material} onChange={setMaterial} error={materialError} warning={materialRepeat} />
           )}

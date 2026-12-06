@@ -255,6 +255,21 @@ describe("when there is nothing to publish, or a repeat", () => {
     expect(await screen.findByRole("option", { name: "Customer stories" })).toHaveAttribute("aria-disabled", "true");
   });
 
+  it("says the pages couldn't load, and offers Retry, instead of saying no page matches", async () => {
+    const user = userEvent.setup();
+    mocks.routes = q({ data: undefined, isError: true });
+    renderTab();
+    await user.click(screen.getByRole("button", { name: "Add card" }));
+    await user.click(screen.getByRole("menuitem", { name: /Page card/ }));
+    const dialog = screen.getByRole("dialog");
+    await user.click(within(dialog).getByRole("combobox", { name: "Page or folder" }));
+    expect(await screen.findByText(/Couldn't load the pages/)).toBeInTheDocument();
+    expect(screen.queryByText("No page matches that.")).not.toBeInTheDocument();
+    mocks.refetch.mockClear();
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(mocks.refetch).toHaveBeenCalledTimes(1);
+  });
+
   it("warns, without stopping, when a new card opens a page another card already opens", async () => {
     const user = userEvent.setup();
     mocks.published = published({ ...DEFAULT_HOME_LAYOUT, today: [{ id: "a", type: "featured", visible: true, size: "small", title: "First", pagePath: "/events" }] });
