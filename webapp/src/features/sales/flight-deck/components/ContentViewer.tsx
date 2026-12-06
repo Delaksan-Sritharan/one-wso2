@@ -13,7 +13,7 @@
 // KIND, either express or implied.  See the License for the
 // specific language governing permissions and limitations
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useId } from "react";
 import { Box, Button, CircularProgress, Dialog, IconButton, Stack, Typography } from "@wso2/oxygen-ui";
 import { AlertCircleIcon, ExternalLinkIcon, XIcon } from "@wso2/oxygen-ui-icons-react";
 import { useLinkCheck } from "../api/useLinkCheck";
@@ -29,6 +29,7 @@ import type { ViewerPlan } from "../util/viewerPlan";
 type Showable = Extract<ViewerPlan, { kind: "frame" | "check" }>;
 
 export default function ContentViewer({ item, plan, onClose, surface }: { item: FlightDeckContent; plan: Showable; onClose: () => void; /** The screen it was opened from, recorded with what the viewer reports. */ surface?: ContentSurface }) {
+  const titleId = useId();
   const check = useLinkCheck(plan.kind === "check" ? plan.link : null);
   const report = useReportView();
   const frame = useRef<HTMLIFrameElement>(null);
@@ -108,9 +109,9 @@ export default function ContentViewer({ item, plan, onClose, surface }: { item: 
   const reason = check.data?.status === "RESTRICTED" ? "This site doesn't allow itself to be shown inside another page." : "This link can't be reached right now, so it can't be shown here.";
 
   return (
-    <Dialog open onClose={onClose} fullWidth maxWidth="lg" slotProps={{ paper: { sx: { height: "min(88vh, 900px)", display: "flex", flexDirection: "column" } } }}>
+    <Dialog open onClose={onClose} fullWidth maxWidth="lg" aria-labelledby={titleId} slotProps={{ paper: { sx: { height: "min(88vh, 900px)", display: "flex", flexDirection: "column" } } }}>
       <Stack direction="row" spacing={1} sx={{ alignItems: "center", px: 2, py: 1, borderBottom: 1, borderColor: "divider" }}>
-        <Typography component="h2" sx={{ flex: 1, minWidth: 0, fontWeight: 700, fontSize: 16, overflowWrap: "anywhere" }}>{item.description}</Typography>
+        <Typography component="h2" id={titleId} sx={{ flex: 1, minWidth: 0, fontWeight: 700, fontSize: 16, overflowWrap: "anywhere" }}>{item.description}</Typography>
         <Button size="small" variant="outlined" endIcon={<ExternalLinkIcon size={14} />} onClick={openInNewWindow}>Open in New Window</Button>
         <IconButton size="small" onClick={onClose} aria-label="Close the viewer"><XIcon size={18} /></IconButton>
       </Stack>

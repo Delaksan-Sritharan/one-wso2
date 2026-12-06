@@ -169,6 +169,11 @@ describe("counting the view", () => {
     expect(mocks.report).not.toHaveBeenCalled();
   });
 
+  it("names the viewer dialog after the content it shows", () => {
+    framed(item({ description: "Quarterly pricing deck" }));
+    expect(screen.getByRole("dialog", { name: "Quarterly pricing deck" })).toBeInTheDocument();
+  });
+
   it("reports one view, not two, when the development build starts it twice", () => {
     const { unmount } = render(<StrictMode><ContentViewer item={item()} plan={{ kind: "frame", src: "https://docs.google.com/presentation/d/abc/embed" }} onClose={onClose} surface="library" /></StrictMode>);
     act(() => void vi.advanceTimersByTime(3000));
