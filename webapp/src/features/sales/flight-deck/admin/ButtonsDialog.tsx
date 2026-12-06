@@ -25,7 +25,11 @@ import { useSaveButtons } from "./useStructureAdmin";
 
 export default function ButtonsDialog({ contentId, title, onClose, onDone }: { contentId: number; title: string; onClose: () => void; onDone: (message: string) => void }) {
   const buttons = useContentButtons(contentId);
-  if (buttons.data) return <ButtonsForm contentId={contentId} title={title} saved={buttons.data} reload={async () => (await buttons.refetch()).data ?? null} onClose={onClose} onDone={onDone} />;
+  if (buttons.data) return <ButtonsForm contentId={contentId} title={title} saved={buttons.data} reload={async () => {
+    const read = await buttons.refetch();
+    // A failed read still carries the list from before: that is not what is saved now, so it is not given back.
+    return read.isError ? null : (read.data ?? null);
+  }} onClose={onClose} onDone={onDone} />;
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="sm">
       <DialogTitle>Buttons</DialogTitle>
@@ -49,6 +53,9 @@ function ButtonsForm({ contentId, title, saved, reload, onClose, onDone }: { con
   const save = useSaveButtons();
   // After a failed save, the list is read again before it can be saved again: until then the edits could add a button twice.
   const [recovering, setRecovering] = useState(false);
+  // Set when a save failed and the saved list could not be read again: nothing can be saved until it has been.
+  const [unsure, setUnsure] = useState(false);
+  const [lastReason, setLastReason] = useState("");
   const errors = showErrors ? validateButtons(drafts, saved) : {};
   const changes = planButtonChanges(saved, drafts, contentId);
   const busy = save.isPending || recovering;
@@ -64,16 +71,27 @@ function ButtonsForm({ contentId, title, saved, reload, onClose, onDone }: { con
       onClose();
     } catch (error) {
       // Some of it may have been saved: show what is saved now, so a second try can't add the same button twice.
-      const reason = serverReason(error, "Couldn't save the buttons.");
-      setRecovering(true);
-      try {
-        const fresh = await reload();
-        if (fresh) setDrafts(fresh.map(draftFromButton));
-      } finally {
-        setRecovering(false);
+      await recover(serverReason(error, "Couldn't save the buttons."));
+    }
+  };
+
+  // Reads the saved list again. Only a list that was really read replaces the form (and, through the page, the saved baseline).
+  const recover = async (reason: string) => {
+    setLastReason(reason);
+    setRecovering(true);
+    try {
+      const fresh = await reload();
+      if (fresh) {
+        setDrafts(fresh.map(draftFromButton));
+        setUnsure(false);
+        setShowErrors(false);
+        setProblem(`${reason} The list shows what is saved now: check it, then save again.`);
+      } else {
+        setUnsure(true);
+        setProblem(`${reason} The saved list couldn't be loaded, so it may be out of date.`);
       }
-      setShowErrors(false);
-      setProblem(`${reason} The list shows what is saved now: check it, then save again.`);
+    } finally {
+      setRecovering(false);
     }
   };
 
@@ -112,13 +130,13 @@ function ButtonsForm({ contentId, title, saved, reload, onClose, onDone }: { con
           <Box>
             <Button startIcon={<PlusIcon size={16} />} onClick={() => { setDrafts((all) => [...all, blankDraft(`n${counter}`)]); setCounter((c) => c + 1); }}>Add button</Button>
           </Box>
-          {problem && <Alert severity="error">{problem}</Alert>}
+          {problem && <Alert severity="error" action={unsure ? <Button color="inherit" size="small" onClick={() => void recover(lastReason)}>Load the saved list</Button> : undefined}>{problem}</Alert>}
           {!hasChanges(changes) && !problem && <Box component="span" sx={{ typography: "caption", color: "text.secondary" }}>Nothing has changed yet.</Box>}
         </Stack>
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose} disabled={busy}>Cancel</Button>
-        <Button variant="contained" onClick={() => void submit()} disabled={busy || !hasChanges(changes)}>{busy ? "Saving…" : "Save changes"}</Button>
+        <Button variant="contained" onClick={() => void submit()} disabled={busy || unsure || !hasChanges(changes)}>{busy ? "Saving…" : "Save changes"}</Button>
       </DialogActions>
     </Dialog>
   );

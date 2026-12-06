@@ -131,6 +131,30 @@ describe("the buttons dialog", () => {
     expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
   });
 
+  it("doesn't call the list current, or allow a save, when it can't be read again after a failed save", async () => {
+    const user = userEvent.setup();
+    mocks.save.mockRejectedValueOnce(new HttpError("u", 400, JSON.stringify({ message: "Bad address" })));
+    // The read fails and still carries the list from before the save, which lacks the button that was saved.
+    mocks.refetch.mockReset();
+    mocks.refetch.mockResolvedValueOnce({ isError: true, data: [b(1), b(2)] });
+    renderDialog();
+    await user.click(screen.getByRole("button", { name: "Add button" }));
+    const row = screen.getByRole("group", { name: "Button 3" });
+    await user.type(within(row).getByRole("textbox", { name: /words on the button/i }), "New");
+    await user.type(within(row).getByRole("textbox", { name: /^address/i }), "https://example.com/new");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByText(/Bad address.*couldn't be loaded, so it may be out of date/)).toBeInTheDocument();
+    expect(screen.queryByText(/shows what is saved now/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
+    expect(mocks.save).toHaveBeenCalledTimes(1);
+    // Reading it again works: the list is replaced by what is saved, and the message says so.
+    mocks.refetch.mockResolvedValueOnce({ isError: false, data: [b(1), b(2), b(3, { label: "Saved before the failure" })] });
+    await user.click(screen.getByRole("button", { name: "Load the saved list" }));
+    expect(await screen.findByText(/Bad address.*shows what is saved now/)).toBeInTheDocument();
+    expect(screen.getByDisplayValue("Saved before the failure")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Load the saved list" })).not.toBeInTheDocument();
+  });
+
   it("keeps Save off while the list is read again after a failed save, so it can't be sent twice", async () => {
     const user = userEvent.setup();
     mocks.save.mockRejectedValueOnce(new HttpError("u", 400, JSON.stringify({ message: "Bad address" })));
