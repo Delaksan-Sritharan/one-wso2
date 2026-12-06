@@ -26,12 +26,13 @@ import { initialsOf, siteOf } from "../util/spotlight";
 const SPOTLIGHT_MAX = 12;
 
 function Logo({ t }: { t: FlightDeckTestimonial }) {
-  const [failed, setFailed] = useState(false);
-  const showImage = Boolean(t.logoUrl?.trim()) && !failed;
+  // The address that failed, so a new logo address for the same customer is tried.
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const showImage = Boolean(t.logoUrl?.trim()) && failedUrl !== t.logoUrl;
   return (
     <Box sx={{ position: "relative", height: 130, display: "grid", placeItems: "center", overflow: "hidden", background: "linear-gradient(135deg, #fff5f0 0%, #ffe8d9 50%, #ffd4b8 100%)" }}>
       {showImage ? (
-        <Box component="img" src={t.logoUrl} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} sx={{ maxWidth: 100, maxHeight: 100, width: "auto", height: "auto", objectFit: "contain" }} />
+        <Box component="img" src={t.logoUrl} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailedUrl(t.logoUrl ?? null)} sx={{ maxWidth: 100, maxHeight: 100, width: "auto", height: "auto", objectFit: "contain" }} />
       ) : (
         <Box aria-hidden sx={{ fontSize: 30, fontWeight: 800, letterSpacing: "-0.02em", color: FLIGHT.flare }}>{initialsOf(t.name)}</Box>
       )}
