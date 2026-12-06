@@ -45,7 +45,13 @@ function Unavailable({ text }: { text: string }) {
   );
 }
 
+/** One address, one screen: the page, the item a link names and what was closed are all forgotten when the address changes. */
 export default function FlightDeckPagePage() {
+  const [params] = useSearchParams();
+  return <PageScreen key={params.toString()} />;
+}
+
+function PageScreen() {
   const [params] = useSearchParams();
   const path = pagePathFrom(params.get("path"));
   const { configured, subState, retryIdentity } = useFlightDeckBasis();

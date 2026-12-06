@@ -14,9 +14,9 @@
 // specific language governing permissions and limitations
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, useNavigate } from "react-router";
 import type { FlightDeckContent, FlightDeckPageDetails, FlightDeckRoute, FlightDeckSection } from "../api/flightDeckTypes";
 
 // Stand-ins for the data hooks: they pull Asgardeo in, which does not resolve under vitest's ESM loader.
@@ -356,6 +356,36 @@ describe("a page that can't be shown", () => {
     mocks.basis = { ...mocks.basis, configured: false };
     renderPage();
     expect(screen.getByText(/isn't connected yet/i)).toBeInTheDocument();
+  });
+});
+
+describe("moving from one address to another on the same screen", () => {
+  function GoTo({ to }: { to: string }) {
+    const navigate = useNavigate();
+    return <button onClick={() => navigate(to)}>Go there</button>;
+  }
+  const address = (extra: string) => `/sales/flight-deck/library/page?path=${encodeURIComponent("/products")}${extra}`;
+
+  it("opens the item the new link names, though the earlier linked item was closed", async () => {
+    const user = userEvent.setup();
+    mocks.linked = q({ data: content(11, { description: "Linked deck A" }), isSuccess: true });
+    render(<MemoryRouter initialEntries={[address("&sectionId=1&contentId=11")]}><GoTo to={address("&sectionId=1&contentId=12")} /><FlightDeckPagePage /></MemoryRouter>);
+    expect(within(screen.getByRole("dialog")).getByRole("heading", { name: "Linked deck A" })).toBeInTheDocument();
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    mocks.linked = q({ data: content(12, { description: "Linked deck B" }), isSuccess: true });
+    await user.click(screen.getByRole("button", { name: "Go there" }));
+    expect(within(await screen.findByRole("dialog")).getByRole("heading", { name: "Linked deck B" })).toBeInTheDocument();
+  });
+
+  it("keeps a closed item closed while the same address is shown again", async () => {
+    const user = userEvent.setup();
+    mocks.linked = q({ data: content(11, { description: "Linked deck A" }), isSuccess: true });
+    const { rerender } = render(<MemoryRouter initialEntries={[address("&sectionId=1&contentId=11")]}><FlightDeckPagePage /></MemoryRouter>);
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    rerender(<MemoryRouter initialEntries={[address("&sectionId=1&contentId=11")]}><FlightDeckPagePage /></MemoryRouter>);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });
 
