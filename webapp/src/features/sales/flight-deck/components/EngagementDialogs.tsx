@@ -161,16 +161,19 @@ function Composer({
     }
   };
 
+  // The list can get shorter while the old one is still shown: the highlight never points past its end.
+  const current = Math.min(active, Math.max(0, suggestions.length - 1));
+
   const onKeyDown = (e: KeyboardEvent) => {
     if (suggestions.length) {
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
-        setActive((a) => (a + (e.key === "ArrowDown" ? 1 : suggestions.length - 1)) % suggestions.length);
+        setActive((current + (e.key === "ArrowDown" ? 1 : suggestions.length - 1)) % suggestions.length);
         return;
       }
       if (e.key === "Enter" || e.key === "Tab") {
         e.preventDefault();
-        pick(suggestions[active]);
+        if (suggestions[current]) pick(suggestions[current]);
         return;
       }
       if (e.key === "Escape") {
@@ -195,7 +198,7 @@ function Composer({
               const name = `${p.firstName} ${p.lastName}`.trim();
               return (
                 // Keep focus in the text box while picking.
-                <ListItemButton key={p.workEmail} role="option" selected={i === active} aria-selected={i === active} onMouseDown={(e) => e.preventDefault()} onClick={() => pick(p)}>
+                <ListItemButton key={p.workEmail} role="option" selected={i === current} aria-selected={i === current} onMouseDown={(e) => e.preventDefault()} onClick={() => pick(p)}>
                   <ListItemAvatar sx={{ minWidth: 40 }}><PersonAvatar name={name} src={p.employeeThumbnail} size={28} /></ListItemAvatar>
                   <ListItemText primary={name} secondary={p.team || p.workEmail} />
                 </ListItemButton>

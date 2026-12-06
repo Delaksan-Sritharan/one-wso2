@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpError } from "@api/http";
 import type { FlightDeckComment, FlightDeckLiker, FlightDeckPerson } from "../api/flightDeckTypes";
@@ -172,6 +172,24 @@ describe("the comments dialog", () => {
     await user.click(box);
     await user.paste("x".repeat(600));
     expect((box as HTMLTextAreaElement).value).toHaveLength(500);
+  });
+
+  it("keeps the highlighted suggestion inside a list that has got shorter, so Enter still picks someone", async () => {
+    const user = userEvent.setup();
+    const everyone = [person("Alice", "Perera", "alice@example.com"), person("Alina", "Silva", "alina@example.com"), person("Alicia", "Fernando", "alicia@example.com")];
+    // The search answers with three people for "Al" and one for "Ali", as it does a moment after the word changes.
+    mocks.search.mockImplementation((term: string) => { mocks.people = q({ data: term === "Ali" ? [everyone[0]] : term === "Al" ? everyone : [] }); });
+    const { dialog } = await openComments(user);
+    const box = within(dialog).getByRole("textbox", { name: "Comment" });
+    await user.type(box, "Thanks @Al");
+    expect(await within(dialog).findAllByRole("option")).toHaveLength(3);
+    // "i" is typed and the old three are still shown: the highlight moves down, then the shorter answer arrives.
+    await user.type(box, "i");
+    await user.keyboard("{ArrowDown}");
+    await waitFor(() => expect(within(dialog).getAllByRole("option")).toHaveLength(1));
+    expect(within(dialog).getByRole("option")).toHaveAttribute("aria-selected", "true");
+    await user.keyboard("{Enter}");
+    expect(box).toHaveValue("Thanks @Alice Perera ");
   });
 
   it("suggests people for an @mention, and sends the email of each one still named", async () => {
