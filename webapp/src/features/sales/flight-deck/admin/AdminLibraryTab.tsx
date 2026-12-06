@@ -79,13 +79,13 @@ export default function AdminLibraryTab({ onMessage }: { onMessage: (message: st
   const remove = useDeleteContent();
   const setMustRead = useSetMustRead();
 
-  // A page past the end (the last item of the last page was deleted) is the last page instead.
-  const [known, setKnown] = useState<number | null>(null);
-  const lastPage = known === null ? page : Math.max(0, Math.ceil(known / ADMIN_PAGE_SIZE) - 1);
-  const shownPage = Math.min(page, lastPage);
-  const list = useAdminContents({ search, status, area, page: shownPage }, true);
+  const list = useAdminContents({ search, status, area, page }, true);
   const data = list.data;
-  if (data && known !== data.total) setKnown(data.total);
+  // A page past the end (the last item of the last page was deleted) becomes the last page. The page only ever moves back
+  // here, so totals read from different cached pages can't send it to and fro.
+  const lastPage = data ? Math.max(0, Math.ceil(data.total / ADMIN_PAGE_SIZE) - 1) : page;
+  if (data && page > lastPage) setPage(lastPage);
+  const shownPage = Math.min(page, lastPage);
 
   const refilter = (next: () => void) => {
     next();
