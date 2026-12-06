@@ -25,6 +25,12 @@ import { ROOT, listOf } from "./flightDeckClient";
 import { useFlightDeckBasis } from "./useFlightDeckHome";
 import type { FlightDeckContent, FlightDeckPageDetails, FlightDeckRoute, FlightDeckSection } from "./flightDeckTypes";
 
+/** The page tree without entries that aren't pages, at every level, so nothing after it has to check. */
+function cleanTree(nodes: unknown): FlightDeckRoute[] {
+  if (!Array.isArray(nodes)) return [];
+  return nodes.filter((r) => r && typeof r === "object").map((r: FlightDeckRoute) => ({ ...r, children: cleanTree(r.children) }));
+}
+
 export function useRoutes() {
   const { getAccessToken, userSub, ready } = useFlightDeckBasis();
   return useQuery<FlightDeckRoute[]>({
@@ -33,7 +39,7 @@ export function useRoutes() {
     queryFn: async () => {
       const token = await getAccessToken();
       const tree = await authedGet<FlightDeckRoute[]>(flightDeckServiceUrls.routes(), token);
-      return Array.isArray(tree) ? tree : [];
+      return cleanTree(tree);
     },
     staleTime: 5 * 60 * 1000,
     retry: httpRetry,
