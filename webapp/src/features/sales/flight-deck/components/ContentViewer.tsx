@@ -17,6 +17,7 @@ import { useEffect, useRef } from "react";
 import { Box, Button, CircularProgress, Dialog, IconButton, Stack, Typography } from "@wso2/oxygen-ui";
 import { AlertCircleIcon, ExternalLinkIcon, XIcon } from "@wso2/oxygen-ui-icons-react";
 import { useLinkCheck } from "../api/useLinkCheck";
+import type { ContentSurface } from "../api/useFlightDeckHome";
 import { useReportEngagement, useReportView } from "../api/useViewEvents";
 import type { FlightDeckContent } from "../api/flightDeckTypes";
 import { createViewTracker, VERIFIED_AFTER_SECONDS, VIEWER_SOURCE, VIEWER_UNFRAMED_SOURCE } from "../util/viewTracker";
@@ -27,7 +28,7 @@ import type { ViewerPlan } from "../util/viewerPlan";
 
 type Showable = Extract<ViewerPlan, { kind: "frame" | "check" }>;
 
-export default function ContentViewer({ item, plan, onClose }: { item: FlightDeckContent; plan: Showable; onClose: () => void }) {
+export default function ContentViewer({ item, plan, onClose, surface }: { item: FlightDeckContent; plan: Showable; onClose: () => void; /** The screen it was opened from, recorded with what the viewer reports. */ surface?: ContentSurface }) {
   const check = useLinkCheck(plan.kind === "check" ? plan.link : null);
   const report = useReportView();
   const frame = useRef<HTMLIFrameElement>(null);
@@ -42,7 +43,7 @@ export default function ContentViewer({ item, plan, onClose }: { item: FlightDec
   // Watching counts while the tab is showing and the person acted in the last two minutes or is working inside the frame.
   useEffect(() => {
     // A view whose preview isn't showing is not a preview view.
-    const t = createViewTracker((r) => report(item, r.source === VIEWER_SOURCE && !previewing.current ? { ...r, source: VIEWER_UNFRAMED_SOURCE } : r));
+    const t = createViewTracker((r) => report(item, r.source === VIEWER_SOURCE && !previewing.current ? { ...r, source: VIEWER_UNFRAMED_SOURCE } : r, surface));
     tracker.current = t;
     openedAt.current = Date.now();
     attention.current.lastActivity = Date.now();
@@ -93,7 +94,7 @@ export default function ContentViewer({ item, plan, onClose }: { item: FlightDec
 
   const openInNewWindow = () => {
     const early = src !== null && (Date.now() - openedAt.current) / 1000 < VERIFIED_AFTER_SECONDS;
-    reportEngagement(item, early);
+    reportEngagement(item, early, surface);
     tracker.current?.outlink();
     window.open(link, "_blank", "noopener,noreferrer");
   };

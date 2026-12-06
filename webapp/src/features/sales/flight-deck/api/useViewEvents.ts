@@ -21,17 +21,18 @@ import { useAccessToken } from "@hooks/useAccessToken";
 import { flightDeckServiceUrls } from "@config/apiConfig";
 import { eventBody, refreshInsights } from "./analyticsEvents";
 import { ROOT } from "./flightDeckClient";
+import type { ContentSurface } from "./useFlightDeckHome";
 import { useFlightDeckBasis } from "./useFlightDeckHome";
 import type { FlightDeckContent } from "./flightDeckTypes";
 import type { ViewReport } from "../util/viewTracker";
 
-/** Sends what the viewer found out about a view to the activity log. Never interrupts anyone. */
+/** Sends what the viewer found out about a view to the activity log. Never interrupts anyone. `surface` is the screen it was opened from, kept beside the source and never in place of it. */
 export function useReportView() {
   const getAccessToken = useAccessToken();
   const { userSub, ready } = useFlightDeckBasis();
   const queryClient = useQueryClient();
   return useCallback(
-    (item: FlightDeckContent, report: ViewReport) => {
+    (item: FlightDeckContent, report: ViewReport, surface?: ContentSurface) => {
       if (!ready) return;
       void (async () => {
         try {
@@ -46,6 +47,7 @@ export function useReportView() {
               activeDwellSeconds: report.seconds,
               verifiedView: report.verified,
               source: report.source,
+              ...(surface ? { surface } : {}),
             }),
           );
           if (report.verified) await queryClient.invalidateQueries({ queryKey: [ROOT, userSub, "recent"] });
@@ -65,7 +67,7 @@ export function useReportEngagement() {
   const { userSub, ready } = useFlightDeckBasis();
   const queryClient = useQueryClient();
   return useCallback(
-    (item: FlightDeckContent, early: boolean) => {
+    (item: FlightDeckContent, early: boolean, surface?: ContentSurface) => {
       if (!ready) return;
       void (async () => {
         try {
@@ -79,6 +81,7 @@ export function useReportEngagement() {
               contentType: item.contentType || "unknown",
               contentSubtype: item.contentSubtype || "generic",
               verifiedView: true,
+              ...(surface ? { surface } : {}),
             }),
           );
           refreshInsights(queryClient, userSub);

@@ -123,6 +123,14 @@ describe("the item panel", () => {
     expect(screen.queryByTestId("note-html")).not.toBeInTheDocument();
   });
 
+  it("tells the viewer which screen the item was opened from", async () => {
+    const user = userEvent.setup();
+    render(<ItemPanel item={item(1)} onClose={onClose} onSelect={onSelect} onProblem={onProblem} surface="library" />);
+    await user.click(screen.getByRole("button", { name: "Open" }));
+    await user.click(screen.getAllByRole("button", { name: "Open in New Window" })[0]);
+    expect(viewer.report).toHaveBeenCalledWith(expect.objectContaining({ contentId: 1 }), expect.objectContaining({ source: "card_preview_button_open_in_new_tab" }), "library");
+  });
+
   it("opens the content in the viewer, and from there in a new tab, which counts the view", async () => {
     const user = userEvent.setup();
     renderPanel(item(1));
@@ -131,7 +139,7 @@ describe("the item panel", () => {
     expect(openSpy).not.toHaveBeenCalled();
     await user.click(screen.getAllByRole("button", { name: "Open in New Window" })[0]);
     expect(openSpy).toHaveBeenCalledWith("https://youtube.com/watch?v=1", "_blank", "noopener,noreferrer");
-    expect(viewer.report).toHaveBeenCalledWith(expect.objectContaining({ contentId: 1 }), { verified: true, source: "card_preview_button_open_in_new_tab", seconds: 0 });
+    expect(viewer.report).toHaveBeenCalledWith(expect.objectContaining({ contentId: 1 }), { verified: true, source: "card_preview_button_open_in_new_tab", seconds: 0 }, undefined);
   });
 
   it("shows a Google file in the viewer at once, in a frame", async () => {

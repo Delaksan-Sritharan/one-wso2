@@ -46,8 +46,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const framed = (it = item()) => render(<ContentViewer item={it} plan={{ kind: "frame", src: "https://docs.google.com/presentation/d/abc/embed" }} onClose={onClose} />);
-const checked = (it = item()) => render(<ContentViewer item={it} plan={{ kind: "check", link: "https://example.com/page" }} onClose={onClose} />);
+const framed = (it = item()) => render(<ContentViewer item={it} plan={{ kind: "frame", src: "https://docs.google.com/presentation/d/abc/embed" }} onClose={onClose} surface="library" />);
+const checked = (it = item()) => render(<ContentViewer item={it} plan={{ kind: "check", link: "https://example.com/page" }} onClose={onClose} surface="library" />);
 
 describe("the viewer", () => {
   it("shows a Google file or video in a frame at once, without asking the backend", () => {
@@ -61,7 +61,7 @@ describe("the viewer", () => {
     const { rerender } = framed();
     expect(screen.getByTitle("The page")).toHaveAttribute("referrerpolicy", "no-referrer");
     expect(screen.getByTitle("The page").getAttribute("sandbox")).toBe("allow-same-origin allow-scripts allow-presentation allow-popups allow-forms");
-    rerender(<ContentViewer item={item({ contentType: "youtube" })} plan={{ kind: "frame", src: "https://www.youtube.com/embed/x" }} onClose={onClose} />);
+    rerender(<ContentViewer item={item({ contentType: "youtube" })} plan={{ kind: "frame", src: "https://www.youtube.com/embed/x" }} onClose={onClose} surface="library" />);
     expect(screen.getByTitle("The page")).toHaveAttribute("referrerpolicy", "strict-origin-when-cross-origin");
   });
 
@@ -95,18 +95,18 @@ describe("the viewer", () => {
     framed();
     await user.click(screen.getByRole("button", { name: "Open in New Window" }));
     expect(open).toHaveBeenCalledWith("https://example.com/page", "_blank", "noopener,noreferrer");
-    expect(mocks.report).toHaveBeenCalledWith(expect.objectContaining({ contentId: 7 }), { verified: true, source: "card_preview_button_open_in_new_tab", seconds: 0 });
+    expect(mocks.report).toHaveBeenCalledWith(expect.objectContaining({ contentId: 7 }), { verified: true, source: "card_preview_button_open_in_new_tab", seconds: 0 }, "library");
   });
 
   it("also records an engagement, told apart by whether it came soon after the content showed", async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     framed();
     await user.click(screen.getByRole("button", { name: "Open in New Window" }));
-    expect(mocks.engage).toHaveBeenLastCalledWith(expect.objectContaining({ contentId: 7 }), true);
+    expect(mocks.engage).toHaveBeenLastCalledWith(expect.objectContaining({ contentId: 7 }), true, "library");
     act(() => void vi.advanceTimersByTime(15000));
     await user.click(screen.getByRole("button", { name: "Open in New Window" }));
-    expect(mocks.engage).toHaveBeenLastCalledWith(expect.objectContaining({ contentId: 7 }), false);
-    expect(mocks.report).toHaveBeenLastCalledWith(expect.objectContaining({ contentId: 7 }), { verified: true, source: "modal_open_in_new_tab", seconds: 15 });
+    expect(mocks.engage).toHaveBeenLastCalledWith(expect.objectContaining({ contentId: 7 }), false, "library");
+    expect(mocks.report).toHaveBeenLastCalledWith(expect.objectContaining({ contentId: 7 }), { verified: true, source: "modal_open_in_new_tab", seconds: 15 }, "library");
   });
 
   it("counts an opening from the refusal message as a late one: nothing was showing", async () => {
@@ -114,7 +114,7 @@ describe("the viewer", () => {
     mocks.check = { isPending: false, data: { status: "RESTRICTED" } };
     checked();
     await user.click(screen.getAllByRole("button", { name: "Open in New Window" })[0]);
-    expect(mocks.engage).toHaveBeenLastCalledWith(expect.objectContaining({ contentId: 7 }), false);
+    expect(mocks.engage).toHaveBeenLastCalledWith(expect.objectContaining({ contentId: 7 }), false, "library");
   });
 
   it("closes from its button", async () => {
@@ -132,7 +132,7 @@ describe("counting the view", () => {
     expect(mocks.report).not.toHaveBeenCalled();
     act(() => void vi.advanceTimersByTime(1000));
     expect(mocks.report).toHaveBeenCalledTimes(1);
-    expect(mocks.report).toHaveBeenCalledWith(expect.objectContaining({ contentId: 7 }), { verified: true, source: "card_preview_button", seconds: 10 });
+    expect(mocks.report).toHaveBeenCalledWith(expect.objectContaining({ contentId: 7 }), { verified: true, source: "card_preview_button", seconds: 10 }, "library");
   });
 
   it("stops counting when the person has done nothing for two minutes, and counts again once they do something", () => {
@@ -143,7 +143,7 @@ describe("counting the view", () => {
     fireEvent.mouseMove(window);
     act(() => void vi.advanceTimersByTime(3000));
     unmount();
-    expect(mocks.report).toHaveBeenCalledWith(expect.objectContaining({ contentId: 7 }), { verified: false, source: "card_preview_button", seconds: 5 });
+    expect(mocks.report).toHaveBeenCalledWith(expect.objectContaining({ contentId: 7 }), { verified: false, source: "card_preview_button", seconds: 5 }, "library");
   });
 
   it("doesn't count while the tab is hidden", () => {
@@ -152,7 +152,7 @@ describe("counting the view", () => {
     act(() => void vi.advanceTimersByTime(30_000));
     Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
     unmount();
-    expect(mocks.report).toHaveBeenCalledWith(expect.objectContaining({ contentId: 7 }), { verified: false, source: "card_preview_button", seconds: 0 });
+    expect(mocks.report).toHaveBeenCalledWith(expect.objectContaining({ contentId: 7 }), { verified: false, source: "card_preview_button", seconds: 0 }, "library");
   });
 
   it("tells a view whose preview could not be shown apart from a preview view, as Pitstop did", () => {
@@ -160,7 +160,7 @@ describe("counting the view", () => {
     const { unmount } = checked();
     act(() => void vi.advanceTimersByTime(3000));
     unmount();
-    expect(mocks.report).toHaveBeenCalledWith(expect.objectContaining({ contentId: 7 }), { verified: false, source: "card_modal_open", seconds: 3 });
+    expect(mocks.report).toHaveBeenCalledWith(expect.objectContaining({ contentId: 7 }), { verified: false, source: "card_modal_open", seconds: 3 }, "library");
   });
 
   it("reports nothing for a viewer closed within a blink of opening: that is no one looking", () => {
@@ -170,11 +170,11 @@ describe("counting the view", () => {
   });
 
   it("reports one view, not two, when the development build starts it twice", () => {
-    const { unmount } = render(<StrictMode><ContentViewer item={item()} plan={{ kind: "frame", src: "https://docs.google.com/presentation/d/abc/embed" }} onClose={onClose} /></StrictMode>);
+    const { unmount } = render(<StrictMode><ContentViewer item={item()} plan={{ kind: "frame", src: "https://docs.google.com/presentation/d/abc/embed" }} onClose={onClose} surface="library" /></StrictMode>);
     act(() => void vi.advanceTimersByTime(3000));
     unmount();
     expect(mocks.report).toHaveBeenCalledTimes(1);
-    expect(mocks.report).toHaveBeenCalledWith(expect.objectContaining({ contentId: 7 }), { verified: false, source: "card_preview_button", seconds: 3 });
+    expect(mocks.report).toHaveBeenCalledWith(expect.objectContaining({ contentId: 7 }), { verified: false, source: "card_preview_button", seconds: 3 }, "library");
   });
 
   it("reports an unverified view when it is closed early, with the seconds really watched", () => {
@@ -182,7 +182,7 @@ describe("counting the view", () => {
     act(() => void vi.advanceTimersByTime(3000));
     unmount();
     expect(mocks.report).toHaveBeenCalledTimes(1);
-    expect(mocks.report).toHaveBeenCalledWith(expect.objectContaining({ contentId: 7 }), { verified: false, source: "card_preview_button", seconds: 3 });
+    expect(mocks.report).toHaveBeenCalledWith(expect.objectContaining({ contentId: 7 }), { verified: false, source: "card_preview_button", seconds: 3 }, "library");
   });
 
   it("reports nothing more at close once it was verified", () => {

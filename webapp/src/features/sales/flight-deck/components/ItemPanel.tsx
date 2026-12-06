@@ -194,7 +194,7 @@ export default function ItemPanel({ item, onClose, onSelect, onProblem, surface 
       )}
       {viewing && (() => {
         const plan = viewerPlanOf(viewing, blocked.data ?? []);
-        return plan.kind === "tab" ? null : <ContentViewer key={viewing.contentId} item={viewing} plan={plan} onClose={() => setViewing(null)} />;
+        return plan.kind === "tab" ? null : <ContentViewer key={viewing.contentId} item={viewing} plan={plan} onClose={() => setViewing(null)} surface={surface} />;
       })()}
     </Drawer>
   );
