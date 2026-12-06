@@ -32,6 +32,7 @@ function Figure({ label, value, hint }: { label: string; value: string; hint: st
 }
 
 export interface PerformanceRead {
+  /** `null` is a successful answer with no row for this content (no activity yet, shown as zeros); `undefined` is no answer at all, which is an error once loading ends, never zero views. */
   data: ContentRow | null | undefined;
   isPending: boolean;
   isError: boolean;
