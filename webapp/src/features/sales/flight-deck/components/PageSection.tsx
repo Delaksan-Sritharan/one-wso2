@@ -104,7 +104,7 @@ function ContentSection({ section, onOpen, onProblem }: { section: FlightDeckSec
             ))}
           </Box>
           {contents.isError && (
-            <Alert severity="warning" sx={{ mt: 2 }} action={<Button color="inherit" size="small" onClick={() => void contents.fetchNextPage()}>Retry</Button>}>Couldn&apos;t load more.</Alert>
+            <Alert severity="warning" sx={{ mt: 2 }} action={<Button color="inherit" size="small" onClick={() => void (contents.isFetchNextPageError ? contents.fetchNextPage() : contents.refetch())}>Retry</Button>}>{contents.isFetchNextPageError ? "Couldn't load more." : "Couldn't refresh this list."}</Alert>
           )}
           {contents.hasNextPage && (
             <Stack sx={{ alignItems: "center", mt: 3 }}>

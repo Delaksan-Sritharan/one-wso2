@@ -91,7 +91,7 @@ export default function BoardPanel({
         </Box>
         {section.isError && (
           <Alert severity="warning" sx={{ mt: 2 }} action={<Button color="inherit" size="small" onClick={() => void (section.isFetchNextPageError ? section.fetchNextPage() : section.refetch())}>Retry</Button>}>
-            Couldn&apos;t load more.
+            {section.isFetchNextPageError ? "Couldn't load more." : "Couldn't refresh this list."}
           </Alert>
         )}
         {section.hasNextPage && (

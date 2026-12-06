@@ -123,6 +123,24 @@ describe("the Must-reads page", () => {
     expect(mocks.refetch).toHaveBeenCalledTimes(1);
   });
 
+  it("retries the request that failed under the cards: the next page, or a refresh of the loaded ones", async () => {
+    const user = userEvent.setup();
+    mocks.reads = reads([content(1)], { isError: true, isFetchNextPageError: true, hasNextPage: true });
+    const first = renderPage();
+    expect(screen.getByText("Couldn't load more.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(mocks.fetchNextPage).toHaveBeenCalledTimes(1);
+    expect(mocks.refetch).not.toHaveBeenCalled();
+    first.unmount();
+    mocks.fetchNextPage.mockReset();
+    mocks.reads = reads([content(1)], { isError: true, isRefetchError: true, hasNextPage: false });
+    renderPage();
+    expect(screen.getByText("Couldn't refresh this list.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(mocks.refetch).toHaveBeenCalledTimes(1);
+    expect(mocks.fetchNextPage).not.toHaveBeenCalled();
+  });
+
   it("loads more when there are more, and not otherwise", async () => {
     const user = userEvent.setup();
     mocks.reads = reads([content(1)], { hasNextPage: true });

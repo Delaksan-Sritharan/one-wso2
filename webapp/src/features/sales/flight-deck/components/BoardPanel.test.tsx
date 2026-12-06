@@ -61,6 +61,7 @@ describe("retrying a section that couldn't load more", () => {
     mocks.section = section({ isError: true, isFetchNextPageError: true, hasNextPage: true });
     const user = await open();
     await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(screen.getByText("Couldn't load more.")).toBeInTheDocument();
     expect(mocks.fetchNextPage).toHaveBeenCalledTimes(1);
     expect(mocks.refetch).not.toHaveBeenCalled();
   });
@@ -69,6 +70,7 @@ describe("retrying a section that couldn't load more", () => {
     mocks.section = section({ isError: true, isRefetchError: true, hasNextPage: false });
     const user = await open();
     expect(screen.getByText("Pricing deck")).toBeInTheDocument();
+    expect(screen.getByText("Couldn't refresh this list.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Retry" }));
     expect(mocks.refetch).toHaveBeenCalledTimes(1);
     expect(mocks.fetchNextPage).not.toHaveBeenCalled();

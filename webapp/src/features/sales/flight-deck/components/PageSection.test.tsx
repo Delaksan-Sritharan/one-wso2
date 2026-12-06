@@ -15,13 +15,15 @@
 // under the License.
 
 
-import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { FlightDeckSection } from "../api/flightDeckTypes";
 
 vi.mock("../api/useContentActions", () => ({ useContentActions: () => ({}) }));
 vi.mock("../api/useFlightDeckHome", () => ({ usePinnedIds: () => ({ data: [] }), BOARD_PAGE_SIZE: 12 }));
-vi.mock("../api/useFlightDeckPages", () => ({ useSectionContents: () => ({ data: undefined, isPending: true, isError: false }) }));
+const mocks = vi.hoisted(() => ({ contents: {} as Record<string, unknown>, fetchNextPage: vi.fn(), refetch: vi.fn() }));
+vi.mock("../api/useFlightDeckPages", () => ({ useSectionContents: () => mocks.contents }));
 vi.mock("./ContentCard", () => ({ default: () => null }));
 
 import PageSection from "./PageSection";
@@ -29,6 +31,13 @@ import PageSection from "./PageSection";
 const banner = (imageUrl: string): FlightDeckSection => ({ sectionId: 1, title: "Banner", sectionType: "image", sectionOrder: 1, imageUrl });
 const renderBanner = (imageUrl: string) => <PageSection section={banner(imageUrl)} onOpen={vi.fn()} onProblem={vi.fn()} />;
 const picture = (container: HTMLElement) => container.querySelector("img");
+const sectionOfCards = (over: Record<string, unknown>) => ({ data: { pages: [{ items: [{ contentId: 1, description: "Deck" }], hasMore: false }] }, isPending: false, isError: false, isFetchNextPageError: false, hasNextPage: false, isFetchingNextPage: false, fetchNextPage: mocks.fetchNextPage, refetch: mocks.refetch, ...over });
+
+beforeEach(() => {
+  mocks.contents = { data: undefined, isPending: true, isError: false };
+  mocks.fetchNextPage.mockReset();
+  mocks.refetch.mockReset();
+});
 
 describe("a banner whose picture fails", () => {
   it("hides the picture that failed, and shows a replacement picture when the section gets one", () => {
@@ -45,5 +54,28 @@ describe("a banner whose picture fails", () => {
     fireEvent.error(picture(container) as HTMLImageElement);
     rerender(renderBanner("https://example.com/old.jpg"));
     expect(picture(container)).toBeNull();
+  });
+});
+
+describe("a section of contents whose list couldn't be loaded in full", () => {
+  const contentsSection = (): FlightDeckSection => ({ sectionId: 2, title: "Decks", sectionType: "section", sectionOrder: 2 });
+  const show = () => render(<PageSection section={contentsSection()} onOpen={vi.fn()} onProblem={vi.fn()} />);
+
+  it("asks for the next page again when that is what failed", async () => {
+    mocks.contents = sectionOfCards({ isError: true, isFetchNextPageError: true, hasNextPage: true });
+    show();
+    expect(screen.getByText("Couldn't load more.")).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole("button", { name: "Retry" }));
+    expect(mocks.fetchNextPage).toHaveBeenCalledTimes(1);
+    expect(mocks.refetch).not.toHaveBeenCalled();
+  });
+
+  it("refreshes the loaded pages when a refresh is what failed, even with no next page", async () => {
+    mocks.contents = sectionOfCards({ isError: true, isRefetchError: true, hasNextPage: false });
+    show();
+    expect(screen.getByText("Couldn't refresh this list.")).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole("button", { name: "Retry" }));
+    expect(mocks.refetch).toHaveBeenCalledTimes(1);
+    expect(mocks.fetchNextPage).not.toHaveBeenCalled();
   });
 });

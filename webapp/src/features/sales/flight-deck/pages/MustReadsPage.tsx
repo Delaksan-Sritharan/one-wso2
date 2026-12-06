@@ -83,8 +83,8 @@ export default function MustReadsPage() {
           ))}
         </Box>
         {reads.isError && (
-          <Alert severity="warning" sx={{ mt: 2 }} action={<Button color="inherit" size="small" onClick={() => void reads.fetchNextPage()}>Retry</Button>}>
-            Couldn&apos;t load more.
+          <Alert severity="warning" sx={{ mt: 2 }} action={<Button color="inherit" size="small" onClick={() => void (reads.isFetchNextPageError ? reads.fetchNextPage() : reads.refetch())}>Retry</Button>}>
+            {reads.isFetchNextPageError ? "Couldn't load more." : "Couldn't refresh this list."}
           </Alert>
         )}
         {reads.hasNextPage && (

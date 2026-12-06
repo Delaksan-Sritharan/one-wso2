@@ -199,7 +199,7 @@ describe("My Board", () => {
   });
 
   it("keeps what is already shown when a later page fails", async () => {
-    mocks.panels = { essentials: panel([content(1)], { isError: true, hasNextPage: true }), pinned: panel([]) };
+    mocks.panels = { essentials: panel([content(1)], { isError: true, isFetchNextPageError: true, hasNextPage: true }), pinned: panel([]) };
     renderPage();
     await open(/Essentials/);
     expect(screen.getByRole("button", { name: "View Item 1" })).toBeInTheDocument();
