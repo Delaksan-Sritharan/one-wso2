@@ -58,24 +58,27 @@ export default function FlightDeckPagePage() {
   const [chosen, setSelected] = useState<FlightDeckContent | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
 
-  // An address that names an item (?sectionId=12&contentId=345, as the notification emails carry it) opens that item once. A tile
-  // on the page itself is found among the page's own links; anything else in its section.
-  const linked = deepLinkFrom(params);
-  const linkedTile = linked ? (details.data?.routeContents ?? []).find((c) => c && c.contentId === linked.contentId) ?? null : null;
-  const lookup = useLinkedContent(linked?.sectionId ?? null, linked?.contentId ?? null, Boolean(linked) && !details.isPending && !linkedTile);
-  const linkedItem = linkedTile ?? lookup.data ?? null;
-  // The linked item is open until the panel is closed, once: closing it doesn't bring it back, and choosing another item replaces it.
-  const [linkClosed, setLinkClosed] = useState(false);
-  const selected = chosen ?? (linkedItem && !linkClosed ? linkedItem : null);
-  const [linkNoticeShown, setLinkNoticeShown] = useState(true);
-  const linkLookupDone = Boolean(linked) && !details.isPending && !linkedItem && (linked?.sectionId === null || lookup.isSuccess || lookup.isError);
-
   const route = path ? findRoute(routes.data, path) : undefined;
   // Whether a page is hidden is read from the page tree, so nothing of a page is shown until the tree has loaded.
   const routesFailed = routes.isError && !routes.data;
   const routesLoading = !routes.data && !routesFailed;
   // A hidden page is open to admins only: they see it with a note, everyone else is told it is hidden.
   const hidden = Boolean(route && route.isRouteVisible !== true);
+  // Whether this person may be shown the page's content at all, which the hero, the item panel and a linked item all follow.
+  const mayShow = !routesLoading && !routesFailed && route !== undefined && (!hidden || (!gate.isResolving && gate.isAdmin));
+
+  // An address that names an item (?sectionId=12&contentId=345, as the notification emails carry it) opens that item once. A tile
+  // on the page itself is found among the page's own links; anything else in its section.
+  const linked = deepLinkFrom(params);
+  const linkedTile = linked && mayShow ? (details.data?.routeContents ?? []).find((c) => c && c.contentId === linked.contentId) ?? null : null;
+  const lookup = useLinkedContent(linked?.sectionId ?? null, linked?.contentId ?? null, Boolean(linked) && mayShow && !details.isPending && !linkedTile);
+  const linkedItem = mayShow ? (linkedTile ?? lookup.data ?? null) : null;
+  // The linked item is open until the panel is closed, once: closing it doesn't bring it back, and choosing another item replaces it.
+  const [linkClosed, setLinkClosed] = useState(false);
+  const selected = mayShow ? (chosen ?? (linkedItem && !linkClosed ? linkedItem : null)) : null;
+  const [linkNoticeShown, setLinkNoticeShown] = useState(true);
+  const linkLookupDone = Boolean(linked) && !details.isPending && !linkedItem && (linked?.sectionId === null || lookup.isSuccess || lookup.isError);
+
   // Set only when the page's own words and pictures may be shown, so a hidden page's title never shows before it is known to be open.
   let reveal = false;
   // Admins can switch off "Show the cards of the pages under it", which leaves out the row of tiles; a page that never had the switch set shows them.

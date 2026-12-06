@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import type { FlightDeckContent, FlightDeckPageDetails, FlightDeckRoute, FlightDeckSection } from "../api/flightDeckTypes";
@@ -356,6 +356,46 @@ describe("a page that can't be shown", () => {
     mocks.basis = { ...mocks.basis, configured: false };
     renderPage();
     expect(screen.getByText(/isn't connected yet/i)).toBeInTheDocument();
+  });
+});
+
+describe("a link to an item on a page that isn't open to the person", () => {
+  it("opens no panel and looks nothing up on a hidden page, for someone who isn't an admin", () => {
+    mocks.routes = ready([route(3, "/products", { isRouteVisible: false })]);
+    mocks.linked = q({ data: content(11, { description: "Hidden deck" }), isSuccess: true });
+    mocks.details = ready(details({ routeContents: [content(50, { description: "Hidden price list", contentType: "external" })] }));
+    renderPage("/products", "&sectionId=1&contentId=11");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.queryByText("Hidden deck")).not.toBeInTheDocument();
+    expect(mocks.linkedCall).toHaveBeenLastCalledWith(1, 11, false);
+    cleanup();
+    renderPage("/products", "&contentId=50");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.queryByText("Hidden price list")).not.toBeInTheDocument();
+  });
+
+  it("opens no panel while the page tree is still loading, or when it has failed, or for a page it doesn't have", () => {
+    mocks.linked = q({ data: content(11, { description: "Linked deck" }), isSuccess: true });
+    mocks.routes = q({ data: undefined, isPending: true });
+    renderPage("/products", "&sectionId=1&contentId=11");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(mocks.linkedCall).toHaveBeenLastCalledWith(1, 11, false);
+    cleanup();
+    mocks.routes = q({ data: undefined, isError: true });
+    renderPage("/products", "&sectionId=1&contentId=11");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    cleanup();
+    mocks.routes = ready([route(3, "/products")]);
+    renderPage("/elsewhere", "&sectionId=1&contentId=11");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("still looks the item up on a hidden page for an admin", () => {
+    mocks.admin = true;
+    mocks.routes = ready([route(3, "/products", { isRouteVisible: false })]);
+    renderPage("/products", "&sectionId=1&contentId=11");
+    expect(mocks.linkedCall).toHaveBeenLastCalledWith(1, 11, true);
+    expect(screen.getByText(/currently hidden, so only admins can open it/i)).toBeInTheDocument();
   });
 });
 
