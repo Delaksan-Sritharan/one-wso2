@@ -644,7 +644,7 @@ describe("MyClaimsPage", () => {
       });
 
       it("shows no email address, whatever the router state carries", async () => {
-        const approver = { ...lead, email: "nimal@wso2.com" } as RewardsClaimApprover;
+        const approver = { ...lead, email: "nimal@example.com" } as RewardsClaimApprover;
         renderPage(sentFrom("RW-0013", approver));
         await rows();
         expect((await banner()).textContent).not.toContain("@");

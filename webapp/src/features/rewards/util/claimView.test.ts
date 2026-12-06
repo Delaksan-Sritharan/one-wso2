@@ -68,7 +68,7 @@ describe("waitingFor", () => {
   });
 
   it("never carries an email address", () => {
-    const approver = { kind: "LEAD", name: "Nimal Perera", house: null, email: "nimal@wso2.com" };
+    const approver = { kind: "LEAD", name: "Nimal Perera", house: null, email: "nimal@example.com" };
     expect(waitingFor(approver as RewardsClaimApprover)).not.toContain("@");
   });
 });
@@ -294,7 +294,7 @@ describe("sentState and sentApproverFrom", () => {
   });
 
   it("keeps only the kind, the name and the House of the approver", () => {
-    const state = { sentClaim: { claimNo: "RW-0012", approver: { ...lead, email: "nimal@wso2.com" } } };
+    const state = { sentClaim: { claimNo: "RW-0012", approver: { ...lead, email: "nimal@example.com" } } };
     expect(sentApproverFrom(state, "RW-0012")).toEqual(lead);
   });
 });
