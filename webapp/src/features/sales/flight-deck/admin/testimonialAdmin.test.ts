@@ -21,7 +21,7 @@ const ok = { ...BLANK_TESTIMONIAL_FORM, name: "Acme Bank", logoUrl: "https://x.c
 
 describe("validateTestimonialForm", () => {
   it("refuses a link that starts with https:// but isn't a whole address, for both links", () => {
-    for (const bad of ["https://?", "https://[bad]", "https://", "https://a b.com", "http://x.com"]) {
+    for (const bad of ["https://?", "https://[bad]", "https://", "https://a b.com", "http://x.com", "https:acme.example.com/logo.png", "https:/acme.example.com"]) {
       const errors = validateTestimonialForm({ ...BLANK_TESTIMONIAL_FORM, name: "Acme", linkLabel: LINK_LABELS[0], logoUrl: bad, websiteUrl: bad });
       expect(errors.logoUrl, bad).toMatch(/https:\/\//);
       expect(errors.websiteUrl, bad).toMatch(/https:\/\//);

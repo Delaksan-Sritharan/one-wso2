@@ -45,7 +45,8 @@ export function formFromTestimonial(t: FlightDeckTestimonial): TestimonialForm {
 /** A whole address that can be opened: it must parse as one, not just start with https://. */
 const isHttps = (value: string) => {
   const text = value.trim();
-  if (/\s/.test(text)) return false;
+  // Written out as https://, since "https:name.com" would be read as a path on the page it is shown on.
+  if (/\s/.test(text) || !/^https:\/\//i.test(text)) return false;
   try {
     return new URL(text).protocol === "https:";
   } catch {
