@@ -15,7 +15,7 @@
 // under the License.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpError } from "@api/http";
 import type { FlightDeckCustomButton } from "../api/flightDeckTypes";
@@ -151,6 +151,28 @@ describe("the buttons dialog", () => {
     finish({ data: [b(1), b(2), b(3, { label: "Saved before the failure" })] });
     expect(await screen.findByText(/Bad address.*shows what is saved now/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Cancel" })).toBeEnabled();
+  });
+
+  it("can't be edited while it is busy, and can be again once that is over", async () => {
+    const user = userEvent.setup();
+    // The dialog is busy while the saved list is read again after a failed save (the save hook is a stand-in here).
+    mocks.save.mockRejectedValueOnce(new HttpError("u", 400, JSON.stringify({ message: "Bad address" })));
+    let finish: (value: unknown) => void = () => undefined;
+    mocks.refetch.mockReset();
+    mocks.refetch.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    renderDialog();
+    const label = screen.getAllByRole("textbox", { name: /words on the button/i })[0];
+    expect(label.closest("[inert]")).toBeNull();
+    await user.clear(label);
+    await user.type(label, "Renamed");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await screen.findByRole("button", { name: "Saving…" });
+    expect(label.closest("[inert]")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Add button" }).closest("[inert]")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Delete button 1" }).closest("[inert]")).not.toBeNull();
+    finish({ data: [b(1), b(2)] });
+    await screen.findByText(/Bad address.*shows what is saved now/);
+    await waitFor(() => expect(screen.getAllByRole("textbox", { name: /words on the button/i })[0].closest("[inert]")).toBeNull());
   });
 
   it("closes with Cancel", async () => {

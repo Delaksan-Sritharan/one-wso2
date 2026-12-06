@@ -81,7 +81,8 @@ function ButtonsForm({ contentId, title, saved, reload, onClose, onDone }: { con
     <Dialog open onClose={busy ? undefined : onClose} fullWidth maxWidth="sm">
       <DialogTitle>Buttons</DialogTitle>
       <DialogContent dividers>
-        <Stack spacing={2} sx={{ pt: 0.5 }}>
+        {/* Nothing can be edited while it is saved, so no edit is sent without being seen or dropped when the dialog closes. */}
+        <Stack spacing={2} inert={busy} aria-busy={busy} sx={{ pt: 0.5, opacity: busy ? 0.6 : 1 }}>
           <Typography variant="body2" color="text.secondary">Buttons shown with “{title}”: each opens an address or downloads a file.</Typography>
           {drafts.length === 0 && <Typography variant="body2" color="text.secondary">No buttons yet.</Typography>}
           {drafts.map((d, i) => {
