@@ -55,12 +55,15 @@ export default function ReorderDialog({ title, text, items, onReorder, onClose }
   const [problem, setProblem] = useState<string | null>(null);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }));
   const byId = new Map(items.map((i) => [i.id, i]));
+  // The order as shown: what was chosen, less what has since gone, with anything new at the end, so a refresh while open is never out of step.
+  const known = new Set(order);
+  const current = [...order.filter((id) => byId.has(id)), ...items.map((i) => i.id).filter((id) => !known.has(id))];
 
   const onDragEnd = async (event: DragEndEvent) => {
     if (saving || !event.over) return;
-    const next = movedOrder(order, Number(event.active.id), Number(event.over.id));
+    const next = movedOrder(current, Number(event.active.id), Number(event.over.id));
     if (!next) return;
-    const before = order;
+    const before = current;
     setOrder(next);
     setProblem(null);
     setSaving(true);
@@ -79,13 +82,13 @@ export default function ReorderDialog({ title, text, items, onReorder, onClose }
       <DialogTitle>{title}</DialogTitle>
       <DialogContent dividers>
         <DialogContentText sx={{ mb: 2 }}>{text}</DialogContentText>
-        {order.length < 2 ? (
+        {current.length < 2 ? (
           <Typography variant="body2" color="text.secondary">There is nothing to put in order: it has fewer than two.</Typography>
         ) : (
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={(e) => void onDragEnd(e)}>
-            <SortableContext items={order} strategy={verticalListSortingStrategy}>
+            <SortableContext items={current} strategy={verticalListSortingStrategy}>
               <Box role="list" aria-label={title}>
-                {order.map((id) => {
+                {current.map((id) => {
                   const item = byId.get(id);
                   return item ? <Row key={id} item={item} disabled={saving} /> : null;
                 })}

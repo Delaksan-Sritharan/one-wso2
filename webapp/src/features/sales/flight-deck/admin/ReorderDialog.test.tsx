@@ -60,6 +60,18 @@ describe("the reorder list", () => {
     expect(screen.getByText("Deck")).toBeInTheDocument();
   });
 
+  it("keeps the order the admin chose while the list changes under it: new items at the end, gone ones dropped", async () => {
+    const { rerender } = renderDialog();
+    await drop(1, 3);
+    const again = (list: typeof items) => rerender(<ReorderDialog title="Reorder the things" text="Drag them." items={list} onReorder={onReorder} onClose={onClose} />);
+    again([...items, { id: 4, label: "Delta" }]);
+    expect(names()).toEqual(["Beta", "Gamma", "Alpha", "Delta"]);
+    again([items[0], items[2], { id: 4, label: "Delta" }]);
+    expect(names()).toEqual(["Gamma", "Alpha", "Delta"]);
+    await drop(4, 3);
+    expect(onReorder).toHaveBeenLastCalledWith([4, 3, 1], 4);
+  });
+
   it("saves the new order as soon as an item is dropped, naming the one that moved", async () => {
     renderDialog();
     await drop(1, 3);
