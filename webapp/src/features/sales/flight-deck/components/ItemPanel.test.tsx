@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { FlightDeckContent } from "../api/flightDeckTypes";
 
@@ -183,6 +183,46 @@ describe("the item panel", () => {
     await user.click(screen.getByRole("button", { name: "Unlike Elevator pitch 1" }));
     expect(await screen.findByLabelText("17 likes, see who liked it")).toBeInTheDocument();
     expect(onProblem).toHaveBeenCalledWith(expect.stringMatching(/couldn't save your like/i));
+  });
+
+  it("forgets its own like answer once it is closed, so the item opens again as the lists hold it", async () => {
+    const user = userEvent.setup();
+    const props = { onClose, onSelect, onProblem };
+    const { rerender } = render(<ItemPanel item={item(1)} {...props} />);
+    await user.click(screen.getByRole("button", { name: "Like Elevator pitch 1" }));
+    expect(await screen.findByRole("button", { name: "Unlike Elevator pitch 1" })).toHaveAttribute("aria-pressed", "true");
+    // Closed; the item is then unliked from its card.
+    rerender(<ItemPanel item={null} {...props} />);
+    rerender(<ItemPanel item={item(1, { status: false, likesCount: 16 })} {...props} />);
+    expect(screen.getByRole("button", { name: "Like Elevator pitch 1" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByLabelText("16 likes, see who liked it")).toBeInTheDocument();
+  });
+
+  it("keeps its answer while it stays open, including when another item is chosen and the first is shown again", async () => {
+    const user = userEvent.setup();
+    const props = { onClose, onSelect, onProblem };
+    const { rerender } = render(<ItemPanel item={item(1)} {...props} />);
+    await user.click(screen.getByRole("button", { name: "Like Elevator pitch 1" }));
+    rerender(<ItemPanel item={item(2)} {...props} />);
+    rerender(<ItemPanel item={item(1)} {...props} />);
+    expect(screen.getByRole("button", { name: "Unlike Elevator pitch 1" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("drops a failed like that is told about after the panel was closed, instead of putting its old answer back", async () => {
+    const user = userEvent.setup();
+    const props = { onClose, onSelect, onProblem };
+    let fail: (e: Error) => void = () => undefined;
+    mocks.likeMutate.mockReset();
+    mocks.likeMutate.mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
+    const { rerender } = render(<ItemPanel item={item(1)} {...props} />);
+    await user.click(screen.getByRole("button", { name: "Like Elevator pitch 1" }));
+    rerender(<ItemPanel item={null} {...props} />);
+    // Opened again with the like the lists hold, and only then does the earlier request fail.
+    rerender(<ItemPanel item={item(1, { status: true, likesCount: 17 })} {...props} />);
+    await act(async () => { fail(new Error("nope")); });
+    await waitFor(() => expect(onProblem).toHaveBeenCalled());
+    expect(screen.getByRole("button", { name: "Unlike Elevator pitch 1" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByLabelText("17 likes, see who liked it")).toBeInTheDocument();
   });
 
   it("lists other items in the same section, not the item itself, and shows one when chosen", async () => {

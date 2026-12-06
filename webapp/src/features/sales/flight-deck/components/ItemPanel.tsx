@@ -13,7 +13,7 @@
 // KIND, either express or implied.  See the License for the
 // specific language governing permissions and limitations
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Box, Button, Chip, Drawer, IconButton, Skeleton, Stack, Tooltip, Typography } from "@wso2/oxygen-ui";
 import {
   ChevronRightIcon,
@@ -83,6 +83,17 @@ export default function ItemPanel({ item, onClose, onSelect, onProblem, surface 
   const [viewing, setViewing] = useState<FlightDeckContent | null>(null);
   // The heart answers at once; the panel holds the item as it was opened, so it keeps its own answer until closed.
   const [overrides, setOverrides] = useState<Record<number, { liked: boolean; likes: number }>>({});
+  // A session runs from opening the panel to closing it. What was answered in one is forgotten when it ends, and an answer that
+  // comes back after it ended is dropped, so opening the item again shows what the lists hold.
+  const [session, setSession] = useState(0);
+  const sessionNow = useRef(0);
+  useEffect(() => {
+    sessionNow.current = session;
+  }, [session]);
+  if (item === null && Object.keys(overrides).length > 0) {
+    setOverrides({});
+    setSession((n) => n + 1);
+  }
   const isAdmin = useFlightDeckAdminGate(true).isAdmin;
 
   const shown = item && overrides[item.contentId] ? { ...item, status: overrides[item.contentId].liked, likesCount: overrides[item.contentId].likes } : item;
@@ -103,9 +114,10 @@ export default function ItemPanel({ item, onClose, onSelect, onProblem, surface 
     const liked = !shown.status;
     const next = { liked, likes: Math.max(0, shown.likesCount + (liked ? 1 : -1)) };
     const before = { liked: Boolean(shown.status), likes: shown.likesCount };
+    const started = sessionNow.current;
     setOverrides((o) => ({ ...o, [shown.contentId]: next }));
     const done = await toggleLike(shown, liked);
-    if (!done) setOverrides((o) => ({ ...o, [shown.contentId]: before }));
+    if (!done && sessionNow.current === started) setOverrides((o) => ({ ...o, [shown.contentId]: before }));
   };
 
   return (
