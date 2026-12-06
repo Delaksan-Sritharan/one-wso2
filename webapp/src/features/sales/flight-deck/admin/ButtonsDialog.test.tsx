@@ -131,6 +131,28 @@ describe("the buttons dialog", () => {
     expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
   });
 
+  it("keeps Save off while the list is read again after a failed save, so it can't be sent twice", async () => {
+    const user = userEvent.setup();
+    mocks.save.mockRejectedValueOnce(new HttpError("u", 400, JSON.stringify({ message: "Bad address" })));
+    let finish: (value: unknown) => void = () => undefined;
+    mocks.refetch.mockReset();
+    mocks.refetch.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    renderDialog();
+    await user.click(screen.getByRole("button", { name: "Add button" }));
+    const row = screen.getByRole("group", { name: "Button 3" });
+    await user.type(within(row).getByRole("textbox", { name: /words on the button/i }), "New");
+    await user.type(within(row).getByRole("textbox", { name: /^address/i }), "https://example.com/new");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    // The save has failed and the list is still being read.
+    const waiting = await screen.findByRole("button", { name: "Saving…" });
+    expect(waiting).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+    expect(mocks.save).toHaveBeenCalledTimes(1);
+    finish({ data: [b(1), b(2), b(3, { label: "Saved before the failure" })] });
+    expect(await screen.findByText(/Bad address.*shows what is saved now/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeEnabled();
+  });
+
   it("closes with Cancel", async () => {
     const user = userEvent.setup();
     renderDialog();

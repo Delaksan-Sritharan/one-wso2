@@ -47,9 +47,11 @@ function ButtonsForm({ contentId, title, saved, reload, onClose, onDone }: { con
   const [showErrors, setShowErrors] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const save = useSaveButtons();
+  // After a failed save, the list is read again before it can be saved again: until then the edits could add a button twice.
+  const [recovering, setRecovering] = useState(false);
   const errors = showErrors ? validateButtons(drafts, saved) : {};
   const changes = planButtonChanges(saved, drafts, contentId);
-  const busy = save.isPending;
+  const busy = save.isPending || recovering;
   const set = (key: string, patch: Partial<ButtonDraft>) => setDrafts((all) => all.map((d) => (d.key === key ? { ...d, ...patch } : d)));
 
   const submit = async () => {
@@ -63,8 +65,13 @@ function ButtonsForm({ contentId, title, saved, reload, onClose, onDone }: { con
     } catch (error) {
       // Some of it may have been saved: show what is saved now, so a second try can't add the same button twice.
       const reason = serverReason(error, "Couldn't save the buttons.");
-      const fresh = await reload();
-      if (fresh) setDrafts(fresh.map(draftFromButton));
+      setRecovering(true);
+      try {
+        const fresh = await reload();
+        if (fresh) setDrafts(fresh.map(draftFromButton));
+      } finally {
+        setRecovering(false);
+      }
       setShowErrors(false);
       setProblem(`${reason} The list shows what is saved now: check it, then save again.`);
     }
