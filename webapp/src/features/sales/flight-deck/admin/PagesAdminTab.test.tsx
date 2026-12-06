@@ -449,6 +449,22 @@ describe("putting pages in order", () => {
     expect(mocks.update).toHaveBeenCalledWith({ routeId: 6, payload: { reorderRoutes: [{ routeId: 6, routeOrder: 1 }, { routeId: 4, routeOrder: 2 }, { routeId: 5, routeOrder: 3 }] } });
   });
 
+  it("lists pages by their own order, not by id, and sends the order after a drop", async () => {
+    mocks.routes = q({ data: [r(1, "/", "Home"), r(3, "/products", "Products", [r(4, "/products/api", "API Platform", [], { routeOrder: 3 }), r(5, "/products/ob", "Open Banking", [], { routeOrder: 1 }), r(6, "/products/ai", "AI", [], { routeOrder: 2 })], { routeOrder: 1 }), r(2, "/essential", "Essential", [], { routeOrder: 2 }), r(7, "/events", "Events", [], { routeOrder: 3 })] });
+    const user = userEvent.setup();
+    const { unmount } = renderTab();
+    await user.click(screen.getByRole("button", { name: "Reorder pages" }));
+    expect(within(screen.getByRole("dialog")).getAllByRole("listitem").map((x) => x.textContent)).toEqual(["Products", "Essential", "Events"]);
+    await drop(7, 3);
+    expect(mocks.update).toHaveBeenLastCalledWith({ routeId: 7, payload: { reorderRoutes: [{ routeId: 7, routeOrder: 1 }, { routeId: 3, routeOrder: 2 }, { routeId: 2, routeOrder: 3 }] } });
+    unmount();
+    renderTab();
+    await user.click(screen.getByRole("button", { name: "Reorder the pages under Products" }));
+    expect(within(screen.getByRole("dialog")).getAllByRole("listitem").map((x) => x.textContent)).toEqual(["Open Banking", "AI", "API Platform"]);
+    await drop(4, 5);
+    expect(mocks.update).toHaveBeenLastCalledWith({ routeId: 4, payload: { reorderRoutes: [{ routeId: 4, routeOrder: 1 }, { routeId: 5, routeOrder: 2 }, { routeId: 6, routeOrder: 3 }] } });
+  });
+
   it("marks hidden pages in the list, and shows why when the save is refused", async () => {
     const user = userEvent.setup();
     mocks.routes = q({ data: [r(2, "/essential", "Essential", [], { isRouteVisible: false }), r(3, "/products", "Products")] });
