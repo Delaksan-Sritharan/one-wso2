@@ -616,6 +616,19 @@ describe("moving pages", () => {
     expect(within(dialog).getByRole("button", { name: "Move page" })).toBeDisabled();
   });
 
+  it("counts only the sub-pages that go with a page when one of them is moved on its own too", async () => {
+    const user = userEvent.setup();
+    renderTab();
+    await user.click(screen.getByLabelText("Select Products"));
+    await user.click(screen.getByLabelText("Select API Platform"));
+    await user.click(screen.getByRole("button", { name: "Move selected (2)" }));
+    const dialog = screen.getByRole("dialog");
+    await pick(user, dialog, "Events");
+    const list = within(dialog).getByLabelText("What moves");
+    expect(list).toHaveTextContent("/products → /events/products (with the 1 page under it)");
+    expect(list).toHaveTextContent("/products/api → /events/api");
+  });
+
   it("moves several ticked pages together", async () => {
     const user = userEvent.setup();
     renderTab();

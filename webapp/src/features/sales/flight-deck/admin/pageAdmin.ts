@@ -216,4 +216,11 @@ export function moveProblems(pages: readonly PageRow[], target: MoveTarget, tree
   return problems;
 }
 
+/** The pages under a moved page that go with it: the ones also chosen are moved on their own, with what is under them, so they stay behind. */
+export function descendantsMovingWith(page: PageRow, pages: readonly PageRow[]): number {
+  const inside = pages.filter((o) => o !== page && o.route.path.startsWith(`${page.route.path}/`));
+  const topmost = inside.filter((o) => !inside.some((q) => q !== o && o.route.path.startsWith(`${q.route.path}/`)));
+  return Math.max(0, page.descendants - topmost.reduce((sum, o) => sum + 1 + o.descendants, 0));
+}
+
 export const movePayload = (pages: readonly PageRow[], target: MoveTarget): { newParentId: number; routeIds: number[] } => ({ newParentId: target.id, routeIds: pages.map((p) => p.route.routeId) });

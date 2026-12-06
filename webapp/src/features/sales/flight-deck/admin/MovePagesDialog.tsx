@@ -17,7 +17,7 @@
 import { useState } from "react";
 import { Alert, Autocomplete, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, TextField, Typography } from "@wso2/oxygen-ui";
 import type { FlightDeckRoute } from "../api/flightDeckTypes";
-import { movedAddress, movePayload, moveProblems, moveTargets, type MoveTarget, type PageRow } from "./pageAdmin";
+import { descendantsMovingWith, movedAddress, movePayload, moveProblems, moveTargets, type MoveTarget, type PageRow } from "./pageAdmin";
 import { serverReason } from "./serverReason";
 import { useMovePages } from "./useStructureAdmin";
 
@@ -70,7 +70,7 @@ export default function MovePagesDialog({ pages, tree, onClose, onDone }: { page
                 <Box component="li" key={p.route.routeId} sx={{ mb: 0.5, overflowWrap: "anywhere" }}>
                   <strong>{p.route.menuItem}</strong>
                   <Typography component="span" variant="body2" color="text.secondary"> {p.route.path} → {movedAddress(p, target)}</Typography>
-                  {p.descendants > 0 && <Typography component="span" variant="caption" color="text.secondary"> (with the {p.descendants} {p.descendants === 1 ? "page" : "pages"} under it)</Typography>}
+                  {descendantsMovingWith(p, pages) > 0 && <Typography component="span" variant="caption" color="text.secondary"> (with the {descendantsMovingWith(p, pages)} {descendantsMovingWith(p, pages) === 1 ? "page" : "pages"} under it)</Typography>}
                 </Box>
               ))}
             </Box>
