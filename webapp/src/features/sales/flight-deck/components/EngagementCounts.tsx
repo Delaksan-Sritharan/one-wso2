@@ -37,8 +37,9 @@ export function LikeCount({ item, fontSize = 12 }: { item: Pick<FlightDeckConten
 export function CommentCount({ item, fontSize = 12 }: { item: Pick<FlightDeckContent, "contentId" | "description" | "commentCount">; fontSize?: number }) {
   const [open, setOpen] = useState(false);
   // The list's own number is behind until it is fetched again, so comments added or removed here count at once.
-  const [moved, setMoved] = useState({ from: item.commentCount, delta: 0 });
-  if (moved.from !== item.commentCount) setMoved({ from: item.commentCount, delta: 0 });
+  // It belongs to one content: another content with the same number starts from nothing.
+  const [moved, setMoved] = useState({ id: item.contentId, from: item.commentCount, delta: 0 });
+  if (moved.id !== item.contentId || moved.from !== item.commentCount) setMoved({ id: item.contentId, from: item.commentCount, delta: 0 });
   const count = Math.max(0, item.commentCount + moved.delta);
   return (
     <>

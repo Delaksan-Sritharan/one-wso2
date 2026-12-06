@@ -118,6 +118,23 @@ describe("the comments dialog", () => {
     expect(within(dialog).getByText("Alex Morgan")).toBeInTheDocument();
   });
 
+  it("counts a comment for the item it was posted on, and not for another item with the same number", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<CommentCount item={item} />);
+    await user.click(screen.getByRole("button", { name: "2 comments, open comments" }));
+    const dialog = screen.getByRole("dialog");
+    await user.type(within(dialog).getByRole("textbox", { name: "Comment" }), "Great deck");
+    await user.click(within(dialog).getByRole("button", { name: "Post" }));
+    await user.click(within(dialog).getByRole("button", { name: "Close" }));
+    expect(await screen.findByRole("button", { name: "3 comments, open comments" })).toBeInTheDocument();
+    // Another item, with the same number of comments, is shown.
+    rerender(<CommentCount item={{ ...item, contentId: item.contentId + 1 }} />);
+    expect(screen.getByRole("button", { name: "2 comments, open comments" })).toBeInTheDocument();
+    // The first item again starts from its own number too, as the list says.
+    rerender(<CommentCount item={item} />);
+    expect(screen.getByRole("button", { name: "2 comments, open comments" })).toBeInTheDocument();
+  });
+
   it("posts a comment, counts it at once, and clears the box", async () => {
     const { user, dialog } = await openComments();
     const box = within(dialog).getByRole("textbox", { name: "Comment" });
