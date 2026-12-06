@@ -39,7 +39,7 @@ export interface TestimonialForm {
 export const BLANK_TESTIMONIAL_FORM: TestimonialForm = { name: "", logoUrl: "", subTitle: "", websiteUrl: "", linkLabel: "", isShareable: true };
 
 export function formFromTestimonial(t: FlightDeckTestimonial): TestimonialForm {
-  return { name: t.name ?? "", logoUrl: t.logoUrl ?? "", subTitle: t.subTitle ?? "", websiteUrl: t.websiteUrl ?? "", linkLabel: t.linkLabel ?? "", isShareable: t.isShareable ?? true };
+  return { name: t.name ?? "", logoUrl: t.logoUrl ?? "", subTitle: t.subTitle ?? "", websiteUrl: t.websiteUrl ?? "", linkLabel: t.linkLabel ?? "", isShareable: t.isShareable ?? false };
 }
 
 const isHttps = (value: string) => /^https:\/\/\S+$/i.test(value.trim());
