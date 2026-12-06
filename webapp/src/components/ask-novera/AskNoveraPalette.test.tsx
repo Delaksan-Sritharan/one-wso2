@@ -23,7 +23,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.hoisted(() => {
   window.config = {
     ...(window.config ?? {}),
-    ONE_WSO2_PREVIEW_FEATURES: { amplify: true, nda: true, swagStore: true, procurement: true, quickquote: true, novera: true },
+    ONE_WSO2_PREVIEW_FEATURES: { amplify: true, nda: true, swagStore: true, procurement: true, quickquote: true, novera: true, flightDeck: true },
   } as Window["config"];
 });
 import { render, screen, waitFor, within } from "@testing-library/react";
@@ -112,6 +112,7 @@ beforeEach(() => {
       procurement: true,
       quickquote: true,
       novera: true,
+      flightDeck: true,
     },
   } as Window["config"];
 });
@@ -212,6 +213,35 @@ describe("AskNoveraPalette", () => {
     mockNavigate.mockClear();
     await user.click(within(screen.getByRole("list", { name: "Related apps" })).getAllByRole("button")[0]);
     expect(mockNavigate).toHaveBeenCalledWith("/me/leave");
+  });
+
+  it("finds Flight Deck by name and opens its Home", async () => {
+    renderPalette("flight deck");
+    await userEvent.setup().click(screen.getByRole("button", { name: /^Flight Deck The sales content hub/ }));
+    expect(mockNavigate).toHaveBeenCalledWith("/sales/flight-deck");
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("finds Flight Deck from a word people use for it, such as library or decks", () => {
+    for (const word of ["flightdeck", "content library", "decks"]) {
+      const { unmount } = renderPalette(word);
+      expect(screen.getByRole("button", { name: /^Flight Deck The sales content hub/ })).toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  it("does not list Flight Deck while its flag is off", () => {
+    window.config = { ...(originalConfig ?? {}), ONE_WSO2_PREVIEW_FEATURES: { novera: true } } as Window["config"];
+    renderPalette("flight deck");
+    expect(screen.queryByRole("button", { name: /The sales content hub/ })).not.toBeInTheDocument();
+  });
+
+  it("gives Flight Deck one entry for itself, with none for My Board or Must-reads", () => {
+    renderPalette("my board");
+    expect(screen.queryByRole("button", { name: /My Board/i })).not.toBeInTheDocument();
+    const { unmount } = renderPalette("must-reads");
+    expect(screen.queryByRole("button", { name: /Must-reads/i })).not.toBeInTheDocument();
+    unmount();
   });
 
   it.each([

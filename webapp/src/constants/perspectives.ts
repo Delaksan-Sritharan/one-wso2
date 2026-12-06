@@ -37,6 +37,8 @@ import {
   HouseIcon,
   LandmarkIcon,
   HeartHandshakeIcon,
+  LibraryIcon,
+  SettingsIcon,
   LightbulbIcon,
   LayoutDashboard,
   LucideLayoutGrid,
@@ -93,12 +95,14 @@ import { UMT_PATH, umtPaths } from "@features/umt/lib/umtPaths";
 import { UMT_DOCUMENTATION_ITEM_ID, openUmtDocumentation } from "@features/umt/lib/umtDocumentation";
 import { SMART_SEARCH_LIBRARY_PATH } from "@features/sales/smartSearch/smartSearchPaths";
 import { ECHO_STATS_PATH } from "@features/sales/util/salesPaths";
+import { SALES_FLIGHT_DECK_HOME_PATH, SALES_FLIGHT_DECK_LIBRARY_PATH } from "@features/sales/flight-deck/flightDeckPaths";
+import { FLIGHT_DECK_ADMIN_GROUP_ID, FLIGHT_DECK_EDITOR_ID, FLIGHT_DECK_INSIGHTS_ID, FLIGHT_DECK_SEARCH_INDEX_ID, SALES_ADMIN_EDITOR_PATH, SALES_ADMIN_INSIGHTS_PATH, SALES_ADMIN_SEARCH_INDEX_PATH } from "@features/sales/flight-deck/admin/adminPaths";
 import { swagStorePaths } from "@features/swag-store/swagStorePaths";
 import { SWAG_STORE_ADMIN_GROUP_ID, SWAG_STORE_ADMIN_SCREENS } from "@features/swag-store/admin/swagStoreAdminItems";
 import {
   Cado2LogoIcon,
   EchoLogoIcon,
-  SalesPitstopLogoIcon,
+  SalesFlightDeckLogoIcon,
   type RailIconProps,
 } from "@features/sales/components/SalesBrandIcons";
 
@@ -770,14 +774,27 @@ const SALES_ECHO_SECTION: PerspectiveSection = {
   ],
 };
 
-// Sales Pitstop's Library: Smart Search over Pitstop's content. No `requires`, and not in
+// Flight Deck's Library: Smart Search over Flight Deck's content. No `requires`, and not in
 // SALES_ITEM_IDS: it is not gated by the ONE_WSO2_REVOPS_BACKEND_URL backend that gates Calls and
 // Deals. The ONE_WSO2_SMART_SEARCH_BACKEND_URL backend decides what each caller may see. A group even
 // with one screen, so the rail names both the product and the screen.
+const SALES_FLIGHT_DECK_SECTION: PerspectiveSection = {
+  id: "sales-flight-deck",
+  label: "Flight Deck",
+  icon: SalesFlightDeckLogoIcon,
+  alwaysGroup: true,
+  children: [
+    { id: "sales-flight-deck-home", label: "Home", icon: HouseIcon, path: SALES_FLIGHT_DECK_HOME_PATH },
+    { id: "sales-flight-deck-library", label: "Library", icon: LibraryIcon, path: SALES_FLIGHT_DECK_LIBRARY_PATH },
+    { id: "sales-library", label: "Ask Sales", icon: BookOpenIcon, path: SMART_SEARCH_LIBRARY_PATH },
+  ],
+};
+
+// Sales Pitstop's Library, as it was before Flight Deck: Ask Sales alone in a group. Shown while the `flightDeck` flag is off.
 const SALES_PITSTOP_SECTION: PerspectiveSection = {
   id: "sales-pitstop",
   label: "Sales Pitstop",
-  icon: SalesPitstopLogoIcon,
+  icon: SalesFlightDeckLogoIcon,
   alwaysGroup: true,
   children: [
     { id: "sales-library", label: "Ask Sales", icon: BookOpenIcon, path: SMART_SEARCH_LIBRARY_PATH },
@@ -785,10 +802,23 @@ const SALES_PITSTOP_SECTION: PerspectiveSection = {
   ],
 };
 
+// Admin group for Flight Deck's admins; the backend decides who is one (the `flight-deck-admin` adapter).
+const SALES_ENABLEMENT_SECTION: PerspectiveSection = {
+  id: FLIGHT_DECK_ADMIN_GROUP_ID,
+  label: "Admin Panel",
+  icon: SettingsIcon,
+  alwaysGroup: true,
+  children: [
+    { id: FLIGHT_DECK_EDITOR_ID, label: "Flight Deck Editor", icon: LayoutDashboardIcon, path: SALES_ADMIN_EDITOR_PATH },
+    { id: FLIGHT_DECK_SEARCH_INDEX_ID, label: "Smart Search Index", icon: DatabaseIcon, path: SALES_ADMIN_SEARCH_INDEX_PATH },
+    { id: FLIGHT_DECK_INSIGHTS_ID, label: "Insights", icon: ChartColumnIcon, path: SALES_ADMIN_INSIGHTS_PATH },
+  ],
+};
+
 const SALES_SECTIONS: PerspectiveSection[] = [
   SALES_OPPORTUNITIES_ROW,
   SALES_ECHO_SECTION,
-  SALES_PITSTOP_SECTION,
+  ...(isPreviewEnabled("flightDeck") ? [SALES_FLIGHT_DECK_SECTION, SALES_ENABLEMENT_SECTION] : [SALES_PITSTOP_SECTION]),
   // CadO2 answers to its own backend (CADO2_ITEM_IDS, the `cado2` adapter).
   // With the flag off the group doesn't exist, so nothing asks that backend.
   // Its group shows CADO2's own logo, as Echo's does (D101).
