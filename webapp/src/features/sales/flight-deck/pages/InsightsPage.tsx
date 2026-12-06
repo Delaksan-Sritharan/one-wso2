@@ -36,7 +36,7 @@ import KpiRow from "../insights/KpiRow";
 import { Footnote } from "../insights/kit";
 import { LeaderboardCard, PeakCard, RegionalCard, SearchesCard, TopContentCard } from "../insights/ListCards";
 import TrendCard from "../insights/TrendCard";
-import { useInsightsExport, useInsightsRoutes, useToday } from "../insights/useInsights";
+import { failedCardBlocksExport, useInsightsExport, useInsightsRoutes, useToday } from "../insights/useInsights";
 
 type CardId = ExportCardId;
 
@@ -102,7 +102,7 @@ export default function InsightsPage() {
       setMessage({ text: "Please wait until every card has finished loading, then export again.", severity: "warning" });
       return;
     }
-    if (queryClient.getQueryCache().findAll(insights).some((q) => q.state.status === "error" && q.getObserversCount() > 0)) {
+    if (queryClient.getQueryCache().findAll(insights).some((q) => failedCardBlocksExport(q) && q.getObserversCount() > 0)) {
       setMessage({ text: "Some cards could not be loaded. Reload the page and try again, so the file shows real numbers.", severity: "warning" });
       return;
     }

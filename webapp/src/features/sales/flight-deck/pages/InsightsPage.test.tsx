@@ -65,6 +65,7 @@ vi.mock("../insights/useInsights", () => ({
   useTopSearches: (...a: unknown[]) => mocks.searches(...a),
   useInsightsRoutes: () => mocks.routes(),
   useInsightsExport: () => mocks.exportData,
+  failedCardBlocksExport: (q: { state: { status: string } }) => q.state.status === "error",
 }));
 
 import InsightsPage from "./InsightsPage";
