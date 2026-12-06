@@ -72,11 +72,12 @@ import {
 import { OTHER_APP_CATEGORY, OTHER_APPS, VPN_ONLY_SUFFIX } from "@constants/otherApps";
 import { SMART_SEARCH_LIBRARY_PATH } from "@features/sales/smartSearch/smartSearchPaths";
 
+/** What the Sales content hub is called in search: Flight Deck while its flag is on, Sales Pitstop otherwise. */
+const SALES_CONTENT_NAME = isPreviewEnabled("flightDeck") ? "Flight Deck" : "Sales Pitstop";
+
 /**
  * Represents a searchable app or portal entry within One App.
  */
-const SALES_CONTENT_NAME = isPreviewEnabled("flightDeck") ? "Flight Deck" : "Sales Pitstop";
-
 export interface DirectoryEntry {
   /** Unique directory identifier */
   id: string;
