@@ -28,7 +28,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("../api/useContentButtons", () => ({ useContentButtons: () => ({ data: [] }) }));
 vi.mock("../api/useLinkCheck", () => ({ useBlockedFrames: () => ({ data: [] }), useLinkCheck: () => ({ isPending: false, data: undefined }) }));
 vi.mock("../admin/useFlightDeckAdminGate", () => ({ useFlightDeckAdminGate: () => ({ isAdmin: mocks.admin }) }));
-vi.mock("./ItemAdminBox", () => ({ default: ({ item }: { item: { contentId: number } }) => <div data-testid="admin-box">{item.contentId}</div> }));
+vi.mock("./ItemAdminBox", () => ({ default: ({ item, onDeleted }: { item: { contentId: number }; onDeleted?: () => void }) => <div data-testid="admin-box">{item.contentId}<button onClick={onDeleted}>Delete it</button></div> }));
 const viewer = vi.hoisted(() => ({ report: vi.fn() }));
 vi.mock("../api/useViewEvents", () => ({ useReportView: () => viewer.report, useReportEngagement: () => vi.fn() }));
 
@@ -75,6 +75,20 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe("the item panel", () => {
+  it("stops offering an item once an admin has deleted it", async () => {
+    mocks.admin = true;
+    mocks.related = related([item(2), item(3)]);
+    renderPanel(item(1));
+    const panel = screen.getByRole("dialog");
+    expect(within(panel).getByRole("button", { name: "Open" })).toBeEnabled();
+    await userEvent.click(within(panel).getByRole("button", { name: "Delete it" }));
+    expect(within(panel).getByRole("button", { name: "Open" })).toBeDisabled();
+    expect(within(panel).queryByRole("button", { name: /^Like / })).not.toBeInTheDocument();
+    expect(within(panel).queryByLabelText("16 likes, see who liked it")).not.toBeInTheDocument();
+    expect(within(panel).queryByText("More from this section")).not.toBeInTheDocument();
+    expect(within(panel).getByTestId("admin-box")).toBeInTheDocument();
+  });
+
   it("shows nothing when no item is chosen", () => {
     renderPanel(null);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();

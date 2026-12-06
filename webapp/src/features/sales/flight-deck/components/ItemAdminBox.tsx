@@ -35,7 +35,7 @@ function Figure({ value, label }: { value: ReactNode; label: string }) {
   );
 }
 
-export default function ItemAdminBox({ item }: { item: FlightDeckContent }) {
+export default function ItemAdminBox({ item, onDeleted }: { item: FlightDeckContent; /** Called once it is deleted, so the screen showing it can stop offering it. */ onDeleted?: () => void }) {
   const row = useAdminContentRow(item.contentId, true);
   const perf = useContentPerformance(item.contentId, true);
   const update = useUpdateContent();
@@ -66,6 +66,7 @@ export default function ItemAdminBox({ item }: { item: FlightDeckContent }) {
     try {
       await remove.mutateAsync({ contentId: item.contentId });
       setGone(true);
+      onDeleted?.();
       setNotice({ text: "Deleted. It is gone for good, and no longer in any list.", severity: "success" });
     } catch (error) {
       setNotice({ text: serverReason(error, "Couldn't delete it. Try again."), severity: "error" });

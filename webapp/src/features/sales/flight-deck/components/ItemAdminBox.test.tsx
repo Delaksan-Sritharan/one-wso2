@@ -222,6 +222,21 @@ describe("Delete", () => {
     expect(screen.queryByText("views, 30 days")).not.toBeInTheDocument();
   });
 
+  it("tells the screen it was deleted only when the delete worked", async () => {
+    const user = userEvent.setup();
+    const onDeleted = vi.fn();
+    mocks.remove.mockRejectedValueOnce(new Error("nope"));
+    render(<ItemAdminBox item={item()} onDeleted={onDeleted} />);
+    await user.click(screen.getByRole("button", { name: "Delete Product deck" }));
+    await user.click(screen.getByRole("button", { name: "Delete it" }));
+    expect(await screen.findByText(/Couldn't delete it/)).toBeInTheDocument();
+    expect(onDeleted).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Delete Product deck" }));
+    await user.click(screen.getByRole("button", { name: "Delete it" }));
+    await screen.findByText(/Deleted\. It is gone for good/);
+    expect(onDeleted).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps the tools, and says why, when the delete fails", async () => {
     const user = userEvent.setup();
     mocks.remove.mockRejectedValueOnce(new Error("nope"));

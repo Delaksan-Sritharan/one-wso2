@@ -95,6 +95,9 @@ export default function ItemPanel({ item, onClose, onSelect, onProblem, surface 
     setSession((n) => n + 1);
   }
   const isAdmin = useFlightDeckAdminGate(true).isAdmin;
+  // Once an admin deletes the item, its actions stop being offered: it no longer exists.
+  const [deletedId, setDeletedId] = useState<number | null>(null);
+  const deleted = item !== null && deletedId === item.contentId;
 
   const shown = item && overrides[item.contentId] ? { ...item, status: overrides[item.contentId].liked, likesCount: overrides[item.contentId].likes } : item;
   const others = (related.data ?? []).filter((c) => c.contentId !== item?.contentId).slice(0, RELATED_LIMIT);
@@ -143,9 +146,9 @@ export default function ItemPanel({ item, onClose, onSelect, onProblem, surface 
           <Box sx={{ p: 2.5, flex: 1, overflowY: "auto" }}>
             {!isBlankNote(shown.customContentTheme?.note?.htmlContent) ? <Box sx={{ mb: 2 }}><NoteHtml html={shown.customContentTheme?.note?.htmlContent ?? ""} /></Box> : shown.note?.trim() && <Typography variant="body2" sx={{ mb: 2, whiteSpace: "pre-line", overflowWrap: "anywhere" }}>{shown.note.trim()}</Typography>}
             <Stack direction="row" spacing={1.5} sx={{ alignItems: "center", mb: 2 }}>
-              <Button variant="contained" disabled={!target} endIcon={<ExternalLinkIcon size={15} />} onClick={openIt}>Open</Button>
+              <Button variant="contained" disabled={!target || deleted} endIcon={<ExternalLinkIcon size={15} />} onClick={openIt}>Open</Button>
               {/* A Home card's saved copy has no real counts or like state, so it shows none rather than wrong ones. */}
-              {!shown.countsUnknown && (
+              {!shown.countsUnknown && !deleted && (
                 <>
                   <Tooltip title={shown.status ? "Unlike" : "Like"}>
                     <IconButton size="small" aria-label={shown.status ? `Unlike ${shown.description}` : `Like ${shown.description}`} aria-pressed={Boolean(shown.status)} onClick={() => void like()} sx={{ color: shown.status ? "error.main" : "text.secondary" }}>
@@ -158,7 +161,7 @@ export default function ItemPanel({ item, onClose, onSelect, onProblem, surface 
               )}
             </Stack>
 
-            <ContentButtons contentId={shown.contentId} />
+            {!deleted && <ContentButtons contentId={shown.contentId} />}
 
             {((verified && !isAdmin) || added) && (
               <Stack spacing={1} sx={{ mb: 2.5 }}>
@@ -167,9 +170,9 @@ export default function ItemPanel({ item, onClose, onSelect, onProblem, surface 
               </Stack>
             )}
 
-            {isAdmin && <ItemAdminBox key={shown.contentId} item={shown} />}
+            {isAdmin && <ItemAdminBox key={shown.contentId} item={shown} onDeleted={() => setDeletedId(shown.contentId)} />}
 
-            {(related.isPending && related.fetchStatus !== "idle") || others.length > 0 ? (
+            {!deleted && ((related.isPending && related.fetchStatus !== "idle") || others.length > 0) ? (
               <Box sx={{ borderTop: 1, borderColor: "divider", pt: 2 }}>
                 <Typography component="h3" sx={{ fontSize: 17, fontWeight: 700, mb: 1 }}>More from this section</Typography>
                 {related.isPending ? (
