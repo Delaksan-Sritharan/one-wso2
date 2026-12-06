@@ -41,7 +41,9 @@ export default function PagesAdminTab({ onMessage }: { onMessage: Notify }) {
   const [selected, setSelected] = useState<ReadonlySet<number>>(new Set());
   const [moving, setMoving] = useState<PageRow[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const [busyId, setBusyId] = useState<number | null>(null);
+  // Pages with a request still going. Kept by id, so one finishing never frees another that is still waiting.
+  const [busyIds, setBusyIds] = useState<ReadonlySet<number>>(() => new Set<number>());
+  const setBusy = (id: number, on: boolean) => setBusyIds((ids) => { const next = new Set(ids); if (on) next.add(id); else next.delete(id); return next; });
   // The pages being put in order: those that share one parent (Home, for the main pages of the menu).
   const [ordering, setOrdering] = useState<{ title: string; text: string; pages: FlightDeckRoute[] } | null>(null);
   const [search, setSearch] = useState("");
@@ -52,29 +54,31 @@ export default function PagesAdminTab({ onMessage }: { onMessage: Notify }) {
 
   const toggleHidden = async (row: PageRow) => {
     const visible = row.route.isRouteVisible === true;
-    setBusyId(row.route.routeId);
+    const id = row.route.routeId;
+    setBusy(id, true);
     try {
       await update.mutateAsync({ routeId: row.route.routeId, payload: { isRouteVisible: !visible } });
       onMessage(visible ? "Page hidden, with the pages directly under it. People can't open them from the menu." : "Page shown again, with the pages directly under it.", "success");
     } catch (error) {
       onMessage(serverReason(error, "Couldn't change it. Try again."), "error");
     } finally {
-      setBusyId(null);
+      setBusy(id, false);
     }
   };
 
   const confirmDelete = async () => {
     if (!deleting) return;
     setProblem(null);
-    setBusyId(deleting.route.routeId);
+    const id = deleting.route.routeId;
+    setBusy(id, true);
     try {
-      await remove.mutateAsync({ routeId: deleting.route.routeId });
+      await remove.mutateAsync({ routeId: id });
       onMessage("Page deleted.", "success");
       setDeleting(null);
     } catch (error) {
       setProblem(serverReason(error, "Couldn't delete it. Try again."));
     } finally {
-      setBusyId(null);
+      setBusy(id, false);
     }
   };
 
@@ -124,7 +128,7 @@ export default function PagesAdminTab({ onMessage }: { onMessage: Notify }) {
                 shownRows.map((row) => {
                   const visible = row.route.isRouteVisible === true;
                   const name = row.route.menuItem;
-                  const rowBusy = busyId === row.route.routeId;
+                  const rowBusy = busyIds.has(row.route.routeId);
                   return (
                     <TableRow key={row.route.routeId} hover selected={selected.has(row.route.routeId)}>
                       <TableCell padding="checkbox"><Checkbox size="small" checked={selected.has(row.route.routeId)} onChange={() => toggle(row.route.routeId)} slotProps={{ input: { "aria-label": `Select ${name}` } }} /></TableCell>

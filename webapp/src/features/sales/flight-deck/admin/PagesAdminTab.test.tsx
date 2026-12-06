@@ -15,7 +15,7 @@
 // under the License.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import userEvent from "@testing-library/user-event";
 import { HttpError } from "@api/http";
@@ -327,6 +327,22 @@ describe("hiding and deleting", () => {
     await user.click(screen.getByRole("button", { name: "Show Essential" }));
     expect(mocks.update).toHaveBeenCalledWith({ routeId: 2, payload: { isRouteVisible: true } });
     expect(onMessage).toHaveBeenLastCalledWith(expect.stringMatching(/shown again/i), "success");
+  });
+
+  it("keeps a page busy until its own request finishes, even when another one finishes first", async () => {
+    const user = userEvent.setup();
+    let finishFirst: () => void = () => {};
+    mocks.update.mockReset();
+    mocks.update.mockImplementationOnce(() => new Promise<void>((resolve) => { finishFirst = resolve; })).mockResolvedValue(undefined);
+    renderTab();
+    await user.click(screen.getByRole("button", { name: "Hide Products" }));
+    expect(screen.getByRole("button", { name: "Move Products" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Show Essential" }));
+    await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole("button", { name: "Move Products" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Move Essential" })).toBeEnabled();
+    finishFirst();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Move Products" })).toBeEnabled());
   });
 
   it("says why when it can't hide one", async () => {
