@@ -20,6 +20,15 @@ import { BLANK_TESTIMONIAL_FORM, formFromTestimonial, LINK_LABELS, testimonialCh
 const ok = { ...BLANK_TESTIMONIAL_FORM, name: "Acme Bank", logoUrl: "https://x.com/logo.png", websiteUrl: "https://acme.example.com", linkLabel: LINK_LABELS[0] };
 
 describe("validateTestimonialForm", () => {
+  it("refuses a link that starts with https:// but isn't a whole address, for both links", () => {
+    for (const bad of ["https://?", "https://[bad]", "https://", "https://a b.com", "http://x.com"]) {
+      const errors = validateTestimonialForm({ ...BLANK_TESTIMONIAL_FORM, name: "Acme", linkLabel: LINK_LABELS[0], logoUrl: bad, websiteUrl: bad });
+      expect(errors.logoUrl, bad).toMatch(/https:\/\//);
+      expect(errors.websiteUrl, bad).toMatch(/https:\/\//);
+    }
+    expect(validateTestimonialForm({ ...BLANK_TESTIMONIAL_FORM, name: "Acme", linkLabel: LINK_LABELS[0], logoUrl: " https://cdn.example.com/a.png ", websiteUrl: "https://acme.example.com/story?x=1" })).toEqual({});
+  });
+
   it("accepts a good form", () => expect(validateTestimonialForm(ok)).toEqual({}));
   it("asks for everything Flight Deck does", () => {
     expect(validateTestimonialForm(BLANK_TESTIMONIAL_FORM)).toEqual({ name: "Company name is required.", logoUrl: "Logo link is required.", websiteUrl: "Website link is required.", linkLabel: "Choose the words on the link." });

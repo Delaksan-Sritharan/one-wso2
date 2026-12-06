@@ -42,7 +42,16 @@ export function formFromTestimonial(t: FlightDeckTestimonial): TestimonialForm {
   return { name: t.name ?? "", logoUrl: t.logoUrl ?? "", subTitle: t.subTitle ?? "", websiteUrl: t.websiteUrl ?? "", linkLabel: t.linkLabel ?? "", isShareable: t.isShareable ?? false };
 }
 
-const isHttps = (value: string) => /^https:\/\/\S+$/i.test(value.trim());
+/** A whole address that can be opened: it must parse as one, not just start with https://. */
+const isHttps = (value: string) => {
+  const text = value.trim();
+  if (/\s/.test(text)) return false;
+  try {
+    return new URL(text).protocol === "https:";
+  } catch {
+    return false;
+  }
+};
 
 export type TestimonialErrors = Partial<Record<"name" | "logoUrl" | "subTitle" | "websiteUrl" | "linkLabel", string>>;
 
