@@ -40,14 +40,17 @@ function ImageSection({ section }: { section: FlightDeckSection }) {
   const original = httpsOrNull(section.imageUrl);
   const link = httpsOrNull(section.redirectUrl);
   const crop = section.customSectionTheme?.cropSizing;
-  const [cut, setCut] = useState<{ src: string; url: string } | null>(null);
+  const [cut, setCut] = useState<{ src: string; crop: string; url: string } | null>(null);
   useEffect(() => {
     if (!original || !crop) return;
     let current = true;
-    croppedImageUrl(original, crop).then((url) => { if (current && url) setCut({ src: original, url }); }, () => undefined);
+    const key = `${crop.x},${crop.y},${crop.width},${crop.height}`;
+    croppedImageUrl(original, crop).then((url) => { if (current && url) setCut({ src: original, crop: key, url }); }, () => undefined);
     return () => { current = false; };
   }, [original, crop?.x, crop?.y, crop?.width, crop?.height]); // eslint-disable-line react-hooks/exhaustive-deps
-  const image = cut && cut.src === original ? cut.url : original;
+  // The cut picture is used only for the picture and crop it was made from: with no crop, or another one, the original shows.
+  const cropKey = crop ? `${crop.x},${crop.y},${crop.width},${crop.height}` : null;
+  const image = cut && cut.src === original && cut.crop === cropKey ? cut.url : original;
   const body = (
     <Box sx={{ position: "relative", minHeight: 160, display: "flex", alignItems: "flex-end", bgcolor: "action.hover" }}>
       {image && failedImage !== image && <Box component="img" src={image} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailedImage(image)} sx={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />}
