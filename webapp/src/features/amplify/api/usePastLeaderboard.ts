@@ -33,6 +33,8 @@ export function usePastLeaderboard(month: string | undefined) {
     enabled: ready && Boolean(month),
     queryFn: async () => authedGet<PastLeaderboard>(amplifyServiceUrls.leaderboardMonth(month ?? ""), await getAccessToken()),
     staleTime: Infinity,
+    // Kept after the picker moves on, so going back to a month asks nothing again.
+    gcTime: Infinity,
     retry: amplifyRetry,
   });
   return foldIdentityError(query, subState, retryIdentity);

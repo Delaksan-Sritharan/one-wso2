@@ -91,4 +91,18 @@ describe("pastLeaderboardCsv", () => {
         "2,Former participant,,80,\r\n",
     );
   });
+
+  it("takes each row's name from nameOf when given", () => {
+    const board: PastLeaderboard = {
+      month: "2026-11",
+      monthStart: "2026-11-01T00:00:00Z",
+      monthEnd: "2026-12-01T00:00:00Z",
+      generatedAt: "2026-12-04T00:00:00Z",
+      people: 1,
+      entries: [{ rank: 1, displayName: "Ada Old", email: "ada@example.com", points: 120, reachedAt: null }],
+    };
+    expect(pastLeaderboardCsv(board, () => "Ada New")).toBe(
+      "rank,name,email,points,reachedAt\r\n1,Ada New,ada@example.com,120,\r\n",
+    );
+  });
 });

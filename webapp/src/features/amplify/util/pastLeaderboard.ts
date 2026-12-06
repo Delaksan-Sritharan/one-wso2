@@ -54,11 +54,17 @@ export function csvCell(value: string | number | null | undefined): string {
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
-/** The board as CSV: rank, name, email, points, reachedAt, one row per person in rank order. */
-export function pastLeaderboardCsv(board: PastLeaderboard): string {
+/**
+ * The board as CSV: rank, name, email, points, reachedAt, one row per person in rank order. `nameOf` gives each
+ * row's name, so the file can use the same names the screen shows; the board's own name by default.
+ */
+export function pastLeaderboardCsv(
+  board: PastLeaderboard,
+  nameOf: (entry: PastLeaderboard["entries"][number]) => string = (e) => e.displayName,
+): string {
   const rows = [["rank", "name", "email", "points", "reachedAt"].join(",")];
   for (const e of board.entries) {
-    rows.push([e.rank, e.displayName, e.email, e.points, e.reachedAt].map(csvCell).join(","));
+    rows.push([e.rank, nameOf(e), e.email, e.points, e.reachedAt].map(csvCell).join(","));
   }
   return `${rows.join("\r\n")}\r\n`;
 }

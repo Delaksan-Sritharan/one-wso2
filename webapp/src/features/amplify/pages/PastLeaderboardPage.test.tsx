@@ -90,6 +90,30 @@ describe("PastLeaderboardBoard", () => {
     expect(revokeObjectURL).toHaveBeenCalledWith("blob:x");
     click.mockRestore();
   });
+
+  it("uses the directory's name on screen and in the CSV when it differs from the board's", () => {
+    let csv = "";
+    vi.stubGlobal(
+      "Blob",
+      class {
+        constructor(parts: string[]) {
+          csv = parts.join("");
+        }
+      },
+    );
+    Object.assign(URL, { createObjectURL: vi.fn(() => "blob:x"), revokeObjectURL: vi.fn() });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    const people = new Map([["ada@example.com", { name: "Ada New", photoUrl: null }]]);
+    const entries = [{ ...FOUR[0], displayName: "Ada Old" }];
+    render(<PastLeaderboardBoard board={board(entries)} people={people} />);
+    const rows = within(screen.getByRole("table", { name: "November 2026 ranking" })).getAllByRole("row");
+    expect(within(rows[1]).getByText("Ada New")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Download CSV" }));
+    expect(csv).toContain("1,Ada New,ada@example.com,120,");
+    expect(csv).not.toContain("Ada Old");
+    click.mockRestore();
+    vi.unstubAllGlobals();
+  });
 });
 
 describe("PastLeaderboardPage", () => {

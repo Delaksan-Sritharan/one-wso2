@@ -70,7 +70,7 @@ export function PastLeaderboardBoard({ board, people }: { board: PastLeaderboard
             variant="outlined"
             size="small"
             disabled={board.entries.length === 0}
-            onClick={() => saveText(pastLeaderboardCsv(board), `amplify-leaderboard-${board.month}.csv`)}
+            onClick={() => saveText(pastLeaderboardCsv(board, (e) => nameOf(e, people)),`amplify-leaderboard-${board.month}.csv`)}
           >
             Download CSV
           </Button>
