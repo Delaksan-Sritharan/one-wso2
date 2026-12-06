@@ -26,6 +26,8 @@ export function useLocalToday(): string {
     let timer: ReturnType<typeof setTimeout>;
     const schedule = () => {
       const now = new Date();
+      // The date is read from the same moment as the deadline, so a midnight that passed since the first render is not missed.
+      setDay(localToday(now));
       const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime();
       // A second past midnight, so the clock has certainly changed day.
       timer = setTimeout(() => {
