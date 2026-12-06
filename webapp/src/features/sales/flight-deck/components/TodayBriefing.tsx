@@ -13,7 +13,7 @@
 // KIND, either express or implied.  See the License for the
 // specific language governing permissions and limitations
 
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { Box, Button, Card, CardActionArea, Chip, Skeleton, Stack, Typography } from "@wso2/oxygen-ui";
 import { ArrowRightIcon } from "@wso2/oxygen-ui-icons-react";
@@ -26,7 +26,8 @@ import ThumbRow from "./ThumbRow";
 import { useMustReadsCard, useRecentlyViewed } from "../api/useFlightDeckHome";
 import { useRoutes } from "../api/useFlightDeckPages";
 import type { FlightDeckContent } from "../api/flightDeckTypes";
-import { CARD_LABEL, cardLive, localToday, type CardSize, type HomeCard } from "../layout/homeLayout";
+import { CARD_LABEL, cardLive, type CardSize, type HomeCard } from "../layout/homeLayout";
+import { useLocalToday } from "../util/useLocalToday";
 import { pagePathFrom, flightDeckPagePath, SALES_FLIGHT_DECK_MUST_READS_PATH } from "../flightDeckPaths";
 import { isVideo } from "../util/contentLook";
 import { findRoute } from "../util/routeTree";
@@ -206,7 +207,7 @@ function CardView({ card, onOpen }: { card: HomeCard; onOpen: (item: FlightDeckC
 }
 
 export default function TodayBriefing({ cards, onOpen, today }: { cards: readonly HomeCard[]; onOpen: (item: FlightDeckContent) => void; today?: string }) {
-  const [now] = useState(() => localToday());
+  const now = useLocalToday();
   const day = today ?? now;
   const shown = cards.filter((c) => cardLive(c, day));
   if (shown.length === 0) return null;
