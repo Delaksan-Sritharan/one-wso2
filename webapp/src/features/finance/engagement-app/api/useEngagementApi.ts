@@ -163,10 +163,13 @@ export const useCampaigns = (search: string, enabled = true) =>
     keepPrevious: true,
   });
 
-/** The Salesforce account search-as-you-type: asks from two letters. */
+/** The most accounts one search returns (the backend's cap); the picker says so when it is reached. */
+export const ACCOUNT_SEARCH_LIMIT = 25;
+
+/** The Salesforce account search-as-you-type: asks from one letter. */
 export const useAccounts = (search: string) =>
-  useEngagementGet(["accounts", search], urls.accounts(search), items(M.account), {
-    enabled: search.trim().length >= 2,
+  useEngagementGet(["accounts", search], urls.accounts(search, ACCOUNT_SEARCH_LIMIT), items(M.account), {
+    enabled: search.trim().length >= 1,
     staleTime: 5 * MINUTE,
     keepPrevious: true,
   });

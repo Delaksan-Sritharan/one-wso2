@@ -14,13 +14,16 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import type { JSX, ReactNode } from "react";
-import { Box, Button, MenuItem, Stack, TextField, Typography, type AutocompleteRenderInputParams } from "@wso2/oxygen-ui";
+import { useState, type JSX, type ReactNode } from "react";
+import { Autocomplete, Box, Button, MenuItem, Stack, TextField, Typography, type AutocompleteRenderInputParams } from "@wso2/oxygen-ui";
+import { useDebouncedValue } from "@hooks/useDebouncedValue";
+import { ACCOUNT_SEARCH_LIMIT, useAccounts } from "../api/useEngagementApi";
 import { FILTER_WIDE_SX } from "./eaStyles";
+import { SEARCHABLE_FROM } from "./SearchSelect";
 
 type Option = string | readonly [string, string];
 
-/** A filter select: floating label, "Any" when empty, same height as the date fields. */
+/** A filter select: floating label, "Any" when empty, same height as the date fields. Searchable (type to find) once the list is long. */
 export function FilterSelect({
   label,
   value,
@@ -39,6 +42,23 @@ export function FilterSelect({
   disabled?: boolean;
 }): JSX.Element {
   const pairs = options.map((o) => (typeof o === "string" ? ([o, o] as const) : o));
+  if (pairs.length > SEARCHABLE_FROM) {
+    return (
+      <Autocomplete
+        size="small"
+        autoHighlight
+        fullWidth
+        disabled={disabled}
+        disableClearable={anyLabel === null}
+        options={pairs}
+        value={pairs.find((p) => p[0] === value) ?? null}
+        getOptionLabel={(o) => o[1]}
+        isOptionEqualToValue={(a, b) => a[0] === b[0]}
+        onChange={(_, v) => onChange(v?.[0] ?? "")}
+        renderInput={(params) => <FilterInput params={params} label={label} placeholder={anyLabel ?? ""} required={required} />}
+      />
+    );
+  }
   return (
     <TextField
       select
@@ -75,6 +95,36 @@ export function FilterSelect({
         </MenuItem>
       ))}
     </TextField>
+  );
+}
+
+/** The Salesforce account to filter by, searched as you type from one letter; the filter is the account's name, as the list endpoints match it. */
+export function FilterAccount({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }): JSX.Element {
+  const [text, setText] = useState(value);
+  const q = useDebouncedValue(text.trim(), 250);
+  const accounts = useAccounts(q);
+  const names = q ? [...new Set((accounts.data ?? []).map((a) => a.name))] : [];
+  return (
+    <Autocomplete
+      size="small"
+      fullWidth
+      options={names}
+      value={value || null}
+      inputValue={text}
+      onInputChange={(_, v) => setText(v)}
+      onChange={(_, v) => onChange(v ?? "")}
+      filterOptions={(x) => x}
+      loading={accounts.isFetching}
+      noOptionsText={!q ? "Type to search" : accounts.isError ? "Couldn't search Salesforce accounts" : `No account matches “${q}”`}
+      renderInput={(params) => (
+        <FilterInput
+          params={params}
+          label={label}
+          placeholder="Search accounts"
+          helperText={names.length >= ACCOUNT_SEARCH_LIMIT && !value ? `Showing the first ${ACCOUNT_SEARCH_LIMIT} — type more to narrow` : undefined}
+        />
+      )}
+    />
   );
 }
 
@@ -115,8 +165,20 @@ export function FilterDateRange({ from, to, onChange }: { from: string; to: stri
 }
 
 /** The input for an Autocomplete filter, with the same floating label. */
-export function FilterInput({ params, label, placeholder = "Any" }: { params: AutocompleteRenderInputParams; label: string; placeholder?: string }): JSX.Element {
-  return <TextField {...params} label={label} placeholder={placeholder} slotProps={{ inputLabel: { ...params.InputLabelProps, shrink: true } }} />;
+export function FilterInput({
+  params,
+  label,
+  placeholder = "Any",
+  required,
+  helperText,
+}: {
+  params: AutocompleteRenderInputParams;
+  label: string;
+  placeholder?: string;
+  required?: boolean;
+  helperText?: string;
+}): JSX.Element {
+  return <TextField {...params} label={label} placeholder={placeholder} required={required} helperText={helperText} slotProps={{ inputLabel: { ...params.InputLabelProps, shrink: true } }} />;
 }
 
 /** Fields in a grid; Search and Reset together on the right of the actions row, other actions (export, bulk) on its left. */
