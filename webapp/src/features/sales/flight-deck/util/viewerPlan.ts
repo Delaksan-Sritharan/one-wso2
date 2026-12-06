@@ -71,6 +71,15 @@ export function isBlockedLink(link: string, blocked: readonly string[]): boolean
   });
 }
 
+/** A page from this app's own site is never framed: with scripts allowed it could reach out of the frame. */
+function isOwnSite(link: string): boolean {
+  try {
+    return new URL(link).origin === window.location.origin;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * How a content opens: only https addresses are used; Google files and YouTube are framed at once; courses, Salesforce,
  * Drive folders and blocked addresses open in a new tab; others are framed if the backend allows it.
@@ -82,6 +91,6 @@ export function viewerPlanOf(item: Pick<FlightDeckContent, "contentType" | "cont
   if (embed) return { kind: "frame", src: embed };
   if (item.contentType === "lms" || item.contentType === "salesforce") return { kind: "tab", link, why: "course" };
   if (isDriveFolder(link)) return { kind: "tab", link, why: "folder" };
-  if (isBlockedLink(link, blocked)) return { kind: "tab", link, why: "blocked" };
+  if (isOwnSite(link) || isBlockedLink(link, blocked)) return { kind: "tab", link, why: "blocked" };
   return { kind: "check", link };
 }

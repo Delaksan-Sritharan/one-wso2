@@ -129,7 +129,7 @@ export default function ContentViewer({ item, plan, onClose, surface }: { item: 
             src={src}
             allowFullScreen
             referrerPolicy={item.contentType === "youtube" ? "strict-origin-when-cross-origin" : "no-referrer"}
-            sandbox="allow-same-origin allow-scripts allow-presentation allow-popups allow-forms"
+            sandbox="allow-same-origin allow-scripts allow-presentation allow-forms"
             sx={{ position: "absolute", inset: 0, width: "100%", height: "100%", border: 0 }}
           />
         ) : checking ? (

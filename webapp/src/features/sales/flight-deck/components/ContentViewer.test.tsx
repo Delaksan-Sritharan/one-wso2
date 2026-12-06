@@ -60,7 +60,7 @@ describe("the viewer", () => {
   it("keeps the frame sandboxed, and sends no referrer (YouTube gets its usual one)", () => {
     const { rerender } = framed();
     expect(screen.getByTitle("The page")).toHaveAttribute("referrerpolicy", "no-referrer");
-    expect(screen.getByTitle("The page").getAttribute("sandbox")).toBe("allow-same-origin allow-scripts allow-presentation allow-popups allow-forms");
+    expect(screen.getByTitle("The page").getAttribute("sandbox")).toBe("allow-same-origin allow-scripts allow-presentation allow-forms");
     rerender(<ContentViewer item={item({ contentType: "youtube" })} plan={{ kind: "frame", src: "https://www.youtube.com/embed/x" }} onClose={onClose} surface="library" />);
     expect(screen.getByTitle("The page")).toHaveAttribute("referrerpolicy", "strict-origin-when-cross-origin");
   });
