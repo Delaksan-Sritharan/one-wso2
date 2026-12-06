@@ -32,7 +32,7 @@ export function retainedMentions(text: string, picked: readonly PickedMention[])
   const found = new Map<string, number>();
   let rest = text;
   for (const name of [...names].sort((a, b) => b.length - a.length)) {
-    const mention = new RegExp(`@${escaped(name)}(?![A-Za-z])`, "g");
+    const mention = new RegExp(`@${escaped(name)}(?![\\p{L}\\p{N}])`, "gu");
     found.set(name, (rest.match(mention) ?? []).length);
     rest = rest.replace(mention, " ");
   }

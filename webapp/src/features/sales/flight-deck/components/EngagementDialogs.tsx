@@ -130,8 +130,8 @@ function Composer({
 
   const onChange = (value: string, caret: number) => {
     setText(value.slice(0, COMMENT_MAX_LENGTH));
-    // An "@" followed by 2+ letters right before the caret opens suggestions.
-    const m = mentionsOn ? /(^|\s)@([A-Za-z]{2,})$/.exec(value.slice(0, caret)) : null;
+    // An "@" followed by 2+ letters (any alphabet) right before the caret opens suggestions.
+    const m = mentionsOn ? /(^|\s)@(\p{L}{2,})$/u.exec(value.slice(0, caret)) : null;
     setQuery(m ? m[2] : null);
     setActive(0);
   };
@@ -140,7 +140,7 @@ function Composer({
     const el = input.current;
     const caret = el?.selectionStart ?? text.length;
     const name = `${p.firstName} ${p.lastName}`.trim();
-    const before = text.slice(0, caret).replace(/@([A-Za-z]{2,})$/, `@${name} `);
+    const before = text.slice(0, caret).replace(/@(\p{L}{2,})$/u, `@${name} `);
     setText((before + text.slice(caret)).slice(0, COMMENT_MAX_LENGTH));
     setMentions((m) => [...m, { name, email: p.workEmail }]);
     setQuery(null);

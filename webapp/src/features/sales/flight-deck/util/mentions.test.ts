@@ -52,6 +52,13 @@ describe("retainedMentions", () => {
     expect(retainedMentions("@AxB", [{ name: "A.B", email: "x@example.com" }])).toEqual([]);
   });
 
+  it("does not take a mention of an accented name for a shorter name that starts it", () => {
+    const picks = [{ name: "Al", email: "al@x.com" }, { name: "Alé", email: "ale@x.com" }];
+    expect(retainedMentions("hi @Alé", picks)).toEqual([picks[1]]);
+    expect(retainedMentions("hi @Al1", [picks[0]])).toEqual([]);
+    expect(retainedMentions("hi @Alé", [picks[0]])).toEqual([]);
+  });
+
   it("is empty for no picks", () => {
     expect(retainedMentions("@Sam Silva", [])).toEqual([]);
   });
