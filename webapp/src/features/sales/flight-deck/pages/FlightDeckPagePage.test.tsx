@@ -101,6 +101,55 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
+describe("a page before the page tree is known", () => {
+  it("shows nothing of the page while the tree loads, even when the page's own details have arrived", () => {
+    mocks.routes = q({ data: undefined, isPending: true });
+    mocks.details = ready(details({ title: "Quarterly pricing", description: "Not for everyone" }));
+    renderPage();
+    expect(screen.getByLabelText("Loading the page")).toBeInTheDocument();
+    expect(screen.queryByText("Quarterly pricing")).not.toBeInTheDocument();
+    expect(screen.queryByText("Not for everyone")).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 1 })).not.toBeInTheDocument();
+  });
+
+  it("says the tree couldn't load, and tries it again, instead of showing the page", async () => {
+    const user = userEvent.setup();
+    mocks.routes = q({ data: undefined, isError: true });
+    mocks.details = ready(details({ title: "Quarterly pricing" }));
+    renderPage();
+    expect(screen.getByText(/Couldn't load the pages/)).toBeInTheDocument();
+    expect(screen.queryByText("Quarterly pricing")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(mocks.refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("says a page that isn't in the loaded tree isn't there, rather than treating it as open", () => {
+    mocks.routes = ready([route(3, "/products")]);
+    mocks.details = ready(details({ title: "Quarterly pricing" }));
+    renderPage("/not-in-the-tree");
+    expect(screen.getByText("This page doesn't exist, or it isn't open to you.")).toBeInTheDocument();
+    expect(screen.queryByText("Quarterly pricing")).not.toBeInTheDocument();
+  });
+
+  it("never shows a hidden page's title to someone who can't open it", () => {
+    mocks.routes = ready([route(3, "/products", { isRouteVisible: false })]);
+    mocks.details = ready(details({ title: "Quarterly pricing", description: "Not for everyone" }));
+    renderPage();
+    expect(screen.getByText("This page is currently hidden.")).toBeInTheDocument();
+    expect(screen.queryByText("Quarterly pricing")).not.toBeInTheDocument();
+    expect(screen.queryByText("Not for everyone")).not.toBeInTheDocument();
+  });
+
+  it("shows a hidden page to an admin, with the note", () => {
+    mocks.admin = true;
+    mocks.routes = ready([route(3, "/products", { isRouteVisible: false })]);
+    mocks.details = ready(details({ title: "Quarterly pricing" }));
+    renderPage();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Quarterly pricing");
+    expect(screen.getByText(/currently hidden, so only admins can open it/)).toBeInTheDocument();
+  });
+});
+
 describe("a Flight Deck page", () => {
   it("shows the page's title and description", () => {
     renderPage();

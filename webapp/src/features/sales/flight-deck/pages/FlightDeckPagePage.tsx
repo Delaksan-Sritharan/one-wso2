@@ -71,8 +71,13 @@ export default function FlightDeckPagePage() {
   const linkLookupDone = Boolean(linked) && !details.isPending && !linkedItem && (linked?.sectionId === null || lookup.isSuccess || lookup.isError);
 
   const route = path ? findRoute(routes.data, path) : undefined;
+  // Whether a page is hidden is read from the page tree, so nothing of a page is shown until the tree has loaded.
+  const routesFailed = routes.isError && !routes.data;
+  const routesLoading = !routes.data && !routesFailed;
   // A hidden page is open to admins only: they see it with a note, everyone else is told it is hidden.
   const hidden = Boolean(route && route.isRouteVisible !== true);
+  // Set only when the page's own words and pictures may be shown, so a hidden page's title never shows before it is known to be open.
+  let reveal = false;
   // Admins can switch off "Show the cards of the pages under it", which leaves out the row of tiles; a page that never had the switch set shows them.
   const showTiles = details.data?.isVisible !== false;
   const children = showTiles ? visibleChildren(route) : [];
@@ -91,6 +96,12 @@ export default function FlightDeckPagePage() {
     body = <Alert severity="warning" action={<Button color="inherit" size="small" onClick={retryIdentity}>Retry</Button>}>Couldn&apos;t confirm who you are, so this page can&apos;t load yet.</Alert>;
   } else if (path === null) {
     body = <Unavailable text="That address isn't a Flight Deck page." />;
+  } else if (routesFailed) {
+    body = <Alert severity="warning" action={<Button color="inherit" size="small" onClick={() => void routes.refetch()}>Retry</Button>}>Couldn&apos;t load the pages, so this page can&apos;t open yet.</Alert>;
+  } else if (routesLoading) {
+    body = <Box aria-busy="true" aria-label="Loading the page"><Skeleton variant="rectangular" height={240} sx={{ borderRadius: "20px" }} /></Box>;
+  } else if (!route) {
+    body = <Unavailable text="This page doesn't exist, or it isn't open to you." />;
   } else if (details.isError) {
     body = <Alert severity="warning" action={<Button color="inherit" size="small" onClick={() => void details.refetch()}>Retry</Button>}>Couldn&apos;t load this page.</Alert>;
   } else if (details.data === null) {
@@ -102,6 +113,7 @@ export default function FlightDeckPagePage() {
   } else if (details.isPending) {
     body = <Box aria-busy="true" aria-label="Loading the page"><Skeleton variant="rectangular" height={240} sx={{ borderRadius: "20px" }} /></Box>;
   } else {
+    reveal = true;
     body = (
       <>
         {hidden && (
@@ -142,7 +154,7 @@ export default function FlightDeckPagePage() {
     <Box sx={{ position: "relative", flex: "1 0 auto", m: -3, p: 3, pb: 6, minWidth: 0, overflowX: "clip", ...NIGHT_CANVAS_SX }}>
       <ScrollToTop />
       <Button component={Link} to={SALES_FLIGHT_DECK_LIBRARY_PATH} startIcon={<ArrowLeftIcon size={16} />} sx={{ mb: 1.5 }}>Library</Button>
-      {path !== null && title && (
+      {reveal && path !== null && title && (
         <FlightHero eyebrow="Flight Deck" title={hasStyle(titleStyle) ? <span style={cssOf(titleStyle)}>{title}</span> : title} scene={sceneFor(path)} variant="panel">
           {details.data?.description?.trim() && <Typography sx={{ maxWidth: 560, color: "rgba(226,232,240,.82)", overflowWrap: "anywhere" }} style={cssOf(details.data.customPageTheme?.description)}>{details.data.description.trim()}</Typography>}
         </FlightHero>
