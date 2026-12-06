@@ -155,7 +155,7 @@ describe("counting the view", () => {
     expect(mocks.report).toHaveBeenCalledWith(expect.objectContaining({ contentId: 7 }), { verified: false, source: "card_preview_button", seconds: 0 }, "library");
   });
 
-  it("tells a view whose preview could not be shown apart from a preview view, as before", () => {
+  it("reports a view whose preview could not be shown as unframed", () => {
     mocks.check = { isPending: false, data: { status: "RESTRICTED" } };
     const { unmount } = checked();
     act(() => void vi.advanceTimersByTime(3000));
