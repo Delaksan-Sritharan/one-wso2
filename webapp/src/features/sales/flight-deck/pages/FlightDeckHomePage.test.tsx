@@ -324,11 +324,11 @@ describe("Flight Deck Home", () => {
   it("leaves the customer spotlight out when there are no customers or they can't load", () => {
     mocks.testimonials = ready([]);
     const { unmount } = renderPage();
-    expect(screen.queryByText("Customer spotlight")).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Customer Spotlight" })).not.toBeInTheDocument();
     unmount();
     mocks.testimonials = q({ isError: true });
     renderPage();
-    expect(screen.queryByText("Customer spotlight")).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Customer Spotlight" })).not.toBeInTheDocument();
   });
 
   it("opens a customer's story in a new tab, only when the address is https", () => {
@@ -366,7 +366,7 @@ describe("Flight Deck Home", () => {
     renderPage();
     expect(screen.getByText(/isn't connected yet/i)).toBeInTheDocument();
     expect(screen.queryByRole("search")).toBeInTheDocument();
-    expect(screen.queryByText("Customer spotlight")).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Customer Spotlight" })).not.toBeInTheDocument();
   });
 
   it("offers a retry when the account can't be confirmed", async () => {
@@ -389,6 +389,7 @@ describe("Home follows the published layout", () => {
     renderPage();
     expect(screen.queryByText("Today's briefing")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "What's new" })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Customer Spotlight" })).toBeInTheDocument();
     const spotlight = screen.getByText("Customer Spotlight");
     const quick = screen.getByRole("link", { name: "My Board" });
     expect(spotlight.compareDocumentPosition(quick) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
