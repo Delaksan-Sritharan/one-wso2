@@ -23,10 +23,12 @@ import { useMovePages } from "./useStructureAdmin";
 
 /** Moving changes addresses, so the dialog says that old bookmarks and saved links stop working. */
 export default function MovePagesDialog({ pages, tree, onClose, onDone }: { pages: readonly PageRow[]; tree: readonly FlightDeckRoute[] | undefined; onClose: () => void; onDone: (message: string) => void }) {
-  const [target, setTarget] = useState<MoveTarget | null>(null);
+  const [picked, setTarget] = useState<MoveTarget | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const move = useMovePages();
   const options = moveTargets(tree, pages);
+  // A destination that has left the page list is dropped, so the box empties and nothing can be sent to it.
+  const target = picked ? (options.find((o) => o.id === picked.id) ?? null) : null;
   const problems = target ? moveProblems(pages, target, tree) : [];
   const busy = move.isPending;
   const many = pages.length > 1;

@@ -535,6 +535,20 @@ describe("moving pages", () => {
     await user.click(await screen.findByRole("option", { name }));
   };
 
+  it("drops a destination that leaves the page list, and won't move anything to it", async () => {
+    const user = userEvent.setup();
+    const { rerender } = renderTab();
+    await user.click(screen.getByRole("button", { name: "Move Open Banking" }));
+    const dialog = screen.getByRole("dialog");
+    await pick(user, dialog, "Events");
+    expect(within(dialog).getByRole("button", { name: "Move page" })).toBeEnabled();
+    mocks.routes = q({ data: [r(1, "/", "Home"), r(3, "/products", "Products", [r(4, "/products/api", "API Platform"), r(5, "/products/ob", "Open Banking")]), r(2, "/essential", "Essential", [r(7, "/essential/api", "API again")])] });
+    rerender(<MemoryRouter><PagesAdminTab onMessage={onMessage} /></MemoryRouter>);
+    expect(within(screen.getByRole("dialog")).getByRole("button", { name: "Move page" })).toBeDisabled();
+    expect(within(screen.getByRole("dialog")).queryByLabelText("What moves")).not.toBeInTheDocument();
+    expect(mocks.move).not.toHaveBeenCalled();
+  });
+
   it("moves a page under another, showing its new address and the warning first", async () => {
     const user = userEvent.setup();
     renderTab();
