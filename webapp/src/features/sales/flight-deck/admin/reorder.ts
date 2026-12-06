@@ -16,8 +16,7 @@
 
 import { arrayMove } from "@dnd-kit/sortable";
 
-// Pages are numbered from 1 at the top; sections and contents are listed highest number first, so the top one gets the biggest.
-
+/** The ids with `activeId` moved to where `overId` is, or null when nothing moves: either id is not in the list, or they are the same. */
 export function movedOrder(ids: readonly number[], activeId: number, overId: number): number[] | null {
   const from = ids.indexOf(activeId);
   const to = ids.indexOf(overId);
@@ -25,10 +24,13 @@ export function movedOrder(ids: readonly number[], activeId: number, overId: num
   return arrayMove([...ids], from, to);
 }
 
+/** For pages: numbered upwards from 1, so the top page is 1. */
 export const pageOrderPayload = (ids: readonly number[]): Record<string, unknown> => ({ reorderRoutes: ids.map((routeId, i) => ({ routeId, routeOrder: i + 1 })) });
 
+/** For the sections of one page: numbered downwards from the count less one to 0, so the top section has the biggest number. */
 export const sectionOrderPayload = (ids: readonly number[]): Record<string, unknown> => ({ reorderSections: ids.map((sectionId, i) => ({ sectionId, sectionOrder: ids.length - 1 - i })) });
 
+/** For the contents of one section or one page (`scope`): numbered downwards from the count to 1, so the top content has the biggest number. */
 export const contentOrderPayload = (ids: readonly number[], scope: { sectionId: number } | { routeId: number }): Record<string, unknown> => ({
   reorderContents: ids.map((contentId, i) => ({ contentId, contentOrder: ids.length - i })),
   ...scope,
