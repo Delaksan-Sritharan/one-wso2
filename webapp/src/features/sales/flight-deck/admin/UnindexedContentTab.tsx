@@ -39,7 +39,15 @@ export default function UnindexedContentTab() {
   const [page, setPage] = useState(1);
   // Result checks waiting to run after a retry: cleared when the screen goes, so nothing is set on a gone screen.
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    const waiting = timers.current;
+    return () => {
+      mounted.current = false;
+      waiting.forEach(clearTimeout);
+    };
+  }, []);
 
   const entries = [...(failures.data ?? [])].sort((a, b) => b.updatedOn.localeCompare(a.updatedOn));
   const pageCount = Math.max(1, Math.ceil(entries.length / FAILURES_PER_PAGE));
@@ -56,7 +64,10 @@ export default function UnindexedContentTab() {
     setProblem(null);
     try {
       await retry.mutateAsync(contentId);
+      if (!mounted.current) return;
       const fresh = (await failures.refetch()).data ?? null;
+      // The tab was left while waiting: nothing more is scheduled for a screen that has gone.
+      if (!mounted.current) return;
       // Missing from the list only means the job hasn't finished: just a failure is an answer this early.
       const outcome = fresh && fresh.some((e) => e.contentId === contentId) ? describeRetryOutcome(fresh, contentId, before) : null;
       if (outcome?.resolved) {

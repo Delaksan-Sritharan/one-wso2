@@ -118,6 +118,20 @@ describe("retrying", () => {
     expect(screen.getByRole("button", { name: "Retry Content 1" })).toBeEnabled();
   });
 
+  it("schedules no later check when the tab is left while the retry is still going", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    let finishRetry: () => void = () => {};
+    mocks.retry.mockImplementation(() => new Promise<void>((resolve) => { finishRetry = resolve; }));
+    const { unmount } = renderTab();
+    await user.click(screen.getByRole("button", { name: "Retry Content 1" }));
+    unmount();
+    await act(async () => { finishRetry(); });
+    mocks.refetch.mockClear();
+    await act(async () => void vi.advanceTimersByTime(200_000));
+    expect(mocks.refetch).not.toHaveBeenCalled();
+  });
+
   it("says why it still failed when the failure has a new time", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
