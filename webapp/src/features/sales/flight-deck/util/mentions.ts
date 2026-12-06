@@ -25,12 +25,21 @@ const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /**
  * The mentions still in the text: for each name, as many of the latest picks as the text has "@name" in it. Two people with the same
  * name are told apart by how many are left, so one removed from the text is not emailed, and two that remain both are.
+ * Longer names are read first and their words used up, so "@Sam Silva Santos" is not also taken for "@Sam Silva".
  */
 export function retainedMentions(text: string, picked: readonly PickedMention[]): PickedMention[] {
+  const names = [...new Set(picked.map((m) => m.name))];
+  const found = new Map<string, number>();
+  let rest = text;
+  for (const name of [...names].sort((a, b) => b.length - a.length)) {
+    const mention = new RegExp(`@${escaped(name)}(?![A-Za-z])`, "g");
+    found.set(name, (rest.match(mention) ?? []).length);
+    rest = rest.replace(mention, " ");
+  }
   const kept: PickedMention[] = [];
-  for (const name of new Set(picked.map((m) => m.name))) {
-    const found = (text.match(new RegExp(`@${escaped(name)}(?![A-Za-z])`, "g")) ?? []).length;
-    if (found > 0) kept.push(...picked.filter((m) => m.name === name).slice(-found));
+  for (const name of names) {
+    const count = found.get(name) ?? 0;
+    if (count > 0) kept.push(...picked.filter((m) => m.name === name).slice(-count));
   }
   return kept;
 }

@@ -37,6 +37,15 @@ describe("retainedMentions", () => {
     expect(retainedMentions("@Alex Morgan and @Alex Morgan", [alex1, alex2])).toEqual([alex1, alex2]);
   });
 
+  it("doesn't take a mention of a longer name for a mention of a shorter one that starts it", () => {
+    const sam = { name: "Sam Silva", email: "sam@example.com" };
+    const santos = { name: "Sam Silva Santos", email: "santos@example.com" };
+    expect(retainedMentions("Thanks @Sam Silva Santos", [sam, santos])).toEqual([santos]);
+    expect(retainedMentions("Thanks @Sam Silva", [sam, santos])).toEqual([sam]);
+    expect(retainedMentions("@Sam Silva Santos and @Sam Silva", [sam, santos])).toEqual([sam, santos]);
+    expect(retainedMentions("@Sam Silva and @Sam Silva Santos", [santos, sam])).toEqual([santos, sam]);
+  });
+
   it("does not take a longer name for a shorter one, or read a name as a pattern", () => {
     expect(retainedMentions("@Sam Silvano", [sam])).toEqual([]);
     expect(retainedMentions("@A.B (C)", [{ name: "A.B (C)", email: "x@example.com" }])).toHaveLength(1);
