@@ -342,11 +342,11 @@ describe("Flight Deck Home", () => {
     expect(screen.getByText("Customer 2")).toBeInTheDocument();
   });
 
-  it("labels a customer internal or External", () => {
+  it("labels a customer by what it allows: can share externally or internal only", () => {
     mocks.testimonials = ready([testimonial(1, { isShareable: true }), testimonial(2, { isShareable: false }), testimonial(3)]);
     renderPage();
-    expect(screen.getAllByText("internal")).toHaveLength(1);
-    expect(screen.getAllByText("External")).toHaveLength(2);
+    expect(screen.getAllByText("Can share externally")).toHaveLength(1);
+    expect(screen.getAllByText("Internal only")).toHaveLength(2);
   });
 
   it("uses a default link text when a customer has none", () => {
