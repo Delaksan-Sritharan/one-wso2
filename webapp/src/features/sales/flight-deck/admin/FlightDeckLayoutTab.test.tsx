@@ -263,10 +263,25 @@ describe("when there is nothing to publish, or a repeat", () => {
     await user.click(screen.getByRole("menuitem", { name: /Page card/ }));
     const dialog = screen.getByRole("dialog");
     await user.click(within(dialog).getByRole("combobox", { name: "Page or folder" }));
-    expect(await screen.findByText(/Couldn't load the pages/)).toBeInTheDocument();
+    expect((await screen.findAllByText(/Couldn't load the pages/)).length).toBeGreaterThan(0);
     expect(screen.queryByText("No page matches that.")).not.toBeInTheDocument();
     mocks.refetch.mockClear();
-    await user.click(screen.getByRole("button", { name: "Retry" }));
+    await user.click(screen.getAllByRole("button", { name: "Retry" })[0]);
+    expect(mocks.refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("says the pages couldn't load, with Retry, for a card that already has a page, and doesn't call that page missing", async () => {
+    const user = userEvent.setup();
+    mocks.published = published({ ...DEFAULT_HOME_LAYOUT, today: [{ id: "a", type: "featured", visible: true, size: "small", title: "First", pagePath: "/events" }] });
+    mocks.routes = q({ data: undefined, isError: true });
+    renderTab();
+    await user.click(screen.getByRole("button", { name: "Edit First" }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText(/Couldn't load the pages/)).toBeInTheDocument();
+    expect(within(dialog).getByRole("combobox", { name: "Page or folder" })).toHaveValue("/events");
+    expect(screen.queryByText(/not found/)).not.toBeInTheDocument();
+    mocks.refetch.mockClear();
+    await user.click(within(dialog).getByRole("button", { name: "Retry" }));
     expect(mocks.refetch).toHaveBeenCalledTimes(1);
   });
 

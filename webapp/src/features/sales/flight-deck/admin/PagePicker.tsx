@@ -20,7 +20,9 @@ import { matchLabels, pageChoices } from "./pageAdmin";
 
 export default function PagePicker({ tree, value, onChange, loading, failed, onRetry, error, help, repeat }: { tree: readonly FlightDeckRoute[] | undefined; value: string; onChange: (path: string) => void; loading?: boolean; /** The pages could not be loaded, so an empty list means nothing was read. */ failed?: boolean; onRetry?: () => void; error?: string; help: string; repeat?: string }) {
   const choices = pageChoices(tree);
-  const options = value && !choices.some((o) => o.path === value) ? [...choices, { path: value, label: `${value} (not found)`, hidden: false }] : choices;
+  // Only a page list that loaded can say a saved page is missing; after a failed load it is kept as it is.
+  const options = value && !choices.some((o) => o.path === value) ? [...choices, { path: value, label: failed ? value : `${value} (not found)`, hidden: false }] : choices;
+  const retryNote = <>Couldn&apos;t load the pages. <Button size="small" onClick={onRetry}>Retry</Button></>;
   const selected = options.find((o) => o.path === value) ?? null;
   return (
     <Autocomplete
@@ -34,10 +36,10 @@ export default function PagePicker({ tree, value, onChange, loading, failed, onR
       groupBy={(o) => o.label.split(" › ")[0].replace(" (hidden)", "")}
       getOptionDisabled={(o) => o.hidden && o.path !== value}
       filterOptions={(all, { inputValue }) => matchLabels(all, inputValue)}
-      noOptionsText={failed ? <>Couldn&apos;t load the pages. <Button size="small" onMouseDown={(e) => e.preventDefault()} onClick={onRetry}>Retry</Button></> : "No page matches that."}
+      noOptionsText={failed ? retryNote : "No page matches that."}
       onChange={(_, option) => onChange(option?.path ?? "")}
       renderInput={(params) => (
-        <TextField {...params} label="Page or folder" placeholder="Type to search, or choose" error={Boolean(error)} color={repeat && !error ? "warning" : undefined} focused={repeat && !error ? true : undefined} helperText={error ?? repeat ?? help} />
+        <TextField {...params} label="Page or folder" placeholder="Type to search, or choose" error={Boolean(error)} color={repeat && !error ? "warning" : undefined} focused={repeat && !error ? true : undefined} helperText={error ?? (failed ? retryNote : (repeat ?? help))} />
       )}
     />
   );
