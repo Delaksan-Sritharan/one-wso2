@@ -40,17 +40,27 @@ import { employeeDeadlineFor } from "../util/parDepartments";
 import {
   answerHtml,
   answerViewHtml,
-  answerOverLimit,
+  answerLimitNotice,
   answersToSave,
   anyAnswerOverLimit,
   isQuestionAnswered,
   isSectionAnswered,
   shareBlockers,
+  type AnswerLimitNotice,
 } from "../util/selfReviewForm";
 import { ParCommentView } from "./ParContent";
 import ParRichTextField from "./ParRichTextField";
 
 const AUTOSAVE_DELAY_MS = 1200;
+
+// What's said under an answer about its length.
+function limitMessage(limit: AnswerLimitNotice): string {
+  if (limit.kind === "near") return `${limit.length.toLocaleString()} of ${limit.limit.toLocaleString()} characters`;
+  if (limit.kind === "tooLong") {
+    return `Too long by ${limit.over.toLocaleString()} character${limit.over === 1 ? "" : "s"}. Shorten it to save.`;
+  }
+  return "Too much formatting to save. Remove some formatting or links.";
+}
 
 // The guided self-review of a PAR 2.0 cycle: the template's sections, which autosave as
 // the employee writes, shared with the lead in one step. Sharing state lives
@@ -345,7 +355,7 @@ export default function ParSelfReviewForm({
               </Typography>
             )}
             {section.questions.map((q) => {
-              const over = answerOverLimit(q, answers);
+              const limit = answerLimitNotice(q, answers);
               return (
                 <Box key={q.id}>
                   <ParRichTextField
@@ -356,9 +366,14 @@ export default function ParSelfReviewForm({
                     disabled={sharing}
                     minHeight="8rem"
                   />
-                  {over > 0 && (
-                    <Typography variant="caption" color="error" component="div" sx={{ mt: 0.5 }}>
-                      Too long by {over.toLocaleString()} characters (formatting counts too). Shorten it to save.
+                  {limit && (
+                    <Typography
+                      variant="caption"
+                      color={limit.kind === "near" ? "text.secondary" : "error"}
+                      component="div"
+                      sx={{ mt: 0.5 }}
+                    >
+                      {limitMessage(limit)}
                     </Typography>
                   )}
                 </Box>

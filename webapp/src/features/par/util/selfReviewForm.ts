@@ -18,8 +18,13 @@ import type { FormDefinition, FormQuestion, FormSection } from "../api/leadershi
 import type { SelfReviewAnswers } from "../api/selfReviewTypes";
 import { isEmptyHtml, paragraphsToHtml } from "./parComment";
 
-/** The backend's limit on an answer when its question sets none (FORM_TEXT_MAX_LENGTH). */
-const DEFAULT_ANSWER_MAX_LENGTH = 5000;
+/** The backend's limit on a self-review answer (selfReviewAnswerMaxLength), for a question that doesn't send one. */
+const DEFAULT_ANSWER_MAX_LENGTH = 10000;
+/** The share of its limit from which an answer shows how long it is. */
+const NEAR_LIMIT_SHARE = 0.9;
+/** How many times its limit an answer's stored HTML may be, as the backend allows: room for any real formatting (an
+ * answer that's a list of links is about 2.5 times its text). */
+const STORED_LENGTH_FACTOR = 5;
 
 // Answers are written in the rich-text editor, so they're HTML, which starts with one of the editor's blocks. An
 // answer saved before then is plain text: it's shown, and edited, as one paragraph per line.
@@ -44,31 +49,58 @@ export function isQuestionAnswered(question: FormQuestion, answers: SelfReviewAn
   return typeof value === "string" && !isEmptyHtml(answerHtml(value));
 }
 
-/** How many characters an answer is over its question's limit, or 0. The backend counts the HTML, so its
- * formatting counts too. */
-export function answerOverLimit(question: FormQuestion, answers: SelfReviewAnswers): number {
-  const value = answers[question.id];
-  if (typeof value !== "string" || !isQuestionAnswered(question, answers)) return 0;
-  return Math.max(0, value.length - (question.maxLength ?? DEFAULT_ANSWER_MAX_LENGTH));
+/** How many characters an answer counts against its limit: its text, as the backend counts it. Tags and line breaks
+ * don't count, and an entity such as "&amp;" counts as the one character it shows (a tag is taken not to hold "<", as
+ * the backend takes it). An answer saved before the editor is plain text, counted as it is but for its line breaks.
+ * Characters are code points, so an emoji is one. */
+export function answerLength(value: string): number {
+  const text = HTML_ANSWER.test(value) ? value.replace(/<[^<>]*>/g, "").replace(/&#?[a-z0-9]+;/gi, "x") : value;
+  return Array.from(text.replace(/[\r\n]/g, "")).length;
 }
 
-/** Whether any answer is over its limit, which the backend refuses to save. */
+/** What to say under an answer about its length: nothing until it's near its limit, then how long it is; over the
+ * limit, or with more formatting than the backend stores, what stops it saving. */
+export type AnswerLimitNotice =
+  | { kind: "near"; length: number; limit: number }
+  | { kind: "tooLong"; over: number }
+  | { kind: "tooMuchFormatting" };
+
+export function answerLimitNotice(question: FormQuestion, answers: SelfReviewAnswers): AnswerLimitNotice | undefined {
+  const value = answers[question.id];
+  if (typeof value !== "string" || !isQuestionAnswered(question, answers)) return undefined;
+  const limit = question.maxLength ?? DEFAULT_ANSWER_MAX_LENGTH;
+  const length = answerLength(value);
+  if (length > limit) return { kind: "tooLong", over: length - limit };
+  const storedLimit = limit * STORED_LENGTH_FACTOR;
+  if (value.length > storedLimit && Array.from(value).length > storedLimit) return { kind: "tooMuchFormatting" };
+  return length >= limit * NEAR_LIMIT_SHARE ? { kind: "near", length, limit } : undefined;
+}
+
+/** Whether the backend would refuse an answer as it is: over its limit, or with too much formatting. */
+function isAnswerRefused(question: FormQuestion, answers: SelfReviewAnswers): boolean {
+  const kind = answerLimitNotice(question, answers)?.kind;
+  return kind === "tooLong" || kind === "tooMuchFormatting";
+}
+
+/** Whether any answer would be refused, so nothing saves until it's fixed. */
 export function anyAnswerOverLimit(definition: FormDefinition, answers: SelfReviewAnswers): boolean {
-  return definition.sections.some((s) => s.questions.some((q) => answerOverLimit(q, answers) > 0));
+  return definition.sections.some((s) => s.questions.some((q) => isAnswerRefused(q, answers)));
 }
 
 export function isSectionAnswered(section: FormSection, answers: SelfReviewAnswers): boolean {
   return section.questions.some((q) => isQuestionAnswered(q, answers));
 }
 
-// What still stops the employee sharing: required sections left empty, and answers over their limit. Each
+// What still stops the employee sharing: required sections left empty, and answers the backend would refuse. Each
 // entry names the section, for the message.
 export function shareBlockers(definition: FormDefinition, answers: SelfReviewAnswers): string[] {
   const blockers: string[] = [];
   for (const section of definition.sections) {
     for (const q of section.questions) {
+      const limit = answerLimitNotice(q, answers)?.kind;
       if (q.required && !isQuestionAnswered(q, answers)) blockers.push(`${section.title} is empty`);
-      else if (answerOverLimit(q, answers) > 0) blockers.push(`${section.title} is too long`);
+      else if (limit === "tooLong") blockers.push(`${section.title} is too long`);
+      else if (limit === "tooMuchFormatting") blockers.push(`${section.title} has too much formatting`);
     }
   }
   return blockers;
