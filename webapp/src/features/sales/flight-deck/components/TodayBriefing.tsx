@@ -178,8 +178,9 @@ function FeaturedCard({ card }: { card: HomeCard }) {
   const path = pagePathFrom(card.pagePath ?? null);
   const route = path && routes.data ? findRoute(routes.data, path) : undefined;
   const eyebrow = card.eyebrow ?? "Featured";
-  // While the navigation loads the card is assumed fine; once it is known, a missing or hidden page is not offered.
-  if (!path || (routes.data && (!route || route.isRouteVisible !== true))) return <Placeholder label={eyebrow} />;
+  // While the navigation loads the card is assumed fine; once it is known, a missing or hidden page is not offered. When it can't
+  // be loaded at all, the page can't be checked, so the card doesn't point at it.
+  if (!path || (routes.isError && !routes.data) || (routes.data && (!route || route.isRouteVisible !== true))) return <Placeholder label={eyebrow} />;
   return <Chosen chosen={{ eyebrow, title: card.title ?? route?.menuItem ?? path, text: card.text, linkLabel: card.linkLabel ?? "Open", scene: card.scene ?? sceneFor(path), size: card.size }} to={flightDeckPagePath(path)} />;
 }
 

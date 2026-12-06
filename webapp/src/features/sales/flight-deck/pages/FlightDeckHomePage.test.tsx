@@ -485,6 +485,14 @@ describe("Home follows the published layout", () => {
     expect(screen.queryByRole("link", { name: /Launch:|Event hub:|Secret:/ })).not.toBeInTheDocument();
   });
 
+  it("doesn't point a page card at a page it can't check when the navigation fails to load", () => {
+    withLayout((l) => ({ ...l, today: [card({ id: "a", eyebrow: "Launch", pagePath: "/products" })] }));
+    mocks.routes = { data: undefined, isPending: false, isError: true, refetch: vi.fn() };
+    renderPage();
+    expect(screen.getAllByText("Coming soon")).toHaveLength(1);
+    expect(screen.queryByRole("link", { name: /Launch:/ })).not.toBeInTheDocument();
+  });
+
   it("opens the material an admin chose for a material card in the side panel, not a new tab", async () => {
     const user = userEvent.setup();
     withLayout((l) => ({ ...l, today: [card({ id: "win", type: "material", eyebrow: "Deal win", size: "wide", material: { contentId: 77, title: "Win story deck", link: "https://example.com/win", type: "slides" } })] }));
