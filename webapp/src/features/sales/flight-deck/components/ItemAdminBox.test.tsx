@@ -82,7 +82,7 @@ describe("what the box says", () => {
     expect(screen.getByText("Next verification due 1 Dec 2026")).toBeInTheDocument();
   });
 
-  it("leaves out what the mock's box had and Flight Deck doesn't: usefulness ratings, deals and an owner", () => {
+  it("shows no usefulness ratings, deals or owner in the admin box", () => {
     renderBox();
     expect(screen.queryByText(/rated useful/)).not.toBeInTheDocument();
     expect(screen.queryByText(/deals used in/)).not.toBeInTheDocument();
