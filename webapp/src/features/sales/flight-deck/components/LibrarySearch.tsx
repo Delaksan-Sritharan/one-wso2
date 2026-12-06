@@ -34,7 +34,7 @@ export function queryFrom(selected: readonly FlightDeckTag[], text: string, tags
 }
 
 const asSelected = (query: LibraryQuery | null | undefined): FlightDeckTag[] => (query?.tags ?? []).map((tagName) => ({ tagName, color: "" }));
-const identityOf = (query: LibraryQuery | null | undefined): string => (query ? `${query.tags.join("|")}#${query.text}` : "");
+const identityOf = (query: LibraryQuery | null | undefined): string => (query ? JSON.stringify([query.tags, query.text]) : "");
 
 /** `initial` is the search the results on screen are for: the box follows it when it changes (Back to an earlier search, a cleared search). */
 export default function LibrarySearch({ onSearch, initial }: { onSearch: (query: LibraryQuery) => void; initial?: LibraryQuery | null }) {

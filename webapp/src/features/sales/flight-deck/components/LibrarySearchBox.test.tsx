@@ -54,6 +54,13 @@ describe("the Library search box", () => {
     expect(box().value).toBe("decks");
   });
 
+  it("tells one tag called \"Marketing|Banking\" from the two tags Marketing and Banking", () => {
+    const { rerender } = render(<LibrarySearch onSearch={vi.fn()} initial={{ tags: ["Marketing|Banking"], text: "" }} />);
+    expect(chips()).toEqual(["Marketing|Banking"]);
+    rerender(<LibrarySearch onSearch={vi.fn()} initial={{ tags: ["Marketing", "Banking"], text: "" }} />);
+    expect(chips()).toEqual(["Marketing", "Banking"]);
+  });
+
   it("leaves what is being typed alone while the search itself hasn't changed", async () => {
     const user = userEvent.setup();
     const { rerender } = render(<LibrarySearch onSearch={vi.fn()} initial={{ tags: [], text: "decks" }} />);
