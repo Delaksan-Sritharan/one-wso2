@@ -438,7 +438,7 @@ describe("NewClaimPage", () => {
       await fillValid(user);
       await user.click(submit());
       await waitFor(() => expect(http.authedPost).toHaveBeenCalledTimes(1));
-      expect(http.authedPost.mock.calls[0][2].organizerEmail).toBe("kamal.silva@wso2.com");
+      expect(http.authedPost.mock.calls[0][2].organizerEmail).toBe("kamal.silva@example.com");
     });
   });
 

@@ -359,7 +359,7 @@ describe("toRequest", () => {
   it("sends the organizer for an activity that takes one", () => {
     const organizing = activity({ approver: "ORGANIZER", takesOrganizer: true });
     const body = toRequest(values({ organizerEmail: employee().email }), ids, REQUEST_ID, organizing);
-    expect(body.organizerEmail).toBe("kamal.silva@wso2.com");
+    expect(body.organizerEmail).toBe("kamal.silva@example.com");
   });
 
   it("leaves the organizer out when none was named", () => {

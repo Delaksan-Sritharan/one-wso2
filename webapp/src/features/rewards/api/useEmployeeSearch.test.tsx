@@ -161,7 +161,7 @@ describe("useEmployeeSearch", () => {
 
   it("keeps the previous people on show while a longer query loads, so the list never flashes empty", async () => {
     const kamal = [employee()];
-    const kamala = [employee({ email: "kamala.fonseka@wso2.com", firstName: "Kamala", lastName: "Fonseka" })];
+    const kamala = [employee({ email: "kamala.fonseka@example.com", firstName: "Kamala", lastName: "Fonseka" })];
     let finishSecond!: (people: typeof kamala) => void;
     authedGet.mockReset().mockResolvedValueOnce(kamal).mockReturnValueOnce(new Promise((r) => (finishSecond = r)));
     const { result, rerender } = renderHook(({ q }) => useEmployeeSearch(q), {
