@@ -39,7 +39,7 @@ export interface TestimonialForm {
 export const BLANK_TESTIMONIAL_FORM: TestimonialForm = { name: "", logoUrl: "", subTitle: "", websiteUrl: "", linkLabel: "", isShareable: true };
 
 export function formFromTestimonial(t: FlightDeckTestimonial): TestimonialForm {
-  return { name: t.name ?? "", logoUrl: t.logoUrl ?? "", subTitle: t.subTitle ?? "", websiteUrl: t.websiteUrl ?? "", linkLabel: t.linkLabel ?? "", isShareable: t.isShareable ?? false };
+  return { name: t.name ?? "", logoUrl: t.logoUrl ?? "", subTitle: t.subTitle ?? "", websiteUrl: t.websiteUrl ?? "", linkLabel: t.linkLabel ?? "", isShareable: t.isShareable ?? true };
 }
 
 /** A whole address that can be opened: it must parse as one, not just start with https://. */

@@ -47,7 +47,7 @@ export function SpotlightCard({ t, index }: { t: FlightDeckTestimonial; index: n
   const shareable = Boolean(t.isShareable);
   return (
     <Card variant="outlined" sx={{ position: "relative", width: 240, height: "100%", ...riseIn(index), transition: "transform 200ms ease", "&:hover": { transform: "translateY(-3px)" } }}>
-      <Chip label={shareable ? "Can share externally" : "Internal only"} size="small" variant="outlined" color={shareable ? "success" : "error"} sx={{ position: "absolute", top: 8, left: 8, zIndex: 3, height: 22, borderRadius: "10px", bgcolor: "transparent", fontSize: "0.625rem", fontWeight: 600, pointerEvents: "none" }} />
+      <Chip label={shareable ? "internal" : "External"} size="small" variant="outlined" color={shareable ? "success" : "error"} sx={{ position: "absolute", top: 8, left: 8, zIndex: 3, height: 22, borderRadius: "10px", bgcolor: "transparent", fontSize: "0.625rem", fontWeight: 600, pointerEvents: "none" }} />
       <Logo t={t} />
       <Stack sx={{ alignItems: "center", textAlign: "center", px: 1.5, py: 1.25, gap: 0.25 }}>
         <Typography sx={{ fontWeight: 700, fontSize: "0.95rem", lineHeight: 1.3, overflowWrap: "anywhere" }}>{t.name}</Typography>

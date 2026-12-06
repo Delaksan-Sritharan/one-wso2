@@ -58,9 +58,7 @@ describe("testimonialChanged", () => {
     expect(testimonialChanged(original, { ...original, name: "Acme 2" })).toBe(true);
     expect(testimonialChanged(original, { ...original, isShareable: true })).toBe(true);
   });
-  it("reads a customer with missing parts as empty, and internal only when the flag is missing", () => {
-    expect(formFromTestimonial({ ...t, subTitle: null, isShareable: undefined })).toMatchObject({ subTitle: "", isShareable: false });
-    const original = formFromTestimonial({ ...t, isShareable: undefined });
-    expect(testimonialPayload({ ...original, name: "Renamed" })).toMatchObject({ isShareable: false });
+  it("reads a customer with missing parts as empty, and shareable by default", () => {
+    expect(formFromTestimonial({ ...t, subTitle: null, isShareable: undefined })).toMatchObject({ subTitle: "", isShareable: true });
   });
 });
