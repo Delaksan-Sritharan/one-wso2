@@ -18,26 +18,34 @@ export interface Visitor {
   name: string;
 }
 
+/** The numbers over the whole chosen window. */
 export interface Totals {
   totalViews: number;
+  /** People who opened something at least once in the window. */
   uniqueVisitors: number;
+  /** Those people, one entry each: the whole list for the window, not a page of it. */
   visitors: Visitor[];
   timeSpentSeconds: number;
   actions: number;
   avgActionsPerVisit: number;
 }
 
+/** One day of the trend; a day with nothing in it is not sent at all, so a missing day means zero. */
 export interface DailyTrend {
+  /** The day as YYYY-MM-DD, in the viewer's own time zone: the backend shifts the time of each event by the offset the page sends. */
   date: string;
   totalViews: number;
   uniqueViews: number;
   timeSpentSeconds: number;
   totalEngagements: number;
   avgActionsPerVisit: number;
+  /** Everyone active that day, once each (the whole list, no cut-off). */
   visitorEmails: string[];
+  /** The visits active that day, once each (the whole list). A visit that runs past midnight is on both days, so across days they are merged as a set and never added up. */
   sessionIds: string[];
 }
 
+/** One content's numbers over the window. */
 export interface ContentRow {
   contentId: number;
   title: string;
@@ -48,6 +56,7 @@ export interface ContentRow {
   visitors: Visitor[];
 }
 
+/** One person's activity over the window. */
 export interface LeaderRow {
   userEmail: string;
   userName: string;
@@ -58,6 +67,7 @@ export interface LeaderRow {
   avgTimeSpentSeconds: number;
 }
 
+/** One region's activity over the window. */
 export interface RegionRow {
   region: string;
   uniqueVisits: number;
@@ -67,12 +77,14 @@ export interface RegionRow {
   visitors: Visitor[];
 }
 
+/** One search term, with how often it was searched. */
 export interface SearchRow {
   searchTerm: string;
   searchCount: number;
   uniqueSearchCount: number;
 }
 
+/** How many visits fell in one hour of one day of the week. */
 export interface PeakRow {
   peakHour: number;
   dayOfWeek: string;
