@@ -21,7 +21,7 @@ import { pagePathFrom } from "../flightDeckPaths";
 import { oldPageTarget, oldScreenTarget } from "../util/oldAddresses";
 import { findRoute } from "../util/routeTree";
 
-/** Sends an old Pitstop address to the same thing in Flight Deck; anything else goes to `landing`. */
+/** Sends a bookmarked or emailed link from before Flight Deck to the same page in Flight Deck; anything else goes to `landing`. */
 export default function OldAddressRedirect({ landing }: { landing: string }) {
   const { pathname, search } = useLocation();
   const { configured, subState } = useFlightDeckBasis();

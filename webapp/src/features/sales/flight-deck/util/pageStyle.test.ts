@@ -61,7 +61,7 @@ describe("the rest", () => {
     expect(sameStyle({ color: "#fff" }, { color: "#000" })).toBe(false);
     expect(sameStyle(undefined, {})).toBe(true);
   });
-  it("offers Pitstop's sizes and fonts", () => {
+  it("offers the sizes and fonts pages have always had", () => {
     expect(STYLE_SIZES).toEqual([10, 15, 20, 30, 40, 50, 60, 70, 80, 90, 100]);
     expect(STYLE_FONTS).toEqual(["Arial", "Times New Roman", "Courier New", "Ruda"]);
   });

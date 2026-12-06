@@ -21,7 +21,7 @@ import { ROOT } from "./flightDeckClient";
 
 export type AnalyticsEventType = "VIEW" | "SEARCH" | "COMPLETION" | "SESSION_TIME" | "ENGAGEMENT";
 
-/** Added to every event's details so a count can be split between the old Pitstop app and One App while both are used. */
+/** Added to every event's details so a count can be split between the old app and the new one while both are used. */
 export const CLIENT_NAME = "one_app";
 
 const SESSION_KEY = "flight-deck-analytics-session";

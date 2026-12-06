@@ -51,7 +51,7 @@ describe("planButtonChanges", () => {
     const plan = planButtonChanges(two, two.map(draftFromButton), 5);
     expect(hasChanges(plan)).toBe(false);
   });
-  it("adds a new button at the end, with the content's id, order and orange colour, as Pitstop does", () => {
+  it("adds a new button at the end, with the content's id, order and orange colour, as it always has", () => {
     const plan = planButtonChanges(two, [...two.map(draftFromButton), draft({ label: " Go ", icon: "document", action: "download", actionValue: " https://example.com/f.pdf " })], 5);
     expect(plan.create).toEqual([{ contentId: "5", label: "Go", description: "", icon: "document", color: "orange", action: "download", actionValue: "https://example.com/f.pdf", isVisible: true, order: 2 }]);
     expect(plan.remove).toEqual([]);

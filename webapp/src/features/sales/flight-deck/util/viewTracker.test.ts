@@ -84,7 +84,7 @@ describe("the view tracker", () => {
 });
 
 describe("the source names, which the dashboard reads", () => {
-  it("are Pitstop's, so a preview view and a new-tab opening are counted the same way", () => {
+  it("are the existing ones, so a preview view and a new-tab opening are counted the same way", () => {
     expect(VIEWER_SOURCE).toBe("card_preview_button");
     expect(VIEWER_FIRST_OUTLINK_SOURCE).toBe("card_preview_button_open_in_new_tab");
     expect(VIEWER_LATER_OUTLINK_SOURCE).toBe("modal_open_in_new_tab");

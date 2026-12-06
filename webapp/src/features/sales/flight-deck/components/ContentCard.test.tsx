@@ -66,7 +66,7 @@ describe("a card's cover", () => {
   });
 });
 
-describe("what else a card shows, as Pitstop's does", () => {
+describe("what else a card shows", () => {
   const button = (id: number, over: Partial<FlightDeckCustomButton> = {}): FlightDeckCustomButton => ({ id, contentId: "5", label: `Button ${id}`, icon: "none", action: "link", actionValue: `https://example.com/${id}`, isVisible: true, order: id, ...over });
 
   it("shows when it was added, under the title", () => {
