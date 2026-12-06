@@ -102,7 +102,7 @@ export function validatePageForm(form: PageForm, siblings: readonly FlightDeckRo
   else if (menuItem.length < PAGE_LABEL_MIN) errors.menuItem = "Too short.";
   else if (menuItem.length > PAGE_LABEL_MAX) errors.menuItem = `Keep it under ${PAGE_LABEL_MAX} characters.`;
   else if (!/^[A-Za-z0-9][A-Za-z0-9 -]*$/.test(menuItem)) errors.menuItem = "Use letters, numbers, spaces and hyphens only: the name becomes part of the page's address.";
-  else if (siblings.some((s) => labelFromMenuItem(s.menuItem) === labelFromMenuItem(menuItem))) errors.menuItem = "A page with that name already exists here.";
+  else if (siblings.some((s) => labelFromMenuItem(s.menuItem) === labelFromMenuItem(menuItem) || lastSegment(s.path).toLowerCase() === labelFromMenuItem(menuItem))) errors.menuItem = "A page with that name already exists here.";
   const title = form.title.trim();
   if (title === "") errors.title = "Give it a title.";
   else if (title.length > PAGE_TITLE_MAX) errors.title = `Keep it under ${PAGE_TITLE_MAX} characters.`;

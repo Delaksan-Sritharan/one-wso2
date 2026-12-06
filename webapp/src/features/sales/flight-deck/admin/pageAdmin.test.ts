@@ -52,6 +52,12 @@ describe("labelFromMenuItem", () => {
 });
 
 describe("validatePageForm", () => {
+  it("also refuses a name whose address a sibling already holds, even when the sibling's name differs", () => {
+    const siblings = [r(4, "/products/api", "API Platform")];
+    expect(validatePageForm({ ...BLANK_PAGE_FORM, menuItem: "API", title: "T" }, siblings).menuItem).toBe("A page with that name already exists here.");
+    expect(validatePageForm({ ...BLANK_PAGE_FORM, menuItem: "APIs", title: "T" }, siblings).menuItem).toBeUndefined();
+  });
+
   const ok = { ...BLANK_PAGE_FORM, menuItem: "Case Studies", title: "Case studies" };
   it("accepts a good form", () => expect(validatePageForm(ok, [])).toEqual({}));
   it("does not check a menu name again when it is left as it was, so an older page can still be edited", () => {
