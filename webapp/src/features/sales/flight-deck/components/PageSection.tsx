@@ -35,7 +35,8 @@ const httpsOrNull = (value: string | undefined): string | null => {
 };
 
 function ImageSection({ section }: { section: FlightDeckSection }) {
-  const [failed, setFailed] = useState(false);
+  // The picture that failed to load, so a replacement picture is tried instead of staying hidden.
+  const [failedImage, setFailedImage] = useState<string | null>(null);
   const original = httpsOrNull(section.imageUrl);
   const link = httpsOrNull(section.redirectUrl);
   const crop = section.customSectionTheme?.cropSizing;
@@ -49,7 +50,7 @@ function ImageSection({ section }: { section: FlightDeckSection }) {
   const image = cut && cut.src === original ? cut.url : original;
   const body = (
     <Box sx={{ position: "relative", minHeight: 160, display: "flex", alignItems: "flex-end", bgcolor: "action.hover" }}>
-      {image && !failed && <Box component="img" src={image} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} sx={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />}
+      {image && failedImage !== image && <Box component="img" src={image} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailedImage(image)} sx={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />}
       <Box sx={{ position: "relative", width: "100%", p: 2, background: "linear-gradient(0deg, rgba(7,13,28,.85), rgba(7,13,28,0))", color: "#fff" }}>
         <Typography component="h2" sx={{ fontSize: 22, fontWeight: 800, overflowWrap: "anywhere" }} style={cssOf(section.customSectionTheme?.title)}>{section.title}</Typography>
         {section.description && <Typography variant="body2" sx={{ opacity: 0.85, overflowWrap: "anywhere" }} style={cssOf(section.customSectionTheme?.description)}>{section.description}</Typography>}
