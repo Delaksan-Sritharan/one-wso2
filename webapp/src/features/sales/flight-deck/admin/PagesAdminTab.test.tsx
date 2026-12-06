@@ -353,6 +353,21 @@ describe("hiding and deleting", () => {
     expect(onMessage).toHaveBeenCalledWith("Not allowed", "error");
   });
 
+  it("keeps the delete warning up to date while it is open, and turns Delete off when the page is gone", async () => {
+    const user = userEvent.setup();
+    const { rerender } = renderTab();
+    await user.click(screen.getByRole("button", { name: "Delete Essential" }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).queryByText(/pages? under it/)).not.toBeInTheDocument();
+    mocks.routes = q({ data: [r(1, "/", "Home"), r(3, "/products", "Products", [r(4, "/products/api", "API Platform")]), r(2, "/essential", "Essential", [r(7, "/essential/new", "New")], { isRouteVisible: false })] });
+    rerender(<MemoryRouter><PagesAdminTab onMessage={onMessage} /></MemoryRouter>);
+    expect(within(screen.getByRole("dialog")).getByText(/with the 1 page under it/)).toBeInTheDocument();
+    mocks.routes = q({ data: [r(1, "/", "Home")] });
+    rerender(<MemoryRouter><PagesAdminTab onMessage={onMessage} /></MemoryRouter>);
+    expect(within(screen.getByRole("dialog")).getByText(/not there any more/)).toBeInTheDocument();
+    expect(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" })).toBeDisabled();
+  });
+
   it("asks before deleting, naming the pages that go with it", async () => {
     const user = userEvent.setup();
     renderTab();

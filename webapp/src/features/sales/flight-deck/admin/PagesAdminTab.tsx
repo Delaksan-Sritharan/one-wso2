@@ -82,8 +82,14 @@ export default function PagesAdminTab({ onMessage }: { onMessage: Notify }) {
     }
   };
 
-  const deleteText = deleting
-    ? `“${deleting.route.menuItem}” will be deleted${deleting.descendants > 0 ? `, with the ${deleting.descendants} ${deleting.descendants === 1 ? "page" : "pages"} under it,` : ""} and every section and content on ${deleting.descendants > 0 ? "them" : "it"}. This can't be undone.`
+  // The page's place in the latest list, so a page added under it after the dialog opened is counted, and a page that is gone can't be deleted.
+  const deletingNow = deleting ? rows.find((r) => r.route.routeId === deleting.route.routeId) : undefined;
+  const deletingGone = Boolean(deleting) && Boolean(routes.data) && !deletingNow;
+  const target = deletingNow ?? deleting;
+  const deleteText = target
+    ? deletingGone
+      ? `“${target.route.menuItem}” is not there any more, so there is nothing to delete.`
+      : `“${target.route.menuItem}” will be deleted${target.descendants > 0 ? `, with the ${target.descendants} ${target.descendants === 1 ? "page" : "pages"} under it,` : ""} and every section and content on ${target.descendants > 0 ? "them" : "it"}. This can't be undone.`
     : "";
 
   return (
@@ -183,7 +189,7 @@ export default function PagesAdminTab({ onMessage }: { onMessage: Notify }) {
           onClose={() => setOrdering(null)}
         />
       )}
-      {deleting && <ConfirmDelete title="Delete this page?" text={deleteText} busy={remove.isPending} problem={problem} onConfirm={() => void confirmDelete()} onCancel={() => setDeleting(null)} />}
+      {deleting && <ConfirmDelete title="Delete this page?" text={deleteText} busy={remove.isPending} disabled={deletingGone} problem={problem} onConfirm={() => void confirmDelete()} onCancel={() => setDeleting(null)} />}
     </Box>
   );
 }
