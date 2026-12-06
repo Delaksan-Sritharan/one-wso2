@@ -23,22 +23,20 @@ vi.mock("@components/charts/useLiveScheme", () => ({ useLiveScheme: () => mocks.
 
 import { SalesFlightDeckLogoIcon } from "./SalesBrandIcons";
 
-const BRAND = "https://choreolabs.com/themes/wso2theme/images/choreo/brand";
-
 beforeEach(() => {
   mocks.scheme = "light";
 });
 
 describe("the Flight Deck menu icon", () => {
-  it("is the black Choreo Labs mark, loaded from the hosted image, on a light theme", () => {
+  it("is the black Choreo Labs mark, from the app's own files, on a light theme", () => {
     const { container } = render(<SalesFlightDeckLogoIcon />);
-    expect(container.querySelector("img")).toHaveAttribute("src", `${BRAND}/choreo-labs-icon.png`);
+    expect(container.querySelector("img")).toHaveAttribute("src", "/choreo-labs-icon.png");
   });
 
-  it("is the white mark, from the hosted image, on a dark theme", () => {
+  it("is the white mark, from the app's own files, on a dark theme", () => {
     mocks.scheme = "dark";
     const { container } = render(<SalesFlightDeckLogoIcon />);
-    expect(container.querySelector("img")).toHaveAttribute("src", `${BRAND}/choreo-labs-icon-white.png`);
+    expect(container.querySelector("img")).toHaveAttribute("src", "/choreo-labs-icon-white.png");
   });
 
   it("is decorative, at the size the menu asks for, and keeps its shape", () => {

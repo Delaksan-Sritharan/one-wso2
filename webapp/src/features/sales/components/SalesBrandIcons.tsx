@@ -38,11 +38,8 @@ export const EchoLogoIcon = logoIcon("/echo-logo.png", "EchoLogoIcon");
 /** QuickQuote, the quote tool: two interlocking Qs (public/quickquote-logo.svg). */
 export const Cado2LogoIcon = logoIcon("/quickquote-logo.svg", "Cado2LogoIcon");
 
-/** Where Choreo Labs hosts its brand images; the icon is loaded from there, not copied into this app. */
-const CHOREO_LABS_BRAND = "https://choreolabs.com/themes/wso2theme/images/choreo/brand";
-
-/** Flight Deck as the Choreo Labs mark: black on a light theme, white on a dark one. */
+/** Flight Deck as the Choreo Labs mark: black on a light theme (public/choreo-labs-icon.png), white on a dark one (public/choreo-labs-icon-white.png). */
 export function SalesFlightDeckLogoIcon({ size = 20 }: RailIconProps): JSX.Element {
   const dark = useLiveScheme() === "dark";
-  return <img src={`${CHOREO_LABS_BRAND}/${dark ? "choreo-labs-icon-white.png" : "choreo-labs-icon.png"}`} alt="" width={size} height={size} referrerPolicy="no-referrer" style={{ display: "block", objectFit: "contain" }} />;
+  return <img src={dark ? "/choreo-labs-icon-white.png" : "/choreo-labs-icon.png"} alt="" width={size} height={size} style={{ display: "block", objectFit: "contain" }} />;
 }
