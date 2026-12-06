@@ -42,6 +42,7 @@ import { useFlightDeckAdminGate } from "../admin/useFlightDeckAdminGate";
 import { COMMENT_EDIT_WINDOW_MS, COMMENT_MAX_LENGTH, useAddComment, useComments, useDeleteComment, useEditComment, useEmployeeSearch, useLikers } from "../api/useEngagement";
 import type { FlightDeckComment, FlightDeckPerson } from "../api/flightDeckTypes";
 import { parseFlightDeckTime, timeAgo } from "../util/contentLook";
+import { retainedMentions } from "../util/mentions";
 import { initialsOf } from "../util/spotlight";
 
 type ItemRef = { contentId: number; description: string };
@@ -151,7 +152,7 @@ function Composer({
 
   const submit = async () => {
     if (!trimmed || sending) return;
-    const named = mentions.filter((m) => trimmed.includes(`@${m.name}`));
+    const named = retainedMentions(trimmed, mentions);
     setSending(true);
     const taken = await onSubmit(trimmed, [...new Set(named.map((m) => m.email))], [...new Set(named.map((m) => m.name))]);
     setSending(false);
