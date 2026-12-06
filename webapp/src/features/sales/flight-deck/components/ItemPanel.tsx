@@ -95,9 +95,10 @@ export default function ItemPanel({ item, onClose, onSelect, onProblem, surface 
     setSession((n) => n + 1);
   }
   const isAdmin = useFlightDeckAdminGate(true).isAdmin;
-  // Once an admin deletes the item, its actions stop being offered: it no longer exists.
-  const [deletedId, setDeletedId] = useState<number | null>(null);
-  const deleted = item !== null && deletedId === item.contentId;
+  // Once an admin deletes the item, its actions stop being offered: it no longer exists. Kept by id, so a delete that finishes late
+  // marks only its own item.
+  const [deletedIds, setDeletedIds] = useState<ReadonlySet<number>>(() => new Set<number>());
+  const deleted = item !== null && deletedIds.has(item.contentId);
 
   const shown = item && overrides[item.contentId] ? { ...item, status: overrides[item.contentId].liked, likesCount: overrides[item.contentId].likes } : item;
   const others = (related.data ?? []).filter((c) => c.contentId !== item?.contentId).slice(0, RELATED_LIMIT);
@@ -170,7 +171,7 @@ export default function ItemPanel({ item, onClose, onSelect, onProblem, surface 
               </Stack>
             )}
 
-            {isAdmin && <ItemAdminBox key={shown.contentId} item={shown} onDeleted={() => setDeletedId(shown.contentId)} />}
+            {isAdmin && <ItemAdminBox key={shown.contentId} item={shown} onDeleted={() => setDeletedIds((ids) => new Set(ids).add(shown.contentId))} />}
 
             {!deleted && ((related.isPending && related.fetchStatus !== "idle") || others.length > 0) ? (
               <Box sx={{ borderTop: 1, borderColor: "divider", pt: 2 }}>

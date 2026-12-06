@@ -23,12 +23,13 @@ const mocks = vi.hoisted(() => ({
   trackView: vi.fn(),
   likeMutate: vi.fn(),
   related: {} as Record<string, unknown>,
+  onDeleted: {} as Record<number, (() => void) | undefined>,
 }));
 
 vi.mock("../api/useContentButtons", () => ({ useContentButtons: () => ({ data: [] }) }));
 vi.mock("../api/useLinkCheck", () => ({ useBlockedFrames: () => ({ data: [] }), useLinkCheck: () => ({ isPending: false, data: undefined }) }));
 vi.mock("../admin/useFlightDeckAdminGate", () => ({ useFlightDeckAdminGate: () => ({ isAdmin: mocks.admin }) }));
-vi.mock("./ItemAdminBox", () => ({ default: ({ item, onDeleted }: { item: { contentId: number }; onDeleted?: () => void }) => <div data-testid="admin-box">{item.contentId}<button onClick={onDeleted}>Delete it</button></div> }));
+vi.mock("./ItemAdminBox", () => ({ default: ({ item, onDeleted }: { item: { contentId: number }; onDeleted?: () => void }) => { mocks.onDeleted[item.contentId] = onDeleted; return <div data-testid="admin-box">{item.contentId}<button onClick={onDeleted}>Delete it</button></div>; } }));
 const viewer = vi.hoisted(() => ({ report: vi.fn() }));
 vi.mock("../api/useViewEvents", () => ({ useReportView: () => viewer.report, useReportEngagement: () => vi.fn() }));
 
@@ -87,6 +88,20 @@ describe("the item panel", () => {
     expect(within(panel).queryByLabelText("16 likes, see who liked it")).not.toBeInTheDocument();
     expect(within(panel).queryByText("More from this section")).not.toBeInTheDocument();
     expect(within(panel).getByTestId("admin-box")).toBeInTheDocument();
+  });
+
+  it("marks only its own item deleted when a delete finishes late", async () => {
+    mocks.admin = true;
+    const { rerender } = renderPanel(item(1));
+    rerender(<ItemPanel item={item(2)} onClose={onClose} onSelect={onSelect} onProblem={onProblem} />);
+    const first = mocks.onDeleted[1];
+    await act(async () => mocks.onDeleted[2]?.());
+    await act(async () => first?.());
+    expect(screen.getByRole("button", { name: "Open" })).toBeDisabled();
+    rerender(<ItemPanel item={item(3)} onClose={onClose} onSelect={onSelect} onProblem={onProblem} />);
+    expect(screen.getByRole("button", { name: "Open" })).toBeEnabled();
+    rerender(<ItemPanel item={item(2)} onClose={onClose} onSelect={onSelect} onProblem={onProblem} />);
+    expect(screen.getByRole("button", { name: "Open" })).toBeDisabled();
   });
 
   it("shows nothing when no item is chosen", () => {
