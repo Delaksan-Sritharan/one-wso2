@@ -127,7 +127,7 @@ export default function FlightDeckLibraryPage() {
         scene="formation"
         variant="panel"
       >
-        {configured ? <LibrarySearch key={query ? "searched" : "fresh"} onSearch={search} /> : null}
+        {configured ? <LibrarySearch key={query ? "searched" : "fresh"} onSearch={search} initial={query} /> : null}
       </FlightHero>
       {body}
       <ItemPanel surface="library" item={selected} onClose={() => setSelected(null)} onSelect={setSelected} onProblem={setProblem} />

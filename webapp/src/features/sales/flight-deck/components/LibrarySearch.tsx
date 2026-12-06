@@ -33,11 +33,21 @@ export function queryFrom(selected: readonly FlightDeckTag[], text: string, tags
   return { tags: all, text: all.length > 0 ? "" : typed };
 }
 
-export default function LibrarySearch({ onSearch }: { onSearch: (query: LibraryQuery) => void }) {
+const asSelected = (query: LibraryQuery | null | undefined): FlightDeckTag[] => (query?.tags ?? []).map((tagName) => ({ tagName, color: "" }));
+const identityOf = (query: LibraryQuery | null | undefined): string => (query ? `${query.tags.join("|")}#${query.text}` : "");
+
+/** `initial` is the search the results on screen are for: the box follows it when it changes (Back to an earlier search, a cleared search). */
+export default function LibrarySearch({ onSearch, initial }: { onSearch: (query: LibraryQuery) => void; initial?: LibraryQuery | null }) {
   const tags = useTags();
   const options = tags.data ?? [];
-  const [selected, setSelected] = useState<FlightDeckTag[]>([]);
-  const [text, setText] = useState("");
+  const [selected, setSelected] = useState<FlightDeckTag[]>(() => asSelected(initial));
+  const [text, setText] = useState(() => initial?.text ?? "");
+  const [followed, setFollowed] = useState(() => identityOf(initial));
+  if (identityOf(initial) !== followed) {
+    setFollowed(identityOf(initial));
+    setSelected(asSelected(initial));
+    setText(initial?.text ?? "");
+  }
   const query = queryFrom(selected, text, options);
 
   const search = () => {
