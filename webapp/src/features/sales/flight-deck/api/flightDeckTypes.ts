@@ -81,7 +81,7 @@ export interface FlightDeckTestimonial {
   subTitle: string | null;
   websiteUrl: string;
   linkLabel: string;
-  /** True for a customer story that may be shared outside WSO2 (shown as "internal" in Flight Deck, which is how it is labelled there). */
+  /** True for a customer story that may be shared outside the company. Flight Deck shows "Can share externally" when true and "Internal only" when not. */
   isShareable?: boolean;
 }
 
