@@ -18,24 +18,34 @@ import type { CustomStylingInfo, CustomTheme, FlightDeckRoute } from "../api/fli
 import { hasStyle, pickStyle, sameStyle } from "../util/pageStyle";
 import { flattenRoutes } from "../util/routeTree";
 
+/** The fewest and the most letters a menu name may have: it becomes part of the page's address. */
 export const PAGE_LABEL_MIN = 2;
+/** See `PAGE_LABEL_MIN`. */
 export const PAGE_LABEL_MAX = 50;
+/** The most letters a page's title may have. */
 export const PAGE_TITLE_MAX = 50;
+/** The fewest letters a page's description may have, when it has one. */
 export const PAGE_DESCRIPTION_MIN = 4;
 
 /** The page every top-level page hangs from: Flight Deck's Home. */
 export const HOME_ROUTE_ID = 1;
 
+/** One page in the flat, ordered list the Pages tab shows. */
 export interface PageRow {
   route: FlightDeckRoute;
+  /** 0 for a main page of the menu, 1 for one inside it, and so on. */
   depth: number;
+  /** The page it sits under; a main page of the menu uses Home's id, `HOME_ROUTE_ID`. */
   parentId: number;
+  /** The address of that page; empty for a main page of the menu, since Home adds nothing to an address. */
   parentPath: string;
+  /** How many pages are under it, at every level. */
   descendants: number;
 }
 
 const countBelow = (route: FlightDeckRoute): number => (route.children ?? []).reduce((sum, c) => sum + 1 + countBelow(c), 0);
 
+/** The pages as one flat list, each followed by the pages under it, siblings in their own order. Home is left out, and so is anything that isn't a page. */
 export function pageRows(tree: readonly FlightDeckRoute[] | undefined): PageRow[] {
   const out: PageRow[] = [];
   const walk = (routes: readonly FlightDeckRoute[], depth: number, parentId: number, parentPath: string) => {
@@ -55,6 +65,7 @@ export function matchLabels<T extends { label: string }>(options: readonly T[], 
   return options.filter((o) => words.every((w) => o.label.toLowerCase().includes(w)));
 }
 
+/** The rows whose name or address holds every word typed, with the pages above each so it keeps its place; every row when nothing is typed. */
 export function searchPageRows(rows: readonly PageRow[], query: string): PageRow[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (words.length === 0) return [...rows];
@@ -71,6 +82,7 @@ export function searchPageRows(rows: readonly PageRow[], query: string): PageRow
   return rows.filter((_, i) => keep.has(i));
 }
 
+/** The part of an address a menu name becomes: lower case, with letters, numbers and single hyphens. */
 export function labelFromMenuItem(menuItem: string): string {
   return menuItem
     .trim()
@@ -81,20 +93,26 @@ export function labelFromMenuItem(menuItem: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
+/** The address of a page called `label` under the page at `parentPath`. */
 export const pathUnder = (parentPath: string, label: string): string => `${parentPath}/${label}`;
 
+/** What the page dialog edits. */
 export interface PageForm {
+  /** The name in the menu; the page's address is made from it. */
   menuItem: string;
+  /** The heading on the page itself. */
   title: string;
   description: string;
-  /** Whether the page shows the cards of the pages under it. Only editing changes it: a new page shows them. */
+  /** Whether the page shows the cards of the pages under it. It is not about the menu: a page can be in the menu with no cards. Only editing changes it: a new page shows them. */
   subpageCards: boolean;
   titleStyle: CustomStylingInfo;
   descriptionStyle: CustomStylingInfo;
 }
 
+/** A new page's form: empty, with the cards of its sub-pages on. */
 export const BLANK_PAGE_FORM: PageForm = { menuItem: "", title: "", description: "", subpageCards: true, titleStyle: {}, descriptionStyle: {} };
 
+/** A message for each field of the form that isn't right yet. */
 export type PageFormErrors = Partial<Record<"menuItem" | "title" | "description", string>>;
 
 /** `siblings` are the other pages under the same parent: an address is its parent's plus its name, so two with one name would clash. */
@@ -117,6 +135,7 @@ export function validatePageForm(form: PageForm, siblings: readonly FlightDeckRo
   return errors;
 }
 
+/** What a new page sends: `parentId` is the page it goes under, and `HOME_ROUTE_ID` puts it in the menu's top level. Pages start shown. */
 export function createPagePayload(form: PageForm, parentId: number): Record<string, unknown> {
   return {
     parentId,
@@ -128,10 +147,12 @@ export function createPagePayload(form: PageForm, parentId: number): Record<stri
   };
 }
 
+/** A page as it was when its edit form opened, to tell what the admin changed. */
 export interface PageOriginal {
   menuItem: string;
   title: string;
   description: string;
+  /** See `PageForm.subpageCards`. */
   subpageCards: boolean;
   /** Everything stored with the page's styling, so a change keeps what the form doesn't edit. */
   theme: CustomTheme;
@@ -160,6 +181,7 @@ export function updatePagePayload(original: PageOriginal, form: PageForm, parent
   return Object.keys(payload).length > 0 ? payload : null;
 }
 
+/** The pages directly under the page with this id; `HOME_ROUTE_ID` gives the main pages of the menu, and an id that isn't there gives none. */
 export function childrenUnder(tree: readonly FlightDeckRoute[] | undefined, parentId: number): FlightDeckRoute[] {
   if (parentId === HOME_ROUTE_ID) return (tree ?? []).filter((r) => r && r.routeId !== HOME_ROUTE_ID && typeof r.path === "string" && r.path.startsWith("/"));
   const stack = [...(tree ?? [])];
@@ -187,14 +209,20 @@ export function pageChoices(tree: readonly FlightDeckRoute[] | undefined): { pat
   return out;
 }
 
+/** The last part of an address: "api" for "/products/api". */
 export const lastSegment = (path: string): string => path.split("/").filter(Boolean).pop() ?? "";
 
+/** A place pages can be moved under. */
 export interface MoveTarget {
+  /** The page's id; Home's `HOME_ROUTE_ID` stands for the top of the menu. */
   id: number;
+  /** Its address; empty for the top of the menu. */
   path: string;
+  /** How the picker names it. */
   label: string;
 }
 
+/** The top of the menu as a place to move pages under. */
 export const TOP_OF_MENU: MoveTarget = { id: HOME_ROUTE_ID, path: "", label: "Top level (the menu)" };
 
 const idsBelow = (route: FlightDeckRoute): number[] => (route.children ?? []).flatMap((c) => [c.routeId, ...idsBelow(c)]);
@@ -206,8 +234,10 @@ export function moveTargets(tree: readonly FlightDeckRoute[] | undefined, pages:
   return options.filter((o) => !out.has(o.id) && !(pages.length > 0 && pages.every((p) => p.parentId === o.id)));
 }
 
+/** Where a page's address would be once moved under `target`; the pages under it move with it. */
 export const movedAddress = (page: PageRow, target: MoveTarget): string => pathUnder(target.path, lastSegment(page.route.path));
 
+/** What stops these pages going under `target`, one sentence each: another page there, or one of the moved pages, would end up with the same last part of its address. Empty when they can go. */
 export function moveProblems(pages: readonly PageRow[], target: MoveTarget, tree: readonly FlightDeckRoute[] | undefined): string[] {
   const taken = new Set(childrenUnder(tree, target.id).map((c) => lastSegment(c.path).toLowerCase()));
   const problems: string[] = [];
@@ -229,4 +259,5 @@ export function descendantsMovingWith(page: PageRow, pages: readonly PageRow[]):
   return Math.max(0, page.descendants - topmost.reduce((sum, o) => sum + 1 + o.descendants, 0));
 }
 
+/** What the move request sends: the new parent and the ids to move, in the order given. */
 export const movePayload = (pages: readonly PageRow[], target: MoveTarget): { newParentId: number; routeIds: number[] } => ({ newParentId: target.id, routeIds: pages.map((p) => p.route.routeId) });
