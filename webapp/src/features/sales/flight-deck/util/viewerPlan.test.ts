@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { isBlockedLink, viewerPlanOf } from "./viewerPlan";
 
 const plan = (over: Record<string, unknown>, blocked: string[] = []) => viewerPlanOf({ contentType: "external", contentSubtype: "generic", contentLink: "https://example.com/page", ...over } as Parameters<typeof viewerPlanOf>[0], blocked);
@@ -28,6 +28,16 @@ describe("viewerPlanOf", () => {
     expect(plan({})).toEqual({ kind: "check", link: "https://example.com/page" });
     expect(plan({ contentType: "slides", contentLink: "https://example.com/deck" })).toEqual({ kind: "check", link: "https://example.com/deck" });
   });
+  it("opens a page from this app's own site in a new tab instead of framing it", () => {
+    vi.stubGlobal("location", new URL("https://app.example.com/sales"));
+    try {
+      expect(plan({ contentLink: "https://app.example.com/other" })).toMatchObject({ kind: "tab", why: "blocked" });
+      expect(plan({ contentLink: "https://elsewhere.example.com/other" })).toMatchObject({ kind: "check" });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("sends a course or Salesforce item, a Drive folder and a blocked site straight to a new tab", () => {
     expect(plan({ contentType: "lms", contentLink: "https://lms.example.com/c" })).toEqual({ kind: "tab", link: "https://lms.example.com/c", why: "course" });
     expect(plan({ contentType: "salesforce", contentLink: "https://sf.example.com/x" })).toMatchObject({ kind: "tab", why: "course" });

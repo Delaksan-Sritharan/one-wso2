@@ -21,7 +21,7 @@ import { flightDeckPagePath, SALES_FLIGHT_DECK_BOARD_PATH, SALES_FLIGHT_DECK_LIB
 import { clipText } from "./clipText";
 import { deepLinkFrom } from "./deepLink";
 
-// Addresses of the old Pitstop app, only for addresses nothing else in One App answers to.
+// Addresses from before Flight Deck, only for addresses nothing else in One App answers to.
 // Not covered: /quiz-admin and the /vertical/... pages.
 
 const SCREENS: Record<string, string> = {
@@ -37,7 +37,7 @@ const clipOptional = (text: string | null, max: number): string | undefined => (
 
 const normal = (pathname: string) => (pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname);
 
-/** Where an old Pitstop screen address goes in One App, or null when it isn't one. Ask Sales keeps its question (?q=). */
+/** Where an address of a screen from before Flight Deck goes, or null when it isn't one. Ask Sales keeps its question (?q=). */
 export function oldScreenTarget(pathname: string, search: string): string | null {
   const path = normal(pathname).toLowerCase();
   if (path === "/smart-search" || path === "/smart-search-poc" || path === "/sales/library") return libraryPath(clipOptional(new URLSearchParams(search).get("q"), 300), SALES_FLIGHT_DECK_SEARCH_PATH);

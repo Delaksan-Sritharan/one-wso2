@@ -80,6 +80,14 @@ describe("page time", () => {
     expect(window.localStorage.getItem("flight-deck-pending-time-old")).not.toBeNull();
   });
 
+  it("sends nothing when there is no page to time", async () => {
+    const { unmount } = renderHook(() => usePageTimeTracker(null));
+    await vi.advanceTimersByTimeAsync(200_000);
+    unmount();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(mocks.post).not.toHaveBeenCalled();
+  });
+
   it("sends nothing when the page was left at once", async () => {
     const { unmount } = renderHook(() => usePageTimeTracker("/"));
     await vi.advanceTimersByTimeAsync(0);

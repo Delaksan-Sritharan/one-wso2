@@ -18,7 +18,7 @@
 import { describe, expect, it } from "vitest";
 import { oldPageTarget, oldScreenTarget } from "./oldAddresses";
 
-describe("old Pitstop screens", () => {
+describe("addresses of the screens from before Flight Deck", () => {
   it("go to the same screen in Flight Deck", () => {
     expect(oldScreenTarget("/my-board", "")).toBe("/sales/flight-deck/board");
     expect(oldScreenTarget("/search", "?query=ai")).toBe("/sales/flight-deck/library");
@@ -52,7 +52,7 @@ describe("old Pitstop screens", () => {
   });
 });
 
-describe("old Pitstop pages", () => {
+describe("addresses of the pages from before Flight Deck", () => {
   it("go to that page in Flight Deck", () => {
     expect(oldPageTarget("/products/api", "")).toBe("/sales/flight-deck/library/page?path=%2Fproducts%2Fapi");
   });

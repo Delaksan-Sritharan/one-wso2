@@ -77,7 +77,8 @@ export function usePageTimeTracker(address: string | null) {
 
   useEffect(() => {
     // Not signed in or no backend set: nothing is sent, so the token never goes to this site's own address.
-    if (!ready) return;
+    // No address means no page worth timing (not known yet, not shown, not a page), so nothing is reported for it.
+    if (!ready || pageRoute === null) return;
     const tabId = newId("tab");
     const eventId = newId("evt");
     const sessionId = eventBody("VIEW", null, {}).sessionId as string;

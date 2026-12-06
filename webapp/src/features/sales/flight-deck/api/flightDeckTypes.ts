@@ -48,6 +48,8 @@ export interface CropSizing {
 }
 
 export interface FlightDeckContent {
+  /** True for an item built from a Home card's saved copy: its likes, comments and like state were not read, so they are not shown. */
+  countsUnknown?: boolean;
   contentId: number;
   contentLink: string;
   /** "slides", "youtube", "page", "gsheet", "lms", "salesforce", "external" or "route_content". */
@@ -79,7 +81,7 @@ export interface FlightDeckTestimonial {
   subTitle: string | null;
   websiteUrl: string;
   linkLabel: string;
-  /** True for a customer story that may be shared outside WSO2 (shown as "internal" in Flight Deck, which is how it is labelled there). */
+  /** True for a customer story that may be shared outside the company. Flight Deck shows "Can share externally" when true and "Internal only" when not. */
   isShareable?: boolean;
 }
 
