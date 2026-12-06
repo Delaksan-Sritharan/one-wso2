@@ -16,7 +16,7 @@
 
 import { Autocomplete, Button, TextField } from "@wso2/oxygen-ui";
 import type { FlightDeckRoute } from "../api/flightDeckTypes";
-import { pageChoices } from "./pageAdmin";
+import { matchLabels, pageChoices } from "./pageAdmin";
 
 export default function PagePicker({ tree, value, onChange, loading, failed, onRetry, error, help, repeat }: { tree: readonly FlightDeckRoute[] | undefined; value: string; onChange: (path: string) => void; loading?: boolean; /** The pages could not be loaded, so an empty list means nothing was read. */ failed?: boolean; onRetry?: () => void; error?: string; help: string; repeat?: string }) {
   const choices = pageChoices(tree);
@@ -33,10 +33,7 @@ export default function PagePicker({ tree, value, onChange, loading, failed, onR
       isOptionEqualToValue={(a, b) => a.path === b.path}
       groupBy={(o) => o.label.split(" › ")[0].replace(" (hidden)", "")}
       getOptionDisabled={(o) => o.hidden && o.path !== value}
-      filterOptions={(all, { inputValue }) => {
-        const words = inputValue.toLowerCase().split(/\s+/).filter(Boolean);
-        return all.filter((o) => words.every((w) => o.label.toLowerCase().includes(w)));
-      }}
+      filterOptions={(all, { inputValue }) => matchLabels(all, inputValue)}
       noOptionsText={failed ? <>Couldn&apos;t load the pages. <Button size="small" onMouseDown={(e) => e.preventDefault()} onClick={onRetry}>Retry</Button></> : "No page matches that."}
       onChange={(_, option) => onChange(option?.path ?? "")}
       renderInput={(params) => (

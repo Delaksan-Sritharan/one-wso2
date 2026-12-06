@@ -17,7 +17,7 @@
 import { useState } from "react";
 import { Alert, Autocomplete, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, TextField, Typography } from "@wso2/oxygen-ui";
 import type { FlightDeckRoute } from "../api/flightDeckTypes";
-import { descendantsMovingWith, movedAddress, movePayload, moveProblems, moveTargets, type MoveTarget, type PageRow } from "./pageAdmin";
+import { descendantsMovingWith, matchLabels, movedAddress, movePayload, moveProblems, moveTargets, type MoveTarget, type PageRow } from "./pageAdmin";
 import { serverReason } from "./serverReason";
 import { useMovePages } from "./useStructureAdmin";
 
@@ -57,10 +57,7 @@ export default function MovePagesDialog({ pages, tree, onClose, onDone }: { page
             onChange={(_, option) => setTarget(option)}
             getOptionLabel={(o) => o.label}
             isOptionEqualToValue={(a, b) => a.id === b.id}
-            filterOptions={(all, { inputValue }) => {
-              const words = inputValue.toLowerCase().split(/\s+/).filter(Boolean);
-              return all.filter((o) => words.every((w) => o.label.toLowerCase().includes(w)));
-            }}
+            filterOptions={(all, { inputValue }) => matchLabels(all, inputValue)}
             noOptionsText="No page matches that."
             renderInput={(params) => <TextField {...params} label="Move under" placeholder="Type to search, or choose" helperText="The top of the menu, or any page." />}
           />

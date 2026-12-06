@@ -40,6 +40,7 @@ import { FlightScene, SCENE_NAME, SCENES } from "../flight/art";
 import { sceneOfValue, sceneValue } from "../util/contentPicture";
 import { flattenRoutes } from "../util/routeTree";
 import { BLANK_FORM, CONTENT_TYPES, createPayload, formFromRow, LINK_KINDS, needsTranscript, TILE, TITLE_MAX_LENGTH, updatePayload, validateForm, type ContentForm } from "./contentForm";
+import { matchLabels } from "./pageAdmin";
 import RichNoteField from "./RichNoteField";
 import { sectionLabels } from "./sectionAdmin";
 import TagsField from "./TagsField";
@@ -134,10 +135,7 @@ function ContentEditorSession({ row, open, onClose, onDone, fixedSection }: Cont
                 disabled={routes.isPending}
                 getOptionLabel={(o) => o.label}
                 isOptionEqualToValue={(a, b) => a.path === b.path}
-                filterOptions={(all, { inputValue }) => {
-                  const words = inputValue.toLowerCase().split(/\s+/).filter(Boolean);
-                  return all.filter((o) => words.every((w) => o.label.toLowerCase().includes(w)));
-                }}
+                filterOptions={(all, { inputValue }) => matchLabels(all, inputValue)}
                 noOptionsText="No page matches that."
                 onChange={(_, option) => set({ pagePath: option?.path ?? "", where: "" })}
                 renderInput={(params) => <TextField {...params} label="Page" placeholder="Type to search, or choose" error={Boolean(errors.where) && !form.pagePath} />}

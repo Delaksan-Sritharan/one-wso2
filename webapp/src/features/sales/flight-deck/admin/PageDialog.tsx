@@ -20,7 +20,7 @@ import { usePageDetails } from "../api/useFlightDeckPages";
 import type { FlightDeckRoute } from "../api/flightDeckTypes";
 import { flattenRoutes } from "../util/routeTree";
 import StyleControls from "./StyleControls";
-import { BLANK_PAGE_FORM, childrenUnder, createPagePayload, HOME_ROUTE_ID, labelFromMenuItem, PAGE_LABEL_MAX, PAGE_TITLE_MAX, pageRows, pathUnder, updatePagePayload, validatePageForm, type PageForm, type PageOriginal, type PageRow } from "./pageAdmin";
+import { BLANK_PAGE_FORM, childrenUnder, createPagePayload, HOME_ROUTE_ID, labelFromMenuItem, matchLabels, PAGE_LABEL_MAX, PAGE_TITLE_MAX, pageRows, pathUnder, updatePagePayload, validatePageForm, type PageForm, type PageOriginal, type PageRow } from "./pageAdmin";
 import { pickStyle } from "../util/pageStyle";
 import { serverReason } from "./serverReason";
 import { useCreatePage, useUpdatePage } from "./useStructureAdmin";
@@ -112,10 +112,7 @@ function PageFormDialog(props: Common & ({ mode: "add"; parentId: number } | { m
               value={parentOptions.find((o) => o.routeId === parentId) ?? parentOptions[0]}
               getOptionLabel={(o) => o.label}
               isOptionEqualToValue={(a, b) => a.routeId === b.routeId}
-              filterOptions={(all, { inputValue }) => {
-                const words = inputValue.toLowerCase().split(/\s+/).filter(Boolean);
-                return all.filter((o) => words.every((w) => o.label.toLowerCase().includes(w)));
-              }}
+              filterOptions={(all, { inputValue }) => matchLabels(all, inputValue)}
               noOptionsText="No page matches that."
               onChange={(_, option) => setParentId(option.routeId)}
               renderInput={(params) => <TextField {...params} label="Under" placeholder="Type to search, or choose" helperText="A main page of the menu, or a page inside another." />}

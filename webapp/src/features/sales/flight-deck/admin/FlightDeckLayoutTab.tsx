@@ -44,7 +44,7 @@ import {
 import { formatFlightDeckDate } from "../util/contentLook";
 import { findRoute, flattenRoutes } from "../util/routeTree";
 import CardEditorDialog from "./CardEditorDialog";
-import { pageChoices } from "./pageAdmin";
+import { matchLabels, pageChoices } from "./pageAdmin";
 import { serverReason } from "./serverReason";
 
 type Notify = (message: string, severity: "success" | "error") => void;
@@ -223,10 +223,7 @@ function LayoutEditor({ published, onMessage }: { published: PublishedHomeLayout
                   value={chosen}
                   getOptionLabel={(o) => o.label}
                   isOptionEqualToValue={(a, b) => a.path === b.path}
-                  filterOptions={(options, { inputValue }) => {
-                    const words = inputValue.toLowerCase().split(/\s+/).filter(Boolean);
-                    return options.filter((o) => !draft.quick.extra.includes(o.path) && words.every((w) => o.label.toLowerCase().includes(w)));
-                  }}
+                  filterOptions={(options, { inputValue }) => matchLabels(options, inputValue).filter((o) => !draft.quick.extra.includes(o.path))}
                   inputValue={quickText}
                   onInputChange={(_, text, reason) => setQuickText(reason === "reset" ? "" : text)}
                   getOptionDisabled={(o) => (o.hidden && !draft.quick.extra.includes(o.path)) || (atQuickLimit && !draft.quick.extra.includes(o.path))}

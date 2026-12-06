@@ -16,7 +16,7 @@
 
 import { describe, expect, it } from "vitest";
 import type { FlightDeckRoute } from "../api/flightDeckTypes";
-import { BLANK_PAGE_FORM, childrenUnder, createPagePayload, labelFromMenuItem, lastSegment, movedAddress, movePayload, moveProblems, moveTargets, pageRows, pathUnder, TOP_OF_MENU, updatePagePayload, validatePageForm } from "./pageAdmin";
+import { BLANK_PAGE_FORM, childrenUnder, createPagePayload, labelFromMenuItem, lastSegment, matchLabels, movedAddress, movePayload, moveProblems, moveTargets, pageRows, pathUnder, TOP_OF_MENU, updatePagePayload, validatePageForm } from "./pageAdmin";
 
 const r = (routeId: number, path: string, menuItem: string, children: FlightDeckRoute[] = [], routeOrder = routeId): FlightDeckRoute => ({ routeId, path, menuItem, routeOrder, children, isRouteVisible: true });
 const tree = [r(2, "/products", "Products", [r(4, "/products/api", "API Platform", [r(6, "/products/api/docs", "Docs")]), r(5, "/products/ob", "Open Banking")]), r(3, "/essential", "Essential")];
@@ -196,5 +196,15 @@ describe("moving pages", () => {
   it("sends the new parent and the pages, in the order they were chosen", () => {
     expect(movePayload([row(5), row(4)], { id: 8, path: "/events", label: "Events" })).toEqual({ newParentId: 8, routeIds: [5, 4] });
     expect(movePayload([row(4)], TOP_OF_MENU)).toEqual({ newParentId: 1, routeIds: [4] });
+  });
+});
+
+describe("matchLabels", () => {
+  const options = [{ label: "Products › API Platform" }, { label: "Events" }];
+  it("keeps the options that hold every word typed, in any case, and all of them when nothing is typed", () => {
+    expect(matchLabels(options, "products api")).toEqual([options[0]]);
+    expect(matchLabels(options, "  EVENTS ")).toEqual([options[1]]);
+    expect(matchLabels(options, "zzz")).toEqual([]);
+    expect(matchLabels(options, "   ")).toEqual(options);
   });
 });

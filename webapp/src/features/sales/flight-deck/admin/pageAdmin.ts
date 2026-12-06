@@ -49,6 +49,12 @@ export function pageRows(tree: readonly FlightDeckRoute[] | undefined): PageRow[
   return out;
 }
 
+/** The options whose label has every word typed, in any case: the match all the page pickers use. Nothing typed keeps them all. */
+export function matchLabels<T extends { label: string }>(options: readonly T[], typed: string): T[] {
+  const words = typed.toLowerCase().split(/\s+/).filter(Boolean);
+  return options.filter((o) => words.every((w) => o.label.toLowerCase().includes(w)));
+}
+
 export function searchPageRows(rows: readonly PageRow[], query: string): PageRow[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (words.length === 0) return [...rows];
