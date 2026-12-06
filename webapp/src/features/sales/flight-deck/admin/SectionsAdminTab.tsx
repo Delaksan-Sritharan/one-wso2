@@ -87,7 +87,11 @@ export default function SectionsAdminTab({ onMessage }: { onMessage: Notify }) {
   };
 
   let body: React.ReactNode;
-  if (!page) {
+  if (routes.isError && !routes.data) {
+    body = <Alert severity="warning" action={<Button color="inherit" size="small" onClick={() => void routes.refetch()}>Retry</Button>}>Couldn&apos;t load the pages.</Alert>;
+  } else if (routes.isPending) {
+    body = <Box aria-busy="true" aria-label="Loading the pages"><Skeleton variant="rectangular" height={48} sx={{ borderRadius: 1 }} /></Box>;
+  } else if (!page) {
     body = <Typography color="text.secondary" sx={{ py: 3 }}>{path ? "That page is no longer there." : "Choose a page to manage its sections."}</Typography>;
   } else if (sections.isError && !sections.data) {
     body = <Alert severity="warning" action={<Button color="inherit" size="small" onClick={() => void sections.refetch()}>Retry</Button>}>Couldn&apos;t load this page&apos;s sections.</Alert>;

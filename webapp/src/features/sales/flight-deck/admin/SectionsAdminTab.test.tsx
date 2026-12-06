@@ -109,6 +109,22 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe("choosing a page", () => {
+  it("says the pages couldn't load, with a Retry, instead of asking for a page; and waits while they load", async () => {
+    const user = userEvent.setup();
+    mocks.routes = q({ data: undefined, isError: true });
+    const { unmount } = renderTab();
+    expect(screen.getByText("Couldn't load the pages.")).toBeInTheDocument();
+    expect(screen.queryByText("Choose a page to manage its sections.")).not.toBeInTheDocument();
+    mocks.refetch.mockClear();
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(mocks.refetch).toHaveBeenCalledTimes(1);
+    unmount();
+    mocks.routes = q({ data: undefined, isPending: true });
+    renderTab();
+    expect(screen.getByLabelText("Loading the pages")).toBeInTheDocument();
+    expect(screen.queryByText("That page is no longer there.")).not.toBeInTheDocument();
+  });
+
   it("asks for a page first, and asks for no sections until there is one", () => {
     renderTab();
     expect(screen.getByText("Choose a page to manage its sections.")).toBeInTheDocument();
