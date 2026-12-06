@@ -36,7 +36,7 @@ import type {
 /** An active employee whose HR record was read: a lead, a House, and permission to claim. */
 export function me(overrides: Partial<RewardsMe> = {}): RewardsMe {
   return {
-    email: "sam.shopper@wso2.com",
+    email: "sam.shopper@example.com",
     firstName: "Sam",
     lastName: "Shopper",
     hrAvailable: true,
@@ -60,7 +60,7 @@ export function wallet(overrides: Partial<RewardsWallet> = {}): RewardsWallet {
 
 /** A person the organizer search finds. */
 export function employee(overrides: Partial<RewardsEmployee> = {}): RewardsEmployee {
-  return { email: "kamal.silva@wso2.com", firstName: "Kamal", lastName: "Silva", ...overrides };
+  return { email: "kamal.silva@example.com", firstName: "Kamal", lastName: "Silva", ...overrides };
 }
 
 /** The slots used on one activity in a year. */
