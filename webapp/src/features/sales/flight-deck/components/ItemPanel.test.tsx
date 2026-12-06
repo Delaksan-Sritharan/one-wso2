@@ -123,6 +123,21 @@ describe("the item panel", () => {
     expect(screen.queryByTestId("note-html")).not.toBeInTheDocument();
   });
 
+  it("shows no likes, comments or Like button for an item built from a Home card's saved copy, whose counts were not read", () => {
+    renderPanel(item(1, { countsUnknown: true, likesCount: 0, commentCount: 0 }));
+    expect(screen.getByRole("heading", { name: "Elevator pitch 1" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Open" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: /^Like |^Unlike / })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/likes, see who liked it|0 likes/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/comments, open comments/)).not.toBeInTheDocument();
+  });
+
+  it("shows the likes, comments and Like button for a content read from the lists", () => {
+    renderPanel(item(1));
+    expect(screen.getByRole("button", { name: "Like Elevator pitch 1" })).toBeInTheDocument();
+    expect(screen.getByLabelText(/comments, open comments/)).toBeInTheDocument();
+  });
+
   it("tells the viewer which screen the item was opened from", async () => {
     const user = userEvent.setup();
     render(<ItemPanel item={item(1)} onClose={onClose} onSelect={onSelect} onProblem={onProblem} surface="library" />);

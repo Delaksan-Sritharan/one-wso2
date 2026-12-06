@@ -48,6 +48,8 @@ export interface CropSizing {
 }
 
 export interface FlightDeckContent {
+  /** True for an item built from a Home card's saved copy: its likes, comments and like state were not read, so they are not shown. */
+  countsUnknown?: boolean;
   contentId: number;
   contentLink: string;
   /** "slides", "youtube", "page", "gsheet", "lms", "salesforce", "external" or "route_content". */

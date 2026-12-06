@@ -188,7 +188,7 @@ function MaterialCard({ card, onOpen }: { card: HomeCard; onOpen: (item: FlightD
   const eyebrow = card.eyebrow ?? "Material";
   const m = card.material;
   if (!m) return <Placeholder label={eyebrow} />;
-  const item: FlightDeckContent = { contentId: m.contentId, contentLink: m.link, contentType: m.type, contentSubtype: null, description: m.title, likesCount: 0, commentCount: 0, createdOn: "" };
+  const item: FlightDeckContent = { contentId: m.contentId, contentLink: m.link, contentType: m.type, contentSubtype: null, description: m.title, likesCount: 0, commentCount: 0, createdOn: "", countsUnknown: true };
   return <Chosen chosen={{ eyebrow, title: card.title ?? m.title, text: card.text, linkLabel: card.linkLabel ?? "Open", scene: card.scene ?? sceneFor(String(m.contentId)), size: card.size }} onClick={() => onOpen(item)} />;
 }
 
