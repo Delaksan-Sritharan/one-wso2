@@ -132,6 +132,19 @@ describe("retrying", () => {
     expect(mocks.refetch).not.toHaveBeenCalled();
   });
 
+  it("doesn't report a result from the old list when the check after a minute fails", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    renderTab();
+    await user.click(screen.getByRole("button", { name: "Retry Content 1" }));
+    expect(await screen.findByText("Retry started - the result will show up here in about a minute.")).toBeInTheDocument();
+    mocks.refetch.mockResolvedValue({ isError: true, data: [entry(2, { updatedOn: "2026-11-30 11:00:00" })] });
+    await act(async () => void vi.advanceTimersByTime(75_000));
+    expect(await screen.findByText(/Couldn't check the result just now/)).toBeInTheDocument();
+    expect(screen.queryByText(/No failure so far/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry Content 1" })).toBeEnabled();
+  });
+
   it("says why it still failed when the failure has a new time", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });

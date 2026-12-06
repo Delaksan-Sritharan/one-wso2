@@ -65,7 +65,9 @@ export default function UnindexedContentTab() {
     try {
       await retry.mutateAsync(contentId);
       if (!mounted.current) return;
-      const fresh = (await failures.refetch()).data ?? null;
+      const first = await failures.refetch();
+      // A refresh that failed keeps the old list, which says nothing about this retry.
+      const fresh = first.isError ? null : (first.data ?? null);
       // The tab was left while waiting: nothing more is scheduled for a screen that has gone.
       if (!mounted.current) return;
       // Missing from the list only means the job hasn't finished: just a failure is an answer this early.
@@ -78,10 +80,13 @@ export default function UnindexedContentTab() {
         timers.current.push(
           setTimeout(() => {
             void (async () => {
-              const again = (await failures.refetch()).data ?? null;
+              const second = await failures.refetch();
+              const again = second.isError ? null : (second.data ?? null);
               if (again) {
                 const result = describeRetryOutcome(again, contentId, before);
                 setNotice(result.resolved ? result.message : "Still checking - this is taking longer than usual. Refresh in a bit to see the result.");
+              } else if (mounted.current) {
+                setNotice("Couldn't check the result just now. Use Refresh in a bit to see it.");
               }
               stop(contentId);
             })();
