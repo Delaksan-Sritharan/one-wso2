@@ -58,7 +58,9 @@ function EditLoader(props: Common & { mode: "edit"; row: PageRow }) {
 }
 
 function PageFormDialog(props: Common & ({ mode: "add"; parentId: number } | { mode: "edit"; row: PageRow }) & { original: PageOriginal | null }) {
-  const { tree, onClose, onDone, original } = props;
+  const { tree, onClose, onDone } = props;
+  // The page as it was when the form opened: a refetch while it is open must not make an untouched field look edited.
+  const [original] = useState(props.original);
   const mode = props.mode;
   const [form, setForm] = useState<PageForm>(original ? { menuItem: original.menuItem, title: original.title, description: original.description, subpageCards: original.subpageCards, titleStyle: pickStyle(original.theme.title), descriptionStyle: pickStyle(original.theme.description) } : BLANK_PAGE_FORM);
   const [parentId, setParentId] = useState<number>(props.mode === "add" ? props.parentId : props.row.parentId);

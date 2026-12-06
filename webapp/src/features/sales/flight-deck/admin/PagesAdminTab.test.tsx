@@ -240,6 +240,20 @@ describe("editing a page", () => {
     expect(within(dialog).getByRole("button", { name: "Save changes" })).toBeDisabled();
   });
 
+  it("sends only the description when only it was edited, even if the page was refetched with a newer title", async () => {
+    const user = userEvent.setup();
+    const { rerender } = renderTab();
+    await user.click(screen.getByRole("button", { name: "Edit Products" }));
+    const dialog = screen.getByRole("dialog");
+    mocks.details = q({ data: details({ title: "Newer title" }) });
+    rerender(<MemoryRouter><PagesAdminTab onMessage={onMessage} /></MemoryRouter>);
+    const description = within(screen.getByRole("dialog")).getByRole("textbox", { name: /description/i });
+    await user.clear(description);
+    await user.type(description, "A new description");
+    await user.click(within(dialog).getByRole("button", { name: "Save changes" }));
+    expect(mocks.update).toHaveBeenCalledWith({ routeId: 3, payload: { description: "A new description" } });
+  });
+
   it("saves only the title it changed, and leaves the address alone", async () => {
     const { user, dialog } = await openEdit();
     const title = within(dialog).getByRole("textbox", { name: /^title/i });
