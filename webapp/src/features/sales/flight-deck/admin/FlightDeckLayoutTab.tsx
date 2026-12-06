@@ -19,6 +19,7 @@ import { Alert, Autocomplete, Box, Button, Card, Chip, IconButton, Menu, MenuIte
 import { ChevronDownIcon, ChevronUpIcon, PencilIcon, PlusIcon, Trash2Icon } from "@wso2/oxygen-ui-icons-react";
 import { useHomeLayout, usePublishHomeLayout, type PublishedHomeLayout } from "../api/useHomeLayout";
 import { useRoutes } from "../api/useFlightDeckPages";
+import { useLocalToday } from "../util/useLocalToday";
 import HomePreview from "../components/HomePreview";
 import type { FlightDeckRoute } from "../api/flightDeckTypes";
 import {
@@ -27,7 +28,6 @@ import {
   cardLive,
   freshCardId,
   layoutsEqual,
-  localToday,
   moved,
   newCard,
   QUICK_EXTRA_MAX,
@@ -99,7 +99,7 @@ function LayoutEditor({ published, onMessage }: { published: PublishedHomeLayout
   const [draft, setDraft] = useState<HomeLayout>(published.layout);
   const [editing, setEditing] = useState<{ card: HomeCard; isNew: boolean } | null>(null);
   const [menu, setMenu] = useState<HTMLElement | null>(null);
-  const [today] = useState(() => localToday());
+  const today = useLocalToday();
   const routes = useRoutes();
   const publish = usePublishHomeLayout();
   const tree = routes.data;
