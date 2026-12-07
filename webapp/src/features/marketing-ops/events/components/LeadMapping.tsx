@@ -85,6 +85,7 @@ export default function LeadMapping({
   status,
   defs,
   meta,
+  optIn,
   submissionId,
   onBack,
   onCreated,
@@ -98,6 +99,8 @@ export default function LeadMapping({
   defs: FieldDef[];
   /** Event details collected on the setup screen. */
   meta: EventMeta;
+  /** The opt-in status chosen on the setup screen, for rows the file leaves without one. */
+  optIn?: string;
   /** The submission this mapping already created, if it has. */
   submissionId: string | null;
   /** Back to step 1. */
@@ -222,7 +225,7 @@ export default function LeadMapping({
       }
       await saveSubmission.mutateAsync({
         id,
-        payload: buildPayload(defs, output, status),
+        payload: buildPayload(defs, output, status, optIn),
         rowCount: output.rows.length,
         sourceFilename: fileName,
       });

@@ -32,6 +32,7 @@ import { type EventMeta, useEventNames, useFieldDefs, useMemberStatuses } from "
 import type { FieldDef } from "../eventsTypes";
 import { leadOwnersMissing, normaliseOwners, type LeadOwnerShare } from "../lib/owners";
 import { optInMethod } from "../rules/validate";
+import { OPT_IN_IMPORTABLE, OPT_IN_STATUS_VALUES, requiredInMapping } from "../rules/schema";
 import { checkLeadFile, LeadFileError, MAX_FILE_BYTES, readLeadFile, type RawSheet } from "../lib/leadFile";
 import { CampaignUrlField, EventDateField, EventsLoading, LeadOwnersField, Panel, Required } from "./EventsUi";
 import { eventDateProblem } from "../lib/eventDate";
@@ -83,6 +84,9 @@ export default function LeadImport() {
   const [eventDate, setEventDate] = useState("");
   const [campaignUrl, setCampaignUrl] = useState("");
   const [leadOwners, setLeadOwners] = useState<LeadOwnerShare[]>([{ email: "", percent: 100 }]);
+  /** The opt-in status every row the file leaves empty gets. No default: saying people
+   *  consented is the uploader's to say. */
+  const [optIn, setOptIn] = useState("");
   const names = useEventNames(eventName);
   const [status, setStatus] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -111,6 +115,7 @@ export default function LeadImport() {
     !eventName.trim() && "the event name",
     eventDateProblem(eventDate) && (eventDate ? "a valid event date" : "the event date"),
     leadOwnersMissing(leadOwners),
+    !optIn && "the opt-in status",
     !status && "the lead type",
     !file && "the raw lead file",
   ].filter((m): m is string => Boolean(m));
@@ -135,6 +140,7 @@ export default function LeadImport() {
     setEventDate("");
     setCampaignUrl("");
     setLeadOwners([{ email: "", percent: 100 }]);
+    setOptIn("");
     setStatus("");
     setFile(null);
     setError(null);
@@ -282,6 +288,36 @@ export default function LeadImport() {
               Lead Owner (SDR owner)<Required />
             </Typography>
             <LeadOwnersField value={leadOwners} onChange={setLeadOwners} disabled={locked} required />
+          </Box>
+          <Box>
+            <Typography sx={fieldLabel}>
+              Opt-in status<Required />
+            </Typography>
+            <Select
+              size="small"
+              displayEmpty
+              value={optIn}
+              disabled={locked}
+              onChange={(e) => setOptIn(e.target.value as string)}
+              inputProps={{ "aria-label": "Opt-in status", "aria-required": true }}
+              sx={{ minWidth: 220, fontSize: 13 }}
+            >
+              <MenuItem value="" disabled sx={{ fontSize: 13 }}>
+                Choose
+              </MenuItem>
+              {OPT_IN_STATUS_VALUES.map((v) => (
+                <MenuItem key={v} value={v} sx={{ fontSize: 13 }}>
+                  {v}
+                </MenuItem>
+              ))}
+            </Select>
+            <Typography
+              sx={{ ...fieldHint, ...(optIn && optIn !== OPT_IN_IMPORTABLE ? { color: "warning.main" } : {}) }}
+            >
+              {optIn && optIn !== OPT_IN_IMPORTABLE
+                ? `Only ${OPT_IN_IMPORTABLE} leads can go to Salesforce: review will stop this list until they are.`
+                : "Set on every row the file leaves without one. Rows the file fills keep their own."}
+            </Typography>
           </Box>
         </Box>
 
@@ -443,6 +479,7 @@ export default function LeadImport() {
             status={opened.status}
             defs={fields.data[opened.status] ?? []}
             meta={meta}
+            optIn={optIn}
             submissionId={submissionId}
             onBack={() => setStep(0)}
             onCreated={(id) => {
@@ -553,7 +590,8 @@ function ColumnsHint({ columns }: { columns: FieldDef[] }) {
       </Typography>
     );
   }
-  const required = mappable.filter((c) => c.mandatory).length;
+  // Opt-in status is chosen in setup, so the file needn't have it.
+  const required = mappable.filter(requiredInMapping).length;
   const names = mappable
     .slice(0, COLUMNS_SHOWN)
     .map((c) => c.field_name)

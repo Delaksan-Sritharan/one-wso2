@@ -35,11 +35,12 @@ import {
   attentionOf,
   decodeChoice,
   encodeChoice,
+  filledFromList,
   sourceLabel,
   splitFullName,
   type Attention,
 } from "../lib/leadMapping";
-import { COMPUTED_LABEL } from "../rules/schema";
+import { COMPUTED_LABEL, requiredInMapping } from "../rules/schema";
 import { FilterPills, Panel } from "./EventsUi";
 
 // One row per template column: where its values come from, what they look like, and how
@@ -193,7 +194,7 @@ function MappingRow({
       <TableCell sx={{ minWidth: 180 }}>
         <Box sx={{ display: "flex", alignItems: "baseline", gap: 0.75, flexWrap: "wrap" }}>
           <Typography sx={{ fontSize: 13, fontWeight: 600 }}>{def.field_name}</Typography>
-          {def.mandatory && (
+          {requiredInMapping(def) && (
             <Typography
               component="span"
               sx={{
@@ -256,6 +257,12 @@ function MappingRow({
         {attention === "required_unmapped" && (
           <Typography sx={{ fontSize: 11.5, color: "warning.main", mt: 0.5 }}>
             Required. My Submissions will flag every row until it's filled.
+          </Typography>
+        )}
+        {filledFromList(def) && (!entry || entry.source_index === null) && (
+          <Typography sx={{ fontSize: 11.5, color: "text.secondary", mt: 0.5 }}>
+            Not needed: every row gets the opt-in status chosen in setup. Map it only if the
+            file has its own.
           </Typography>
         )}
       </TableCell>

@@ -92,6 +92,12 @@ function chooseFile(container: HTMLElement, name: string) {
   fireEvent.change(input, { target: { files: [new File(["x"], name)] } });
 }
 
+/** The opt-in status the list gives rows without one: chosen in setup. */
+function chooseOptIn(value = "Confirmed") {
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "Opt-in status" }));
+  fireEvent.click(screen.getByRole("option", { name: value }));
+}
+
 async function openFile() {
   const view = render(
     <MemoryRouter>
@@ -101,6 +107,7 @@ async function openFile() {
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "Lead type" }));
   expect(screen.queryByRole("option", { name: "Retired" })).toBeNull();
   fireEvent.click(screen.getByRole("option", { name: "Booth" }));
+    chooseOptIn();
   expect(screen.getByText(/4 columns, 2 required: First Name, Last Name, Email, Company\./)).toBeTruthy();
   fireEvent.change(screen.getByPlaceholderText(/Exito BFSI Summit/), { target: { value: "Apidays Paris" } });
   fireEvent.change(screen.getByLabelText("Event date"), { target: { value: "2026-10-22" } });
@@ -132,7 +139,7 @@ describe("Lead import", { timeout: 20000 }, () => {
       </MemoryRouter>,
     );
     expect(screen.getByRole("status").textContent).toBe(
-      "To go on, add the event name, the event date, the Lead Owner (SDR owner), the lead type and the raw lead file.",
+      "To go on, add the event name, the event date, the Lead Owner (SDR owner), the opt-in status, the lead type and the raw lead file.",
     );
   });
 
@@ -144,6 +151,7 @@ describe("Lead import", { timeout: 20000 }, () => {
     );
     fireEvent.mouseDown(screen.getByRole("combobox", { name: "Lead type" }));
     fireEvent.click(screen.getByRole("option", { name: "Booth" }));
+    chooseOptIn();
     fireEvent.change(screen.getByPlaceholderText(/Exito BFSI Summit/), { target: { value: "Apidays Paris" } });
     fireEvent.change(screen.getByLabelText("Event date"), { target: { value: "2026-10-22" } });
     chooseFile(view.container, "Apidays.xlsx");
@@ -171,6 +179,7 @@ describe("Lead import", { timeout: 20000 }, () => {
     );
     fireEvent.mouseDown(screen.getByRole("combobox", { name: "Lead type" }));
     fireEvent.click(screen.getByRole("option", { name: "Booth" }));
+    chooseOptIn();
     fireEvent.change(screen.getByPlaceholderText(/Exito BFSI Summit/), { target: { value: "Apidays Paris" } });
     fireEvent.change(screen.getByLabelText("Event date"), { target: { value: "2026-10-22" } });
     chooseFile(view.container, "Apidays.xlsx");
@@ -212,6 +221,7 @@ describe("Lead import", { timeout: 20000 }, () => {
     );
     fireEvent.mouseDown(screen.getByRole("combobox", { name: "Lead type" }));
     fireEvent.click(screen.getByRole("option", { name: "Booth" }));
+    chooseOptIn();
     fireEvent.change(screen.getByPlaceholderText(/Exito BFSI Summit/), { target: { value: "Apidays Paris" } });
     fireEvent.change(screen.getByLabelText("Lead Owner (SDR owner) email"), { target: { value: "nadia.owner@wso2.com" } });
     chooseFile(view.container, "Apidays.xlsx");
@@ -352,6 +362,7 @@ describe("Lead import", { timeout: 20000 }, () => {
     expect(saveSubmission).toHaveBeenCalledWith({
       id: "sub-1",
       payload: {
+        list_opt_in: "Confirmed",
         tabs: {
           Booth: [
             { first_name: "Ana", last_name: "Silva", email: "ana@acme.io", company: "" },

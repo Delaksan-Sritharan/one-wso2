@@ -30,7 +30,7 @@
 // round trip in front of every keystroke bought nothing and cost the feel of the screen.
 
 import {
-  COMPUTED_FIELDS, MULTI_SEPARATOR, OPT_IN_IMPORTABLE, OPT_IN_STATUS_VALUES, SPECIAL,
+  COMPUTED_FIELDS, MULTI_SEPARATOR, OPT_IN_FROM_LIST, OPT_IN_IMPORTABLE, OPT_IN_STATUS_VALUES, SPECIAL,
   defsOf, labelOf, scoreOf, slug, splitMulti,
   type EventsConfig, type Field, type Tab,
 } from './schema'
@@ -99,6 +99,9 @@ export interface EventContext {
   date: string          // ISO yyyy-mm-dd
   /** The Salesforce campaign URL given when the submission was started. */
   campaignUrl?: string | null
+  /** The list's opt-in status, for every row the sheet left without one: "Confirmed" or
+   *  "Pending". Unset: rows keep only what they have. */
+  optIn?: string | null
 }
 
 // A Salesforce campaign ID: the 701 key prefix, 12 more characters, and optionally the
@@ -222,6 +225,18 @@ export function derive(row: Row, tab: Tab, event: EventContext, config: EventsCo
   // is a flat file with nowhere else to carry it. Always set, even to '', so a URL that
   // was cleared does not leave the old ID behind.
   next.campaign_id = campaignIdFrom(event.campaignUrl)
+  // The list's opt-in status fills an empty cell, and follows the list's choice in a
+  // cell it filled before. A value from the sheet or a person is theirs and stays.
+  const own = (next[SPECIAL.optInStatus] ?? '').trim()
+  if (!own || next[OPT_IN_FROM_LIST]) {
+    if (event.optIn) {
+      next[SPECIAL.optInStatus] = event.optIn
+      next[OPT_IN_FROM_LIST] = '1'
+    } else if (next[OPT_IN_FROM_LIST]) {
+      next[SPECIAL.optInStatus] = ''
+      delete next[OPT_IN_FROM_LIST]
+    }
+  }
   for (const def of defsOf(config, tab)) {
     if (def.computed || def.data_type !== 'multipicklist') continue
     const f = slug(def.field_name)

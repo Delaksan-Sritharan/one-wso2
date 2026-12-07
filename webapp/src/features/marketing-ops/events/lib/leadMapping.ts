@@ -29,7 +29,7 @@ import type { FieldDef } from "../eventsTypes";
 import type { MappingEntry, SourceColumn, Split } from "../leadImportTypes";
 import type { Payload } from "../rules/model";
 import { columnLetter } from "./leadFile";
-import { keyOf, slug } from "../rules/schema";
+import { keyOf, LIST_FILLED_FIELDS, requiredInMapping, slug } from "../rules/schema";
 
 /** The first-name and last-name columns of a status, when it has both. Only they can
  *  take a full-name split. Keyed as rules/schema.ts SPECIAL keys them. */
@@ -181,13 +181,19 @@ export function choose(
   return result;
 }
 
+/** Whether a column, left unmapped, is filled from a choice the list made in setup. */
+export function filledFromList(def: FieldDef): boolean {
+  return LIST_FILLED_FIELDS.includes(slug(def.field_name));
+}
+
 /** Why a template column wants a second look: a required column with no source, or a
  *  source Claude was unsure of. Null when it is fine as it is. */
 export type Attention = "required_unmapped" | "low_confidence" | null;
 
 export function attentionOf(def: FieldDef, entry: MappingEntry | undefined): Attention {
   if (def.computed) return null;
-  if (!entry || entry.source_index === null) return def.mandatory ? "required_unmapped" : null;
+  // Opt-in status, left unmapped, is filled from the list's own choice: not missing.
+  if (!entry || entry.source_index === null) return requiredInMapping(def) ? "required_unmapped" : null;
   return entry.how === "claude" && entry.confidence === "low" ? "low_confidence" : null;
 }
 
@@ -220,8 +226,11 @@ export function sourceLabel(source: SourceColumn): string {
 /** Convert the applyMapping() result into the submission payload. Each value is stored
  *  under `keyOf(def)` (the slugged name, e.g. "first_name") — the key My Submissions and
  *  the workbook upload use. Computed columns are left out; MOP derives them. */
-export function buildPayload(defs: FieldDef[], output: Output, status: string): Payload {
+export function buildPayload(defs: FieldDef[], output: Output, status: string,
+                             optIn?: string): Payload {
   return {
+    // The list's opt-in status, for every row the sheet left without one (fromPayload).
+    ...(optIn ? { list_opt_in: optIn } : {}),
     tabs: {
       [status]: output.rows.map((row) =>
         Object.fromEntries(

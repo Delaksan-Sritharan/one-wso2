@@ -26,8 +26,8 @@
 // comparison over a few hundred rows) and means a stale "all clear" can never survive
 // an edit that broke something.
 
-import { COMPUTED_FIELDS, MULTI_SEPARATOR, isMultiPicklist, picklistOf, type EventsConfig, type Field,
-         type Tab } from './schema'
+import { COMPUTED_FIELDS, MULTI_SEPARATOR, OPT_IN_FROM_LIST, SPECIAL, isMultiPicklist, picklistOf,
+         type EventsConfig, type Field, type Tab } from './schema'
 import type { Reference } from './reference'
 import { deriveAll, guessValues, multiParts, tidyMulti, validateRows, type EventContext, type Issue,
          type Row } from './validate'
@@ -74,6 +74,9 @@ export interface Model {
    *  written: never flagged or asked about again on this list. Stored with the list
    *  (`own_titles`), where automatic review reads it too. */
   ownTitles?: Set<string>
+  /** The list's opt-in status for rows the sheet left without one (EventContext.optIn).
+   *  Stored with the list (`list_opt_in`). */
+  listOptIn?: string
 }
 
 export interface Payload {
@@ -89,6 +92,8 @@ export interface Payload {
   changes?: StoredChange[]
   /** See Model.ownTitles. */
   own_titles?: string[]
+  /** See Model.listOptIn. */
+  list_opt_in?: string
 }
 
 /** One cell someone changed, as stored. */
@@ -181,7 +186,9 @@ export function changesOf(model: Model): Change[] {
     rows.forEach((r, index) => {
       const fields = new Set([...Object.keys(r.original), ...Object.keys(r.data)])
       for (const field of fields) {
-        if (mine.has(field)) continue
+        if (mine.has(field) || field === OPT_IN_FROM_LIST) continue
+        // An opt-in status the list filled in is the list's choice, not an edit.
+        if (field === SPECIAL.optInStatus && r.data[OPT_IN_FROM_LIST]) continue
         const from = r.original[field] ?? ''
         const to = r.data[field] ?? ''
         if (from === to) continue
@@ -308,7 +315,7 @@ export function accept(model: Model, cells: { tab: Tab; rowId: string; field: Fi
     }
 
     next.tabs[tab] = rows.map((r, i) =>
-      i === index ? { ...r, data: { ...r.data, [field]: suggestion } } : r)
+      i === index ? { ...r, data: setCell(r.data, field, suggestion) } : r)
     // Accepting settles the cell, so any earlier rejection of it is moot.
     next.dismissed.delete(dismissKey(tab, index, field))
   }
@@ -478,6 +485,14 @@ export const rejectedCount = (model: Model): number => model.dismissed.size
 
 /** Edit cells directly. Answering a cell yourself clears any rejection on it — the old
  *  proposal no longer refers to anything, and the new value deserves a fresh look. */
+/** A row with one cell set by a person. Their opt-in status is theirs: it no longer
+ *  follows the list's choice. */
+function setCell(data: Row, field: Field, value: string): Row {
+  const next = { ...data, [field]: value }
+  if (field === SPECIAL.optInStatus) delete next[OPT_IN_FROM_LIST]
+  return next
+}
+
 export function edit(model: Model, tab: Tab,
                      edits: { rowId: string; field: Field; value: string }[],
                      ref: Reference, config: EventsConfig): Model {
@@ -489,9 +504,9 @@ export function edit(model: Model, tab: Tab,
   next.tabs[tab] = rows.map((r, i) => {
     const mine = edits.filter(e => e.rowId === r.id)
     if (!mine.length) return r
-    const data = { ...r.data }
+    let data = { ...r.data }
     for (const e of mine) {
-      data[e.field] = e.value
+      data = setCell(data, e.field, e.value)
       next.dismissed.delete(dismissKey(tab, i, e.field))
     }
     return { ...r, data }
@@ -554,12 +569,15 @@ export function removeRows(model: Model, tab: Tab, rowIds: string[], ref: Refere
 /** Re-derive every row — after the event name or date changes. */
 export function rederive(model: Model, event: EventContext, ref: Reference,
                          config: EventsConfig): Model {
+  // The list's opt-in status is the model's own unless the caller changes it.
+  const optIn = event.optIn !== undefined ? event.optIn || undefined : model.listOptIn
+  const ev = { ...event, optIn }
   const tabs: Record<string, GridRow[]> = {}
   for (const tab of Object.keys(model.tabs)) {
-    tabs[tab] = deriveAll(model.tabs[tab].map(r => r.data), tab, event, config)
+    tabs[tab] = deriveAll(model.tabs[tab].map(r => r.data), tab, ev, config)
       .map((data, i) => ({ ...model.tabs[tab][i], data }))
   }
-  return revalidate({ ...model, tabs }, ref, config)
+  return revalidate({ ...model, tabs, listOptIn: optIn }, ref, config)
 }
 
 // ---- counts and payload -------------------------------------------------------------------
@@ -612,13 +630,16 @@ export function toPayload(model: Model): Payload {
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     changes: changesOf(model).map(({ rowId, who, ...stored }) => stored),
     ...(model.ownTitles?.size ? { own_titles: [...model.ownTitles] } : {}),
+    ...(model.listOptIn ? { list_opt_in: model.listOptIn } : {}),
   }
 }
 
 export function fromPayload(payload: Payload | undefined, event: EventContext,
                             ref: Reference, config: EventsConfig): Model {
-  const model = build(payload?.tabs ?? {}, event, ref, config, new Set(payload?.dismissed ?? []),
-                      {}, payload?.changes ?? [])
+  const optIn = event.optIn ?? payload?.list_opt_in
+  const built = build(payload?.tabs ?? {}, { ...event, optIn }, ref, config,
+                      new Set(payload?.dismissed ?? []), {}, payload?.changes ?? [])
+  const model = optIn ? { ...built, listOptIn: optIn } : built
   const own = (payload?.own_titles ?? []).map(titleKey).filter(Boolean)
   return own.length ? { ...model, ownTitles: new Set(own) } : model
 }

@@ -145,6 +145,21 @@ export const IDENTITY_FIELDS: Field[] = [SPECIAL.firstName, SPECIAL.lastName, SP
 export const OPT_IN_STATUS_VALUES = ['Confirmed', 'Pending']
 export const OPT_IN_IMPORTABLE = 'Confirmed'
 
+/** A row whose opt-in status came from the list's own choice (EventContext.optIn), not
+ *  from the sheet or a person. Kept in the row, so a later change of that choice reaches
+ *  it and nothing else; editing the cell by hand drops it. Never a column: no template
+ *  defines it, so it is neither shown nor exported. */
+export const OPT_IN_FROM_LIST = 'opt_in_status_from_list'
+
+/** Required columns the list can fill itself, so mapping doesn't ask for a source: the
+ *  list's opt-in status fills every row the sheet left empty. */
+export const LIST_FILLED_FIELDS: Field[] = [SPECIAL.optInStatus]
+
+/** Whether column mapping should treat this column as required. */
+export function requiredInMapping(def: { field_name: string; mandatory: boolean }): boolean {
+  return def.mandatory && !LIST_FILLED_FIELDS.includes(slug(def.field_name))
+}
+
 /** Headings the template carries that are not columns in any sense.
  *
  *  An unrecognised heading is otherwise kept as free text, which is right for a column

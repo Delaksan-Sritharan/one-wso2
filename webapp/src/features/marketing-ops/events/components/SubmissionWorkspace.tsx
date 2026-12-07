@@ -25,6 +25,8 @@ import {
   DialogTitle,
   Drawer,
   IconButton,
+  MenuItem,
+  Select,
   TextField,
   Tooltip,
   Typography,
@@ -96,6 +98,7 @@ import {
   keyOf,
   labelOf,
   liveStatuses,
+  OPT_IN_STATUS_VALUES,
   picklistOf,
   type EventsConfig,
   type Field,
@@ -697,7 +700,8 @@ function Workspace({
 
       const built = fromPayload(
         { tabs: rowsByTab },
-        { name: submission.event_name, date: eventDate, campaignUrl },
+        // The list's opt-in status carries over to the new file's rows.
+        { name: submission.event_name, date: eventDate, campaignUrl, optIn: model?.listOptIn },
         ref,
         config,
       );
@@ -1236,6 +1240,38 @@ function Workspace({
               : "No Lead Owner (SDR owner) yet. Automatic review needs the SDR who owns these leads in Salesforce."}
           </Alert>
         ))}
+
+      {/* The opt-in status the list gives every row its file left without one. A row with
+          its own keeps it; changing this reaches only the rows it filled. */}
+      {editable && model && (
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1.5, mt: -0.75, flexWrap: "wrap" }}>
+          <Typography sx={{ fontSize: 12, color: "text.secondary" }}>Opt-in status for rows without one</Typography>
+          <Select
+            size="small"
+            displayEmpty
+            value={model.listOptIn ?? ""}
+            onChange={(e) =>
+              rederiveLatest({
+                name: submission.event_name,
+                date: eventDate,
+                campaignUrl,
+                optIn: (e.target.value as string) || null,
+              })
+            }
+            inputProps={{ "aria-label": "Opt-in status for rows without one" }}
+            sx={{ fontSize: 12, height: 26, minWidth: 130 }}
+          >
+            <MenuItem value="" sx={{ fontSize: 12.5 }}>
+              None — rows need their own
+            </MenuItem>
+            {OPT_IN_STATUS_VALUES.map((v) => (
+              <MenuItem key={v} value={v} sx={{ fontSize: 12.5 }}>
+                {v}
+              </MenuItem>
+            ))}
+          </Select>
+        </Box>
+      )}
 
       {status === "ChangesRequested" && comments.length > 0 && (
         <Box
