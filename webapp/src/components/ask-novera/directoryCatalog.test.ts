@@ -127,7 +127,7 @@ describe("searchDirectories", () => {
   });
 });
 
-// Rewards' three screens, held back until its flag is on, as the Swag Store's are.
+// Rewards' four screens, held back until its flag is on, as the Swag Store's are.
 describe("Rewards' search entries", () => {
   const rewards = () => DIRECTORY_CATALOG.filter((entry) => entry.category === "Rewards");
 
@@ -136,6 +136,7 @@ describe("Rewards' search entries", () => {
       ["rewards-activities", "/rewards/activities"],
       ["rewards-new-claim", "/rewards/claims/new"],
       ["rewards-claims", "/rewards/claims"],
+      ["rewards-approvals", "/people-ops/rewards/approvals"],
     ]);
     for (const entry of rewards()) {
       expect(entry).toMatchObject({ previewFlag: "rewards", hasWebApp: true });
@@ -147,14 +148,14 @@ describe("Rewards' search entries", () => {
 
   it("is not offered while the flag is off", () => {
     window.config = { ...(originalConfig ?? {}), ONE_WSO2_PREVIEW_FEATURES: {} } as Window["config"];
-    expect(rewards()).toHaveLength(3);
+    expect(rewards()).toHaveLength(4);
     expect(rewards().some((entry) => isDirectoryEntryPermitted(entry))).toBe(false);
     expect(searchDirectories("rewards", ALL_CAPS).map((entry) => entry.category)).not.toContain("Rewards");
   });
 
   it("is offered to every employee once the flag is on", () => {
     window.config = { ...(originalConfig ?? {}), ONE_WSO2_PREVIEW_FEATURES: { rewards: true } } as Window["config"];
-    expect(rewards()).toHaveLength(3);
+    expect(rewards()).toHaveLength(4);
     expect(rewards().every((entry) => isDirectoryEntryPermitted(entry))).toBe(true);
   });
 
@@ -162,6 +163,7 @@ describe("Rewards' search entries", () => {
     ["what earns coins", "rewards-activities"],
     ["claim coins", "rewards-new-claim"],
     ["my claims", "rewards-claims"],
+    ["rewards approvals", "rewards-approvals"],
   ])("finds %s", (query, id) => {
     window.config = { ...(originalConfig ?? {}), ONE_WSO2_PREVIEW_FEATURES: { rewards: true } } as Window["config"];
     expect(searchDirectories(query, ALL_CAPS)[0]?.id).toBe(id);
