@@ -145,15 +145,25 @@ export const IDENTITY_FIELDS: Field[] = [SPECIAL.firstName, SPECIAL.lastName, SP
 export const OPT_IN_STATUS_VALUES = ['Confirmed', 'Pending']
 export const OPT_IN_IMPORTABLE = 'Confirmed'
 
-/** A row whose opt-in status came from the list's own choice (EventContext.optIn), not
- *  from the sheet or a person. Kept in the row, so a later change of that choice reaches
- *  it and nothing else; editing the cell by hand drops it. Never a column: no template
- *  defines it, so it is neither shown nor exported. */
-export const OPT_IN_FROM_LIST = 'opt_in_status_from_list'
+/** The Area of Interest column (Settings → Events: "Lead Area of Interest"), a
+ *  multi-select whose values an admin keeps in step with Salesforce. */
+export const AREA_OF_INTEREST: Field = 'lead_area_of_interest'
 
-/** Required columns the list can fill itself, so mapping doesn't ask for a source: the
- *  list's opt-in status fills every row the sheet left empty. */
-export const LIST_FILLED_FIELDS: Field[] = [SPECIAL.optInStatus]
+/** Columns the list itself can give a value, chosen once in setup (EventContext.fill),
+ *  for every row the file left empty: the opt-in status, and the areas of interest. A row
+ *  with its own value keeps it, so mapping doesn't ask for a source. */
+export const LIST_FILLED_FIELDS: Field[] = [SPECIAL.optInStatus, AREA_OF_INTEREST]
+
+/** The values a list gives its rows, by field (LIST_FILLED_FIELDS); a multi-select joined
+ *  with MULTI_SEPARATOR. */
+export type ListFill = Record<Field, string>
+
+/** Marks a row whose `field` came from the list's own choice, not from the file or a
+ *  person. Kept in the row, so a later change of that choice reaches it and nothing else;
+ *  editing the cell by hand drops it. Never a column: no template defines it, so it is
+ *  neither shown nor exported. */
+export const fromListKey = (field: Field) => `${field}_from_list`
+export const OPT_IN_FROM_LIST = fromListKey(SPECIAL.optInStatus)
 
 /** Whether column mapping should treat this column as required. */
 export function requiredInMapping(def: { field_name: string; mandatory: boolean }): boolean {

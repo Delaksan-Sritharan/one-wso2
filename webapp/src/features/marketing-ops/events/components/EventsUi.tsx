@@ -18,6 +18,7 @@ import { useId, type ReactNode } from "react";
 import {
   Box,
   Button,
+  Checkbox,
   Chip,
   CircularProgress,
   Dialog,
@@ -25,6 +26,8 @@ import {
   DialogContent,
   DialogTitle,
   IconButton,
+  MenuItem,
+  Select,
   TextField,
   Tooltip,
   Typography,
@@ -380,6 +383,58 @@ export function LeadOwnersField({
         )}
       </Box>
     </Box>
+  );
+}
+
+/** One or more areas of interest, from the values Settings → Events keeps for the column
+ *  (kept in step with Salesforce there). Shown in Settings' order. */
+export function AreaOfInterestPicker({
+  options,
+  value,
+  onChange,
+  disabled,
+  label = "Area of interest",
+  size = "normal",
+}: {
+  options: string[];
+  value: string[];
+  onChange: (value: string[]) => void;
+  disabled?: boolean;
+  label?: string;
+  size?: "normal" | "compact";
+}) {
+  const compact = size === "compact";
+  return (
+    <Select
+      multiple
+      size="small"
+      displayEmpty
+      disabled={disabled}
+      value={value}
+      onChange={(e) => {
+        const picked = e.target.value as string[];
+        onChange(options.filter((o) => picked.includes(o)));
+      }}
+      renderValue={(picked) =>
+        (picked as string[]).length ? (
+          (picked as string[]).join(", ")
+        ) : (
+          <Box component="span" sx={{ color: "text.disabled" }}>
+            None
+          </Box>
+        )
+      }
+      inputProps={{ "aria-label": label }}
+      sx={compact ? { fontSize: 12, height: 26, minWidth: 160, maxWidth: 420 } : { fontSize: 13, minWidth: 220, maxWidth: "100%" }}
+      MenuProps={{ slotProps: { paper: { sx: { maxHeight: 380 } } } }}
+    >
+      {options.map((o) => (
+        <MenuItem key={o} value={o} sx={{ fontSize: 13, py: 0.25 }}>
+          <Checkbox size="small" checked={value.includes(o)} sx={{ p: 0.5, mr: 0.75 }} />
+          {o}
+        </MenuItem>
+      ))}
+    </Select>
   );
 }
 

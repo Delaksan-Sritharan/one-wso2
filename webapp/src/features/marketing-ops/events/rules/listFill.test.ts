@@ -14,23 +14,28 @@
 // specific language governing permissions and limitations
 // under the License.
 
-// The list's opt-in status: it fills the rows the file left without one, follows the
-// list's choice in those rows only, and never touches a value from the file or a person.
+// What a list gives its rows: the opt-in status and the areas of interest chosen in setup.
+// They fill the rows the file left without one, follow the list's choice in those rows
+// only, and never touch a value from the file or a person.
 
 import { describe, expect, it } from "vitest";
 import type { FieldDef } from "../eventsTypes";
 import { attentionOf, buildPayload } from "../lib/leadMapping";
 import type { Reference } from "./reference";
-import { OPT_IN_FROM_LIST, type EventsConfig } from "./schema";
+import { OPT_IN_FROM_LIST, fromListKey, type EventsConfig } from "./schema";
 import { changesOf, edit, fromPayload, rederive, toPayload, type Model } from "./model";
 
 function def(field_name: string, extra: Partial<FieldDef> = {}): FieldDef {
   return { field_name, header_label: field_name, data_type: "text", picklist: [], mandatory: false, ...extra };
 }
 const OPT_IN = def("Opt-in status", { data_type: "picklist", picklist: ["Confirmed", "Pending"], mandatory: true });
+const AREA = def("Lead Area of Interest", {
+  data_type: "multipicklist",
+  picklist: ["APIM", "Integration", "IAM", "Healthcare", "Cloud", "Choreo", "Asgardeo", "OB", "BFSI", "AI"],
+});
 const config: EventsConfig = {
   statuses: [{ name: "Booth", score: 5, enabled: true }],
-  fields: { Booth: [def("Email", { mandatory: true }), OPT_IN] },
+  fields: { Booth: [def("Email", { mandatory: true }), OPT_IN, AREA] },
 };
 const ref: Reference = { countries: [], states: {}, stateRequired: [], assisted: false };
 const event = { name: "Example Summit", date: "2026-10-22" };
@@ -46,7 +51,7 @@ const optInIssues = (m: Model) =>
 
 describe("the list's opt-in status", () => {
   it("fills only the rows the file left empty", () => {
-    const m = fromPayload({ tabs: { Booth: rows }, list_opt_in: "Confirmed" }, event, ref, config);
+    const m = fromPayload({ tabs: { Booth: rows }, list_fill: { opt_in_status: "Confirmed" } }, event, ref, config);
     expect(optIns(m)).toEqual(["Confirmed", "Pending", "Confirmed"]);
     expect(m.tabs.Booth.map((r) => Boolean(r.data[OPT_IN_FROM_LIST]))).toEqual([true, false, false]);
     // The Pending row the file gave is still the uploader's to settle.
@@ -56,7 +61,7 @@ describe("the list's opt-in status", () => {
 
   it("a sheet with no opt-in column, set to Confirmed, has nothing to fix", () => {
     const m = fromPayload(
-      { tabs: { Booth: [{ email: "a@x.io" }, { email: "b@x.io" }] }, list_opt_in: "Confirmed" },
+      { tabs: { Booth: [{ email: "a@x.io" }, { email: "b@x.io" }] }, list_fill: { opt_in_status: "Confirmed" } },
       event, ref, config,
     );
     expect(optIns(m)).toEqual(["Confirmed", "Confirmed"]);
@@ -65,7 +70,7 @@ describe("the list's opt-in status", () => {
 
   it("set to Pending, every row is the uploader's to settle and blocks the list", () => {
     const m = fromPayload(
-      { tabs: { Booth: [{ email: "a@x.io" }, { email: "b@x.io" }] }, list_opt_in: "Pending" },
+      { tabs: { Booth: [{ email: "a@x.io" }, { email: "b@x.io" }] }, list_fill: { opt_in_status: "Pending" } },
       event, ref, config,
     );
     const issues = m.tabs.Booth.map((r) => r.issues.find((i) => i.field === "opt_in_status"));
@@ -81,50 +86,89 @@ describe("the list's opt-in status", () => {
   });
 
   it("a changed choice reaches the rows it filled, and no others", () => {
-    const m = fromPayload({ tabs: { Booth: rows }, list_opt_in: "Confirmed" }, event, ref, config);
-    const pending = rederive(m, { ...event, optIn: "Pending" }, ref, config);
+    const m = fromPayload({ tabs: { Booth: rows }, list_fill: { opt_in_status: "Confirmed" } }, event, ref, config);
+    const pending = rederive(m, { ...event, fill: { opt_in_status: "Pending" } }, ref, config);
     expect(optIns(pending)).toEqual(["Pending", "Pending", "Confirmed"]);
-    expect(pending.listOptIn).toBe("Pending");
-    const none = rederive(pending, { ...event, optIn: null }, ref, config);
+    expect(pending.listFill).toEqual({ opt_in_status: "Pending" });
+    const none = rederive(pending, { ...event, fill: { opt_in_status: null } }, ref, config);
     expect(optIns(none)).toEqual(["", "Pending", "Confirmed"]);
-    expect(none.listOptIn).toBeUndefined();
+    expect(none.listFill).toBeUndefined();
   });
 
   it("keeps its choice when the event details are re-derived", () => {
-    const m = fromPayload({ tabs: { Booth: rows }, list_opt_in: "Confirmed" }, event, ref, config);
+    const m = fromPayload({ tabs: { Booth: rows }, list_fill: { opt_in_status: "Confirmed" } }, event, ref, config);
     const renamed = rederive(m, { ...event, name: "Example Summit Lisbon" }, ref, config);
-    expect(renamed.listOptIn).toBe("Confirmed");
+    expect(renamed.listFill).toEqual({ opt_in_status: "Confirmed" });
     expect(optIns(renamed)).toEqual(["Confirmed", "Pending", "Confirmed"]);
   });
 
   it("a row edited by hand stops following it, and counts as a change", () => {
-    const m = fromPayload({ tabs: { Booth: rows }, list_opt_in: "Confirmed" }, event, ref, config);
+    const m = fromPayload({ tabs: { Booth: rows }, list_fill: { opt_in_status: "Confirmed" } }, event, ref, config);
     const edited = edit(m, "Booth", [{ rowId: m.tabs.Booth[0].id, field: "opt_in_status", value: "Pending" }], ref, config);
     expect(edited.tabs.Booth[0].data[OPT_IN_FROM_LIST]).toBeUndefined();
-    const confirmed = rederive(edited, { ...event, optIn: "Confirmed" }, ref, config);
+    const confirmed = rederive(edited, { ...event, fill: { opt_in_status: "Confirmed" } }, ref, config);
     expect(optIns(confirmed)).toEqual(["Pending", "Pending", "Confirmed"]);
     expect(changesOf(confirmed).map((c) => [c.field, c.from, c.to])).toEqual([["opt_in_status", "", "Pending"]]);
   });
 
   it("is stored with the list and read back", () => {
-    const m = fromPayload({ tabs: { Booth: rows }, list_opt_in: "Confirmed" }, event, ref, config);
+    const m = fromPayload({ tabs: { Booth: rows }, list_fill: { opt_in_status: "Confirmed" } }, event, ref, config);
     const saved = toPayload(m);
-    expect(saved.list_opt_in).toBe("Confirmed");
+    expect(saved.list_fill).toEqual({ opt_in_status: "Confirmed" });
     const again = fromPayload(saved, event, ref, config);
-    expect(again.listOptIn).toBe("Confirmed");
+    expect(again.listFill).toEqual({ opt_in_status: "Confirmed" });
     expect(optIns(again)).toEqual(["Confirmed", "Pending", "Confirmed"]);
   });
 });
 
+describe("the list's areas of interest", () => {
+  const leads = [
+    { email: "a@x.io", opt_in_status: "Confirmed", lead_area_of_interest: "" },
+    { email: "b@x.io", opt_in_status: "Confirmed", lead_area_of_interest: "Cloud" },
+  ];
+  const areas = (m: Model) => m.tabs.Booth.map((r) => r.data.lead_area_of_interest);
+
+  it("fill the leads the file left without any, as Salesforce joins them", () => {
+    const m = fromPayload({ tabs: { Booth: leads }, list_fill: { lead_area_of_interest: "APIM;IAM" } }, event, ref, config);
+    expect(areas(m)).toEqual(["APIM;IAM", "Cloud"]);
+    expect(m.tabs.Booth.map((r) => Boolean(r.data[fromListKey("lead_area_of_interest")]))).toEqual([true, false]);
+    expect(m.tabs.Booth.every((r) => r.issues.length === 0)).toBe(true);
+    expect(changesOf(m)).toEqual([]);
+  });
+
+  it("a changed choice reaches only the leads it filled, and leaves the opt-in status alone", () => {
+    const m = fromPayload(
+      { tabs: { Booth: leads }, list_fill: { opt_in_status: "Confirmed", lead_area_of_interest: "APIM" } },
+      event, ref, config,
+    );
+    const changed = rederive(m, { ...event, fill: { lead_area_of_interest: "AI;Choreo" } }, ref, config);
+    expect(areas(changed)).toEqual(["AI;Choreo", "Cloud"]);
+    expect(changed.listFill).toEqual({ opt_in_status: "Confirmed", lead_area_of_interest: "AI;Choreo" });
+    const cleared = rederive(changed, { ...event, fill: { lead_area_of_interest: null } }, ref, config);
+    expect(areas(cleared)).toEqual(["", "Cloud"]);
+    expect(cleared.listFill).toEqual({ opt_in_status: "Confirmed" });
+  });
+
+  it("a lead edited by hand keeps its own", () => {
+    const m = fromPayload({ tabs: { Booth: leads }, list_fill: { lead_area_of_interest: "APIM" } }, event, ref, config);
+    const edited = edit(m, "Booth", [{ rowId: m.tabs.Booth[0].id, field: "lead_area_of_interest", value: "OB" }], ref, config);
+    const changed = rederive(edited, { ...event, fill: { lead_area_of_interest: "BFSI" } }, ref, config);
+    expect(areas(changed)).toEqual(["OB", "Cloud"]);
+  });
+});
+
 describe("column mapping", () => {
-  it("doesn't ask for an opt-in column: the list's choice fills it", () => {
+  it("doesn't ask for an opt-in or area column: the list's choice fills them", () => {
     expect(attentionOf(OPT_IN, undefined)).toBeNull();
+    expect(attentionOf(AREA, undefined)).toBeNull();
     expect(attentionOf(def("Email", { mandatory: true }), undefined)).toBe("required_unmapped");
   });
 
   it("carries the setup's choice into the saved list", () => {
     const output = { rows: [["a@x.io", ""]] } as unknown as Parameters<typeof buildPayload>[1];
-    expect(buildPayload([def("Email"), OPT_IN], output, "Booth", "Confirmed").list_opt_in).toBe("Confirmed");
-    expect(buildPayload([def("Email"), OPT_IN], output, "Booth")).not.toHaveProperty("list_opt_in");
+    const fill = { opt_in_status: "Confirmed", lead_area_of_interest: "APIM;IAM" };
+    expect(buildPayload([def("Email"), OPT_IN], output, "Booth", fill).list_fill).toEqual(fill);
+    expect(buildPayload([def("Email"), OPT_IN], output, "Booth")).not.toHaveProperty("list_fill");
+    expect(buildPayload([def("Email"), OPT_IN], output, "Booth", {})).not.toHaveProperty("list_fill");
   });
 });

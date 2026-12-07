@@ -32,9 +32,25 @@ import { type EventMeta, useEventNames, useFieldDefs, useMemberStatuses } from "
 import type { FieldDef } from "../eventsTypes";
 import { leadOwnersMissing, normaliseOwners, type LeadOwnerShare } from "../lib/owners";
 import { optInMethod } from "../rules/validate";
-import { OPT_IN_IMPORTABLE, OPT_IN_STATUS_VALUES, requiredInMapping } from "../rules/schema";
+import {
+  AREA_OF_INTEREST,
+  MULTI_SEPARATOR,
+  OPT_IN_IMPORTABLE,
+  OPT_IN_STATUS_VALUES,
+  requiredInMapping,
+  slug,
+  type ListFill,
+} from "../rules/schema";
 import { checkLeadFile, LeadFileError, MAX_FILE_BYTES, readLeadFile, type RawSheet } from "../lib/leadFile";
-import { CampaignUrlField, EventDateField, EventsLoading, LeadOwnersField, Panel, Required } from "./EventsUi";
+import {
+  AreaOfInterestPicker,
+  CampaignUrlField,
+  EventDateField,
+  EventsLoading,
+  LeadOwnersField,
+  Panel,
+  Required,
+} from "./EventsUi";
 import { eventDateProblem } from "../lib/eventDate";
 import LeadMapping from "./LeadMapping";
 import SubmissionWorkspace from "./SubmissionWorkspace";
@@ -87,6 +103,8 @@ export default function LeadImport() {
   /** The opt-in status every row the file leaves empty gets. No default: saying people
    *  consented is the uploader's to say. */
   const [optIn, setOptIn] = useState("");
+  /** The areas of interest every row the file leaves without one gets. Optional. */
+  const [areas, setAreas] = useState<string[]>([]);
   const names = useEventNames(eventName);
   const [status, setStatus] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -119,6 +137,20 @@ export default function LeadImport() {
     !status && "the lead type",
     !file && "the raw lead file",
   ].filter((m): m is string => Boolean(m));
+  // The Area of Interest values Settings keeps: the chosen lead type's, or, before one is
+  // chosen, those of the first lead type that has the column.
+  const isArea = (d: FieldDef) => !d.computed && slug(d.field_name) === AREA_OF_INTEREST;
+  const areaDef = (
+    (status ? fields.data?.[status] : undefined) ??
+    Object.values(fields.data ?? {}).find((defs) => defs.some(isArea)) ??
+    []
+  ).find(isArea);
+  const areaOptions = areaDef?.picklist ?? [];
+  // What the list gives every row its file leaves without a value.
+  const fill: ListFill = {
+    ...(optIn ? { opt_in_status: optIn } : {}),
+    ...(areaDef && areas.length ? { [AREA_OF_INTEREST]: areas.join(MULTI_SEPARATOR) } : {}),
+  };
   const meta: EventMeta = {
     event_name: eventName.trim(),
     event_date: eventDate || null,
@@ -141,6 +173,7 @@ export default function LeadImport() {
     setCampaignUrl("");
     setLeadOwners([{ email: "", percent: 100 }]);
     setOptIn("");
+    setAreas([]);
     setStatus("");
     setFile(null);
     setError(null);
@@ -319,6 +352,16 @@ export default function LeadImport() {
                 : "Set on every row the file leaves without one. Rows the file fills keep their own."}
             </Typography>
           </Box>
+          {areaOptions.length > 0 && (
+            <Box>
+              <Typography sx={fieldLabel}>Area of interest</Typography>
+              <AreaOfInterestPicker options={areaOptions} value={areas} onChange={setAreas} disabled={locked} />
+              <Typography sx={fieldHint}>
+                Optional. One or more, set on every lead the file leaves without one; leads the file fills keep
+                their own. They reach Salesforce on the new leads.
+              </Typography>
+            </Box>
+          )}
         </Box>
 
         <Box>
@@ -479,7 +522,7 @@ export default function LeadImport() {
             status={opened.status}
             defs={fields.data[opened.status] ?? []}
             meta={meta}
-            optIn={optIn}
+            fill={fill}
             submissionId={submissionId}
             onBack={() => setStep(0)}
             onCreated={(id) => {

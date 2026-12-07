@@ -376,7 +376,7 @@ describe("Lead import", { timeout: 20000 }, () => {
     expect(saveSubmission).toHaveBeenCalledWith({
       id: "sub-1",
       payload: {
-        list_opt_in: "Confirmed",
+        list_fill: { opt_in_status: "Confirmed" },
         tabs: {
           Booth: [
             { first_name: "Ana", last_name: "Silva", email: "ana@acme.io", company: "" },

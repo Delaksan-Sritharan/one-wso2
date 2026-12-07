@@ -29,7 +29,7 @@ import type { FieldDef } from "../eventsTypes";
 import type { MappingEntry, SourceColumn, Split } from "../leadImportTypes";
 import type { Payload } from "../rules/model";
 import { columnLetter } from "./leadFile";
-import { keyOf, LIST_FILLED_FIELDS, requiredInMapping, slug } from "../rules/schema";
+import { keyOf, LIST_FILLED_FIELDS, requiredInMapping, slug, type ListFill } from "../rules/schema";
 
 /** The first-name and last-name columns of a status, when it has both. Only they can
  *  take a full-name split. Keyed as rules/schema.ts SPECIAL keys them. */
@@ -227,10 +227,10 @@ export function sourceLabel(source: SourceColumn): string {
  *  under `keyOf(def)` (the slugged name, e.g. "first_name") — the key My Submissions and
  *  the workbook upload use. Computed columns are left out; MOP derives them. */
 export function buildPayload(defs: FieldDef[], output: Output, status: string,
-                             optIn?: string): Payload {
+                             fill?: ListFill): Payload {
   return {
-    // The list's opt-in status, for every row the sheet left without one (fromPayload).
-    ...(optIn ? { list_opt_in: optIn } : {}),
+    // What the list gives every row the file left without a value (fromPayload).
+    ...(fill && Object.keys(fill).length ? { list_fill: fill } : {}),
     tabs: {
       [status]: output.rows.map((row) =>
         Object.fromEntries(

@@ -53,6 +53,7 @@ import { ConfirmDialog, Count, Panel, WorkspaceHead } from "./EventsUi";
 import LeadMappingTable from "./LeadMappingTable";
 import { fieldLabel, primaryBtn, quietBtn } from "./eventsStyles";
 import { useWarnBeforeUnload } from "../lib/useWarnBeforeUnload";
+import type { ListFill } from "../rules/schema";
 
 // The mapping, and everything it did, on one screen.
 //
@@ -85,7 +86,7 @@ export default function LeadMapping({
   status,
   defs,
   meta,
-  optIn,
+  fill,
   submissionId,
   onBack,
   onCreated,
@@ -99,8 +100,9 @@ export default function LeadMapping({
   defs: FieldDef[];
   /** Event details collected on the setup screen. */
   meta: EventMeta;
-  /** The opt-in status chosen on the setup screen, for rows the file leaves without one. */
-  optIn?: string;
+  /** What the setup screen chose for rows the file leaves without a value: the opt-in
+   *  status and the areas of interest. */
+  fill?: ListFill;
   /** The submission this mapping already created, if it has. */
   submissionId: string | null;
   /** Back to step 1. */
@@ -225,7 +227,7 @@ export default function LeadMapping({
       }
       await saveSubmission.mutateAsync({
         id,
-        payload: buildPayload(defs, output, status, optIn),
+        payload: buildPayload(defs, output, status, fill),
         rowCount: output.rows.length,
         sourceFilename: fileName,
       });

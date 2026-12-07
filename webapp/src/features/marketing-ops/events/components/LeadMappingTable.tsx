@@ -261,8 +261,8 @@ function MappingRow({
         )}
         {filledFromList(def) && (!entry || entry.source_index === null) && (
           <Typography sx={{ fontSize: 11.5, color: "text.secondary", mt: 0.5 }}>
-            Not needed: every row gets the opt-in status chosen in setup. Map it only if the
-            file has its own.
+            Not needed: rows get the {def.field_name.toLowerCase()} chosen in setup. Map it only
+            if the file has its own.
           </Typography>
         )}
       </TableCell>

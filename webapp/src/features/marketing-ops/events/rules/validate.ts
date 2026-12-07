@@ -30,7 +30,8 @@
 // round trip in front of every keystroke bought nothing and cost the feel of the screen.
 
 import {
-  COMPUTED_FIELDS, MULTI_SEPARATOR, OPT_IN_FROM_LIST, OPT_IN_IMPORTABLE, OPT_IN_STATUS_VALUES, SPECIAL,
+  COMPUTED_FIELDS, LIST_FILLED_FIELDS, MULTI_SEPARATOR, OPT_IN_IMPORTABLE, OPT_IN_STATUS_VALUES, SPECIAL,
+  fromListKey,
   defsOf, labelOf, scoreOf, slug, splitMulti,
   type EventsConfig, type Field, type Tab,
 } from './schema'
@@ -99,9 +100,10 @@ export interface EventContext {
   date: string          // ISO yyyy-mm-dd
   /** The Salesforce campaign URL given when the submission was started. */
   campaignUrl?: string | null
-  /** The list's opt-in status, for every row the sheet left without one: "Confirmed" or
-   *  "Pending". Unset: rows keep only what they have. */
-  optIn?: string | null
+  /** What the list gives every row the file left without one, by field
+   *  (LIST_FILLED_FIELDS): its opt-in status ("Confirmed" or "Pending") and its areas of
+   *  interest. A field left out, or empty: rows keep only what they have. */
+  fill?: Record<Field, string | null | undefined>
 }
 
 // A Salesforce campaign ID: the 701 key prefix, 12 more characters, and optionally the
@@ -225,16 +227,18 @@ export function derive(row: Row, tab: Tab, event: EventContext, config: EventsCo
   // is a flat file with nowhere else to carry it. Always set, even to '', so a URL that
   // was cleared does not leave the old ID behind.
   next.campaign_id = campaignIdFrom(event.campaignUrl)
-  // The list's opt-in status fills an empty cell, and follows the list's choice in a
-  // cell it filled before. A value from the sheet or a person is theirs and stays.
-  const own = (next[SPECIAL.optInStatus] ?? '').trim()
-  if (!own || next[OPT_IN_FROM_LIST]) {
-    if (event.optIn) {
-      next[SPECIAL.optInStatus] = event.optIn
-      next[OPT_IN_FROM_LIST] = '1'
-    } else if (next[OPT_IN_FROM_LIST]) {
-      next[SPECIAL.optInStatus] = ''
-      delete next[OPT_IN_FROM_LIST]
+  // The list's own values fill an empty cell, and follow the list's choice in a cell they
+  // filled before. A value from the file or a person is theirs and stays.
+  for (const f of LIST_FILLED_FIELDS) {
+    const marker = fromListKey(f)
+    const value = (event.fill?.[f] ?? '').trim()
+    if ((next[f] ?? '').trim() && !next[marker]) continue
+    if (value) {
+      next[f] = value
+      next[marker] = '1'
+    } else if (next[marker]) {
+      next[f] = ''
+      delete next[marker]
     }
   }
   for (const def of defsOf(config, tab)) {

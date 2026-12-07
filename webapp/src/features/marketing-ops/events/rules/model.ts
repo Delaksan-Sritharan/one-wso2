@@ -26,8 +26,8 @@
 // comparison over a few hundred rows) and means a stale "all clear" can never survive
 // an edit that broke something.
 
-import { COMPUTED_FIELDS, MULTI_SEPARATOR, OPT_IN_FROM_LIST, SPECIAL, isMultiPicklist, picklistOf,
-         type EventsConfig, type Field, type Tab } from './schema'
+import { COMPUTED_FIELDS, LIST_FILLED_FIELDS, MULTI_SEPARATOR, fromListKey, isMultiPicklist,
+         picklistOf, type EventsConfig, type Field, type ListFill, type Tab } from './schema'
 import type { Reference } from './reference'
 import { deriveAll, guessValues, multiParts, tidyMulti, validateRows, type EventContext, type Issue,
          type Row } from './validate'
@@ -74,9 +74,9 @@ export interface Model {
    *  written: never flagged or asked about again on this list. Stored with the list
    *  (`own_titles`), where automatic review reads it too. */
   ownTitles?: Set<string>
-  /** The list's opt-in status for rows the sheet left without one (EventContext.optIn).
-   *  Stored with the list (`list_opt_in`). */
-  listOptIn?: string
+  /** What the list gives rows the file left without a value (EventContext.fill): its
+   *  opt-in status and areas of interest. Stored with the list (`list_fill`). */
+  listFill?: ListFill
 }
 
 export interface Payload {
@@ -92,8 +92,8 @@ export interface Payload {
   changes?: StoredChange[]
   /** See Model.ownTitles. */
   own_titles?: string[]
-  /** See Model.listOptIn. */
-  list_opt_in?: string
+  /** See Model.listFill. */
+  list_fill?: ListFill
 }
 
 /** One cell someone changed, as stored. */
@@ -186,9 +186,9 @@ export function changesOf(model: Model): Change[] {
     rows.forEach((r, index) => {
       const fields = new Set([...Object.keys(r.original), ...Object.keys(r.data)])
       for (const field of fields) {
-        if (mine.has(field) || field === OPT_IN_FROM_LIST) continue
-        // An opt-in status the list filled in is the list's choice, not an edit.
-        if (field === SPECIAL.optInStatus && r.data[OPT_IN_FROM_LIST]) continue
+        if (mine.has(field) || MARKERS.has(field)) continue
+        // A value the list filled in is the list's choice, not an edit.
+        if (LIST_FILLED_FIELDS.includes(field) && r.data[fromListKey(field)]) continue
         const from = r.original[field] ?? ''
         const to = r.data[field] ?? ''
         if (from === to) continue
@@ -485,12 +485,26 @@ export const rejectedCount = (model: Model): number => model.dismissed.size
 
 /** Edit cells directly. Answering a cell yourself clears any rejection on it — the old
  *  proposal no longer refers to anything, and the new value deserves a fresh look. */
-/** A row with one cell set by a person. Their opt-in status is theirs: it no longer
- *  follows the list's choice. */
+/** A row with one cell set by a person. What they set is theirs: it no longer follows the
+ *  list's choice (LIST_FILLED_FIELDS). */
 function setCell(data: Row, field: Field, value: string): Row {
   const next = { ...data, [field]: value }
-  if (field === SPECIAL.optInStatus) delete next[OPT_IN_FROM_LIST]
+  if (LIST_FILLED_FIELDS.includes(field)) delete next[fromListKey(field)]
   return next
+}
+
+const MARKERS = new Set(LIST_FILLED_FIELDS.map(fromListKey))
+
+/** `base` with `change` applied: a value sets its field, an empty one removes it. Undefined
+ *  when nothing is left. */
+function mergeFill(base: ListFill | undefined,
+                   change: Record<Field, string | null | undefined> | undefined): ListFill | undefined {
+  const out: ListFill = { ...(base ?? {}) }
+  for (const [field, value] of Object.entries(change ?? {})) {
+    if ((value ?? '').trim()) out[field] = (value ?? '').trim()
+    else delete out[field]
+  }
+  return Object.keys(out).length ? out : undefined
 }
 
 export function edit(model: Model, tab: Tab,
@@ -569,15 +583,15 @@ export function removeRows(model: Model, tab: Tab, rowIds: string[], ref: Refere
 /** Re-derive every row — after the event name or date changes. */
 export function rederive(model: Model, event: EventContext, ref: Reference,
                          config: EventsConfig): Model {
-  // The list's opt-in status is the model's own unless the caller changes it.
-  const optIn = event.optIn !== undefined ? event.optIn || undefined : model.listOptIn
-  const ev = { ...event, optIn }
+  // The list's own values are the model's, changed where the caller says.
+  const fill = mergeFill(model.listFill, event.fill)
+  const ev = { ...event, fill }
   const tabs: Record<string, GridRow[]> = {}
   for (const tab of Object.keys(model.tabs)) {
     tabs[tab] = deriveAll(model.tabs[tab].map(r => r.data), tab, ev, config)
       .map((data, i) => ({ ...model.tabs[tab][i], data }))
   }
-  return revalidate({ ...model, tabs, listOptIn: optIn }, ref, config)
+  return revalidate({ ...model, tabs, listFill: fill }, ref, config)
 }
 
 // ---- counts and payload -------------------------------------------------------------------
@@ -630,16 +644,16 @@ export function toPayload(model: Model): Payload {
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     changes: changesOf(model).map(({ rowId, who, ...stored }) => stored),
     ...(model.ownTitles?.size ? { own_titles: [...model.ownTitles] } : {}),
-    ...(model.listOptIn ? { list_opt_in: model.listOptIn } : {}),
+    ...(model.listFill ? { list_fill: model.listFill } : {}),
   }
 }
 
 export function fromPayload(payload: Payload | undefined, event: EventContext,
                             ref: Reference, config: EventsConfig): Model {
-  const optIn = event.optIn ?? payload?.list_opt_in
-  const built = build(payload?.tabs ?? {}, { ...event, optIn }, ref, config,
+  const fill = mergeFill(payload?.list_fill, event.fill)
+  const built = build(payload?.tabs ?? {}, { ...event, fill }, ref, config,
                       new Set(payload?.dismissed ?? []), {}, payload?.changes ?? [])
-  const model = optIn ? { ...built, listOptIn: optIn } : built
+  const model = fill ? { ...built, listFill: fill } : built
   const own = (payload?.own_titles ?? []).map(titleKey).filter(Boolean)
   return own.length ? { ...model, ownTitles: new Set(own) } : model
 }

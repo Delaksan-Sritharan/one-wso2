@@ -92,8 +92,11 @@ import { buildRequest } from "../rules/suggest";
 import { TITLE_FIELD, distinctTitles, titleKey } from "../rules/titles";
 import { buildReport, type Report } from "../rules/report";
 import {
+  AREA_OF_INTEREST,
+  MULTI_SEPARATOR,
   SPECIAL,
   defsOf,
+  splitMulti,
   isMultiPicklist,
   keyOf,
   labelOf,
@@ -113,6 +116,7 @@ import TitleDialog from "./TitleDialog";
 import ValueDialog from "./ValueDialog";
 import PushPanel from "./PushPanel";
 import {
+  AreaOfInterestPicker,
   CampaignUrlField,
   EventDateField,
   LeadOwnersField,
@@ -300,6 +304,14 @@ function Workspace({
   );
   const [editingOwner, setEditingOwner] = useState(false);
   const ownerProblem = leadOwnersProblems(leadOwners)[0] ?? null;
+  /** The Area of Interest values Settings keeps, from the first lead type with the column. */
+  const areaOptions = useMemo(() => {
+    for (const tab of Object.keys(config.fields)) {
+      const values = picklistOf(config, tab, AREA_OF_INTEREST);
+      if (values?.length) return values;
+    }
+    return [];
+  }, [config]);
   // The event date: required, so asked for here as soon as the list opens. Tracked
   // locally because fixing it here changes it without a refetch.
   const [eventDate, setEventDate] = useState(submission.event_date ?? "");
@@ -701,7 +713,7 @@ function Workspace({
       const built = fromPayload(
         { tabs: rowsByTab },
         // The list's opt-in status carries over to the new file's rows.
-        { name: submission.event_name, date: eventDate, campaignUrl, optIn: model?.listOptIn },
+        { name: submission.event_name, date: eventDate, campaignUrl, fill: model?.listFill },
         ref,
         config,
       );
@@ -1241,21 +1253,22 @@ function Workspace({
           </Alert>
         ))}
 
-      {/* The opt-in status the list gives every row its file left without one. A row with
-          its own keeps it; changing this reaches only the rows it filled. */}
+      {/* What the list gives every row its file left without a value: the opt-in status
+          and the areas of interest. A row with its own keeps it; a change reaches only the
+          rows the list filled. */}
       {editable && model && (
         <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1.5, mt: -0.75, flexWrap: "wrap" }}>
-          <Typography sx={{ fontSize: 12, color: "text.secondary" }}>Opt-in status for rows without one</Typography>
+          <Typography sx={{ fontSize: 12, color: "text.secondary" }}>For rows without their own: opt-in status</Typography>
           <Select
             size="small"
             displayEmpty
-            value={model.listOptIn ?? ""}
+            value={model.listFill?.[SPECIAL.optInStatus] ?? ""}
             onChange={(e) =>
               rederiveLatest({
                 name: submission.event_name,
                 date: eventDate,
                 campaignUrl,
-                optIn: (e.target.value as string) || null,
+                fill: { [SPECIAL.optInStatus]: (e.target.value as string) || null },
               })
             }
             inputProps={{ "aria-label": "Opt-in status for rows without one" }}
@@ -1270,6 +1283,25 @@ function Workspace({
               </MenuItem>
             ))}
           </Select>
+          {areaOptions.length > 0 && (
+            <>
+              <Typography sx={{ fontSize: 12, color: "text.secondary", ml: 1 }}>area of interest</Typography>
+              <AreaOfInterestPicker
+                size="compact"
+                label="Area of interest for rows without one"
+                options={areaOptions}
+                value={splitMulti(model.listFill?.[AREA_OF_INTEREST] ?? "")}
+                onChange={(picked) =>
+                  rederiveLatest({
+                    name: submission.event_name,
+                    date: eventDate,
+                    campaignUrl,
+                    fill: { [AREA_OF_INTEREST]: picked.join(MULTI_SEPARATOR) || null },
+                  })
+                }
+              />
+            </>
+          )}
         </Box>
       )}
 
