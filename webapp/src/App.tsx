@@ -220,6 +220,7 @@ const SickNotesReportTab = lazy(
 // Sales Library: loaded when its page is opened.
 const LibraryPage = lazy(() => import("@features/sales/smartSearch/pages/LibraryPage"));
 // Flight Deck Home, and the page a link to a not-yet-moved Flight Deck page lands on: loaded when opened.
+const SalesDashboardPage = lazy(() => import("@features/sales/dashboard/pages/SalesDashboardPage"));
 const FlightDeckHomePage = lazy(() => import("@features/sales/flight-deck/pages/FlightDeckHomePage"));
 const FlightDeckSoonPage = lazy(() => import("@features/sales/flight-deck/pages/FlightDeckSoonPage"));
 const MyBoardPage = lazy(() => import("@features/sales/flight-deck/pages/MyBoardPage"));
@@ -1229,6 +1230,18 @@ export default function App() {
               Opportunities (`forwardsToFirstItem`); someone the backend
               refuses is told so here, by PerspectiveLanding. */}
           <Route path="sales" element={<PerspectiveLanding />} />
+          {/* Sales → Dashboard, behind the `salesDashboard` flag. Not inside SalesShell: its sections do not all
+              depend on the Echo backend, and each handles its own access. */}
+          {isPreviewEnabled("salesDashboard") && (
+            <Route
+              path="sales/dashboard"
+              element={
+                <Suspense fallback={<Skeleton variant="rectangular" height={260} sx={{ borderRadius: 1.5 }} />}>
+                  <SalesDashboardPage />
+                </Suspense>
+              }
+            />
+          )}
           {/* Echo → Meetings: the recorded meetings. Scheduling stays in the
               calendar add-on. No route-level guard: the backend behind
               ONE_WSO2_REVOPS_BACKEND_URL refuses a caller in no authorised

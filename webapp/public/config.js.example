@@ -285,7 +285,8 @@ window.config = {
   // ONE_WSO2_PREVIEW_FEATURES: {
   //   infra: false, quickquote: false, nda: false, amplify: false,
   //   marketingCalendar: false, eventsLeadImport: false, swagStore: false,
-  //   procurement: false, novera: false, isac: false, flightDeck: false
+  //   procurement: false, novera: false, isac: false, flightDeck: false,
+  //   salesDashboard: false
   // },
 
 };
