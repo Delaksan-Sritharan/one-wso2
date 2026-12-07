@@ -32,7 +32,7 @@ vi.mock("@hooks/useAccessToken", () => ({ useAccessToken: () => async () => "acc
 vi.mock("@hooks/useAsgardeoSub", () => ({ useAsgardeoSub: () => ({ state: { status: "ready", sub: "u1" } }) }));
 vi.mock("@asgardeo/react", () => ({ useAsgardeo: () => ({ isSignedIn: true }) }));
 
-const { useSaveSubmission, resetSaveTracking, savesSettled } = await import("./useEvents");
+const { useSaveSubmission, resetSaveTracking, savesSettled, unsavedSave } = await import("./useEvents");
 
 // The key useSubmission caches a submission under, signed-in user included.
 const KEY = ["marketing-ops", "events", "submission", "s1", "u1"];
@@ -142,6 +142,37 @@ describe("savesSettled", () => {
 
   it("answers at once when nothing is in flight", async () => {
     await expect(savesSettled("s1")).resolves.toBeUndefined();
+  });
+});
+
+describe("unsavedSave", () => {
+  it("keeps the newest save when it fails, until a later save goes through", async () => {
+    authedPut.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({ id: "s1" });
+    const hook = setup();
+    await act(async () => {
+      await save(hook, "B");
+    });
+    expect(unsavedSave("s1")?.payload).toEqual(rows("B"));
+    await act(async () => {
+      await hook.current.mutateAsync(unsavedSave("s1")!);
+    });
+    expect(unsavedSave("s1")).toBeUndefined();
+  });
+
+  it("doesn't keep an older save that fails after a newer one was sent", async () => {
+    const first = pending();
+    authedPut.mockReturnValueOnce(first.promise).mockResolvedValueOnce({ id: "s1" });
+    const hook = setup();
+    let a!: Promise<unknown>;
+    await act(async () => {
+      a = save(hook, "B1");
+      await save(hook, "B2");
+    });
+    await act(async () => {
+      first.reject(new Error("offline"));
+      await a;
+    });
+    expect(unsavedSave("s1")).toBeUndefined();
   });
 });
 

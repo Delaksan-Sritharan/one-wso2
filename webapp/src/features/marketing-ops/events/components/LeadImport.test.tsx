@@ -59,6 +59,8 @@ const saveSubmission = vi.fn();
 let storedFill: Record<string, string> | null | undefined;
 const storedList = () =>
   storedFill === undefined ? undefined : { payload: { tabs: {}, ...(storedFill ? { list_fill: storedFill } : {}) } };
+/** The list page's newest save, when it failed. */
+let unsaved: { id: string; payload: unknown; rowCount: number } | undefined;
 /** The fresh read of the stored list fails, though a cached copy is still there. */
 let refetchFails = false;
 /** What the page asked of the stored list, in order: which ids it watched, and when it
@@ -79,6 +81,7 @@ vi.mock("../../api/useEvents", () => ({
   savesSettled: async () => {
     listCalls.push("saves settled");
   },
+  unsavedSave: () => unsaved,
   useMemberStatuses: () => ({ data: statuses, isError: false }),
   useFieldDefs: () => ({ data: fields, isError: false }),
   useEventNames: () => ({ data: [] }),
@@ -507,6 +510,29 @@ describe("Lead import", { timeout: 20000 }, () => {
     await screen.findByText("Workspace for sub-1");
     expect(saveSubmission).toHaveBeenCalledTimes(3);
     expect(saveSubmission.mock.calls[2][0].payload).not.toHaveProperty("list_fill");
+
+    // The list page's last save failed: it is sent again before the list is read, and if
+    // that fails too, nothing is replaced.
+    unsaved = { id: "sub-1", payload: { tabs: {}, list_fill: { opt_in_status: "Pending" } }, rowCount: 2 };
+    saveSubmission.mockRejectedValueOnce(new Error("Still offline."));
+    fireEvent.click(await screen.findByRole("button", { name: /Map columns/ }));
+    fireEvent.mouseDown(within(mappingRow("Company")).getByRole("combobox"));
+    fireEvent.click(screen.getByRole("option", { name: /^C · Badge/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Replace the rows" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Replace the rows" }));
+    expect(await screen.findByText(/Still offline\./)).toBeTruthy();
+    expect(saveSubmission).toHaveBeenCalledTimes(4);
+    expect(saveSubmission.mock.calls[3][0]).toBe(unsaved);
+    // Sent again successfully, the list is read after it, then the rows are replaced.
+    listCalls.length = 0;
+    fireEvent.click(screen.getByRole("button", { name: "Replace the rows" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Replace the rows" }));
+    await screen.findByText("Workspace for sub-1");
+    expect(saveSubmission.mock.calls[4][0]).toBe(unsaved);
+    expect(listCalls.filter((c) => !c.startsWith("watch"))).toEqual([
+      "saves settled", "save", "saved", "read", "save", "saved",
+    ]);
+    unsaved = undefined;
     storedFill = undefined;
 
     // Step 1 is read-only once the submission exists.

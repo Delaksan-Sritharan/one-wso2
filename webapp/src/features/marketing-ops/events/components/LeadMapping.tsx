@@ -35,6 +35,7 @@ import { leadImportError, useSuggestLeadMapping } from "../../api/useLeadImport"
 import {
   type EventMeta,
   savesSettled,
+  unsavedSave,
   useCreateSubmission,
   useSaveSubmission,
   useSubmission,
@@ -246,6 +247,10 @@ export default function LeadMapping({
         // it replaced. throwOnError: a failed read would otherwise hand back the cached
         // copy, stale defaults and all, as if it had succeeded.
         await savesSettled(id);
+        // If the list's last save failed, the server never got that change (a new
+        // default, say): it is sent again first. Failing again, nothing is replaced.
+        const unsaved = unsavedSave(id);
+        if (unsaved) await saveSubmission.mutateAsync(unsaved);
         let latest;
         try {
           latest = (await stored.refetch({ throwOnError: true })).data;
