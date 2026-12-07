@@ -38,7 +38,7 @@ const CALLS_PATH = "/sales/meetings";
  * configured or refuses the caller.
  */
 export default function MyCallsSection({ now }: { now: Date }) {
-  const { email } = useAsgardeoUser();
+  const { ready, email } = useAsgardeoUser();
   const configured = isEchoBackendConfigured();
   const query = useEchoCalls(
     {
@@ -67,6 +67,17 @@ export default function MyCallsSection({ now }: { now: Date }) {
 
   if (query.error) {
     return <Alert severity="error">Your calls did not load. {describeError(query.error)}</Alert>;
+  }
+  // The profile is known but has no email (the claim is absent or the token could not be read):
+  // there is no owner to ask for, and asking with none would list everyone's calls.
+  if (ready && !email) {
+    return (
+      <OverviewCard title={title} action={action}>
+        <Typography variant="body2" color="text.secondary">
+          Your calls are not available: your profile has no email address.
+        </Typography>
+      </OverviewCard>
+    );
   }
   if (!email || query.isLoading || !query.data) {
     return <Skeleton variant="rectangular" height={160} sx={{ borderRadius: 1.5 }} aria-label="Loading your calls" />;

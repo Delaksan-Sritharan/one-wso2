@@ -22,6 +22,7 @@ import { HttpError } from "@api/http";
 
 const state = vi.hoisted(() => ({
   configured: true,
+  ready: true,
   email: "sam@example.com" as string | undefined,
   query: { data: undefined, error: null, isLoading: false } as {
     data: { count: number; calls: unknown[] } | undefined;
@@ -32,7 +33,7 @@ const state = vi.hoisted(() => ({
 }));
 
 vi.mock("@config/apiConfig", () => ({ isEchoBackendConfigured: () => state.configured }));
-vi.mock("@hooks/useAsgardeoUser", () => ({ useAsgardeoUser: () => ({ ready: true, email: state.email, initials: "S" }) }));
+vi.mock("@hooks/useAsgardeoUser", () => ({ useAsgardeoUser: () => ({ ready: state.ready, email: state.email, initials: "S" }) }));
 vi.mock("../../echoCalls/api/useEchoCalls", () => ({
   useEchoCalls: (query: Record<string, unknown>, enabled: boolean) => {
     state.seen.push({ query, enabled });
@@ -57,6 +58,7 @@ const renderSection = () =>
 
 beforeEach(() => {
   state.configured = true;
+  state.ready = true;
   state.email = "sam@example.com";
   state.query = { data: undefined, error: null, isLoading: false };
   state.seen = [];
@@ -78,7 +80,17 @@ describe("MyCallsSection", () => {
     });
   });
 
+  it("says the calls are not available when the profile is ready but has no email, and never asks", () => {
+    state.email = undefined;
+    renderSection();
+    expect(state.seen[0].enabled).toBe(false);
+    expect(state.seen[0].query.owners).toEqual([]);
+    expect(screen.getByText("Your calls are not available: your profile has no email address.")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Loading your calls")).not.toBeInTheDocument();
+  });
+
   it("does not ask until the caller's email is known", () => {
+    state.ready = false;
     state.email = undefined;
     renderSection();
     expect(state.seen[0].enabled).toBe(false);

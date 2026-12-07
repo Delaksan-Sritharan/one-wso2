@@ -22,8 +22,13 @@ vi.mock("@hooks/useAsgardeoUser", () => ({
   useAsgardeoUser: () => ({ ready: user.ready, givenName: user.givenName, initials: "A" }),
 }));
 
-vi.mock("../components/MyDealsSection", () => ({ default: () => <div>my deals</div> }));
-vi.mock("../components/MyCallsSection", () => ({ default: () => <div>my calls</div> }));
+// Each section shows the day it was given, so a test can see that it follows the page's clock.
+vi.mock("../components/MyDealsSection", () => ({
+  default: ({ now }: { now: Date }) => <div>my deals {now.getDate()}</div>,
+}));
+vi.mock("../components/MyCallsSection", () => ({
+  default: ({ now }: { now: Date }) => <div>my calls {now.getDate()}</div>,
+}));
 
 import SalesOverviewPage from "./SalesOverviewPage";
 
@@ -74,6 +79,9 @@ describe("SalesOverviewPage", () => {
       vi.advanceTimersByTime(60_000);
     });
     expect(screen.getByText("Tuesday 8 December 2026")).toBeInTheDocument();
+    // The sections move to the new day with the header.
+    expect(screen.getByText("my deals 8")).toBeInTheDocument();
+    expect(screen.getByText("my calls 8")).toBeInTheDocument();
   });
 
   it("refreshes when the tab becomes visible again", () => {
@@ -89,7 +97,7 @@ describe("SalesOverviewPage", () => {
 
   it("shows the person's deals and calls under the greeting", () => {
     render(<SalesOverviewPage />);
-    expect(screen.getByText("my deals")).toBeInTheDocument();
-    expect(screen.getByText("my calls")).toBeInTheDocument();
+    expect(screen.getByText(/^my deals \d+$/)).toBeInTheDocument();
+    expect(screen.getByText(/^my calls \d+$/)).toBeInTheDocument();
   });
 });
