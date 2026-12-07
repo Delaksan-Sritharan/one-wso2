@@ -15,9 +15,11 @@
 // under the License.
 
 import { useEffect, useState } from "react";
-import { Typography } from "@wso2/oxygen-ui";
+import { Stack } from "@wso2/oxygen-ui";
 import PerspectiveHeader from "@components/perspective-header/PerspectiveHeader";
 import { useAsgardeoUser } from "@hooks/useAsgardeoUser";
+import MyCallsSection from "../components/MyCallsSection";
+import MyDealsSection from "../components/MyDealsSection";
 import { salesDashboardDate, salesGreeting } from "../util/salesGreeting";
 
 /** How often the greeting and date are checked against the clock. */
@@ -54,9 +56,10 @@ export default function SalesOverviewPage() {
   return (
     <>
       <PerspectiveHeader title={salesGreeting(now, ready ? givenName : undefined)} subtitle={salesDashboardDate(now)} />
-      <Typography color="text.secondary" sx={{ mt: 2 }}>
-        Your deals, calls and Flight Deck will be here.
-      </Typography>
+      <Stack spacing={2} sx={{ mt: 2 }}>
+        <MyDealsSection now={now} />
+        <MyCallsSection now={now} />
+      </Stack>
     </>
   );
 }

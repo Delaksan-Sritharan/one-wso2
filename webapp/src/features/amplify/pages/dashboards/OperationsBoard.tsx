@@ -23,7 +23,7 @@ import { Block, BoardState, Empty, PriorityPill, StackedBar, StatCard, StateChip
 import { useAmplifyGrant } from "../../api/useAmplifyEditorAccess";
 import { useRetryAnnouncement, useSendAnnouncement } from "../../api/useAmplifyMutations";
 import { describeAmplifyError } from "../../util/amplifyError";
-import { announcementLabel, commentedReposts, plainReposts, updatedStamp, deltaText, num, percentOf, windowText } from "../../util/dashboardFormat";
+import { announcementLabel, commentedReposts, plainReposts, seenText, seenTitle, updatedStamp, deltaText, num, percentOf, windowText } from "../../util/dashboardFormat";
 
 const ANNOUNCEMENT_TONE = { SENT: "info", QUEUED: "warning", FAILED: "error", NONE: "default" } as const;
 
@@ -207,6 +207,16 @@ export function OperationsBoard({ data }: { data: DashboardOperations }) {
                     <TableCell align="right">{num(commentedReposts(p))}</TableCell>
                     <TableCell>
                       <AnnouncementChip campaignId={p.campaignId} announcement={p.announcement} />
+                      {seenText(p.announcement) && (
+                        <Typography
+                          variant="caption"
+                          color="text.secondary"
+                          title={seenTitle(p.announcement)}
+                          sx={{ display: "block", mt: 0.5, whiteSpace: "nowrap" }}
+                        >
+                          {seenText(p.announcement)}
+                        </Typography>
+                      )}
                     </TableCell>
                   </TableRow>
                 ))}
