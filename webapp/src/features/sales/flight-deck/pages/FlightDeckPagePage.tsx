@@ -35,7 +35,7 @@ import { pagePathFrom, flightDeckPagePath, SALES_FLIGHT_DECK_LIBRARY_PATH } from
 import { openTargetOf } from "../util/contentLook";
 import { deepLinkFrom } from "../util/deepLink";
 import { cssOf, hasStyle } from "../util/pageStyle";
-import { findRoute, flattenRoutes, visibleChildren } from "../util/routeTree";
+import { findRoute, flattenRoutes, normalPath, visibleChildren } from "../util/routeTree";
 
 function Unavailable({ text }: { text: string }) {
   return (
@@ -69,18 +69,20 @@ function PageScreen() {
 
   const route = path ? findRoute(routes.data, path) : undefined;
   // Renaming or moving a page changes its address, so the page this screen was showing may no longer be at the address in the browser:
-  // it is looked up again by its id, and the screen follows it. A page that is really gone (deleted) is not followed.
+  // it is looked up again by its id, and the screen follows it, even if another page has since taken the old address. The page
+  // is the one this screen opened (a new address makes a new screen), so its id is kept. A page that is really gone is not followed.
   const navigate = useNavigate();
   const seenRouteId = useRef<number | null>(null);
   useEffect(() => {
-    if (route) seenRouteId.current = route.routeId;
+    if (route && seenRouteId.current === null) seenRouteId.current = route.routeId;
   }, [route]);
   useEffect(() => {
     const id = seenRouteId.current;
-    if (route || !routes.data || id === null || path === null) return;
+    if (!routes.data || id === null || path === null) return;
     const moved = flattenRoutes(routes.data).find((o) => o.routeId === id);
-    if (moved && moved.path !== path) void navigate(flightDeckPagePath(moved.path), { replace: true });
-  }, [route, routes.data, path, navigate]);
+    // Compared the way an address is looked up (case, a closing slash), so an address typed another way is not "moved".
+    if (moved && normalPath(moved.path) !== normalPath(path)) void navigate(flightDeckPagePath(moved.path), { replace: true });
+  }, [routes.data, path, navigate]);
   // Whether a page is hidden is read from the page tree, so nothing of a page is shown until the tree has loaded.
   const routesFailed = routes.isError && !routes.data;
   const routesLoading = !routes.data && !routesFailed;

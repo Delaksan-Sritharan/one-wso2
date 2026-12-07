@@ -590,6 +590,25 @@ describe("a page that is renamed or moved while it is open", () => {
     expect(screen.queryByText("Page not available")).not.toBeInTheDocument();
   });
 
+  it("is followed even when another page has taken its old address", async () => {
+    mocks.routes = ready([route(3, "/products", { menuItem: "Products" })]);
+    render(open());
+    changeTree(ready([route(3, "/solutions/products", { menuItem: "Products" }), route(9, "/products", { menuItem: "Something else" })]));
+    await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent("?path=/solutions/products"));
+  });
+
+  it("is not moved when the address is only written another way (capitals, a closing slash)", () => {
+    mocks.routes = ready([route(3, "/products", { menuItem: "Products" })]);
+    render(
+      <MemoryRouter initialEntries={["/sales/flight-deck/library/page?path=%2FProducts%2F"]}>
+        <FlightDeckPagePage />
+        <Where />
+      </MemoryRouter>,
+    );
+    changeTree(ready([route(3, "/products", { menuItem: "Products" })]));
+    expect(screen.getByTestId("where")).toHaveTextContent("?path=/Products/");
+  });
+
   it("is not followed when it is gone: it says so and stays where it is", () => {
     mocks.routes = ready([route(3, "/products", { menuItem: "Products" })]);
     render(open());
