@@ -47,6 +47,11 @@ describe("FilterSelect", () => {
     expect(onChange).toHaveBeenCalledWith("Team 2 - Digital");
   });
 
+  it("shows a long list's value from the address even when no option matches it", () => {
+    render(<FilterSelect label="Allocation Type" value="Retired Type" options={many} onChange={vi.fn()} />);
+    expect(screen.getByRole("combobox", { name: "Allocation Type" })).toHaveValue("Retired Type");
+  });
+
   it("clears a long list's choice back to empty", async () => {
     const onChange = vi.fn();
     render(<FilterSelect label="Allocation Type" value="Team 1 - Cloud" options={many} onChange={onChange} />);

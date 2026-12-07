@@ -51,7 +51,9 @@ export function FilterSelect({
         disabled={disabled}
         disableClearable={anyLabel === null}
         options={pairs}
-        value={pairs.find((p) => p[0] === value) ?? null}
+        // A value kept from the address that no option matches still shows, as the short select shows it,
+        // so the field never reads "Any" while Apply sends the value.
+        value={pairs.find((p) => p[0] === value) ?? (value ? ([value, value] as const) : null)}
         getOptionLabel={(o) => o[1]}
         isOptionEqualToValue={(a, b) => a[0] === b[0]}
         onChange={(_, v) => onChange(v?.[0] ?? "")}
