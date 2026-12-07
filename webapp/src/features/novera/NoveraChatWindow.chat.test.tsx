@@ -25,8 +25,9 @@ const novera = vi.hoisted(() => ({
   available: true,
   ask: vi.fn(),
 }));
-vi.mock("./api/useNovera", () => ({
-  useNoveraAvailability: () => ({ available: novera.available }),
+vi.mock("./api/useNovera", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./api/useNovera")>()),
+  isNoveraAvailable: () => novera.available,
   useNoveraChat: () => ({ mutateAsync: novera.ask }),
 }));
 
@@ -88,6 +89,14 @@ describe("NoveraChatWindow: a conversation", () => {
     expect(await screen.findByText("Second answer.")).toBeInTheDocument();
     // The follow-up carries Novera's session; an answer without one keeps it.
     expect(novera.ask).toHaveBeenLastCalledWith({ question: "Second question", sessionId: "s1" });
+  });
+
+  it("when Novera can't be reached, the chat says so in plain words, not the browser's", async () => {
+    novera.ask.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    renderChat();
+    await userEvent.setup().type(composer(), "Hello{Enter}");
+    expect(await screen.findByText("Novera couldn't be reached. Try again in a moment.")).toBeInTheDocument();
+    expect(screen.queryByText("Failed to fetch")).not.toBeInTheDocument();
   });
 
   it("a failed request shows its error in the chat", async () => {

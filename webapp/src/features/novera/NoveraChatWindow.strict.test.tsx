@@ -34,7 +34,7 @@ vi.mock("@hooks/useAsgardeoSub", () => ({
 }));
 vi.mock("./api/useNovera", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./api/useNovera")>()),
-  useNoveraAvailability: () => ({ available: true }),
+  isNoveraAvailable: () => true,
 }));
 
 describe("NoveraChatWindow in StrictMode (as the app runs in development)", () => {

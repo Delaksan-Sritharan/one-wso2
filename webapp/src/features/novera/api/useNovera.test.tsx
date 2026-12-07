@@ -21,14 +21,26 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 const post = vi.fn();
 let configured = true;
-vi.mock("@api/http", () => ({ authedPost: (...args: unknown[]) => post(...args) }));
+vi.mock("@api/http", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@api/http")>()),
+  authedPost: (...args: unknown[]) => post(...args),
+}));
 vi.mock("@hooks/useAccessToken", () => ({ useAccessToken: () => async () => "the-token" }));
 vi.mock("@config/apiConfig", () => ({
   isNoveraConfigured: () => configured,
   noveraUrls: { chat: "https://novera.example/chat" },
 }));
 
-import { CHAT_TIMEOUT_MS, NOVERA_CHANNEL, useNoveraAvailability, useNoveraChat } from "./useNovera";
+import { HttpError, RequestTimeoutError } from "@api/http";
+import {
+  CHAT_TIMEOUT_MS,
+  isNoveraAvailable,
+  NOVERA_CHANNEL,
+  NOVERA_SIGN_IN,
+  NOVERA_UNREACHABLE,
+  noveraErrorText,
+  useNoveraChat,
+} from "./useNovera";
 
 function wrapper({ children }: { children: ReactNode }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -87,18 +99,49 @@ describe("useNoveraChat", () => {
   });
 });
 
-describe("useNoveraAvailability", () => {
+describe("isNoveraAvailable", () => {
   it("is available when Novera is configured, without asking the server first", () => {
-    // No /health check before a question: the platform's readiness probe covers it.
+    // No /health check before a question: the platform's health probes cover it.
     const fetchMock = vi.spyOn(globalThis, "fetch");
-    const { result } = renderHook(() => useNoveraAvailability(), { wrapper });
-    expect(result.current).toEqual({ available: true });
+    expect(isNoveraAvailable()).toBe(true);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("is not available when Novera is not configured", () => {
     configured = false;
-    const { result } = renderHook(() => useNoveraAvailability(), { wrapper });
-    expect(result.current).toEqual({ available: false });
+    expect(isNoveraAvailable()).toBe(false);
+  });
+});
+
+describe("noveraErrorText: what the chat says when a question fails", () => {
+  const url = "https://novera.example/chat";
+
+  it("a gateway 5xx says Novera couldn't be reached, never the gateway's body", () => {
+    const body = JSON.stringify({ message: "upstream connect error or disconnect/reset before headers" });
+    expect(noveraErrorText(new HttpError(url, 503, body))).toBe(NOVERA_UNREACHABLE);
+    expect(noveraErrorText(new HttpError(url, 502, "<html>Bad gateway</html>"))).toBe(NOVERA_UNREACHABLE);
+  });
+
+  it("a request that never got an answer (network, or a refusal without CORS headers) says the same", () => {
+    expect(noveraErrorText(new TypeError("Failed to fetch"))).toBe(NOVERA_UNREACHABLE);
+    expect(noveraErrorText(new TypeError("NetworkError when attempting to fetch resource."))).toBe(NOVERA_UNREACHABLE);
+  });
+
+  it("a 401 asks to sign in again, never the gateway's body", () => {
+    const body = JSON.stringify({ message: "Invalid Credentials. Make sure you have provided the correct security credentials" });
+    expect(noveraErrorText(new HttpError(url, 401, body))).toBe(NOVERA_SIGN_IN);
+  });
+
+  it("a timeout keeps its own text", () => {
+    const timeout = new RequestTimeoutError(url, CHAT_TIMEOUT_MS);
+    expect(noveraErrorText(timeout)).toBe(timeout.message);
+  });
+
+  it("anything else reads as before: the orchestrator's message, else a status-only message", () => {
+    expect(noveraErrorText(new HttpError(url, 403, JSON.stringify({ message: "This channel can't use Novera." })))).toBe(
+      "This channel can't use Novera.",
+    );
+    expect(noveraErrorText(new HttpError(url, 400, ""))).toBe("Something went wrong (HTTP 400).");
+    expect(noveraErrorText(new Error("Novera returned an empty answer."))).toBe("Novera returned an empty answer.");
   });
 });

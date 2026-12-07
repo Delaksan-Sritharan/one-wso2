@@ -18,8 +18,7 @@ import { useEffect, useRef, useState, type JSX } from "react";
 import { Box, Dialog, IconButton, Tooltip, Typography, useMediaQuery, useTheme } from "@wso2/oxygen-ui";
 import { PanelLeftIcon, PlusIcon, XIcon } from "@wso2/oxygen-ui-icons-react";
 import { useNavigate } from "react-router";
-import { humanizeHttpError } from "@api/http";
-import { useNoveraAvailability, useNoveraChat } from "./api/useNovera";
+import { isNoveraAvailable, noveraErrorText, useNoveraChat } from "./api/useNovera";
 import ChatHistory from "./components/ChatHistory";
 import ChatMessages from "./components/ChatMessages";
 import Composer, { MAX_QUESTION_LENGTH } from "./components/Composer";
@@ -69,7 +68,7 @@ const CLOSE_HINT_MS = 4000;
  */
 export default function NoveraChatWindow({ open, onClose, initial, chatId, onChatChange }: NoveraChatWindowProps): JSX.Element {
   const navigate = useNavigate();
-  const { available } = useNoveraAvailability();
+  const available = isNoveraAvailable();
   const ask = useNoveraChat();
   const { chats, addChat, updateChat, removeChat } = useNoveraHistory();
 
@@ -202,7 +201,7 @@ export default function NoveraChatWindow({ open, onClose, initial, chatId, onCha
       .catch((err: unknown) =>
         updateChat(target, (c) => ({
           ...c,
-          messages: [...c.messages, message({ role: "novera", text: humanizeHttpError(err), error: true })],
+          messages: [...c.messages, message({ role: "novera", text: noveraErrorText(err), error: true })],
         })),
       )
       .finally(() => setPendingChatId(null));
