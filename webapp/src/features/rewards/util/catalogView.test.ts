@@ -25,6 +25,7 @@ import {
   coinRange,
   coinsLabel,
   findActivity,
+  isCatalogSlug,
   limitLabel,
   resolveSelection,
 } from "./catalogView";
@@ -224,6 +225,27 @@ describe("claimableCategories", () => {
 
   it("is empty for an empty catalog", () => {
     expect(claimableCategories(catalog({ categories: [] }))).toEqual([]);
+  });
+});
+
+describe("isCatalogSlug", () => {
+  it("accepts a catalog id", () => {
+    expect(isCatalogSlug("external-certification")).toBe(true);
+    expect(isCatalogSlug("learning")).toBe(true);
+    expect(isCatalogSlug("a".repeat(64))).toBe(true);
+  });
+
+  it("refuses anything that is not a slug", () => {
+    expect(isCatalogSlug("Bad_Slug")).toBe(false);
+    expect(isCatalogSlug("a--b")).toBe(false);
+    expect(isCatalogSlug("-a")).toBe(false);
+    expect(isCatalogSlug("")).toBe(false);
+    expect(isCatalogSlug("a".repeat(65))).toBe(false);
+  });
+
+  it("refuses a missing value", () => {
+    expect(isCatalogSlug(null)).toBe(false);
+    expect(isCatalogSlug(undefined)).toBe(false);
   });
 });
 

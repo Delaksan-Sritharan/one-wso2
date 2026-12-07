@@ -1,0 +1,153 @@
+// Copyright (c) 2026 WSO2 LLC. (https://www.wso2.com).
+//
+// WSO2 LLC. licenses this file to you under the Apache License,
+// Version 2.0 (the "License"); you may not use this file except
+// in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing,
+// software distributed under the License is distributed on an
+// "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+// KIND, either express or implied.  See the License for the
+// specific language governing permissions and limitations
+// under the License.
+
+import {
+  useInfiniteQuery,
+  useQuery,
+  type InfiniteData,
+  type UseInfiniteQueryResult,
+  type UseQueryResult,
+} from "@tanstack/react-query";
+import { authedGet } from "@api/http";
+import { rewardsServiceUrls } from "@config/apiConfig";
+import { foldIdentityError } from "@hooks/useAsgardeoSub";
+import { useRewardsBasis, type RewardsKey } from "@features/rewards/api/rewardsBasis";
+import type {
+  RewardsApprovalClaim,
+  RewardsApprovalItem,
+  RewardsApprovalList,
+} from "@features/rewards/api/rewardsTypes";
+import { isClaimNumber } from "@features/rewards/util/claimView";
+import { rewardsRetry } from "@features/rewards/util/rewardsError";
+import type { ApprovalsTab } from "../rewardsAdminItems";
+
+/** How many claims one request asks for, as My Claims does. */
+export const APPROVALS_PAGE_SIZE = 50;
+
+/**
+ * Decisions arrive from elsewhere, so a list or a claim is asked again once it is 30 seconds old, and at once
+ * when a decision has marked it stale. The app's QueryClient asks nothing again on mount, so both hooks say
+ * `refetchOnMount: true` themselves. A claim's evidence links last 15 minutes, so its answer never stands for long.
+ */
+const APPROVALS_STALE_MS = 30_000;
+
+/** What My Approvals and All Waiting may be narrowed to: catalog ids, as the backend takes them. */
+export interface ApprovalFilters {
+  readonly categoryId?: string;
+  readonly activityId?: string;
+}
+
+/** Every claim loaded so far for one list, and how many the list holds. */
+export interface RewardsApprovalsView {
+  /** Each claim once, in the order the backend gave them. */
+  readonly items: readonly RewardsApprovalItem[];
+  /** The claims in the list, loaded or not. */
+  readonly total: number;
+}
+
+/** Where each tab's list is read from. */
+const TAB_URLS: Readonly<Record<ApprovalsTab, string>> = {
+  mine: rewardsServiceUrls.approvalsQueue,
+  waiting: rewardsServiceUrls.approvalsWaiting,
+  decided: rewardsServiceUrls.approvalsDecided,
+};
+
+/** The pages as one list. A claim decided between two pages shifts the next offset, so repeats are dropped. */
+function toView(data: InfiniteData<RewardsApprovalList, number>): RewardsApprovalsView {
+  const newest = data.pages[data.pages.length - 1];
+  const items = new Map<string, RewardsApprovalItem>();
+  for (const page of data.pages) {
+    for (const claim of page.items) if (!items.has(claim.claimNo)) items.set(claim.claimNo, claim);
+  }
+  return { items: [...items.values()], total: newest.total };
+}
+
+/**
+ * One of the approver's lists, fifty at a time: `mine` is the claims routed to the caller (GET
+ * /approvals/queue), `waiting` every waiting claim but their own, for People Operations (GET /approvals/waiting),
+ * and `decided` the claims they decided (GET /approvals/decided). `fetchNextPage` asks for the next fifty at the
+ * offset of the claims already loaded; `hasNextPage` says whether any are left. The lists the filters narrow are
+ * `mine` and `waiting`: Decided by Me sends none. The previous list stays on screen while another loads, but never
+ * another person's.
+ *
+ * @param tab - Which list to read
+ * @param filters - Catalog ids to narrow the list to; resolve them against the catalog first
+ */
+export function useApprovals(
+  tab: ApprovalsTab,
+  filters: ApprovalFilters = {},
+): UseInfiniteQueryResult<RewardsApprovalsView, Error> {
+  const { getToken, ready, key, sub, subState, retryIdentity } = useRewardsBasis();
+  const query = useInfiniteQuery<RewardsApprovalList, Error, RewardsApprovalsView, RewardsKey, number>({
+    queryKey: key("approvals", tab, filters.categoryId ?? "", filters.activityId ?? ""),
+    initialPageParam: 0,
+    queryFn: async ({ pageParam }) => {
+      const params = new URLSearchParams();
+      if (tab !== "decided") {
+        if (filters.categoryId) params.set("categoryId", filters.categoryId);
+        if (filters.activityId) params.set("activityId", filters.activityId);
+      }
+      params.set("limit", String(APPROVALS_PAGE_SIZE));
+      params.set("offset", String(pageParam));
+      return authedGet<RewardsApprovalList>(`${TAB_URLS[tab]}?${params}`, await getToken());
+    },
+    // The next offset is the number of claims loaded. An empty page ends the list, whatever the total says.
+    getNextPageParam: (last, pages) => {
+      const loaded = pages.reduce((n, page) => n + page.items.length, 0);
+      return last.items.length > 0 && loaded < last.total ? loaded : undefined;
+    },
+    select: toView,
+    enabled: ready,
+    staleTime: APPROVALS_STALE_MS,
+    refetchOnMount: true,
+    placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[1] === sub ? previous : undefined),
+    retry: rewardsRetry,
+  });
+  // The folded result spreads the whole query, so `fetchNextPage` and `hasNextPage` come through it.
+  return foldIdentityError(query, subState, retryIdentity) as UseInfiniteQueryResult<RewardsApprovalsView, Error>;
+}
+
+/**
+ * One whole claim as its approver sees it (GET /approvals/claims/{claimNo}), with the claimant, its note, files,
+ * links and history. Its files carry download URLs that last 15 minutes, so a claim is asked again on every
+ * mount once it is 30 seconds old. Asks nothing for a claim number that does not look like one, so an address
+ * typed by hand never reaches the backend.
+ *
+ * @param claimNo - The claim number, such as "RW-0012"
+ */
+export function useApprovalClaim(claimNo: string | undefined): UseQueryResult<RewardsApprovalClaim, Error> {
+  const { getToken, ready, key, subState, retryIdentity } = useRewardsBasis();
+  const query = useQuery<RewardsApprovalClaim, Error>({
+    queryKey: key("approvals", "claim", claimNo),
+    queryFn: async () =>
+      authedGet<RewardsApprovalClaim>(rewardsServiceUrls.approvalClaim(String(claimNo)), await getToken()),
+    enabled: ready && isClaimNumber(claimNo),
+    staleTime: APPROVALS_STALE_MS,
+    refetchOnMount: true,
+    retry: rewardsRetry,
+  });
+  return foldIdentityError(query, subState, retryIdentity);
+}
+
+/**
+ * The keys of the three lists, whatever their filters, for a decision to invalidate: every decision moves a claim
+ * out of My Approvals and All Waiting and into Decided by Me. The claim's own key is not among them.
+ *
+ * @param key - `useRewardsBasis().key`
+ */
+export function approvalListKeys(key: (...parts: readonly unknown[]) => RewardsKey): RewardsKey[] {
+  return [key("approvals", "mine"), key("approvals", "waiting"), key("approvals", "decided")];
+}

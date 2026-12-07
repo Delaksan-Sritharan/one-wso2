@@ -133,7 +133,15 @@ export interface ActivitiesView {
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const MAX_SLUG = 64;
 
-const slugOf = (value: string | null): string => (value && value.length <= MAX_SLUG && SLUG.test(value) ? value : "");
+/**
+ * Whether `value` is a catalog id (a slug of at most 64 characters), and so safe to put in a request, an address
+ * or a list of options. The one slug check in Rewards: anything that reads an id from an address uses it.
+ */
+export function isCatalogSlug(value: string | null | undefined): value is string {
+  return typeof value === "string" && value.length <= MAX_SLUG && SLUG.test(value);
+}
+
+const slugOf = (value: string | null): string => (isCatalogSlug(value) ? value : "");
 
 /**
  * The Activities address: `?category=learning&sub=hackathons`. Anything that is not a slug reads as no selection.
