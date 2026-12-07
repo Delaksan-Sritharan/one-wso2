@@ -31,7 +31,7 @@ import {
 } from "@wso2/oxygen-ui";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
 import type { IsacFieldChange, IsacHistoryKind } from "../api/isacTypes";
-import { useIsacLeadHistory } from "../api/useIsac";
+import { useIsacHistory, type IsacHistoryEntity } from "../api/useIsac";
 import { isacErrorMessage } from "../lib/isacError";
 import { formatDateTime } from "../lib/leadFormat";
 import { SOURCE_LABEL, eventActor, eventNotes, eventTitle, showValue } from "./historyEvents";
@@ -43,8 +43,13 @@ const KINDS: { value: IsacHistoryKind; label: string }[] = [
 ];
 
 export default function LeadHistory({ leadId }: { leadId: number }) {
+  return <RecordHistory entity="lead" id={leadId} />;
+}
+
+/** A lead's or a company's change history: enrichments and Salesforce syncs. */
+export function RecordHistory({ entity, id }: { entity: IsacHistoryEntity; id: number }) {
   const [kind, setKind] = useState<IsacHistoryKind>("all");
-  const history = useIsacLeadHistory(leadId, kind);
+  const history = useIsacHistory(entity, id, kind);
   const events = history.data?.pages.flatMap((p) => p.items) ?? [];
 
   return (

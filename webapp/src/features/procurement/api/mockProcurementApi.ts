@@ -378,7 +378,7 @@ function buildMockProcurementApi(user: Person): ProcurementApi {
   const forTeam: PurchaseRequest[] = teamSeeds();
   let counter = requests.length;
   const confirmed = new Set<string>();
-  const me: ProcurementMe = { ...user, roles: ["procurement_user", "procurement_admin"], teamLead: TEAM_LEAD, approvalExempt: false };
+  const me: ProcurementMe = { ...user, roles: ["procurement_user", "procurement_admin"], teamLead: TEAM_LEAD, approvalExempt: false, isApprover: true };
   const approvers: BudgetApproverSetting[] = [
     {
       id: "10",

@@ -27,7 +27,7 @@ import { csmTokenRequest } from "./csmTokenRequest";
 import WaffleOverlay from "@components/waffle/WaffleOverlay";
 
 /**
- * Where "Back to One WSO2" goes: the person's landing page, unless that is CSM
+ * Where "Back to One App" goes: the person's landing page, unless that is CSM
  * itself, in which case the link would lead straight back here.
  */
 function exitPath(): string {
@@ -63,7 +63,7 @@ export default function CsmRemotePage() {
   const [appSwitcherAnchor, setAppSwitcherAnchor] = useState<HTMLElement | null>(null);
   const host = useMemo(
     () => ({
-      name: "One WSO2",
+      name: "One App",
       onExit: () => navigate(exitPath()),
       onToggleAppSwitcher: (anchor: HTMLElement) =>
         setAppSwitcherAnchor((current) => (current ? null : anchor)),
@@ -82,7 +82,7 @@ export default function CsmRemotePage() {
   );
   const backLink = (
     <Button size="small" color="inherit" onClick={() => navigate(exitPath())}>
-      Back to One WSO2
+      Back to One App
     </Button>
   );
   if (!CsmRemote) {

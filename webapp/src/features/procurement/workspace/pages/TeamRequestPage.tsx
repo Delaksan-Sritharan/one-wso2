@@ -24,6 +24,7 @@ import { useProcurementMe, useRequest } from "../../api/useProcurement";
 import BudgetEdit from "../components/BudgetEdit";
 import HandlingPanel from "../components/HandlingPanel";
 import OverrideReview from "../components/OverrideReview";
+import { raisedOrApproves } from "../handlingAccess";
 import { workspacePaths } from "../workspacePaths";
 
 export default function TeamRequestPage() {
@@ -32,6 +33,7 @@ export default function TeamRequestPage() {
   const me = useProcurementMe();
   const data = request.data;
   const handling = data && (data.status === "approved" || data.status === "assigned");
+  const canHandle = handling && me.data && !raisedOrApproves(data, me.data.email);
 
   return (
     <>
@@ -71,7 +73,7 @@ export default function TeamRequestPage() {
             </Alert>
           )}
           {data.status === "approved" && me.data && <OverrideReview request={data} me={me.data} />}
-          {handling && me.data && <HandlingPanel request={data} me={me.data.email} />}
+          {canHandle && me.data && <HandlingPanel request={data} me={me.data.email} />}
           <SavedRequestSummary request={data} budgetAction={handling && me.data ? <BudgetEdit request={data} me={me.data.email} /> : undefined} />
         </Stack>
       )}

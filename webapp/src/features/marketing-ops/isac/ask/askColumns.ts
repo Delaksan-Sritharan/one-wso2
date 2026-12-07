@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { isacCompanyUrl } from "../lib/isacLinks";
+import { companyPath } from "../companies/companyFilters";
 import { leadPath } from "../leads/leadFilters";
 import type { RowsBlock } from "./askTypes";
 
@@ -27,6 +27,8 @@ export interface Column {
   label: string;
   type: CellType;
   get: (it: Item) => unknown;
+  /** The field behind the column, when there is one: lets an enriched table mark what enrichment filled. */
+  key?: string;
 }
 
 export interface LinkValue {
@@ -39,10 +41,10 @@ const isIsacRow = (it: Item) => typeof it.source === "string" && it.source.toLow
 // Kinds whose rows are companies: their `id` is a company id, never a lead id.
 const COMPANY_KINDS = new Set(["accounts", "movers"]);
 
-/** ISAC's company page. Only for ISAC rows: an Apollo row's id is Apollo's. */
+/** The company's page in One. Only for ISAC rows: an Apollo row's id is Apollo's. */
 export function companyUrl(it: Item, rowIsCompany = false): string | null {
   const id = it.isac_company_id ?? (isIsacRow(it) ? (rowIsCompany ? it.id : it.company_id) : undefined);
-  return typeof id === "number" ? isacCompanyUrl(id) : null;
+  return typeof id === "number" ? companyPath(id) : null;
 }
 
 /** The lead's page in One. A contact that was never a lead has none. */
@@ -155,9 +157,38 @@ function inferColumns(items: Item[]): Column[] {
 /** Columns to show: the backend's hint, else the kind's defaults, else inferred from the rows. */
 export function columnsFor(block: RowsBlock): Column[] {
   if (block.columns?.length) {
-    return block.columns.map((c) => ({ label: c.label, type: (c.type as CellType) || "text", get: (it: Item) => it[c.key] }));
+    return block.columns.map((c) => ({ label: c.label, type: (c.type as CellType) || "text", get: (it: Item) => it[c.key], key: c.key }));
   }
   return KIND_COLUMNS[blockKind(block)] ?? inferColumns(block.items);
+}
+
+const PROVIDER_NAMES: Record<string, string> = { apollo: "Apollo", zoominfo: "ZoomInfo" };
+
+/** Which provider filled this cell of an enriched upload, if one did. */
+export function filledBy(it: Item, key?: string): string | null {
+  const filled = it._filled as Record<string, string> | undefined;
+  const p = key && filled ? filled[key] : undefined;
+  return p ? (PROVIDER_NAMES[p] ?? p) : null;
+}
+
+export const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", notation: "compact", maximumFractionDigits: 1 });
+
+function detailValue(key: string, v: unknown): string {
+  if (Array.isArray(v)) return v.join(", ");
+  if (typeof v === "number") return /revenue|funding/i.test(key) ? money.format(v) : /year/i.test(key) ? String(v) : v.toLocaleString();
+  if (typeof v === "object") return "—";
+  return String(v);
+}
+
+/** Every field of an enriched row with a value, and who filled it. The table shows a few; this shows them all. */
+export function rowDetails(it: Item): { title: string; fields: { key: string; label: string; value: string; by: string | null }[] } {
+  const name = [it.first_name, it.last_name].filter(Boolean).join(" ");
+  const title =
+    [it.Company, it.company, it.canonical_name, name, it.email].map((v) => (typeof v === "string" ? v.trim() : "")).find(Boolean) ?? "Row details";
+  const fields = Object.entries(it)
+    .filter(([k, v]) => !k.startsWith("_") && v !== null && v !== undefined && v !== "" && !(Array.isArray(v) && !v.length))
+    .map(([k, v]) => ({ key: k, label: humanize(k), value: detailValue(k, v), by: filledBy(it, k) }));
+  return { title, fields };
 }
 
 /** Adds the ISAC page addresses to each row, for the CSV. */
@@ -165,7 +196,8 @@ export function withPageLinks(items: Item[], kind?: string): Item[] {
   const origin = typeof window === "undefined" ? "" : window.location.origin;
   const rows = items.map((it) => {
     const lead = COMPANY_KINDS.has(kind ?? "") ? null : leadUrl(it);
-    return { it, lead: lead ? `${origin}${lead}` : null, company: companyUrl(it, COMPANY_KINDS.has(kind ?? "")) };
+    const company = companyUrl(it, COMPANY_KINDS.has(kind ?? ""));
+    return { it, lead: lead ? `${origin}${lead}` : null, company: company ? `${origin}${company}` : null };
   });
   const anyLead = rows.some((r) => r.lead);
   const anyCompany = rows.some((r) => r.company);
@@ -173,7 +205,7 @@ export function withPageLinks(items: Item[], kind?: string): Item[] {
   return rows.map(({ it, lead, company }) => ({
     ...it,
     ...(anyLead && { lead_url: lead ?? "" }),
-    ...(anyCompany && { isac_company_url: company ?? "" }),
+    ...(anyCompany && { company_url: company ?? "" }),
   }));
 }
 

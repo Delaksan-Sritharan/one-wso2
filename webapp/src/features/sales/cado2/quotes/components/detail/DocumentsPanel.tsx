@@ -26,6 +26,8 @@ import {
   Divider,
   Stack,
   Typography,
+  type SxProps,
+  type Theme,
 } from "@wso2/oxygen-ui";
 import { DownloadIcon, EyeIcon, FileTextIcon, SendIcon } from "@wso2/oxygen-ui-icons-react";
 import type { DocumentView } from "@features/sales/cado2/quotes/api/quoteTypes";
@@ -40,6 +42,8 @@ import ErrorNotice from "@components/error-notice/ErrorNotice";
 import SectionCard from "@features/sales/cado2/components/section-card/SectionCard";
 import { useCado2Toast } from "@features/sales/cado2/components/toast/toastContext";
 import SupportingDocumentsSection from "./SupportingDocumentsSection";
+import OrderFormPreview, { OrderFormPreviewBody } from "./OrderFormPreview";
+import { previewNote } from "./previewNote";
 import { useHasSupportingDocuments } from "@features/sales/cado2/quotes/api/useSupportingDocuments";
 
 /** Saves a Blob under a file name (a click on a temporary link). */
@@ -53,9 +57,11 @@ function saveBlob(blob: Blob, name: string): void {
 }
 
 /**
- * The order form of an approved version:
+ * The order form of a version:
  *
- *   approved ──[Preview PDF]── watermarked, never stored (DGD-3)
+ *   draft, in approval ──[Preview PDF]── watermarked, never stored; anyone who can open the quote (D190);
+ *                                        a draft only once every step up to Review is filled in
+ *   approved ──[Preview PDF]── watermarked, never stored (DGD-3, D190)
  *            └─[Issue order form]── stored; issue date today, expiry +30
  *   issued   ──[Download]── the same file every time
  *
@@ -63,12 +69,14 @@ function saveBlob(blob: Blob, name: string): void {
  * (D111); the panel says whether it's there, with a retry when it failed.
  *
  * The supporting documents that follow the order form (DGD-10) are listed
- * here too, and can change until Issue; before approval the panel is a
- * "Supporting Documents" card with only them, when there are any (there is
- * no order form yet, 2026-11-07). On an older version they are read-only.
+ * here too, and can change until Issue; before approval they sit under the
+ * preview, or, on a version that can't be previewed, in a "Supporting
+ * Documents" card of their own (2026-11-07). On an older version they are
+ * read-only.
  *
  * `downloadOnly`: for an approver who doesn't work on quotes (Legal, CFO, …):
- * once the order form is issued, its Download, nothing else (2026-11-07).
+ * the preview until the order form is issued (D190), then its Download,
+ * nothing else (2026-11-07).
  */
 export default function DocumentsPanel({
   quoteId,
@@ -76,6 +84,8 @@ export default function DocumentsPanel({
   approved,
   olderVersion = false,
   downloadOnly = false,
+  status = "",
+  previewReady = true,
 }: {
   quoteId: number;
   version: number;
@@ -83,36 +93,108 @@ export default function DocumentsPanel({
   approved: boolean;
   /** An older version in view mode: the supporting documents can't be changed from it. */
   olderVersion?: boolean;
-  /** Only the issued order form's Download, for an approver who doesn't work on quotes. */
+  /** Only the preview, then the issued order form's Download, for an approver who doesn't work on quotes. */
   downloadOnly?: boolean;
+  /** The version's status, for what the preview says it shows (D190). */
+  status?: string;
+  /** False for a draft that hasn't reached the Review step yet: no preview until it does. */
+  previewReady?: boolean;
 }): JSX.Element | null {
-  if (downloadOnly) return approved ? <IssuedDownload quoteId={quoteId} version={version} /> : null;
-  if (!approved) return <BeforeApproval quoteId={quoteId} olderVersion={olderVersion} />;
+  if (downloadOnly) return <IssuedDownload quoteId={quoteId} version={version} status={status} previewReady={previewReady} />;
+  if (!approved) {
+    return <BeforeApproval quoteId={quoteId} version={version} olderVersion={olderVersion} status={status} previewReady={previewReady} />;
+  }
   return <ApprovedOrderForm quoteId={quoteId} version={version} olderVersion={olderVersion} />;
 }
 
-/** Before approval: the supporting documents, if the quote has anything to say about them. */
-function BeforeApproval({ quoteId, olderVersion }: { quoteId: number; olderVersion: boolean }): JSX.Element | null {
+/** The statuses with an order form to preview or download (the backend's `previewable`, D190). */
+const WITH_ORDER_FORM = ["DRAFT", "SUBMITTED", "APPROVED"];
+
+/**
+ * Whether this version can have an order form card at all: a draft only once
+ * it has reached Review. Nothing is loaded otherwise, so a failed load never
+ * shows an error for a version that would show nothing.
+ */
+const hasOrderForm = (status: string, previewReady: boolean) => previewReady && WITH_ORDER_FORM.includes(status);
+
+/**
+ * Before approval: the order form preview (D190) with the supporting
+ * documents under it; on a version that can't be previewed (recalled,
+ * returned, closed), the supporting documents only, if there are any.
+ */
+function BeforeApproval({
+  quoteId,
+  version,
+  olderVersion,
+  status,
+  previewReady,
+}: {
+  quoteId: number;
+  version: number;
+  olderVersion: boolean;
+  status: string;
+  previewReady: boolean;
+}): JSX.Element | null {
   const visible = useHasSupportingDocuments(quoteId);
-  if (!visible) return null;
+  const mayPreview = hasOrderForm(status, previewReady);
+  const docs = useDocuments(quoteId, version, mayPreview);
+  const failed = mayPreview && Boolean(docs.error);
+  // Nothing until the first answer, so the title doesn't flip. A retry after
+  // a failed load clears the error while it runs (TanStack Query, no data
+  // yet), so a load that has failed once counts as answered: the card stays,
+  // and so does an edit begun in it.
+  const answered = Boolean(docs.data) || Boolean(docs.error) || docs.errorUpdatedAt > 0;
+  if (mayPreview && !answered) return null;
+  const preview = mayPreview && Boolean(docs.data?.canPreview);
+  if (!preview && !visible) return failed ? <DocumentsLoadError docs={docs} /> : null;
+  // One card, whatever it shows: the supporting documents keep their place in
+  // it, so an edit begun in them is kept when a failed load is retried and the
+  // preview appears. A failed load says so, with a retry, at the top.
   return (
-    <SectionCard title="Supporting Documents" icon={<FileTextIcon size={18} />}>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-        Added after the order form when it&apos;s issued, once the quote is approved.
-      </Typography>
-      <SupportingDocumentsSection quoteId={quoteId} readOnly={olderVersion} />
+    <SectionCard title={preview ? "Order Form" : "Supporting Documents"} icon={<FileTextIcon size={18} />}>
+      {failed ? <DocumentsLoadError docs={docs} sx={{ mb: 1.5 }} /> : null}
+      {preview ? (
+        <OrderFormPreviewBody target={async () => ({ quoteId, version })} note={previewNote(status)} />
+      ) : (
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+          Added after the order form when it&apos;s issued, once the quote is approved.
+        </Typography>
+      )}
+      {visible ? (
+        <>
+          {preview ? <Divider sx={{ my: 1.5 }} /> : null}
+          <SupportingDocumentsSection quoteId={quoteId} readOnly={olderVersion} />
+        </>
+      ) : null}
     </SectionCard>
   );
 }
 
-/** The issued order form's Download, and nothing until it is issued. */
-function IssuedDownload({ quoteId, version }: { quoteId: number; version: number }): JSX.Element | null {
-  const docs = useDocuments(quoteId, version, true);
+/** The preview until the order form is issued (D190), then its Download. */
+function IssuedDownload({
+  quoteId,
+  version,
+  status,
+  previewReady,
+}: {
+  quoteId: number;
+  version: number;
+  status: string;
+  previewReady: boolean;
+}): JSX.Element | null {
+  const mayPreview = hasOrderForm(status, previewReady);
+  const docs = useDocuments(quoteId, version, mayPreview);
   const files = useDocumentFiles();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  if (!mayPreview) return null;
+  if (docs.error) return <DocumentsLoadError docs={docs} />;
   const active = docs.data?.documents.find((x) => x.status === "ACTIVE");
-  if (!active) return null;
+  if (!active) {
+    return docs.data?.canPreview ? (
+      <OrderFormPreview target={async () => ({ quoteId, version })} note={previewNote(status)} />
+    ) : null;
+  }
   const download = async () => {
     setBusy(true);
     setError(null);
@@ -288,9 +370,16 @@ function ApprovedOrderForm({
           </Button>
         </Stack>
       ) : (
-        <Typography variant="body2" color="text.secondary">
-          Approved. The quote&apos;s owner issues the order form.
-        </Typography>
+        <Stack spacing={1.5}>
+          <Typography variant="body2" color="text.secondary">
+            {d.canPreview ? previewNote("APPROVED") : "Approved. The quote's owner issues the order form."}
+          </Typography>
+          {d.canPreview ? (
+            <Button variant="outlined" startIcon={<EyeIcon size={16} />} onClick={() => void preview()} disabled={busy !== null}>
+              {busy === "preview" ? "Preparing preview…" : "Preview PDF"}
+            </Button>
+          ) : null}
+        </Stack>
       )}
 
       {hasSupporting ? (
@@ -337,6 +426,15 @@ function ApprovedOrderForm({
         </DialogActions>
       </Dialog>
     </SectionCard>
+  );
+}
+
+/** A failed documents load says so, with a retry, rather than the card vanishing (2026-10-13). */
+function DocumentsLoadError({ docs, sx }: { docs: ReturnType<typeof useDocuments>; sx?: SxProps<Theme> }): JSX.Element {
+  return (
+    <ErrorNotice error={docs.error} onRetry={() => void docs.refetch()} retrying={docs.isFetching} sx={sx}>
+      Couldn&apos;t load the order form.
+    </ErrorNotice>
   );
 }
 

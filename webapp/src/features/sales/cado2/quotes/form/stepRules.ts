@@ -30,6 +30,9 @@ import { commissionProblem, formYears, isPartnerLed, lastYearEndProblem, lineDat
 /** The to-do when the billing says "See Special Terms" and they are off (D86), as the backend words it. */
 export const SPECIAL_TERMS_BILLING = "Billing says See Special Terms: switch on special terms and describe the billing";
 
+/** The same for "See Special Terms" payment terms (D186), as the backend words it. */
+export const SPECIAL_TERMS_PAYMENT = "Payment terms say See Special Terms: switch on special terms and describe the payment terms";
+
 export interface StepCheck {
   /** The backend field it corresponds to, so the step can mark it. */
   readonly field: string;
@@ -129,6 +132,12 @@ export function stepChecks(
     "specialTerms.billing",
     SPECIAL_TERMS_BILLING,
   );
+  need(
+    legalStep,
+    v.netTermsDays !== "SPECIAL_TERMS" || v.specialTermsEnabled,
+    "specialTerms.payment",
+    SPECIAL_TERMS_PAYMENT,
+  );
   need(legalStep, !v.specialTermsEnabled || !isEmptyLegalText(v.specialTerms), "specialTerms.text", "Write the special terms, or switch them off");
   if (v.dealType === "PARTNER") {
     need(legalStep, v.partnerContractName.trim() !== "", "partnerContractName", "Choose the partner agreement");
@@ -138,14 +147,17 @@ export function stepChecks(
   return [overview, products, commercial, legalStep];
 }
 
+/** The wizard's last step, Review (0-based). */
+export const REVIEW_STEP = 4;
+
 /**
  * The furthest step the AM may open: the first incomplete step (they are
  * filled in order), or Review when steps 1–4 are all complete. `extra` adds
  * problems found elsewhere, e.g. lines the live pricing refused.
  */
 export function reachableStep(checks: readonly (readonly StepCheck[])[], extra: readonly number[] = []): number {
-  for (let i = 0; i < 4; i++) if ((checks[i]?.length ?? 0) + (extra[i] ?? 0) > 0) return i;
-  return 4;
+  for (let i = 0; i < REVIEW_STEP; i++) if ((checks[i]?.length ?? 0) + (extra[i] ?? 0) > 0) return i;
+  return REVIEW_STEP;
 }
 
 /** "Choose the billing frequency" or "Choose the currency (+2 more)". */

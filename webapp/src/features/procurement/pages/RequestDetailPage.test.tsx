@@ -59,7 +59,7 @@ vi.mock("../api/useProcurement", async () => {
   };
 });
 const person = { id: "lead@example.com", name: "Team Lead", email: "lead@example.com" };
-const me: ProcurementMe = { id: "me@example.com", name: "Me Myself", email: "me@example.com", roles: [], teamLead: person, approvalExempt: false };
+const me: ProcurementMe = { id: "me@example.com", name: "Me Myself", email: "me@example.com", roles: [], teamLead: person, approvalExempt: false, isApprover: false };
 const lookups: ProcurementLookups = { budgetCategories: [], businessUnits: [], products: [], regions: [] };
 
 const request = (id: string, patch: Partial<PurchaseRequest> = {}): PurchaseRequest => ({

@@ -22,7 +22,6 @@ let rosters: { details: Partial<ParRatingMinimal>[] }[];
 vi.mock("../api/useLeadTeams", () => ({
   useParTeamsDetails: () => ({ isLoading: false, isError: false, data: rosters }),
 }));
-vi.mock("../api/useLeadReminders", () => ({ useSend360Reminder: () => ({ mutate: vi.fn(), isPending: false }) }));
 const ratingMutateAsync = vi.fn();
 const refreshAfterRatingUpdates = vi.fn();
 vi.mock("../api/useLeadRatingUpdate", () => ({
@@ -38,7 +37,10 @@ vi.mock("../api/useLeadership360", () => ({
   useLeadership360Surveys: () => ({ data: undefined }),
   useLeadership360Results: () => ({ data: undefined }),
 }));
-vi.mock("@features/leave/api/useLeaveData", () => ({ useLeaveEmployees: () => ({ data: [] }) }));
+// The directory writes Maya's address with capitals PAR doesn't: her photo is still found.
+vi.mock("@features/leave/api/useLeaveData", () => ({
+  useLeaveEmployees: () => ({ data: [{ workEmail: "Maya@Example.com", employeeThumbnail: "https://photos.test/maya.jpg" }] }),
+}));
 vi.mock("@features/my/api/useMeProfile", () => ({
   useMeProfile: () => ({ data: { userInfo: { workEmail: "lead@example.com" } } }),
 }));
@@ -138,10 +140,29 @@ describe("ParLeadTeamRoster", () => {
     expect(refreshAfterRatingUpdates).toHaveBeenCalledWith(["maya@example.com", "sam@example.com"]);
   });
 
+  it("shows each member's initial, with their photo over it once it has loaded", () => {
+    render(<ParLeadTeamRoster cycle={cycle} teams={[PLATFORM, FIELD_OPS]} onOpenReview={() => {}} />);
+    const photo = row("Maya Fernando").querySelector("img")!;
+    expect(within(row("Maya Fernando")).getByText("M")).toBeInTheDocument();
+    expect(photo).toHaveAttribute("src", "https://photos.test/maya.jpg");
+    expect(photo).toHaveStyle({ opacity: "0" });
+    fireEvent.load(photo);
+    expect(photo).toHaveStyle({ opacity: "1" });
+    // No photo: the initial alone.
+    expect(within(row("Leo Tanaka")).getByText("L")).toBeInTheDocument();
+    expect(row("Leo Tanaka").querySelector("img")).toBeNull();
+  });
+
   it("names the team and has no Team column for a lead with one team", () => {
     rosters = [rosters[0]];
     render(<ParLeadTeamRoster cycle={cycle} teams={[PLATFORM]} onOpenReview={() => {}} />);
     expect(screen.getByText("Corporate / PLATFORM / RELIABILITY")).toBeInTheDocument();
     expect(screen.queryByRole("columnheader", { name: "Team" })).not.toBeInTheDocument();
+  });
+
+  it("has no 360° reminder for a lead to send: PAR admins send it from Bulk Reminders", () => {
+    render(<ParLeadTeamRoster cycle={cycle} teams={[PLATFORM, FIELD_OPS]} onOpenReview={() => {}} />);
+    expect(screen.getByRole("button", { name: "Sync an Employee" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /360° Reminder/ })).not.toBeInTheDocument();
   });
 });
