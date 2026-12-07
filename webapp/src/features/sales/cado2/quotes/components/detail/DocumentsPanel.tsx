@@ -26,6 +26,8 @@ import {
   Divider,
   Stack,
   Typography,
+  type SxProps,
+  type Theme,
 } from "@wso2/oxygen-ui";
 import { DownloadIcon, EyeIcon, FileTextIcon, SendIcon } from "@wso2/oxygen-ui-icons-react";
 import type { DocumentView } from "@features/sales/cado2/quotes/api/quoteTypes";
@@ -136,10 +138,14 @@ function BeforeApproval({
   const visible = useHasSupportingDocuments(quoteId);
   const mayPreview = hasOrderForm(status, previewReady);
   const docs = useDocuments(quoteId, version, mayPreview);
-  if (mayPreview && docs.error) return <DocumentsLoadError docs={docs} />;
+  // A failed load says so, with a retry, above the supporting documents, which
+  // don't depend on it and stay usable (an edit begun in them is kept: the
+  // card's tree is the same with or without the error).
+  const failed = mayPreview && docs.error;
+  if (failed && !visible) return <DocumentsLoadError docs={docs} />;
   // Nothing until it's known which card this is: the supporting documents
   // move into the preview card, and an edit begun in the other would be lost.
-  if (mayPreview && !docs.data) return null;
+  if (mayPreview && !failed && !docs.data) return null;
   if (mayPreview && docs.data?.canPreview) {
     return (
       <OrderFormPreview target={async () => ({ quoteId, version })} note={previewNote(status)}>
@@ -155,6 +161,7 @@ function BeforeApproval({
   if (!visible) return null;
   return (
     <SectionCard title="Supporting Documents" icon={<FileTextIcon size={18} />}>
+      {failed ? <DocumentsLoadError docs={docs} sx={{ mb: 1.5 }} /> : null}
       <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
         Added after the order form when it&apos;s issued, once the quote is approved.
       </Typography>
@@ -423,9 +430,9 @@ function ApprovedOrderForm({
 }
 
 /** A failed documents load says so, with a retry, rather than the card vanishing (2026-10-13). */
-function DocumentsLoadError({ docs }: { docs: ReturnType<typeof useDocuments> }): JSX.Element {
+function DocumentsLoadError({ docs, sx }: { docs: ReturnType<typeof useDocuments>; sx?: SxProps<Theme> }): JSX.Element {
   return (
-    <ErrorNotice error={docs.error} onRetry={() => void docs.refetch()} retrying={docs.isFetching}>
+    <ErrorNotice error={docs.error} onRetry={() => void docs.refetch()} retrying={docs.isFetching} sx={sx}>
       Couldn&apos;t load the order form.
     </ErrorNotice>
   );

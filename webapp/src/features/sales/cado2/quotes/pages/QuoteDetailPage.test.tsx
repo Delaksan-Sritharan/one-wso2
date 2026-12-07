@@ -856,15 +856,26 @@ describe("QuoteDetailPage — order form", () => {
   });
 
   // A failed load before approval says so, with a retry, rather than hiding the preview.
-  it("says when the order form couldn't be loaded before approval", async () => {
+  // The supporting documents don't depend on the order form: they stay, with the error and its retry above them.
+  it("says when the order form couldn't be loaded before approval, keeping the supporting documents", async () => {
     const refetch = vi.fn();
     Object.assign(documents, { data: undefined, error: new Error("down"), refetch });
     supporting.has = true;
+    supporting.data = { documents: [{ id: 3, title: "Support Policy", pageCount: 12 }], retired: [], issued: false, canChange: false };
+    show(quoteOf(submitted), submitted);
+    const card = within(screen.getByRole("region", { name: "Supporting Documents" }));
+    expect(card.getByText(/Couldn't load the order form\./)).toBeInTheDocument();
+    expect(card.getByText("Support Policy")).toBeInTheDocument();
+    await userEvent.setup().click(card.getByRole("button", { name: /retry/i }));
+    expect(refetch).toHaveBeenCalled();
+  });
+
+  it("shows only the error when there are no supporting documents", () => {
+    Object.assign(documents, { data: undefined, error: new Error("down"), refetch: vi.fn() });
+    supporting.has = false;
     show(quoteOf(submitted), submitted);
     expect(screen.getByText(/Couldn't load the order form\./)).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Supporting Documents" })).toBeNull();
-    await userEvent.setup().click(screen.getByRole("button", { name: /retry/i }));
-    expect(refetch).toHaveBeenCalled();
   });
 
   // A version that never shows a preview doesn't load the order form, so a failed load shows no error.
