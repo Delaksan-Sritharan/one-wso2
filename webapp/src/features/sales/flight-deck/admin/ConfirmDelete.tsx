@@ -16,7 +16,7 @@
 
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle } from "@wso2/oxygen-ui";
 
-export default function ConfirmDelete({ title, text, busy, problem, onConfirm, onCancel }: { title: string; text: string; busy: boolean; problem: string | null; onConfirm: () => void; onCancel: () => void }) {
+export default function ConfirmDelete({ title, text, busy, disabled, problem, onConfirm, onCancel }: { title: string; text: string; busy: boolean; /** Nothing is left to delete, so Delete is off. */ disabled?: boolean; problem: string | null; onConfirm: () => void; onCancel: () => void }) {
   return (
     <Dialog open onClose={busy ? undefined : onCancel}>
       <DialogTitle>{title}</DialogTitle>
@@ -26,7 +26,7 @@ export default function ConfirmDelete({ title, text, busy, problem, onConfirm, o
       </DialogContent>
       <DialogActions>
         <Button onClick={onCancel} disabled={busy}>Cancel</Button>
-        <Button color="error" variant="contained" onClick={onConfirm} disabled={busy}>{busy ? "Deleting…" : "Delete"}</Button>
+        <Button color="error" variant="contained" onClick={onConfirm} disabled={busy || disabled}>{busy ? "Deleting…" : "Delete"}</Button>
       </DialogActions>
     </Dialog>
   );

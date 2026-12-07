@@ -81,7 +81,7 @@ export interface FlightDeckTestimonial {
   subTitle: string | null;
   websiteUrl: string;
   linkLabel: string;
-  /** True for a customer story that may be shared outside the company. Flight Deck shows "Can share externally" when true and "Internal only" when not. */
+  /** True for a customer story that may be shared outside the company. The Home card labels it "Can share externally" when true and "Internal only" when not. */
   isShareable?: boolean;
 }
 

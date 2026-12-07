@@ -62,6 +62,13 @@ function useInsightsRead<T>(part: string, filters: InsightsFilters, sortBy: stri
   });
 }
 
+/** Whether a failed card should stop the export: the heatmap is optional, so a backend without it ("not found") is not a failure. */
+export function failedCardBlocksExport(query: { queryKey: readonly unknown[]; state: { status: string; error: unknown } }): boolean {
+  if (query.state.status !== "error") return false;
+  const missingHeatmap = query.queryKey[3] === "activity-heatmap" && query.state.error instanceof HttpError && query.state.error.status === 404;
+  return !missingHeatmap;
+}
+
 export const useTotals = (filters: InsightsFilters) => useInsightsRead<Totals>("totals", filters, undefined, parseTotals, "");
 export const useTrends = (filters: InsightsFilters) => useInsightsRead<DailyTrend[]>("trends", filters, undefined, parseTrends);
 export const useTopContent = (filters: InsightsFilters, sort: ContentSort) => useInsightsRead<ContentRow[]>("top-content", filters, sort, parseContent);

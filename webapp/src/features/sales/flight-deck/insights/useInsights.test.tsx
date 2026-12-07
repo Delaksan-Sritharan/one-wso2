@@ -38,7 +38,7 @@ vi.mock("@config/apiConfig", () => ({
 }));
 vi.mock("../api/useFlightDeckHome", () => ({ useFlightDeckBasis: () => ({ getAccessToken: async () => "tok", userSub: "u1", ready: mocks.ready }) }));
 
-import { useActivityHeatmap, useContentPerformance, useInsightsExport, useInsightsRoutes, useLeaderboard, useTopContent, useTotals, useTrends } from "./useInsights";
+import { failedCardBlocksExport, useActivityHeatmap, useContentPerformance, useInsightsExport, useInsightsRoutes, useLeaderboard, useTopContent, useTotals, useTrends } from "./useInsights";
 
 let client = new QueryClient();
 const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
@@ -263,5 +263,16 @@ describe("one content's numbers", () => {
   it("asks nothing when it isn't wanted", () => {
     renderHook(() => useContentPerformance(7, false), { wrapper });
     expect(mocks.get).not.toHaveBeenCalled();
+  });
+});
+
+describe("which failed cards stop the export", () => {
+  const card = (part: string, status: string, error: unknown = null) => ({ queryKey: ["fd", "u1", "insights", part, "q"], state: { status, error } });
+  it("lets a backend without the heatmap through, and stops for every other failure", async () => {
+    const HttpError = (await import("@api/http")).HttpError as unknown as new (status: number) => Error;
+    expect(failedCardBlocksExport(card("activity-heatmap", "error", new HttpError(404)))).toBe(false);
+    expect(failedCardBlocksExport(card("activity-heatmap", "error", new HttpError(500)))).toBe(true);
+    expect(failedCardBlocksExport(card("trends", "error", new HttpError(404)))).toBe(true);
+    expect(failedCardBlocksExport(card("trends", "success"))).toBe(false);
   });
 });
