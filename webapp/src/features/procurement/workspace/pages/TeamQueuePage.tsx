@@ -31,6 +31,8 @@ import {
 } from "@wso2/oxygen-ui";
 import { describeError } from "@api/errors";
 import FilterChips from "../../components/FilterChips";
+import ListPager from "../../components/ListPager";
+import { usePaging } from "../../components/usePaging";
 import { RequestStatusChip } from "../../components/ProcurementChips";
 import { useProcurementMe, useTeamQueue } from "../../api/useProcurement";
 import { workspacePaths } from "../workspacePaths";
@@ -52,7 +54,9 @@ export default function TeamQueuePage() {
   const me = useProcurementMe();
   const mine = show === MINE;
   // "Assigned to me" needs the user's email, so it waits for it and the other chips do not.
+  const paging = usePaging();
   const queue = useTeamQueue(
+    paging.request,
     { status: show === ALL ? undefined : ((mine ? "assigned" : show) as RequestStatus), assignee: mine ? me.data?.email : undefined },
     !mine || Boolean(me.data),
   );
@@ -60,11 +64,19 @@ export default function TeamQueuePage() {
   const waitingForMe = mine && !me.data && !me.isError;
   const identityFailed = mine && !me.data && me.isError;
   // Under "Assigned to me" with no identity yet, the query may still hold the rows of "Assigned", which are not the user's.
-  const rows = mine && !me.data ? undefined : queue.data;
+  const rows = mine && !me.data ? undefined : queue.data?.items;
 
   return (
     <>
-      <FilterChips label="Show" options={SHOWS} value={show} onChange={setShow} />
+      <FilterChips
+        label="Show"
+        options={SHOWS}
+        value={show}
+        onChange={(next) => {
+          setShow(next);
+          paging.reset();
+        }}
+      />
       {identityFailed && (
         <Alert
           severity="error"
@@ -90,9 +102,11 @@ export default function TeamQueuePage() {
         </Alert>
       )}
       {!identityFailed && (waitingForMe || (queue.isPending && !queue.isError)) && <Skeleton variant="rounded" height={200} />}
-      {!identityFailed && rows && rows.length === 0 && <Typography color="text.secondary">No requests match</Typography>}
+      {!identityFailed && rows && rows.length === 0 && (
+        <Typography color="text.secondary">{paging.page > 0 ? "No requests on this page" : "No requests match"}</Typography>
+      )}
       {!identityFailed && rows && rows.length > 0 && (
-        <TableContainer>
+        <TableContainer sx={{ opacity: queue.isPlaceholderData ? 0.6 : 1 }}>
           <Table size="small">
             <TableHead>
               <TableRow>
@@ -133,6 +147,17 @@ export default function TeamQueuePage() {
             </TableBody>
           </Table>
         </TableContainer>
+      )}
+      {!identityFailed && rows && (paging.page > 0 || rows.length > 0) && (
+        <ListPager
+          page={paging.page}
+          pageSize={paging.pageSize}
+          itemCount={rows.length}
+          hasMore={queue.data?.hasMore ?? false}
+          busy={queue.isPlaceholderData}
+          onPageChange={paging.goTo}
+          onPageSizeChange={paging.resize}
+        />
       )}
     </>
   );

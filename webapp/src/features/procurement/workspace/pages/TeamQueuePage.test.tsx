@@ -35,18 +35,24 @@ const row = (id: string, patch: Partial<QueueItem> = {}): QueueItem => ({
 });
 
 const asked = vi.hoisted(() => vi.fn());
+const pages = vi.hoisted(() => ({ asked: vi.fn(), hasMore: false }));
 const identity = vi.hoisted(() => ({ value: {} as Record<string, unknown>, refetch: vi.fn() }));
 vi.mock("../../api/useProcurement", () => ({
-  useTeamQueue: (filter: unknown, active: boolean = true) => {
+  useTeamQueue: (page: unknown, filter: unknown, active: boolean = true) => {
     asked(filter, active);
+    pages.asked(page);
     return {
-      data: [
-        row("1"),
-        row("2", { status: "assigned", priority: "P1", assignee: "pat@example.com" }),
-        row("3", { status: "assigned", priority: "P3", assignee: "sam@example.com" }),
-      ],
+      data: {
+        items: [
+          row("1"),
+          row("2", { status: "assigned", priority: "P1", assignee: "pat@example.com" }),
+          row("3", { status: "assigned", priority: "P3", assignee: "sam@example.com" }),
+        ],
+        hasMore: pages.hasMore,
+      },
       isPending: false,
       isError: false,
+      isPlaceholderData: false,
     };
   },
   useProcurementMe: () => identity.value,
@@ -84,7 +90,7 @@ describe("TeamQueuePage", () => {
     expect(screen.getByRole("heading", { name: "Handling page" })).toBeInTheDocument();
   });
 
-  it("asks the backend for the assigned requests of the user under Assigned to me, since it cannot filter them itself", async () => {
+  it("asks the backend for the assigned requests of the user under Assigned to me", async () => {
     const user = userEvent.setup();
     renderPage();
     await user.click(screen.getByRole("button", { name: "Assigned to me" }));
@@ -128,6 +134,19 @@ describe("TeamQueuePage", () => {
     await user.click(screen.getByRole("button", { name: "Assigned" }));
     expect(screen.queryByText(/Identity unavailable\./)).toBeNull();
     expect(screen.getByText("Title 1")).toBeInTheDocument();
+  });
+
+  it("asks for 15 rows a page, moves between pages, and goes back to the first page when a chip is picked", async () => {
+    pages.hasMore = true;
+    pages.asked.mockClear();
+    const user = userEvent.setup();
+    renderPage();
+    expect(pages.asked).toHaveBeenLastCalledWith({ limit: 15, offset: 0 });
+    await user.click(screen.getByRole("button", { name: "Go to next page" }));
+    expect(pages.asked).toHaveBeenLastCalledWith({ limit: 15, offset: 15 });
+    await user.click(screen.getByRole("button", { name: "Assigned to me" }));
+    expect(pages.asked).toHaveBeenLastCalledWith({ limit: 15, offset: 0 });
+    pages.hasMore = false;
   });
 
   it("asks for one stage when a chip is picked, and for none with All", async () => {

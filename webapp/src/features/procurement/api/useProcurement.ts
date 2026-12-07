@@ -276,16 +276,31 @@ export function useDecideRequest(requestId: string) {
 }
 
 /**
+ * One page of the requests Procurement handles. The previous page stays on screen while the next one loads.
+ *
  * @param filter.assignee - Only the requests assigned to this email
  * @param active - Whether to ask yet; "Assigned to me" waits until the signed-in user's email is known
  */
-export function useTeamQueue(filter: { status?: RequestStatus; priority?: Priority; assignee?: string }, active = true) {
+export function useTeamQueue(
+  page: PageRequest,
+  filter: { status?: RequestStatus; priority?: Priority; assignee?: string },
+  active = true,
+) {
   const { api, userId, enabled } = useProcurementContext();
   return useQuery({
-    queryKey: [...root(userId), "team-queue", filter.status ?? "all", filter.priority ?? "all", filter.assignee?.toLowerCase() ?? "anyone"],
+    queryKey: [
+      ...root(userId),
+      "team-queue",
+      filter.status ?? "all",
+      filter.priority ?? "all",
+      filter.assignee?.toLowerCase() ?? "anyone",
+      page.limit,
+      page.offset,
+    ],
     enabled: enabled && active,
     retry: defaultQueryRetry,
-    queryFn: () => api!.listTeamQueue(filter),
+    placeholderData: keepPreviousData,
+    queryFn: () => api!.listTeamQueue(page, filter),
   });
 }
 

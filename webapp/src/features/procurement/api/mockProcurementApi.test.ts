@@ -144,13 +144,13 @@ describe("the Procurement sample data", () => {
 
   it("queues the approved requests, and lets the team assign, unassign and prioritise one that is not the user's own", async () => {
     const api = createMockProcurementApi(user);
-    expect((await api.listTeamQueue()).map((r) => r.id).sort()).toEqual(["approval-2", "seed-3", "team-1", "team-2"]);
+    expect((await api.listTeamQueue(ALL)).items.map((r) => r.id).sort()).toEqual(["approval-2", "seed-3", "team-1", "team-2"]);
     await expect(api.assignRequest("seed-3")).rejects.toThrow(/your own request/);
     await api.assignRequest("approval-2");
     expect(await api.getRequest("approval-2")).toMatchObject({ status: "assigned", assignee: user.email });
-    expect((await api.listTeamQueue({ status: "assigned" })).map((r) => r.id).sort()).toEqual(["approval-2", "team-2"]);
+    expect((await api.listTeamQueue(ALL, { status: "assigned" })).items.map((r) => r.id).sort()).toEqual(["approval-2", "team-2"]);
     await api.setPriority("approval-2", "P1");
-    expect((await api.listTeamQueue({ priority: "P1" })).map((r) => r.id)).toEqual(["approval-2"]);
+    expect((await api.listTeamQueue(ALL, { priority: "P1" })).items.map((r) => r.id)).toEqual(["approval-2"]);
     await api.unassignRequest("approval-2");
     expect(await api.getRequest("approval-2")).toMatchObject({ status: "approved", assignee: "" });
     await expect(api.unassignRequest("approval-2")).rejects.toThrow(/Only an assigned/);
@@ -160,7 +160,7 @@ describe("the Procurement sample data", () => {
     const api = createMockProcurementApi(user);
     await api.setPriority("seed-3", "P2");
     await api.setPriority("approval-2", "P1");
-    expect((await api.listTeamQueue()).map((r) => r.id)).toEqual(["approval-2", "seed-3", "team-2", "team-1"]);
+    expect((await api.listTeamQueue(ALL)).items.map((r) => r.id)).toEqual(["approval-2", "seed-3", "team-2", "team-1"]);
   });
 
   it("lets the requester name another team lead while the request waits for its first decision, and refuses what the backend refuses", async () => {
@@ -188,10 +188,24 @@ describe("the Procurement sample data", () => {
     expect(rejected.teamLeadDecision).toMatchObject({ decision: "rejected", notes: "Please resubmit", isOverride: true });
   });
 
+  it("gives a list a page at a time, and says whether it goes on", async () => {
+    const api = createMockProcurementApi(user);
+    const everything = (await api.listTeamQueue(ALL)).items.map((r) => r.id);
+    expect(everything.length).toBeGreaterThan(2);
+    const first = await api.listTeamQueue({ limit: 2, offset: 0 });
+    expect(first.items.map((r) => r.id)).toEqual(everything.slice(0, 2));
+    expect(first.hasMore).toBe(true);
+    const last = await api.listTeamQueue({ limit: 2, offset: everything.length - 1 });
+    expect(last.items.map((r) => r.id)).toEqual(everything.slice(-1));
+    expect(last.hasMore).toBe(false);
+    expect((await api.listMyRequests({ limit: 2, offset: 0 })).hasMore).toBe(true);
+    expect((await api.listApprovals({ limit: 1, offset: 0 })).hasMore).toBe(false);
+  });
+
   it("lists only the requests assigned to a person when asked, whatever the case of the email", async () => {
     const api = createMockProcurementApi(user);
-    expect((await api.listTeamQueue({ assignee: "BLAKE.RIVERS@example.com" })).map((r) => r.id)).toEqual(["team-2"]);
-    expect(await api.listTeamQueue({ assignee: "nobody@example.com" })).toEqual([]);
+    expect((await api.listTeamQueue(ALL, { assignee: "BLAKE.RIVERS@example.com" })).items.map((r) => r.id)).toEqual(["team-2"]);
+    expect((await api.listTeamQueue(ALL, { assignee: "nobody@example.com" })).items).toEqual([]);
   });
 
   it("gives each read of a request as a new object, so a save that changes it is seen as new data", async () => {

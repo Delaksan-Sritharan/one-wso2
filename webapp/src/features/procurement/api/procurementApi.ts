@@ -118,11 +118,14 @@ export interface ProcurementApi {
   /** As a Procurement admin, confirm the approval of a request its team lead approved, or reject it. A rejection goes back to the requester. */
   overrideRequest: (requestId: string, input: OverrideInput) => Promise<void>;
   /**
-   * The requests Procurement handles, the most urgent first.
+   * One page of the requests Procurement handles, the most urgent first.
    *
-   * @param filter.assignee - Only the requests assigned to this email. The backend cannot filter by it, so every page of the queue is read
+   * @param filter.assignee - Only the requests assigned to this email
    */
-  listTeamQueue: (filter?: { status?: RequestStatus; priority?: Priority; assignee?: string }) => Promise<QueueItem[]>;
+  listTeamQueue: (
+    page: PageRequest,
+    filter?: { status?: RequestStatus; priority?: Priority; assignee?: string },
+  ) => Promise<PageOf<QueueItem>>;
   /** Assign an approved request to the signed-in user, or to `email` when given. */
   assignRequest: (requestId: string, email?: string) => Promise<void>;
   /** Take the assignee off an assigned request. */
@@ -170,12 +173,6 @@ export function isProcurementAvailable(): boolean {
 
 /** The lists the form draws its budget fields from, as the backend names them. */
 const REFERENCE_TYPES = ["BUDGET_CATEGORY", "BUSINESS_UNIT", "PRODUCT", "REGION"] as const;
-
-/** My Requests shows one page of this many, the most the backend allows. */
-const REQUEST_PAGE_SIZE = 100;
-
-/** The most pages read of the queue to find the requests assigned to one person, so a fault in the paging cannot read for ever. */
-const MAX_QUEUE_PAGES = 50;
 
 /** Turns the rows read, which hold one row more than the page, into the page and whether the list goes on. */
 const toPage = <B, T>(rows: B[], { limit }: PageRequest, map: (row: B) => T): PageOf<T> => ({
@@ -319,19 +316,14 @@ function createHttpProcurementApi(getAccessToken: () => Promise<string>, user: P
     overrideRequest: async (requestId, input) => {
       await authedPost(urls.overrideRequest(requestId), await getAccessToken(), toNewOverride(input));
     },
-    listTeamQueue: async ({ status, priority, assignee } = {}) => {
-      const page = async (offset: number): Promise<QueueItem[]> =>
-        (await get<BackendProcurementItem[]>(urls.teamQueue(REQUEST_PAGE_SIZE, status && toBackendStatus(status), priority, offset))).map(toQueueItem);
-      if (!assignee) return page(0);
-      const mine: QueueItem[] = [];
-      for (let index = 0; index < MAX_QUEUE_PAGES; index += 1) {
-        const rows = await page(index * REQUEST_PAGE_SIZE);
-        mine.push(...rows.filter((r) => r.assignee.toLowerCase() === assignee.toLowerCase()));
-        if (rows.length < REQUEST_PAGE_SIZE) return mine;
-      }
-      // Every permitted page was full, so the queue may go on, and what was found is not the whole answer.
-      throw new Error("There are too many requests in the queue to find all the ones assigned to you.");
-    },
+    listTeamQueue: async (page, { status, priority, assignee } = {}) =>
+      toPage(
+        await get<BackendProcurementItem[]>(
+          urls.teamQueue(page.limit + 1, status && toBackendStatus(status), priority, page.offset, assignee),
+        ),
+        page,
+        toQueueItem,
+      ),
     assignRequest: async (requestId, email) => {
       await authedPost(urls.assignRequest(requestId, email), await getAccessToken(), {});
     },

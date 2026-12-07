@@ -623,22 +623,25 @@ function buildMockProcurementApi(user: Person): ProcurementApi {
         updatedAt: new Date().toISOString(),
       });
     },
-    listTeamQueue: async ({ status, priority, assignee } = {}) =>
-      [...requests, ...toApprove, ...forTeam]
-        .filter((r) => (r.status === "approved" || r.status === "assigned") && (!status || r.status === status) && (!priority || r.priority === priority))
-        .filter((r) => !assignee || r.assignee.toLowerCase() === assignee.toLowerCase())
-        .sort((a, b) => urgencyRank(a.priority) - urgencyRank(b.priority))
-        .map(({ id, reference, title, category, status: stage, priority: urgency, assignee, requester, updatedAt }) => ({
-          id,
-          reference,
-          title,
-          category,
-          status: stage,
-          priority: urgency,
-          assignee,
-          requester,
-          updatedAt,
-        })),
+    listTeamQueue: async (page, { status, priority, assignee } = {}) =>
+      toPage(
+        [...requests, ...toApprove, ...forTeam]
+          .filter((r) => (r.status === "approved" || r.status === "assigned") && (!status || r.status === status) && (!priority || r.priority === priority))
+          .filter((r) => !assignee || r.assignee.toLowerCase() === assignee.toLowerCase())
+          .sort((a, b) => urgencyRank(a.priority) - urgencyRank(b.priority))
+          .map(({ id, reference, title, category, status: stage, priority: urgency, assignee, requester, updatedAt }) => ({
+            id,
+            reference,
+            title,
+            category,
+            status: stage,
+            priority: urgency,
+            assignee,
+            requester,
+            updatedAt,
+          })),
+        page,
+      ),
     assignRequest: async (requestId, email) => {
       const found = find(requestId);
       if (found.status !== "approved" && found.status !== "assigned") throw new Error("Only an approved request can be assigned.");
