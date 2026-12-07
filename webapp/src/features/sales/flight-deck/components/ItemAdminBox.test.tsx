@@ -423,6 +423,38 @@ describe("the must-read mark of a content", () => {
     expect(screen.queryByRole("button", { name: /must-read/i })).not.toBeInTheDocument();
   });
 
+  it("shows the accepted change even when reading the row again fails, so the button does not repeat the old action", async () => {
+    const user = userEvent.setup();
+    render(<ItemAdminBox item={item()} />);
+    await user.click(screen.getByRole("button", { name: "Mark Product deck as a must-read" }));
+    // The row still says it is not a must-read (the refresh did not arrive), but the mark was accepted.
+    expect(await screen.findByRole("button", { name: "Take Product deck off the must-reads" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Take Product deck off the must-reads" }));
+    expect(mocks.mustRead).toHaveBeenLastCalledWith({ contentId: 7, mark: false });
+  });
+
+  it("keeps the old state when the change was refused", async () => {
+    const user = userEvent.setup();
+    mocks.mustRead.mockRejectedValueOnce(new Error("nope"));
+    render(<ItemAdminBox item={item()} />);
+    await user.click(screen.getByRole("button", { name: "Mark Product deck as a must-read" }));
+    await screen.findByText("Couldn't mark it as a must-read. Try again.");
+    expect(screen.getByRole("button", { name: "Mark Product deck as a must-read" })).toBeInTheDocument();
+  });
+
+  it("goes back to what the row says once the row has caught up and then changes", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<ItemAdminBox item={item()} />);
+    await user.click(screen.getByRole("button", { name: "Mark Product deck as a must-read" }));
+    mocks.row = ok(adminRow({ mustReadSince: "2026-11-26 12:00:00.000000" }));
+    rerender(<ItemAdminBox item={item()} />);
+    expect(screen.getByRole("button", { name: "Take Product deck off the must-reads" })).toBeInTheDocument();
+    // Someone else takes it off: the row says so, and that is what shows.
+    mocks.row = ok(adminRow({ mustReadSince: null }));
+    rerender(<ItemAdminBox item={item()} />);
+    expect(screen.getByRole("button", { name: "Mark Product deck as a must-read" })).toBeInTheDocument();
+  });
+
   it("waits until the content's own details are known, since they say whether it is on", () => {
     mocks.row = { data: undefined, isPending: true, isError: false, isFetching: true, error: null, refetch: vi.fn() };
     render(<ItemAdminBox item={item()} />);

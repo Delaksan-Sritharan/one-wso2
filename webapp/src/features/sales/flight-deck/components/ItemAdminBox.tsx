@@ -54,7 +54,12 @@ export default function ItemAdminBox({ item, onDeleted }: { item: FlightDeckCont
   const retired = row.data ? !row.data.isVisible : item.isVisible === false;
   const verification = verificationOf(row.data ? row.data.lastVerifiedOn : item.lastVerifiedOn, now);
   const busy = update.isPending || remove.isPending || setMustRead.isPending;
-  const mustRead = Boolean(row.data?.mustReadSince);
+  // A change the backend accepted is shown at once, even if reading the row again fails. It holds only while the row still shows what it
+  // showed before the change: as soon as the row has caught up with it, or changed, what the row says is used again.
+  const rowSaysMustRead = Boolean(row.data?.mustReadSince);
+  const [accepted, setAccepted] = useState<{ mark: boolean; rowSaid: boolean } | null>(null);
+  if (accepted !== null && accepted.rowSaid !== rowSaysMustRead) setAccepted(null);
+  const mustRead = accepted !== null ? accepted.mark : rowSaysMustRead;
   const title = item.description?.trim() || "(No title)";
 
   const change = async (payload: Record<string, unknown>, success: string, failure: string) => {
@@ -72,6 +77,7 @@ export default function ItemAdminBox({ item, onDeleted }: { item: FlightDeckCont
     const mark = !mustRead;
     try {
       await setMustRead.mutateAsync({ contentId: item.contentId, mark });
+      setAccepted({ mark, rowSaid: rowSaysMustRead });
       setNotice({ text: mark ? "Marked as a must-read. It shows on Home." : "Taken off the must-reads.", severity: "success" });
     } catch (error) {
       setNotice({ text: serverReason(error, mark ? "Couldn't mark it as a must-read. Try again." : "Couldn't take it off the must-reads. Try again."), severity: "error" });
