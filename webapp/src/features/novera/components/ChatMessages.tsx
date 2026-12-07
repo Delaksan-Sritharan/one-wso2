@@ -224,10 +224,8 @@ function Message({ message: m, onOpenLink }: { message: ChatMessage; onOpenLink:
 
 interface ChatMessagesProps {
   messages: readonly ChatMessage[];
-  /** Novera is configured and up. */
+  /** Novera is configured. */
   available: boolean;
-  /** Still finding out whether it is. */
-  checking: boolean;
   /** A question is on its way, in any chat. */
   busy: boolean;
   /** A question in this chat is waiting for its answer. */
@@ -246,7 +244,6 @@ interface ChatMessagesProps {
 export default function ChatMessages({
   messages,
   available,
-  checking,
   busy,
   pending,
   onAsk,
@@ -256,7 +253,7 @@ export default function ChatMessages({
     <Box
       sx={{ maxWidth: 760, mx: "auto", px: 3, py: 3, display: "flex", flexDirection: "column", gap: 2.5, minHeight: "100%" }}
     >
-      {!checking && !available && (
+      {!available && (
         <Alert severity="info" sx={{ borderRadius: 1 }}>
           Novera isn&apos;t available to you yet.
         </Alert>

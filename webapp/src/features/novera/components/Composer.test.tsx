@@ -23,14 +23,12 @@ import Composer, { MAX_QUESTION_LENGTH } from "./Composer";
 function Harness({
   available = true,
   busy = false,
-  checking = false,
   newChat = false,
   initialDraft = "",
   onSend = vi.fn(),
 }: {
   available?: boolean;
   busy?: boolean;
-  checking?: boolean;
   newChat?: boolean;
   initialDraft?: string;
   onSend?: () => void;
@@ -44,7 +42,6 @@ function Harness({
       onSend={onSend}
       available={available}
       busy={busy}
-      checking={checking}
       newChat={newChat}
     />
   );
@@ -141,11 +138,6 @@ describe("Composer", () => {
   });
 
   describe("what it says", () => {
-    it("says it is connecting while Novera's availability is being checked", () => {
-      render(<Harness available={false} checking />);
-      expect(screen.getByRole("textbox", { name: "Message Novera" })).toHaveAttribute("placeholder", "Connecting to Novera…");
-    });
-
     it("asks on a new chat, and replies in a chat that has messages", () => {
       const { unmount } = render(<Harness newChat />);
       expect(screen.getByRole("textbox", { name: "Message Novera" })).toHaveAttribute("placeholder", "Ask Novera…");

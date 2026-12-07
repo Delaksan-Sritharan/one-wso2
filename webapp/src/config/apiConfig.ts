@@ -3295,5 +3295,4 @@ export function isNoveraConfigured(): boolean {
 export const noveraUrls = {
   // POST { message, session_id?, context: { channel, timezone } }
   chat: `${noveraUrl}/chat`,
-  health: `${noveraUrl}/health`,
 };
