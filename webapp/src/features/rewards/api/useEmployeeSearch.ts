@@ -30,6 +30,14 @@ const DEBOUNCE_MS = 300;
 const STALE_MS = 5 * 60_000;
 
 /**
+ * Whether a search text is long enough to send: three characters once trimmed, counted as the backend counts them
+ * (an emoji is one character, though JavaScript's `length` says two).
+ */
+export function isSearchable(text: string): boolean {
+  return Array.from(text.trim()).length >= EMPLOYEE_SEARCH_MIN_LENGTH;
+}
+
+/**
  * Active employees whose name or email starts with what was typed, for naming an organizer (GET /employees?q=).
  * It waits until typing has paused for 300 ms and until there are three characters, so a burst of typing is one
  * request and nothing shorter is ever sent. The answer is kept by the trimmed query. While a longer query loads
@@ -43,7 +51,7 @@ export function useEmployeeSearch(q: string): UseQueryResult<readonly RewardsEmp
   const { getToken, ready, key, subState, retryIdentity } = useRewardsBasis();
   const typed = q.trim();
   const settled = useDebouncedValue(typed, DEBOUNCE_MS);
-  const long = typed.length >= EMPLOYEE_SEARCH_MIN_LENGTH && settled.length >= EMPLOYEE_SEARCH_MIN_LENGTH;
+  const long = isSearchable(typed) && isSearchable(settled);
   const term = long ? settled : "";
   const query = useQuery<readonly RewardsEmployee[], Error>({
     queryKey: key("employees", term),

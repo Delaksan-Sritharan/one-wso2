@@ -16,7 +16,7 @@
 
 import { describe, expect, it } from "vitest";
 import { HttpError } from "@api/http";
-import { earlierClaimNo, sendFailureOf } from "./claimSend";
+import { earlierClaimNo, earlierSendMessage, mayHaveBeenStored, sendFailureOf } from "./claimSend";
 
 const URL = "https://rewards.example/v1/claims";
 const failure = (status: number, body: unknown) =>
@@ -142,6 +142,15 @@ describe("sendFailureOf", () => {
     });
   });
 
+  it("offers Retry for a 429: the rate limit lets the same claim through a moment later", () => {
+    const body = { message: "Too many requests. Please wait a moment and try again.", errorCode: "rate_limited" };
+    expect(sendFailureOf(failure(429, body), values)).toEqual({
+      message: "Too many requests. Wait a minute, then try again.",
+      retryable: true,
+      code: "rate_limited",
+    });
+  });
+
   it("never shows a raw body", () => {
     const result = sendFailureOf(failure(502, "<html>Bad gateway</html>"), values);
     expect(result.message).toBe("Something went wrong (HTTP 502).");
@@ -157,5 +166,29 @@ describe("earlierClaimNo", () => {
   it("finds none in a message that names no claim", () => {
     expect(earlierClaimNo("You already claimed this hackathon.")).toBeUndefined();
     expect(earlierClaimNo("See RW-9 or rw-0009.")).toBeUndefined();
+  });
+});
+
+describe("mayHaveBeenStored", () => {
+  it("is true when no answer came, or the server failed", () => {
+    expect(mayHaveBeenStored(new TypeError("Failed to fetch"))).toBe(true);
+    expect(mayHaveBeenStored(new Error("We didn't get a clear answer from Rewards."))).toBe(true);
+    expect(mayHaveBeenStored(failure(500, { message: "Boom." }))).toBe(true);
+    expect(mayHaveBeenStored(failure(504, "<html>Gateway timeout</html>"))).toBe(true);
+  });
+
+  it("is false for a refusal, which stores nothing", () => {
+    expect(mayHaveBeenStored(failure(400, { message: "no", errorCode: "invalid_link" }))).toBe(false);
+    expect(mayHaveBeenStored(failure(409, { message: "no", errorCode: "limit_reached" }))).toBe(false);
+    expect(mayHaveBeenStored(failure(429, { message: "Slow down.", errorCode: "rate_limited" }))).toBe(false);
+  });
+});
+
+describe("earlierSendMessage", () => {
+  it("names the claim the earlier send made, and how to send the form as another", () => {
+    expect(earlierSendMessage("RW-0012")).toBe(
+      "Your earlier send went through as RW-0012, so the changes you made since weren't sent. " +
+        "To send this form as another claim, press Submit claim.",
+    );
   });
 });

@@ -19,6 +19,7 @@ import { Controller, useForm, useWatch } from "react-hook-form";
 import { Link as RouterLink, useNavigate } from "react-router";
 import { Alert, Box, Button, MenuItem, TextField, Typography } from "@wso2/oxygen-ui";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
+import { localIsoDate } from "@utils/localDate";
 import { useSubmitClaim } from "../api/useClaimMutations";
 import { useEvidenceUpload } from "../api/useEvidenceUpload";
 import { useLimits } from "../api/useLimits";
@@ -26,9 +27,10 @@ import { useWallets } from "../api/useWallets";
 import type { RewardsCatalog, RewardsEmployee, RewardsMe, RewardsWallet } from "../api/rewardsTypes";
 import { rewardsPaths } from "../rewardsPaths";
 import { claimableCategories } from "../util/catalogView";
-import { browserToday, dateBounds, formatDate, yearOf } from "../util/civilDate";
+import { dateBounds, formatDate, yearOf } from "../util/civilDate";
 import {
   initialClaimValues,
+  isClaimOf,
   MAX_NOTE,
   toRequest,
   validateClaim,
@@ -36,7 +38,7 @@ import {
   type ClaimFormErrors,
   type ClaimFormValues,
 } from "../util/claimForm";
-import { sendFailureOf, type SendFailure } from "../util/claimSend";
+import { earlierSendMessage, mayHaveBeenStored, sendFailureOf, type SendFailure } from "../util/claimSend";
 import { sentState } from "../util/claimView";
 import { messageFor, messageForCode } from "../util/rewardsError";
 import ClaimFormLoading from "./ClaimFormLoading";
@@ -122,11 +124,12 @@ export default function ClaimForm({ me, catalog, prefill }: ClaimFormProps): JSX
   // then the evidence field is still locked for the send and cannot take focus.
   const focusNext = useRef<ErrorField | null>(null);
 
-  // The id of the claim being sent, made once on mount. A retry of the same claim sends it again; it is replaced
-  // after a 2xx, and before a send whose body is not the one last tried (see `send`).
+  // The id of the claim being sent, made once on mount, and the bodies sent with it. A clear answer replaces the id:
+  // a 2xx (the claim is stored) or a 4xx (a refusal stores nothing). A send that may have been stored (no answer, a
+  // 5xx) keeps it, edited or not, so the backend answers every later send with that claim if it has it.
   const [firstRequestId] = useState(() => crypto.randomUUID());
   const requestId = useRef(firstRequestId);
-  const lastAttempt = useRef<string | null>(null);
+  const sentBodies = useRef(new Set<string>());
 
   const uploads = useEvidenceUpload();
   const wallets = useWallets();
@@ -139,7 +142,7 @@ export default function ClaimForm({ me, catalog, prefill }: ClaimFormProps): JSX
   const activity = subcategory?.activities.find((a) => a.id === values.activityId);
 
   // The limit is the one of the year of the date, which until a date is picked is this year.
-  const today = browserToday();
+  const today = localIsoDate();
   const dateYear = yearOf(values.dateCompleted);
   const year = Number.isNaN(dateYear) ? yearOf(today) : dateYear;
   const limits = useLimits(year);
@@ -253,23 +256,34 @@ export default function ClaimForm({ me, catalog, prefill }: ClaimFormProps): JSX
       return;
     }
     const request = toRequest(values, uploads.doneIds, requestId.current, activity);
-    // The same body as the last send is a retry of that claim, which may have arrived, so it keeps its id and the
-    // backend answers it with the claim it made. Any other body is another claim and must not be taken for it.
-    const attempt = JSON.stringify({ ...request, clientRequestId: undefined });
-    if (lastAttempt.current !== null && lastAttempt.current !== attempt) requestId.current = crypto.randomUUID();
-    lastAttempt.current = attempt;
-    sendClaim.mutate(
-      { ...request, clientRequestId: requestId.current },
-      {
-        onSuccess: (claim) => {
-          requestId.current = crypto.randomUUID();
-          lastAttempt.current = null;
-          // The approver goes along in the router state, for the banner's "It is waiting for …".
-          void navigate(rewardsPaths.claims({ sent: claim.claimNo }), { state: sentState(claim) });
-        },
-        onError: onFailure,
+    sentBodies.current.add(JSON.stringify({ ...request, clientRequestId: undefined }));
+    // One id carries two bodies only after a send that may have been stored, and then the answer is the claim of
+    // whichever send the backend stored first: perhaps not this form.
+    const mayBeEarlier = sentBodies.current.size > 1;
+    // The claim may take the files from here on, so leaving the page must not delete them.
+    uploads.keep(true);
+    sendClaim.mutate(request, {
+      onSuccess: (claim) => {
+        nextRequestId();
+        if (mayBeEarlier && !isClaimOf(claim, request)) {
+          setNotice({ message: earlierSendMessage(claim.claimNo), retryable: false });
+          return;
+        }
+        // The approver goes along in the router state, for the banner's "It is waiting for …".
+        void navigate(rewardsPaths.claims({ sent: claim.claimNo }), { state: sentState(claim) });
       },
-    );
+      onError: (err) => {
+        const stored = mayHaveBeenStored(err);
+        uploads.keep(stored);
+        if (!stored) nextRequestId();
+        onFailure(err);
+      },
+    });
+  }
+
+  function nextRequestId() {
+    requestId.current = crypto.randomUUID();
+    sentBodies.current = new Set();
   }
 
   const onSubmit = (event: FormEvent) => {

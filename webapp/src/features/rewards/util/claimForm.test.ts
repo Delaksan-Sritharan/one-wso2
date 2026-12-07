@@ -15,10 +15,11 @@
 // under the License.
 
 import { describe, expect, it } from "vitest";
-import { activity, catalog, employee, fullCatalog, hackathonActivity, wallet } from "../testing/fixtures";
+import { activity, catalog, claim, employee, fullCatalog, hackathonActivity, wallet } from "../testing/fixtures";
 import {
   claimFieldOf,
   initialClaimValues,
+  isClaimOf,
   isValidHttpsLink,
   toRequest,
   validateClaim,
@@ -240,12 +241,12 @@ describe("validateClaim", () => {
 
     it("accepts 120 characters and refuses 121", () => {
       expect(withName("a".repeat(120))).toEqual({});
-      expect(withName("a".repeat(121)).eventName).toBe("Keep the name under 120 characters.");
+      expect(withName("a".repeat(121)).eventName).toBe("Keep the name to 120 characters or fewer.");
     });
 
     it("counts runes, not UTF-16 units", () => {
       expect(withName("😀".repeat(120))).toEqual({});
-      expect(withName("😀".repeat(121)).eventName).toBe("Keep the name under 120 characters.");
+      expect(withName("😀".repeat(121)).eventName).toBe("Keep the name to 120 characters or fewer.");
     });
 
     it("is ignored for an activity that takes no event name", () => {
@@ -388,6 +389,44 @@ describe("toRequest", () => {
     const copy = structuredClone(form);
     toRequest(form, ids, REQUEST_ID, activity());
     expect(form).toEqual(copy);
+  });
+});
+
+describe("isClaimOf", () => {
+  const FILE = "0192f3a4-0000-7000-8000-0000000000e1";
+  /** The body that made `claim()`: the fixture's activity, date, note, wallet, file and link. */
+  const request = () =>
+    toRequest(
+      values({ dateCompleted: "2026-12-02", links: ["https://example.com/badge/123"] }),
+      [FILE],
+      REQUEST_ID,
+      activity(),
+    );
+
+  it("is true for the claim the body made", () => {
+    expect(isClaimOf(claim(), request())).toBe(true);
+  });
+
+  it("does not mind the order of the files", () => {
+    const second = { ...claim().evidence[0], id: "0192f3a4-0000-7000-8000-0000000000e2" };
+    const body = { ...request(), evidenceIds: [second.id, FILE] };
+    expect(isClaimOf(claim({ evidence: [...claim().evidence, second] }), body)).toBe(true);
+  });
+
+  it.each([
+    ["activity", { activityId: "hackathon-win" }],
+    ["date", { dateCompleted: "2026-12-03" }],
+    ["note", { note: "Passed the exam on the first attempt. I use it every day." }],
+    ["wallet", { walletAddress: "0x2222222222222222222222222222222222222222" }],
+    ["links", { links: ["https://example.com/badge/123", "https://example.com/other"] }],
+    ["files", { evidenceIds: [] }],
+    ["event name", { eventName: "WSO2 Hackathon 2027" }],
+  ])("is false when the %s differs", (_what, change) => {
+    expect(isClaimOf(claim(), { ...request(), ...change })).toBe(false);
+  });
+
+  it("takes no event name and a null one as the same", () => {
+    expect(isClaimOf(claim({ eventName: null }), { ...request(), eventName: undefined })).toBe(true);
   });
 });
 

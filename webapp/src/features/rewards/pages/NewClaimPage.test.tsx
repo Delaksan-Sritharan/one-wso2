@@ -642,6 +642,21 @@ describe("NewClaimPage", () => {
       expect(http.authedPost).not.toHaveBeenCalled();
     });
 
+    it("focuses Browse when the evidence is the first broken rule, and Browse reads its message", async () => {
+      const user = renderPage(CERT);
+      await formReady();
+      setDate("2026-12-02");
+      await user.click(note());
+      await user.paste("Passed.");
+      const browse = screen.getByRole("button", { name: "Browse for files" });
+      for (let press = 0; press < 2; press += 1) {
+        await user.click(submit());
+        expect(browse).toHaveFocus();
+        expect(browse).toHaveAccessibleDescription(/Add at least one file or link\./);
+      }
+      expect(http.authedPost).not.toHaveBeenCalled();
+    });
+
     it("focuses the date when it is the first broken rule", async () => {
       const user = renderPage(CERT);
       await formReady();
@@ -884,10 +899,14 @@ describe("NewClaimPage", () => {
     describe("the clientRequestId after a failed send", () => {
       const networkError = () => new TypeError("Failed to fetch");
       const ids = () => http.authedPost.mock.calls.map((c) => c[2].clientRequestId as string);
+      const EDITED = "Passed the exam on the first attempt. I use it every day.";
+      /** The claim the body of `fillValid` makes, as the backend answers with it. */
+      const firstClaim = () => claim({ evidence: [] });
+      const EARLIER = /Your earlier send went through as RW-0012, so the changes you made since weren't sent\./;
 
-      /** A form whose first send is lost on the way, with the second answered. */
-      async function afterLostSend() {
-        http.authedPost.mockReset().mockRejectedValueOnce(networkError()).mockResolvedValue(claim());
+      /** A form whose first send is lost on the way; the backend answers the next send with `then`. */
+      async function afterLostSend(then = firstClaim()) {
+        http.authedPost.mockReset().mockRejectedValueOnce(networkError()).mockResolvedValue(then);
         const user = renderPage(CERT);
         await formReady();
         await fillValid(user);
@@ -911,15 +930,36 @@ describe("NewClaimPage", () => {
         expect(new Set(ids()).size).toBe(1);
       });
 
-      it("is replaced when the note changes before the next send", async () => {
-        const user = await afterLostSend();
+      it("is kept when the note changes, and the edited claim is sent when the first never arrived", async () => {
+        const user = await afterLostSend(claim({ evidence: [], note: EDITED }));
         await user.type(note(), " I use it every day.");
         await user.click(submit());
         await waitFor(() => expect(where()).toBe("/rewards/claims?sent=RW-0012"));
-        const [first, second] = ids();
-        expect(second).not.toBe(first);
-        expect(second).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
-        expect(http.authedPost.mock.calls[1][2].note).toBe("Passed the exam on the first attempt. I use it every day.");
+        expect(new Set(ids()).size).toBe(1);
+        expect(http.authedPost.mock.calls[1][2].note).toBe(EDITED);
+      });
+
+      it("is kept when the note changes; when the first send had arrived, the form says so and stays", async () => {
+        const user = await afterLostSend();
+        await user.type(note(), " I use it every day.");
+        await user.click(submit());
+        expect(await screen.findByText(EARLIER)).toBeInTheDocument();
+        expect(where()).toBe(CERT);
+        expect(note()).toHaveValue(EDITED);
+        expect(new Set(ids()).size).toBe(1);
+      });
+
+      it("after it says the earlier claim went through, Submit sends the form as another claim", async () => {
+        const user = await afterLostSend();
+        await user.type(note(), " I use it every day.");
+        await user.click(submit());
+        await screen.findByText(EARLIER);
+        http.authedPost.mockResolvedValue(claim({ claimNo: "RW-0013", evidence: [], note: EDITED }));
+        await user.click(submit());
+        await waitFor(() => expect(where()).toBe("/rewards/claims?sent=RW-0013"));
+        const [first, second, third] = ids();
+        expect(second).toBe(first);
+        expect(third).not.toBe(first);
       });
 
       it.each([
@@ -937,21 +977,20 @@ describe("NewClaimPage", () => {
             await screen.findByText("Uploaded");
           },
         ],
-      ])("is replaced when %s is changed before the next send", async (_what, change) => {
+      ])("is kept when %s is changed after a lost send, which the first claim then answers", async (_what, change) => {
         const user = await afterLostSend();
         await change(user);
         await user.click(submit());
-        await waitFor(() => expect(where()).toBe("/rewards/claims?sent=RW-0012"));
-        const [first, second] = ids();
-        expect(second).not.toBe(first);
+        expect(await screen.findByText(EARLIER)).toBeInTheDocument();
+        expect(new Set(ids()).size).toBe(1);
       });
 
-      it("is replaced when another activity is picked, and then kept by the retry after that", async () => {
+      it("is kept when another activity is picked after a lost send, and by the retry after that", async () => {
         http.authedPost
           .mockReset()
           .mockRejectedValueOnce(networkError())
           .mockRejectedValueOnce(networkError())
-          .mockResolvedValue(claim());
+          .mockResolvedValue(firstClaim());
         const user = renderPage(CERT);
         await formReady();
         await fillValid(user);
@@ -961,10 +1000,25 @@ describe("NewClaimPage", () => {
         await user.click(submit());
         await waitFor(() => expect(http.authedPost).toHaveBeenCalledTimes(2));
         await user.click(await screen.findByRole("button", { name: "Retry" }));
+        expect(await screen.findByText(EARLIER)).toBeInTheDocument();
+        expect(ids()).toHaveLength(3);
+        expect(new Set(ids()).size).toBe(1);
+      });
+
+      it("is kept after a 5xx, which may come after the claim was stored, edited or not", async () => {
+        http.authedPost
+          .mockReset()
+          .mockRejectedValueOnce(failure(504, { message: "Gateway timeout." }))
+          .mockResolvedValue(claim({ evidence: [], note: EDITED }));
+        const user = renderPage(CERT);
+        await formReady();
+        await fillValid(user);
+        await user.click(submit());
+        await screen.findByRole("button", { name: "Retry" });
+        await user.type(note(), " I use it every day.");
+        await user.click(submit());
         await waitFor(() => expect(where()).toBe("/rewards/claims?sent=RW-0012"));
-        const [first, second, third] = ids();
-        expect(second).not.toBe(first);
-        expect(third).toBe(second);
+        expect(new Set(ids()).size).toBe(1);
       });
 
       it("is replaced after a 2xx, and not made again for each press", async () => {
@@ -982,6 +1036,60 @@ describe("NewClaimPage", () => {
         } finally {
           made.mockRestore();
         }
+      });
+    });
+
+    describe("the files on leaving the page", () => {
+      const fileUrl = rewardsServiceUrls.evidenceFile("upload-1");
+      /** A delete waits for the token first, so a request made on leaving lands a tick later. */
+      const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+      /** A form with one uploaded file, the date and the note. */
+      async function withFile() {
+        const user = renderPage(CERT);
+        await formReady();
+        setDate("2026-12-02");
+        await user.click(note());
+        await user.paste("Passed.");
+        await user.upload(chooser(), pdf());
+        await screen.findByText("Uploaded");
+        return user;
+      }
+
+      it("deletes the uploaded file when the claimant cancels", async () => {
+        const user = await withFile();
+        await user.click(screen.getByRole("link", { name: "Cancel" }));
+        await screen.findByRole("heading", { name: "Activities" });
+        await waitFor(() => expect(http.authedDelete).toHaveBeenCalledWith(fileUrl, "token"));
+      });
+
+      it("deletes nothing once the claim is sent: it has the file", async () => {
+        const user = await withFile();
+        await user.click(submit());
+        await waitFor(() => expect(where()).toBe("/rewards/claims?sent=RW-0012"));
+        await tick();
+        expect(http.authedDelete).not.toHaveBeenCalled();
+      });
+
+      it("keeps the file after a send that may have been stored with it", async () => {
+        http.authedPost.mockReset().mockRejectedValue(new TypeError("Failed to fetch"));
+        const user = await withFile();
+        await user.click(submit());
+        await screen.findByText(/We couldn't reach Rewards\./);
+        await user.click(screen.getByRole("link", { name: "Cancel" }));
+        await screen.findByRole("heading", { name: "Activities" });
+        await tick();
+        expect(http.authedDelete).not.toHaveBeenCalled();
+      });
+
+      it("deletes the file after a refusal, which stored nothing", async () => {
+        http.authedPost.mockReset().mockRejectedValue(failure(400, { message: "No.", errorCode: "note_too_long" }));
+        const user = await withFile();
+        await user.click(submit());
+        await screen.findByText("No.");
+        await user.click(screen.getByRole("link", { name: "Cancel" }));
+        await screen.findByRole("heading", { name: "Activities" });
+        await waitFor(() => expect(http.authedDelete).toHaveBeenCalledWith(fileUrl, "token"));
       });
     });
 
@@ -1147,6 +1255,22 @@ describe("NewClaimPage", () => {
         await screen.findByText("We can't check your employee record right now. Try again in a minute.");
         await user.click(screen.getByRole("button", { name: "Retry" }));
         await waitFor(() => expect(where()).toBe("/rewards/claims?sent=RW-0012"));
+      });
+
+      it("429 rate_limited shows the message with Retry, which sends the same claim again", async () => {
+        http.authedPost
+          .mockReset()
+          .mockRejectedValueOnce(failure(429, { message: "Slow down.", errorCode: "rate_limited" }))
+          .mockResolvedValue(claim());
+        const user = renderPage(CERT);
+        await formReady();
+        await fillValid(user);
+        await user.click(submit());
+        await screen.findByText("Too many requests. Wait a minute, then try again.");
+        await user.click(screen.getByRole("button", { name: "Retry" }));
+        await waitFor(() => expect(where()).toBe("/rewards/claims?sent=RW-0012"));
+        const [first, second] = http.authedPost.mock.calls.map((c) => ({ ...c[2], clientRequestId: undefined }));
+        expect(second).toEqual(first);
       });
 
       it("shows the server's message for a refusal it has no row for, and never a raw body", async () => {

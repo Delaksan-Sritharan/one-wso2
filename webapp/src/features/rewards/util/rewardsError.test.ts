@@ -55,13 +55,17 @@ describe("messageFor: every code in the error copy table", () => {
       "You can't be the organizer of your own claim. Leave it blank if you organized it.",
     ],
     ["event_name_required", "Enter the hackathon's name."],
-    ["event_name_too_long", "Keep the name under 120 characters."],
+    ["event_name_too_long", "Keep the name to 120 characters or fewer."],
     [
       "organizer_not_found",
       "We couldn't find that person. Leave it blank and People Operations will review it.",
     ],
     ["unsupported_file", "Use a PDF, JPG or PNG."],
-    ["upload_limit", "Remove a file you no longer need, then try again."],
+    [
+      "upload_limit",
+      "Too many of your files are waiting to be sent, perhaps from a claim you didn't finish. " +
+        "Files that aren't sent are cleared within a day. Until then, add a link instead.",
+    ],
     ["not_active_employee", "Only current employees can claim coins."],
     ["hr_unavailable", "We can't check your employee record right now. Try again in a minute."],
     ["evidence_not_configured", "File uploads aren't working right now. You can add a link instead."],

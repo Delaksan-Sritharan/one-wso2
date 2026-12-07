@@ -16,7 +16,7 @@
 
 import { useState, type JSX, type ReactNode } from "react";
 import { Autocomplete, Box, TextField, Typography } from "@wso2/oxygen-ui";
-import { EMPLOYEE_SEARCH_MIN_LENGTH, useEmployeeSearch } from "../api/useEmployeeSearch";
+import { EMPLOYEE_SEARCH_MIN_LENGTH, isSearchable, useEmployeeSearch } from "../api/useEmployeeSearch";
 import type { RewardsEmployee } from "../api/rewardsTypes";
 import { messageFor, messageForCode } from "../util/rewardsError";
 import FieldHelp from "./FieldHelp";
@@ -52,7 +52,7 @@ export default function OrganizerPicker({ value, onChange, onBlur, error }: Orga
   // The chosen person must be among the options or the box warns; add them when other people are listed.
   const options = value && found.length > 0 && !found.some((p) => same(p, value)) ? [value, ...found] : found;
 
-  const long = typed.trim().length >= EMPLOYEE_SEARCH_MIN_LENGTH;
+  const long = isSearchable(typed);
   const searching = long && !search.isError && (search.isFetching || search.data === undefined);
   let noOptions = NOT_FOUND;
   if (!long) noOptions = TOO_SHORT;

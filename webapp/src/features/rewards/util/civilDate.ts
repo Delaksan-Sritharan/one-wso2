@@ -14,6 +14,8 @@
 // specific language governing permissions and limitations
 // under the License.
 
+import { localIsoDate } from "@utils/localDate";
+
 const CIVIL_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 // Spelled out rather than asked of Intl, whose short month differs by locale and ICU version ("Sept" in some).
@@ -42,16 +44,6 @@ export function formatDate(date: string): string {
 }
 
 /**
- * Today as a civil date in the viewer's own timezone ("2027-03-02"): the date the viewer's wall calendar shows,
- * which is not the UTC date for part of every day. The claim form's date picker stops here. The backend is more
- * lenient at both ends of a claim's window, so it never refuses a date this allows.
- *
- * @param now - The instant to read; the current time by default (a parameter so a test can name one)
- */
-export function browserToday(now: Date = new Date()): string {
-  return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
-}
-
 /**
  * A timestamp from the backend ("2027-03-01T23:30:00Z") as the civil date the viewer's calendar shows at that
  * moment, so a claim sent at 23:30 UTC reads as sent on the 2nd in Sri Lanka. Anything that is not a timestamp
@@ -59,7 +51,7 @@ export function browserToday(now: Date = new Date()): string {
  */
 export function instantDate(instant: string): string {
   const moment = new Date(instant);
-  return Number.isNaN(moment.getTime()) ? instant : browserToday(moment);
+  return Number.isNaN(moment.getTime()) ? instant : localIsoDate(moment);
 }
 
 /**
@@ -69,7 +61,7 @@ export function instantDate(instant: string): string {
 export function formatInstant(instant: string): string {
   const moment = new Date(instant);
   if (Number.isNaN(moment.getTime())) return instant;
-  return `${formatDate(browserToday(moment))}, ${two(moment.getHours())}:${two(moment.getMinutes())}`;
+  return `${formatDate(localIsoDate(moment))}, ${two(moment.getHours())}:${two(moment.getMinutes())}`;
 }
 
 /**
@@ -95,9 +87,13 @@ export function yearOf(date: string): number {
  * less the window) up to today. A window of zero or less means no window, so only the launch date holds it back.
  * Civil dates compare correctly as strings.
  *
+ * Both ends count from today on the claimant's own calendar. The backend never refuses a date in these bounds: it
+ * counts the future from today in UTC+14 and the window from today in UTC−12. So for part of each day the backend
+ * takes one more day at the far end of the window than the picker offers.
+ *
  * @param launch - The launch date, the earliest date any claim may name
  * @param windowDays - How many days back a claim may name; 0 means no window
- * @param today - Today in the browser (see {@link browserToday})
+ * @param today - Today in the browser's timezone (`localIsoDate()`)
  */
 export function dateBounds(launch: string, windowDays: number, today: string): { min: string; max: string } {
   const floor = windowDays > 0 ? addDays(today, -windowDays) : launch;

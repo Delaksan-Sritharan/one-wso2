@@ -91,6 +91,13 @@ describe("OrganizerPicker", () => {
     expect(http.authedGet).not.toHaveBeenCalled();
   });
 
+  it("counts two emoji as two characters, as the backend does, and asks nothing for them", async () => {
+    renderPicker();
+    await userEvent.type(box(), "😀😀");
+    expect(await screen.findByText("Type at least 3 letters to search.")).toBeInTheDocument();
+    expect(http.authedGet).not.toHaveBeenCalled();
+  });
+
   it("lists the people found as 'First Last' with the email as secondary text, and picks one", async () => {
     renderPicker();
     await userEvent.type(box(), "kam");

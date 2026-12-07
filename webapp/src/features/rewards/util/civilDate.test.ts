@@ -14,8 +14,8 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { addDays, browserToday, dateBounds, formatDate, formatInstant, instantDate, yearOf } from "./civilDate";
+import { afterEach, describe, expect, it } from "vitest";
+import { addDays, dateBounds, formatDate, formatInstant, instantDate, yearOf } from "./civilDate";
 
 describe("formatDate", () => {
   it("writes a civil date as day, short month and year", () => {
@@ -51,41 +51,6 @@ describe("formatDate", () => {
     expect(formatDate("2026-02-30")).toBe("2026-02-30");
     expect(formatDate("soon")).toBe("soon");
     expect(formatDate("")).toBe("");
-  });
-});
-
-describe("browserToday", () => {
-  const originalTz = process.env.TZ;
-  afterEach(() => {
-    if (originalTz === undefined) delete process.env.TZ;
-    else process.env.TZ = originalTz;
-    vi.useRealTimers();
-  });
-
-  // 23:30 UTC on 1 March is already the 2nd in Sri Lanka and still the 1st in New York.
-  const instant = new Date("2027-03-01T23:30:00Z");
-
-  it.each([
-    ["Asia/Colombo", "2027-03-02"],
-    ["America/New_York", "2027-03-01"],
-    ["Pacific/Kiritimati", "2027-03-02"],
-    ["Pacific/Pago_Pago", "2027-03-01"],
-    ["UTC", "2027-03-01"],
-  ])("is the date on the wall in %s", (tz, expected) => {
-    process.env.TZ = tz;
-    expect(browserToday(instant)).toBe(expected);
-  });
-
-  it("reads the clock when it is given no instant", () => {
-    process.env.TZ = "Asia/Colombo";
-    vi.useFakeTimers();
-    vi.setSystemTime(instant);
-    expect(browserToday()).toBe("2027-03-02");
-  });
-
-  it("pads a single-digit month and day", () => {
-    process.env.TZ = "UTC";
-    expect(browserToday(new Date("2027-01-05T12:00:00Z"))).toBe("2027-01-05");
   });
 });
 
