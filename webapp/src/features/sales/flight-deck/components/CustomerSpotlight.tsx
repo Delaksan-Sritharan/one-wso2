@@ -46,6 +46,8 @@ export function SpotlightCard({ t, index, reserveSubtitle = false }: { t: Flight
   const href = siteOf(t);
   const label = t.linkLabel?.trim() || "Visit Website";
   const shareable = Boolean(t.isShareable);
+  // A subtitle of only spaces is none, as the row counts it.
+  const subTitle = t.subTitle?.trim();
   return (
     <Card variant="outlined" sx={{ position: "relative", display: "flex", flexDirection: "column", width: 240, height: "100%", ...riseIn(index), transition: "transform 200ms ease", "&:hover": { transform: "translateY(-3px)" } }}>
       {/* The tag has its own dark backing, so its colours are fixed light ones: the theme's darker ones would be hard to read on it in light mode. */}
@@ -53,7 +55,7 @@ export function SpotlightCard({ t, index, reserveSubtitle = false }: { t: Flight
       <Logo t={t} />
       <Stack sx={{ flex: 1, alignItems: "center", textAlign: "center", px: 1.5, py: 1.25, gap: 0.25 }}>
         <Typography sx={{ fontWeight: 700, fontSize: "0.95rem", lineHeight: 1.3, overflowWrap: "anywhere" }}>{t.name}</Typography>
-        {(t.subTitle || reserveSubtitle) && <Typography variant="caption" color="text.secondary" sx={{ minHeight: "1.5em", overflowWrap: "anywhere" }}>{t.subTitle}</Typography>}
+        {(subTitle || reserveSubtitle) && <Typography variant="caption" color="text.secondary" sx={{ minHeight: "1.5em", overflowWrap: "anywhere" }}>{subTitle}</Typography>}
         {href && (
           // The link sits at the bottom in a slot of two lines, so the first line of every link starts at the same height whether it takes one line or two.
           <Box sx={{ mt: "auto", pt: 0.5, minHeight: "2.9em", display: "flex", alignItems: "flex-start", justifyContent: "center" }}>

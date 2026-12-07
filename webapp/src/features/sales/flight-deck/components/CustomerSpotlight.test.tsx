@@ -18,7 +18,7 @@
 import { describe, expect, it } from "vitest";
 import { fireEvent, render } from "@testing-library/react";
 import type { FlightDeckTestimonial } from "../api/flightDeckTypes";
-import { SpotlightCard } from "./CustomerSpotlight";
+import { SpotlightCard, SpotlightRow } from "./CustomerSpotlight";
 
 const customer = (logoUrl: string): FlightDeckTestimonial => ({ id: 1, name: "Harbourline Bank", logoUrl, websiteUrl: "https://example.com", linkLabel: "Visit", isShareable: true }) as unknown as FlightDeckTestimonial;
 const logo = (container: HTMLElement) => container.querySelector("img");
@@ -41,3 +41,37 @@ describe("a customer's logo that fails to load", () => {
     expect(logo(container)).toBeNull();
   });
 });
+
+describe("the subtitle place of the cards in a row", () => {
+  const person = (id: number, subTitle: string | null | undefined): FlightDeckTestimonial => ({ id, name: `Customer ${id}`, logoUrl: "", subTitle, websiteUrl: "https://example.com", linkLabel: "Visit", isShareable: true }) as unknown as FlightDeckTestimonial;
+  // How many subtitle places each card has: a card with no subtitle still has one when another card in its row does, so the names and links line up.
+  const places = (container: HTMLElement) => [...container.querySelectorAll('[role="listitem"]')].map((card) => card.querySelectorAll(".MuiTypography-caption").length);
+
+  it("is kept by every card when one card in the row has a subtitle", () => {
+    const { container } = render(<SpotlightRow list={[person(1, "Retail bank"), person(2, null), person(3, undefined)]} />);
+    expect(places(container)).toEqual([1, 1, 1]);
+  });
+
+  it("is not kept by anyone when no card has a subtitle, or each is blank or only spaces", () => {
+    const { container, unmount } = render(<SpotlightRow list={[person(1, null), person(2, undefined)]} />);
+    expect(places(container)).toEqual([0, 0]);
+    unmount();
+    const blank = render(<SpotlightRow list={[person(1, ""), person(2, "   ")]} />);
+    expect(places(blank.container)).toEqual([0, 0]);
+  });
+
+  it("is let go when the last card with a subtitle loses it, and comes back when one gets it again", () => {
+    const { container, rerender } = render(<SpotlightRow list={[person(1, "Retail bank"), person(2, null)]} />);
+    expect(places(container)).toEqual([1, 1]);
+    rerender(<SpotlightRow list={[person(1, null), person(2, null)]} />);
+    expect(places(container)).toEqual([0, 0]);
+    rerender(<SpotlightRow list={[person(1, null), person(2, "Insurer")]} />);
+    expect(places(container)).toEqual([1, 1]);
+  });
+
+  it("shows the subtitle text itself on the card that has one", () => {
+    const { getByText } = render(<SpotlightRow list={[person(1, "Retail bank"), person(2, null)]} />);
+    expect(getByText("Retail bank")).toBeInTheDocument();
+  });
+});
+
