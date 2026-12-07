@@ -1471,8 +1471,7 @@ export const DIRECTORY_CATALOG: readonly DirectoryEntry[] = [
     id: "rewards-claims",
     title: "My Rewards Claims",
     label: "Open My Claims",
-    // My Claims is a placeholder until the next Rewards update, so the hint says so rather than promising tracking.
-    hint: "Coming soon: track your coin claims, see decisions, and withdraw a waiting claim",
+    hint: "Track your coin claims, see decisions, and withdraw a claim that is waiting",
     href: "/rewards/claims",
     icon: ClipboardCheckIcon,
     category: "Rewards",
