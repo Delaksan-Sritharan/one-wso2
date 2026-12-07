@@ -158,6 +158,12 @@ vi.mock("../api/useLeadTeams", () => ({
   useOwnReports: () => ({ emails: ownReports, isLoading: ownReportsLoading }),
 }));
 
+// The employee directory, where photos come from; a fresh list per test (its lookup is kept per list).
+let directory: { data?: { workEmail: string; employeeThumbnail: string }[]; isLoading: boolean };
+vi.mock("@features/leave/api/useLeaveData", () => ({
+  useLeaveEmployees: () => directory,
+}));
+
 const discardLeadershipMutate = vi.fn();
 vi.mock("../api/useLeadership360", () => ({
   useDiscardLeadership360Draft: () => ({ ...mutation(), mutate: discardLeadershipMutate }),
@@ -221,6 +227,7 @@ beforeEach(() => {
   parts = { cycle, hasLead: true, leadership: true };
   ownReports = new Set();
   ownReportsLoading = false;
+  directory = { data: [], isLoading: false };
   participantsError = null;
   participants = [
     { workEmail: "elena@example.com", employeeName: "Elena" },
@@ -709,5 +716,48 @@ describe("ParGiveFeedbackTab: the open survey and your own Leadership 360° feed
     expect(screen.queryByRole("button", { name: "Respond" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(refetch).toHaveBeenCalled();
+  });
+});
+
+describe("Photos", () => {
+  const photo = (src: string) => document.querySelector(`img[src="${src}"]`);
+
+  it("shows each person's photo from the directory, and initials for anyone it doesn't have", () => {
+    requests = [
+      { ...alexAsked, employeeName: "Alex" },
+      { ...alexAsked, employeeEmail: "sam@example.com", employeeName: "Sam" },
+    ];
+    directory = { data: [{ workEmail: "Alex@Example.com", employeeThumbnail: "https://photos.test/alex.jpg" }], isLoading: false };
+    show();
+    expect(photo("https://photos.test/alex.jpg")).toHaveAttribute("referrerpolicy", "no-referrer");
+    expect(document.querySelectorAll("img")).toHaveLength(1);
+    expect(screen.getByText("S")).toBeInTheDocument();
+  });
+
+  it("lists everyone straight away while the directory is still loading", () => {
+    requests = [{ ...alexAsked, employeeName: "Alex" }];
+    directory = { data: undefined, isLoading: true };
+    show();
+    expect(screen.getByText("Alex")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Respond" })).toBeInTheDocument();
+    expect(document.querySelector("img")).toBeNull();
+  });
+
+  it("uses the leadership team's photo for a leader the directory has none for", () => {
+    requests = [{ ...alexAsked, employeeEmail: "elena@example.com", employeeName: "Elena" }];
+    leaders = query([{ ...elena, employeeThumbnail: "https://photos.test/elena.jpg" }, hannah]);
+    show();
+    expect(photo("https://photos.test/elena.jpg")).toBeInTheDocument();
+  });
+
+  it("shows photos in the person search", async () => {
+    const user = userEvent.setup();
+    directory = { data: [{ workEmail: "alex@example.com", employeeThumbnail: "https://photos.test/alex.jpg" }], isLoading: false };
+    show("?show=voluntary");
+    await user.click(screen.getByRole("combobox", { name: "Search people" }));
+    expect(within(screen.getByRole("option", { name: /Alex/ })).getByRole("presentation", { hidden: true })).toHaveAttribute(
+      "src",
+      "https://photos.test/alex.jpg",
+    );
   });
 });

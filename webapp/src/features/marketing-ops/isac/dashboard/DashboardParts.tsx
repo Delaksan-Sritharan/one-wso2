@@ -16,7 +16,8 @@
 
 import type { ReactNode } from "react";
 import { Box, Chip, Link, Paper, Tooltip, Typography } from "@wso2/oxygen-ui";
-import { isacCompanyUrl } from "../lib/isacLinks";
+import { Link as RouterLink } from "react-router";
+import { companyPath } from "../companies/companyFilters";
 import { BUYING_STAGES, COMPANY_STAGES } from "./dashboardFormat";
 
 export function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
@@ -41,17 +42,11 @@ export function Empty({ children }: { children: ReactNode }) {
   );
 }
 
-/** A company name that opens the company in ISAC, until One hosts company pages. */
 export function CompanyName({ id, name }: { id: number; name: string }) {
-  const url = isacCompanyUrl(id);
-  return url ? (
-    <Link href={url} target="_blank" rel="noopener noreferrer" underline="hover" variant="body2" sx={{ fontWeight: 600 }}>
+  return (
+    <Link component={RouterLink} to={companyPath(id)} underline="hover" variant="body2" sx={{ fontWeight: 600 }}>
       {name}
     </Link>
-  ) : (
-    <Typography variant="body2" component="span" sx={{ fontWeight: 600 }}>
-      {name}
-    </Typography>
   );
 }
 

@@ -77,6 +77,8 @@ const CLAMP_LINES = 3;
 
 const yesNo = (value: YesNo | ""): string => (value === "yes" ? "Yes" : value === "no" ? "No" : "");
 const joined = (...parts: string[]): string => parts.map((p) => p.trim()).filter(Boolean).join(", ");
+/** A team lead known only by email has that email as the name, so it is shown once. */
+const teamLeadText = (lead: Person): string => (lead.name === lead.email ? lead.email : joined(lead.name, lead.email));
 
 function ClampedText({ text }: { text: string }) {
   const [open, setOpen] = useState(false);
@@ -323,7 +325,7 @@ export default function RequestSummary({
       <Section title="Requester" onEdit={edit(1)} action={requesterAction}>
         <Row label="Requester" value={view.requester.name} />
         <Row label="Email" value={view.requester.email} />
-        <Row label="Team lead (for approval)" value={view.teamLead ? joined(view.teamLead.name, view.teamLead.email) : ""} optional />
+        <Row label="Team lead (for approval)" value={view.teamLead ? teamLeadText(view.teamLead) : ""} optional />
         <Row label="Additional approvers" value={view.additionalApprovers.join("\n")} optional />
       </Section>
 

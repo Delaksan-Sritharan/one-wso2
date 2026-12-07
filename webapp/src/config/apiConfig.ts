@@ -381,6 +381,12 @@ export const parServiceUrls = {
   // employee, their leads and PAR admins).
   parReviewerSuggestions: (parCycleId: number, workEmail: string) =>
     `${parBackendUrl}/par-cycles/${parCycleId}/employees/${encodeURIComponent(workEmail)}/reviewer-suggestions`,
+  // GET — PAR admins: the leadership team with the people to ask about each. POST — ask for Leadership 360°
+  // feedback on up to 10 of them.
+  parLeadership360Requests: (parCycleId: number) => `${parBackendUrl}/par-cycles/${parCycleId}/leadership-360-requests`,
+  // GET — a leader's first calendar suggestions for those requests.
+  parLeadership360CalendarSuggestions: (parCycleId: number, leaderEmail: string) =>
+    `${parBackendUrl}/par-cycles/${parCycleId}/leadership-360-requests/${encodeURIComponent(leaderEmail)}/calendar-suggestions`,
   // GET — a lead's members' 360° indexes and the team average.
   parReviewIndexes: (parCycleId: number, leadEmail: string) =>
     `${parBackendUrl}/par-cycles/${parCycleId}/review-indexes?leadEmail=${encodeURIComponent(leadEmail)}`,
@@ -406,10 +412,6 @@ export const parServiceUrls = {
   // GET .../teams/{teamId} — one team's roster (ParTeamDetails.details).
   parTeamDetails: (parCycleId: number, parTeamId: number) =>
     `${parBackendUrl}/par-cycles/${parCycleId}/teams/${parTeamId}`,
-  // PATCH .../reminders/schedule-360-reminders — no body; scoped to the
-  // calling lead's own reports server-side (isLeadInActiveParCycle), not a
-  // global send. MultiTeamSummary.tsx's "Send 360° Reminder" button.
-  parSchedule360Reminders: () => `${parBackendUrl}/reminders/schedule-360-reminders`,
   // GET .../special-rating-groups-quota?leadEmail= — SpecialRatingAllocationView's
   // own fetchQuotaGroupRatings. Non-admin callers may only pass their own
   // email (enforced server-side); leadEmail stays a required param here
@@ -473,9 +475,10 @@ export const parServiceUrls = {
     `${parBackendUrl}/par-cycles/${parCycleId}/employees/${encodeURIComponent(workEmail)}/sync`,
   // Restoring a rejected review reuses par360Review's PATCH above, called
   // here on the reviewee's behalf by an admin — no separate endpoint.
-  // Distinct from parSchedule360Reminders above (a different resource,
-  // gated on isLeadInActiveParCycle, scoped to the caller's own reports).
-  parBulkReminder: (kind: "employee") =>
+  // PATCH .../reminders/schedule-{employee|360}-reminders — no body; PAR
+  // admins only. "360" reminds every reviewer in the open cycle who hasn't
+  // submitted the 360° feedback asked of them.
+  parBulkReminder: (kind: "employee" | "360") =>
     `${parBackendUrl}/reminders/schedule-${kind}-reminders`,
   // GET every distinct legacy (pre-par-app) cycle, org-wide — the History
   // tab's merged cycle list, admin-gated the same way as the per-employee
@@ -1162,15 +1165,44 @@ export const marketingOpsServiceUrls = {
     `${marketingOpsBackendUrl}/api/events/submissions/${encodeURIComponent(id)}/payload`,
   eventsSubmissionSuggest: (id: string) =>
     `${marketingOpsBackendUrl}/api/events/submissions/${encodeURIComponent(id)}/suggest`,
+  eventsSubmissionTitles: (id: string) =>
+    `${marketingOpsBackendUrl}/api/events/submissions/${encodeURIComponent(id)}/titles`,
   eventsSubmissionSubmit: (id: string) =>
     `${marketingOpsBackendUrl}/api/events/submissions/${encodeURIComponent(id)}/submit`,
+  eventsCampaign: (campaignId: string) =>
+    `${marketingOpsBackendUrl}/api/events/campaigns/${encodeURIComponent(campaignId)}`,
+  eventsSubmissionReview: (id: string) =>
+    `${marketingOpsBackendUrl}/api/events/submissions/${encodeURIComponent(id)}/review`,
+  eventsSubmissionEscalate: (id: string) =>
+    `${marketingOpsBackendUrl}/api/events/submissions/${encodeURIComponent(id)}/escalate`,
   eventsSubmissionWithdraw: (id: string) =>
     `${marketingOpsBackendUrl}/api/events/submissions/${encodeURIComponent(id)}/withdraw`,
+  // Pushing an approved list to Salesforce: how it went (GET) and Retry (POST). The
+  // review routes are the admin's view of any list.
+  eventsSubmissionPush: (id: string) =>
+    `${marketingOpsBackendUrl}/api/events/submissions/${encodeURIComponent(id)}/push`,
+  eventsReviewPush: (id: string) =>
+    `${marketingOpsBackendUrl}/api/events/review/submissions/${encodeURIComponent(id)}/push`,
+  // The leads the last push couldn't put in Salesforce, with the reason for each (CSV).
+  eventsSubmissionPushFailed: (id: string) =>
+    `${marketingOpsBackendUrl}/api/events/submissions/${encodeURIComponent(id)}/push/failed.csv`,
+  eventsReviewPushFailed: (id: string) =>
+    `${marketingOpsBackendUrl}/api/events/review/submissions/${encodeURIComponent(id)}/push/failed.csv`,
   eventsSubmissionComments: (id: string) =>
     `${marketingOpsBackendUrl}/api/events/submissions/${encodeURIComponent(id)}/comments`,
   eventsEventNames: (q: string) =>
     `${marketingOpsBackendUrl}/api/events/event-names?q=${encodeURIComponent(q)}`,
   eventsReference: `${marketingOpsBackendUrl}/api/events/reference`,
+  // Countries and states, a copy of Salesforce's: freshness (open) and Sync now (admin).
+  eventsGeography: `${marketingOpsBackendUrl}/api/events/geography`,
+  eventsGeographySync: `${marketingOpsBackendUrl}/api/events/geography/sync`,
+  // Pick list columns copied from Salesforce (Industry): status (open) and Sync (admin).
+  eventsPicklists: `${marketingOpsBackendUrl}/api/events/picklists`,
+  eventsPicklistsSync: `${marketingOpsBackendUrl}/api/events/picklists/sync`,
+  // Job titles taken as not English, and marking one as English (both admin).
+  eventsFlaggedTitles: (q: string) =>
+    `${marketingOpsBackendUrl}/api/events/titles/flagged${q ? `?q=${encodeURIComponent(q)}` : ""}`,
+  eventsMarkTitleEnglish: `${marketingOpsBackendUrl}/api/events/titles/mark-english`,
   eventsFields: `${marketingOpsBackendUrl}/api/events/fields`,
   eventsFieldsForTab: (tab: string) =>
     `${marketingOpsBackendUrl}/api/events/fields/${encodeURIComponent(tab)}`,
@@ -1178,6 +1210,7 @@ export const marketingOpsServiceUrls = {
     `${marketingOpsBackendUrl}/api/events/statuses${includeDisabled ? "?include_disabled=true" : ""}`,
   eventsStatus: (name: string) =>
     `${marketingOpsBackendUrl}/api/events/statuses/${encodeURIComponent(name)}`,
+  eventsStatusOrder: `${marketingOpsBackendUrl}/api/events/statuses/order`,
   eventsStatusDuplicate: (source: string) =>
     `${marketingOpsBackendUrl}/api/events/statuses/${encodeURIComponent(source)}/duplicate`,
   // Submission emails — admin only, reading included.
@@ -1652,6 +1685,9 @@ export const isacServiceUrls = {
   askRating: (sessionId: number, turnId: string) =>
     `${isacBackendUrl}/ask/sessions/${sessionId}/turns/${encodeURIComponent(turnId)}/rating`,
   askResolve: `${isacBackendUrl}/ask/resolve`,
+  askEnrichCsv: `${isacBackendUrl}/ask/enrich-csv`,
+  askAccountContacts: `${isacBackendUrl}/ask/account-contacts`,
+  askDiscoverContacts: `${isacBackendUrl}/ask/account-contacts/discover`,
   dashboard: `${isacBackendUrl}/dashboard`,
   trends: `${isacBackendUrl}/trends/overview`,
   myFollows: `${isacBackendUrl}/users/me/follows`,
@@ -1698,6 +1734,68 @@ export const isacServiceUrls = {
     g2Intent: (params: URLSearchParams) => isacQuery("/g2/intent", params),
   },
   linkedinStatCampaigns: `${isacBackendUrl}/linkedin/stats/campaigns`,
+  companyList: (params: URLSearchParams) => isacQuery("/companies", params),
+  companyCounts: (params: URLSearchParams) => isacQuery("/companies/counts", params),
+  companyExport: (params: URLSearchParams) => isacQuery("/companies/export", params),
+  companyProfile: (companyId: number) => `${isacBackendUrl}/companies/${companyId}/profile`,
+  companyEngagement: (companyId: number, params: URLSearchParams) =>
+    isacQuery(`/companies/${companyId}/engagement`, params),
+  companyEnrichment: (companyId: number) => `${isacBackendUrl}/company-enrichment/company/${companyId}`,
+  companyHistory: (companyId: number, params: URLSearchParams) =>
+    isacQuery(`/company-enrichment/company/${companyId}/history`, params),
+  // GET reads, POST follows, DELETE unfollows; each answers the follow status.
+  companyFollow: (companyId: number) => `${isacBackendUrl}/companies/${companyId}/follow`,
+  // Company actions. Previews and discovery are live provider lookups; reveals spend credits.
+  companyEnrichPreview: (companyId: number) =>
+    isacQuery("/company-enrichment/preview", new URLSearchParams({ company_id: String(companyId) })),
+  companyEnrichApply: `${isacBackendUrl}/company-enrichment/apply`,
+  companyBulkEnrich: `${isacBackendUrl}/company-enrichment/progressive`,
+  companyBulkEnrichRun: (runId: string) =>
+    `${isacBackendUrl}/company-enrichment/progressive/${encodeURIComponent(runId)}`,
+  companyContacts: (companyId: number) => `${isacBackendUrl}/contact-enrichment/company/${companyId}`,
+  contactDiscover: (companyId: number) =>
+    isacQuery("/contact-enrichment/discover", new URLSearchParams({ company_id: String(companyId) })),
+  contactSave: `${isacBackendUrl}/contact-enrichment/save`,
+  contactRevealEstimate: `${isacBackendUrl}/contact-enrichment/reveal/estimate`,
+  contactRevealBulk: `${isacBackendUrl}/contact-enrichment/reveal/bulk`,
+  companyAdExclusion: (companyId: number) => `${isacBackendUrl}/ad-audiences/companies/${companyId}/exclusion`,
+  companySync: `${isacBackendUrl}/crm-sync/accounts`,
+  companyReo: (companyId: number) => `${isacBackendUrl}/reo/company/${companyId}`,
+  reoLeadPromote: (reoLeadId: number) => `${isacBackendUrl}/reo/leads/${reoLeadId}/promote`,
+  reoLeadDismiss: (reoLeadId: number) => `${isacBackendUrl}/reo/leads/${reoLeadId}/dismiss`,
+  reoLeads: (params: URLSearchParams) => isacQuery("/reo/leads", params),
+  // G2 Intelligence: competitor evaluations, their trend, and G2 signal analytics.
+  g2CompetitiveAlerts: (params: URLSearchParams) => isacQuery("/g2/competitive-alerts", params),
+  g2CompetitiveTrends: (params: URLSearchParams) => isacQuery("/g2/competitive-trends", params),
+  g2SignalsAnalytics: (params: URLSearchParams) => isacQuery("/g2/signals-analytics", params),
+  // Advanced Search: ISAC's own data or Apollo's live database.
+  prospectFacets: `${isacBackendUrl}/prospect-search/facets`,
+  prospectAiParse: `${isacBackendUrl}/prospect-search/ai-parse`,
+  prospectCompanies: `${isacBackendUrl}/prospect-search/companies`,
+  prospectPeople: `${isacBackendUrl}/prospect-search/people`,
+  prospectSaveApolloList: `${isacBackendUrl}/prospect-search/save-apollo-list`,
+  prospectImportCompany: `${isacBackendUrl}/prospect-search/import-company`,
+  prospectPromotePerson: `${isacBackendUrl}/prospect-search/promote-person`,
+  // Admin: data maintenance and the activity log (ISAC refuses these to non-admins).
+  leadBackfill: `${isacBackendUrl}/sync/backfill-leads`,
+  leadBackfillRunning: `${isacBackendUrl}/sync/backfill-leads/running`,
+  leadBackfillRun: (runId: string) => `${isacBackendUrl}/sync/backfill-leads/${encodeURIComponent(runId)}`,
+  enrichBackfill: `${isacBackendUrl}/enrichment-backfill/run`,
+  enrichBackfillRunning: `${isacBackendUrl}/enrichment-backfill/running`,
+  enrichBackfillRun: (runId: string) => `${isacBackendUrl}/enrichment-backfill/${encodeURIComponent(runId)}`,
+  enrichBackfillCancel: (runId: string) => `${isacBackendUrl}/enrichment-backfill/${encodeURIComponent(runId)}/cancel`,
+  leadSyncBulk: `${isacBackendUrl}/crm-sync/leads/bulk`,
+  leadSyncBulkRunning: `${isacBackendUrl}/crm-sync/leads/bulk/running`,
+  leadSyncBulkRuns: (params: URLSearchParams) => isacQuery("/crm-sync/leads/bulk/runs", params),
+  leadSyncBulkCancel: (runId: string) => `${isacBackendUrl}/crm-sync/leads/bulk/${encodeURIComponent(runId)}/cancel`,
+  leadSyncBulkReport: (runId: string, params?: URLSearchParams) =>
+    isacQuery(`/crm-sync/leads/bulk/${encodeURIComponent(runId)}/report`, params),
+  leadSyncFailed: (params: URLSearchParams) => isacQuery("/crm-sync/leads/failed", params),
+  stageAlertsStatus: `${isacBackendUrl}/admin/stage-alerts/status`,
+  stageAlertsTestEmail: `${isacBackendUrl}/admin/stage-alerts/test-email`,
+  stageAlertsRun: `${isacBackendUrl}/admin/stage-alerts/run`,
+  activitySummary: (params: URLSearchParams) => isacQuery("/activity-logs/summary", params),
+  activityLogs: (params: URLSearchParams) => isacQuery("/activity-logs", params),
   upload: (endpoint: string) => `${isacBackendUrl}/upload/${endpoint}`,
   dataImport: (importId: number) => `${isacBackendUrl}/data-imports/${importId}`,
 };
@@ -2140,6 +2238,8 @@ export const amplifyServiceUrls = {
   // Teams or BUs ranked against each other (open to every employee, ADR-035).
   leaderboardTop: `${amplifyBackendUrl}/leaderboard/top`,
   leaderboardGroups: `${amplifyBackendUrl}/leaderboard/groups`,
+  // A closed month's final company board (`YYYY-MM`), CAN_ADMIN only.
+  leaderboardMonth: (month: string) => `${amplifyBackendUrl}/admin/leaderboard/months/${encodeURIComponent(month)}`,
   // The boards under Dashboarding (CAN_DASHBOARD only, 403 for anyone else).
   dashboardOperations: `${amplifyBackendUrl}/dashboards/operations`,
   dashboardCampaigns: `${amplifyBackendUrl}/dashboards/campaigns`,
@@ -2731,6 +2831,17 @@ export const engagementServiceUrls = {
     ea(`/role-settings/${encodeSegment(app)}/roles/${encodeSegment(roleId)}/privileges`),
   allocationTypes: (params?: EngagementQueryParams): string => ea("/settings/allocation-types", params),
   allocationType: (id: string): string => ea(`/settings/allocation-types/${encodeSegment(id)}`),
+  budgetPreview: (params: EngagementQueryParams): string => ea("/budgets/preview", params),
+  budgetSummary: (year?: number): string => ea("/budgets/summary", { year }),
+  budgetYears: ea("/budgets/years"),
+  budgetLineRequests: ea("/budgets/line-requests"),
+  budgetLines: (year?: number, includeRetired?: boolean): string => ea("/budgets/lines", { year, includeRetired: includeRetired || undefined }),
+  budgetLine: (id: number): string => ea(`/budgets/lines/${id}`),
+  budgetRules: ea("/budgets/allocation-type-rules"),
+  budgetApprovals: (params: EngagementQueryParams): string => ea("/budgets/approvals", params),
+  allocationBudgetApproval: (allocationId: string): string => ea(`/budgets/allocations/${encodeSegment(allocationId)}/approval`),
+  budgetReadiness: ea("/budgets/readiness"),
+  budgetLeadershipApprovers: ea("/budgets/leadership-approvers"),
 } as const;
 
 export const salesBackendUrl: string = window.config?.ONE_WSO2_REVOPS_BACKEND_URL ?? "";
@@ -2810,8 +2921,8 @@ export function buildMeetingsUrl(params: {
   return `${salesServiceUrls.meetings}?${qs.toString()}`;
 }
 
-// Smart Search — Sales → Library, the plain-language search over Pitstop's content. It is served by
-// the Pitstop backend, which re-checks every result against what the caller may see in Pitstop, so
+// Smart Search — Sales → Library, the plain-language search over Flight Deck's content. It is served by
+// the Flight Deck backend, which re-checks every result against what the caller may see in Flight Deck, so
 // nothing is filtered here. The base URL includes its version segment. Unset means "not connected":
 // the page says so and makes no requests.
 export const smartSearchBackendUrl: string = stripTrailingSlashes(
@@ -2829,6 +2940,93 @@ export const smartSearchServiceUrls = {
     `${smartSearchBackendUrl}/smart-search?userQuery=${encodeURIComponent(userQuery)}&includeAnswer=${includeAnswer}`,
   // Writes a short message from the results of a search, all of them together.
   compose: (): string => `${smartSearchBackendUrl}/smart-search/compose`,
+};
+
+// Section ids -1 and -3 are the backend's own: what's new in the last month, and suggestions from what
+// the caller viewed and searched for.
+export const flightDeckServiceUrls = {
+  whatsNew: (): string => `${smartSearchBackendUrl}/contents?sectionId=-1`,
+  forYou: (): string => `${smartSearchBackendUrl}/contents?sectionId=-3`,
+  trending: (): string => `${smartSearchBackendUrl}/trending-contents`,
+  recentlyViewed: (limit: number): string => `${smartSearchBackendUrl}/users/me/recently-viewed?limit=${limit}`,
+  mustReads: (limit: number, offset: number): string => `${smartSearchBackendUrl}/must-reads?limit=${limit}&offset=${offset}`,
+  smartSearchUnindexed: (): string => `${smartSearchBackendUrl}/smart-search/unindexed`,
+  smartSearchRetry: (contentId: number): string => `${smartSearchBackendUrl}/smart-search/documents/${contentId}/retry-index`,
+  smartSearchStatus: (query: { contentType?: string; contentSubtype?: string; status?: string; page: number; count: number }): string => {
+    const params = new URLSearchParams({ page: String(query.page), count: String(query.count) });
+    if (query.contentType) params.set("contentType", query.contentType);
+    if (query.contentSubtype) params.set("contentSubtype", query.contentSubtype);
+    if (query.status) params.set("status", query.status);
+    return `${smartSearchBackendUrl}/smart-search/backfill-status?${params.toString()}`;
+  },
+  smartSearchIndexAll: (query: { contentType?: string; contentSubtype?: string; maxCount?: number; retryFailed?: boolean }): string => {
+    const params = new URLSearchParams();
+    if (query.contentType) params.set("contentType", query.contentType);
+    if (query.contentSubtype) params.set("contentSubtype", query.contentSubtype);
+    if (query.maxCount) params.set("maxCount", String(query.maxCount));
+    if (query.retryFailed) params.set("retryFailed", "true");
+    const text = params.toString();
+    return `${smartSearchBackendUrl}/smart-search/backfill-index-all${text ? `?${text}` : ""}`;
+  },
+  // The custom buttons of one content (GET), and adding one (POST), removing one (DELETE), changing one (PATCH). The
+  // number in the PATCH path is the button's own id, though the path says "contents".
+  contentButtons: (contentId: number): string => `${smartSearchBackendUrl}/contents/${contentId}/custom-buttons`,
+  customButtons: (): string => `${smartSearchBackendUrl}/custom-buttons`,
+  customButton: (buttonId: number): string => `${smartSearchBackendUrl}/custom-buttons/${buttonId}`,
+  updateCustomButton: (buttonId: number): string => `${smartSearchBackendUrl}/contents/${buttonId}/custom-buttons`,
+  mustRead: (contentId: number): string => `${smartSearchBackendUrl}/contents/${contentId}/must-read`,
+  testimonials: (): string => `${smartSearchBackendUrl}/testimonials`,
+  // One page of My Board: the caller's pinned contents, or the Essentials section (id -4).
+  boardPinned: (limit: number, offset: number): string => `${smartSearchBackendUrl}/contents/pinned?limit=${limit}&offset=${offset}`,
+  boardEssentials: (limit: number, offset: number): string => `${smartSearchBackendUrl}/contents?sectionId=-4&limit=${limit}&offset=${offset}`,
+  sectionContents: (sectionId: number, limit: number): string => `${smartSearchBackendUrl}/contents?sectionId=${sectionId}&limit=${limit}&offset=0`,
+  comments: (contentId: number): string => `${smartSearchBackendUrl}/comments?contentId=${contentId}`,
+  postComment: (): string => `${smartSearchBackendUrl}/comments`,
+  comment: (commentId: number): string => `${smartSearchBackendUrl}/comments/${commentId}`,
+  likers: (contentId: number): string => `${smartSearchBackendUrl}/contents/${contentId}/likes`,
+  // A POST that only reads: the search text goes in the body.
+  employeeSearch: (): string => `${smartSearchBackendUrl}/employees/search`,
+  tags: (): string => `${smartSearchBackendUrl}/tags`,
+  // DELETE hides a tag from the list for everyone; POST /tags (the address above) adds one: { tagName }.
+  tag: (tagName: string): string => `${smartSearchBackendUrl}/tags/${encodeURIComponent(tagName)}`,
+  // A POST that only reads. The backend takes the text, or the tags, in the query string.
+  searchByText: (text: string): string => `${smartSearchBackendUrl}/search-content?userInput=${encodeURIComponent(text)}`,
+  filterByTags: (tags: string[]): string => `${smartSearchBackendUrl}/filter-content?${tags.map((t) => `inputTags=${encodeURIComponent(t)}`).join("&")}`,
+  routes: (): string => `${smartSearchBackendUrl}/routes`,
+  route: (routeId: number): string => `${smartSearchBackendUrl}/routes/${routeId}`,
+  // PATCH moves pages (with the pages under them) under another page: { newParentId, routeIds }.
+  reparentRoutes: (): string => `${smartSearchBackendUrl}/routes/reparent`,
+  sections: (): string => `${smartSearchBackendUrl}/sections`,
+  section: (sectionId: number): string => `${smartSearchBackendUrl}/sections/${sectionId}`,
+  testimonial: (id: number): string => `${smartSearchBackendUrl}/testimonials/${id}`,
+  page: (routePath: string): string => `${smartSearchBackendUrl}/routes?routePath=${encodeURIComponent(routePath)}`,
+  pageSections: (routePath: string, limit: number): string => `${smartSearchBackendUrl}/routes/sections?limit=${limit}&offset=0&routePath=${encodeURIComponent(routePath)}`,
+  sectionPage: (sectionId: number, limit: number, offset: number): string => `${smartSearchBackendUrl}/contents?sectionId=${sectionId}&limit=${limit}&offset=${offset}`,
+  // What the caller may do in Flight Deck, as numbers; 537 means Sales admin.
+  privileges: (): string => `${smartSearchBackendUrl}/employee-privileges`,
+  adminContents: (query: { search: string; status: string; area: string; limit: number; offset: number; contentId?: number }): string => {
+    const params = new URLSearchParams({ limit: String(query.limit), offset: String(query.offset) });
+    if (query.contentId !== undefined) params.set("contentId", String(query.contentId));
+    if (query.search) params.set("search", query.search);
+    if (query.status) params.set("status", query.status);
+    if (query.area) params.set("area", query.area);
+    return `${smartSearchBackendUrl}/admin/contents?${params.toString()}`;
+  },
+  contents: (): string => `${smartSearchBackendUrl}/contents`,
+  content: (contentId: number): string => `${smartSearchBackendUrl}/contents/${contentId}`,
+  transcriptLink: (contentId: number): string => `${smartSearchBackendUrl}/contents/${contentId}/transcript-link`,
+  homeLayout: (): string => `${smartSearchBackendUrl}/home-layout`,
+  publishHomeLayout: (): string => `${smartSearchBackendUrl}/admin/home-layout`,
+  pin: (): string => `${smartSearchBackendUrl}/users/me/pinned-contents`,
+  unpin: (contentId: number): string => `${smartSearchBackendUrl}/users/me/pinned-contents/${contentId}`,
+  // The backend flips the caller's like each time this is called.
+  toggleLike: (contentId: number): string => `${smartSearchBackendUrl}/contents/${contentId}/likes`,
+  events: (): string => `${smartSearchBackendUrl}/analytics/events`,
+  // One card by its part, or every total at once with no part. `query` starts with "?".
+  analytics: (part: string, query: string): string => `${smartSearchBackendUrl}/analytics/summary${part ? `/${part}` : ""}${query}`,
+  analyticsRoutes: (): string => `${smartSearchBackendUrl}/analytics/routes`,
+  appInfo: (): string => `${smartSearchBackendUrl}/app-info`,
+  verifyPreview: (url: string): string => `${smartSearchBackendUrl}/verify-preview?url=${encodeURIComponent(url)}`,
 };
 
 // Finance MIS backend (digiops-finance/apps/mis) — the ARR service. The port
@@ -3136,5 +3334,4 @@ export function isNoveraConfigured(): boolean {
 export const noveraUrls = {
   // POST { message, session_id?, context: { channel, timezone } }
   chat: `${noveraUrl}/chat`,
-  health: `${noveraUrl}/health`,
 };

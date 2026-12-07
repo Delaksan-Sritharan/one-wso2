@@ -47,7 +47,13 @@ interface ReviewStepProps {
  * Last, just above Submit, the justification (D141): required when a line
  * has a discount (D58), optional for anything else non-standard.
  */
-export default function ReviewStep({ preview, savedLegalEntityName, approvals, quoteId = null, editable = false }: ReviewStepProps): JSX.Element {
+export default function ReviewStep({
+  preview,
+  savedLegalEntityName,
+  approvals,
+  quoteId = null,
+  editable = false,
+}: ReviewStepProps): JSX.Element {
   const { control } = useFormContext<DraftFormValues>();
   const v = useWatch({ control }) as DraftFormValues;
   const legalEntities = useActiveLegalEntities();

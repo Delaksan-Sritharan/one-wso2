@@ -18,8 +18,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
+// The employee directory, where photos come from; a fresh list per test (its lookup is kept per list).
+let directory: { workEmail: string; employeeThumbnail: string }[] = [];
 vi.mock("@features/leave/api/useLeaveData", () => ({
-  useLeaveEmployees: () => ({ data: [], isLoading: false, isError: false }),
+  useLeaveEmployees: () => ({ data: directory, isLoading: false, isError: false }),
 }));
 vi.mock("../api/usePar360", () => ({
   useParticipants: () => ({
@@ -62,6 +64,7 @@ function renderPicker(
 }
 
 beforeEach(() => {
+  directory = [];
   suggestions = undefined;
   suggestionsLoading = false;
 });
@@ -165,7 +168,8 @@ describe("Par360RequestPicker", () => {
     renderPicker(onSubmit, { existingEmails: ["alex@example.com"] });
     expect(screen.getByText("Suggested from your calendar:")).toBeInTheDocument();
     expect(screen.queryByText(/meeting|13 Aug/)).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Add Maya Fernando" })).toHaveTextContent(/^Maya Fernando$/);
+    // The initial in the photo's place, then the name: no meeting count.
+    expect(screen.getByRole("button", { name: "Add Maya Fernando" })).toHaveTextContent(/^MMaya Fernando$/);
     expect(screen.getByRole("button", { name: "Add Sam Lee" })).toBeInTheDocument();
     expect(screen.queryByText(/Alex Morgan/)).not.toBeInTheDocument();
 
@@ -257,5 +261,38 @@ describe("Par360RequestPicker", () => {
   it("leaves the row out when there's nothing to suggest", () => {
     renderPicker(vi.fn());
     expect(screen.queryByText(/Suggested from/)).not.toBeInTheDocument();
+  });
+});
+
+describe("Par360RequestPicker: photos", () => {
+  it("shows a cycle participant's photo from the directory in the search", async () => {
+    const user = userEvent.setup();
+    directory = [{ workEmail: "alex@example.com", employeeThumbnail: "https://photos.test/alex.jpg" }];
+    renderPicker(() => {});
+    await user.type(screen.getByRole("combobox"), "Alex");
+    const photo = document.querySelector('img[src="https://photos.test/alex.jpg"]');
+    expect(photo).toBeInTheDocument();
+    // Their initial is under it until it loads.
+    expect(photo!.closest(".MuiAvatar-root")).toHaveTextContent(/^A$/);
+  });
+});
+
+describe("Par360RequestPicker: calendar suggestion photos", () => {
+  it("shows each suggestion's photo beside the +, and their initial until there is one", () => {
+    suggestions = {
+      meetingsSince: "2026-08-13",
+      suggestions: [
+        { workEmail: "maya@example.com", employeeName: "Maya Fernando" },
+        { workEmail: "sam@example.com", employeeName: "Sam Lee" },
+      ],
+    };
+    directory = [{ workEmail: "maya@example.com", employeeThumbnail: "https://photos.test/maya.jpg" }];
+    renderPicker(() => {});
+    const maya = screen.getByRole("button", { name: "Add Maya Fernando" });
+    expect(maya.querySelector(".MuiChip-icon")).toBeInTheDocument();
+    expect(maya.querySelector("img")).toHaveAttribute("src", "https://photos.test/maya.jpg");
+    const sam = screen.getByRole("button", { name: "Add Sam Lee" });
+    expect(sam.querySelector("img")).toBeNull();
+    expect(sam).toHaveTextContent(/^SSam Lee$/);
   });
 });

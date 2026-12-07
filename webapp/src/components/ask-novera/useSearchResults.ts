@@ -28,13 +28,16 @@ import { useSearchScreenGate } from "./useSearchScreenGate";
  *    under "Related results" all of its screens, the matching ones first (see
  *    appSearch.ts). When no Switch-app app matches, the top DIRECTORY_CATALOG
  *    entry and the other entries in its category, as before.
+ * 2. Novera: the palette's last panel asks Novera the text, for every search.
+ *    Enter never asks Novera: it opens the Best Match, or the results page.
  */
 export function useSearchResults(query: string, userCaps?: Set<Capability>) {
   const trimmed = query.trim();
   // Screens whose own backend decides access (the Engagement App), as the rail shows them.
   const gate = useSearchScreenGate(Boolean(trimmed));
 
-  // Apps first: the Switch-app app, else the catalog's own best match.
+  // Apps first, for every text: "how do I apply leave?" still shows its app in
+  // panel 1, above the Ask Novera panel.
   const apps = useMemo(
     () => (!trimmed ? [] : searchDirectories(trimmed, userCaps)),
     [trimmed, userCaps],

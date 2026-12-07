@@ -33,7 +33,7 @@ import {
 import { WandSparkles } from "@wso2/oxygen-ui-icons-react";
 import { Link as RouterLink } from "react-router";
 import type { IsacLeadRow } from "../api/isacTypes";
-import { isacCompanyUrl } from "../lib/isacLinks";
+import { companyPath } from "../companies/companyFilters";
 import { formatLocation, leadInitials, leadName } from "../lib/leadFormat";
 import { leadPath } from "./leadFilters";
 import { stageMeta, stagePaletteColor } from "./leadStages";
@@ -128,7 +128,6 @@ function LeadRow({
   const name = leadName(lead);
   const stage = stageMeta(lead.lead_stage);
   const location = formatLocation(lead.city, lead.state, lead.country);
-  const companyUrl = lead.company_id ? isacCompanyUrl(lead.company_id) : null;
   const enriched = lead.enrichment_status === "enriched";
 
   return (
@@ -169,8 +168,8 @@ function LeadRow({
         </Box>
       </TableCell>
       <TableCell sx={{ maxWidth: 220 }}>
-        {companyUrl ? (
-          <Link href={companyUrl} target="_blank" rel="noopener noreferrer" variant="body2" underline="hover" noWrap sx={{ display: "block" }} title="Open in ISAC">
+        {lead.company_id ? (
+          <Link component={RouterLink} to={companyPath(lead.company_id)} variant="body2" underline="hover" noWrap sx={{ display: "block" }}>
             {lead.raw_company_name || `Company #${lead.company_id}`}
           </Link>
         ) : (

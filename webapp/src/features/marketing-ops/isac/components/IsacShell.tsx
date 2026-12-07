@@ -42,18 +42,21 @@ export default function IsacShell({
   subtitle,
   hideHeader,
   wideSubtitle,
+  eyebrow = MARKETING_OPS_EYEBROW.isac,
   children,
 }: {
   title: string;
   subtitle?: string;
   hideHeader?: boolean;
   wideSubtitle?: boolean;
+  /** ISAC's admin screens sit under Marketing Admin, and carry its chip. */
+  eyebrow?: (typeof MARKETING_OPS_EYEBROW)[keyof typeof MARKETING_OPS_EYEBROW];
   children: ReactNode;
 }) {
   useDocumentTitle(`${title} · ISAC`);
   return (
     <MarketingOpsShell
-      eyebrow={MARKETING_OPS_EYEBROW.isac}
+      eyebrow={eyebrow}
       title={title}
       subtitle={subtitle}
       hideHeader={hideHeader}

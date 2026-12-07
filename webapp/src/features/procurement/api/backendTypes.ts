@@ -25,6 +25,8 @@ export type BackendStatus = "CANCELLED" | "ASSIGNED" | "REJECTED" | "APPROVED" |
 export interface BackendUser {
   email: string;
   roles: string[];
+  /** Whether the Approvals screen is meant for the user. */
+  isApprover: boolean;
 }
 
 export interface BackendDirectoryUser {
