@@ -25,6 +25,7 @@ import { authedGet } from "@api/http";
 import { rewardsServiceUrls } from "@config/apiConfig";
 import { foldIdentityError } from "@hooks/useAsgardeoSub";
 import { isClaimNumber } from "../util/claimView";
+import { joinPages, nextOffset, previousOfSubject } from "../util/pagedList";
 import { rewardsRetry } from "../util/rewardsError";
 import { useRewardsBasis, type RewardsKey } from "./rewardsBasis";
 import type {
@@ -55,14 +56,10 @@ export interface RewardsClaimsView {
   readonly counts: RewardsClaimCounts;
 }
 
-/** The pages as one list. A claim sent between two pages shifts the next offset by one, so repeats are dropped. */
+/** The pages as one list, each claim once, with the totals the newest page reported. */
 function toView(data: InfiniteData<RewardsClaimList, number>): RewardsClaimsView {
   const newest = data.pages[data.pages.length - 1];
-  const items = new Map<string, RewardsClaimSummary>();
-  for (const page of data.pages) {
-    for (const claim of page.items) if (!items.has(claim.claimNo)) items.set(claim.claimNo, claim);
-  }
-  return { items: [...items.values()], total: newest.total, counts: newest.counts };
+  return { items: joinPages(data.pages), total: newest.total, counts: newest.counts };
 }
 
 /**
@@ -85,16 +82,12 @@ export function useClaims(status?: RewardsClaimStatus): UseInfiniteQueryResult<R
       params.set("offset", String(pageParam));
       return authedGet<RewardsClaimList>(`${rewardsServiceUrls.claims}?${params}`, await getToken());
     },
-    // The next offset is the number of claims loaded. An empty page ends the list, whatever the total says.
-    getNextPageParam: (last, pages) => {
-      const loaded = pages.reduce((n, page) => n + page.items.length, 0);
-      return last.items.length > 0 && loaded < last.total ? loaded : undefined;
-    },
+    getNextPageParam: nextOffset,
     select: toView,
     enabled: ready,
     staleTime: CLAIMS_STALE_MS,
     refetchOnMount: true,
-    placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[1] === sub ? previous : undefined),
+    placeholderData: (previous, previousQuery) => previousOfSubject(sub, previous, previousQuery),
     retry: rewardsRetry,
   });
   // The folded result spreads the whole query, so `fetchNextPage` and `hasNextPage` come through it.

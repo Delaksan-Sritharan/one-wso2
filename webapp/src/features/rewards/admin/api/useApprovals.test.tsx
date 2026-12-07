@@ -302,6 +302,36 @@ describe("useApprovals", () => {
     expect(result.current.data?.items.map((c) => c.claimNo)).toEqual(["RW-0500"]);
   });
 
+  it("shows no other tab's claims while a tab loads, as it would for another filter", async () => {
+    authedGet.mockResolvedValueOnce(approvalList(items(2)));
+    const { result, rerender } = renderHook(({ tab }) => useApprovals(tab), {
+      initialProps: { tab: "mine" as ApprovalsTab },
+      wrapper: providerFor(newClient()),
+    });
+    await waitFor(() => expect(result.current.data?.items).toHaveLength(2));
+    const release = hold(approvalList([approvalItem({ claimNo: "RW-0500" })]));
+
+    rerender({ tab: "waiting" });
+    await waitFor(() => expect(authedGet).toHaveBeenCalledTimes(2));
+    expect(result.current.data).toBeUndefined();
+    expect(result.current.isPlaceholderData).toBe(false);
+    expect(result.current.isPending).toBe(true);
+
+    release();
+    await waitFor(() => expect(result.current.data?.items.map((c) => c.claimNo)).toEqual(["RW-0500"]));
+  });
+
+  it("treats Decided by Me as one list whatever filters it is given", async () => {
+    const client = newClient();
+    const bare = renderHook(() => useApprovals("decided"), { wrapper: providerFor(client) });
+    const filtered = renderHook(() => useApprovals("decided", FILTERS), { wrapper: providerFor(client) });
+    await waitFor(() => expect(bare.result.current.isSuccess).toBe(true));
+    await waitFor(() => expect(filtered.result.current.isSuccess).toBe(true));
+    const decided = client.getQueryCache().findAll({ queryKey: ["rewards", "user-1", "approvals", "decided"] });
+    expect(decided.map((q) => q.queryKey)).toEqual([["rewards", "user-1", "approvals", "decided", "", ""]]);
+    expect(authedGet).toHaveBeenCalledTimes(1);
+  });
+
   it("never shows one account's claims as the placeholder while another account's load", async () => {
     authedGet.mockResolvedValueOnce(approvalList(items(2)));
     const { result, rerender } = renderHook(() => useApprovals("mine"), { wrapper: providerFor(newClient()) });

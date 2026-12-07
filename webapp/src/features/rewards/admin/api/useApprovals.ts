@@ -31,6 +31,7 @@ import type {
   RewardsApprovalList,
 } from "@features/rewards/api/rewardsTypes";
 import { isClaimNumber } from "@features/rewards/util/claimView";
+import { joinPages, nextOffset, previousOfSubject } from "@features/rewards/util/pagedList";
 import { rewardsRetry } from "@features/rewards/util/rewardsError";
 import type { ApprovalsTab } from "../rewardsAdminItems";
 
@@ -65,14 +66,9 @@ const TAB_URLS: Readonly<Record<ApprovalsTab, string>> = {
   decided: rewardsServiceUrls.approvalsDecided,
 };
 
-/** The pages as one list. A claim decided between two pages shifts the next offset, so repeats are dropped. */
+/** The pages as one list, each claim once, with the total the newest page reported. */
 function toView(data: InfiniteData<RewardsApprovalList, number>): RewardsApprovalsView {
-  const newest = data.pages[data.pages.length - 1];
-  const items = new Map<string, RewardsApprovalItem>();
-  for (const page of data.pages) {
-    for (const claim of page.items) if (!items.has(claim.claimNo)) items.set(claim.claimNo, claim);
-  }
-  return { items: [...items.values()], total: newest.total };
+  return { items: joinPages(data.pages), total: data.pages[data.pages.length - 1].total };
 }
 
 /**
@@ -80,8 +76,8 @@ function toView(data: InfiniteData<RewardsApprovalList, number>): RewardsApprova
  * /approvals/queue), `waiting` every waiting claim but their own, for People Operations (GET /approvals/waiting),
  * and `decided` the claims they decided (GET /approvals/decided). `fetchNextPage` asks for the next fifty at the
  * offset of the claims already loaded; `hasNextPage` says whether any are left. The lists the filters narrow are
- * `mine` and `waiting`: Decided by Me sends none. The previous list stays on screen while another loads, but never
- * another person's.
+ * `mine` and `waiting`: Decided by Me sends none, and ignores any it is given. The earlier filter's list stays on
+ * screen while another filter of the same tab loads, but never another tab's or another person's.
  *
  * @param tab - Which list to read
  * @param filters - Catalog ids to narrow the list to; resolve them against the catalog first
@@ -91,29 +87,28 @@ export function useApprovals(
   filters: ApprovalFilters = {},
 ): UseInfiniteQueryResult<RewardsApprovalsView, Error> {
   const { getToken, ready, key, sub, subState, retryIdentity } = useRewardsBasis();
+  // Decided by Me is not filtered, so whatever filters a caller holds, it is one list with one key.
+  const f: ApprovalFilters = tab === "decided" ? {} : filters;
   const query = useInfiniteQuery<RewardsApprovalList, Error, RewardsApprovalsView, RewardsKey, number>({
-    queryKey: key("approvals", tab, filters.categoryId ?? "", filters.activityId ?? ""),
+    queryKey: key("approvals", tab, f.categoryId ?? "", f.activityId ?? ""),
     initialPageParam: 0,
     queryFn: async ({ pageParam }) => {
       const params = new URLSearchParams();
-      if (tab !== "decided") {
-        if (filters.categoryId) params.set("categoryId", filters.categoryId);
-        if (filters.activityId) params.set("activityId", filters.activityId);
-      }
+      if (f.categoryId) params.set("categoryId", f.categoryId);
+      if (f.activityId) params.set("activityId", f.activityId);
       params.set("limit", String(APPROVALS_PAGE_SIZE));
       params.set("offset", String(pageParam));
       return authedGet<RewardsApprovalList>(`${TAB_URLS[tab]}?${params}`, await getToken());
     },
-    // The next offset is the number of claims loaded. An empty page ends the list, whatever the total says.
-    getNextPageParam: (last, pages) => {
-      const loaded = pages.reduce((n, page) => n + page.items.length, 0);
-      return last.items.length > 0 && loaded < last.total ? loaded : undefined;
-    },
+    getNextPageParam: nextOffset,
     select: toView,
     enabled: ready,
     staleTime: APPROVALS_STALE_MS,
     refetchOnMount: true,
-    placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[1] === sub ? previous : undefined),
+    // Another filter of the same tab keeps the list on screen while it loads; another tab's claims are another
+    // list, and another person's are never shown.
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[3] === tab ? previousOfSubject(sub, previous, previousQuery) : undefined,
     retry: rewardsRetry,
   });
   // The folded result spreads the whole query, so `fetchNextPage` and `hasNextPage` come through it.
