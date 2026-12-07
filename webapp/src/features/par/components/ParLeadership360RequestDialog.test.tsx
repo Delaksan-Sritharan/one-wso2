@@ -39,9 +39,7 @@ const leader = (name: string, extra: Partial<Leadership360RequestLeader> = {}): 
   managerName: "Jordan Lee",
   parLeadEmail: "jordan@example.com",
   groups: [],
-  peerLeads: [person(`Peer of ${name.split(" ")[0]}`)],
-  directReports: [],
-  peerLeadsInGroups: false,
+  directReports: [person(`Report of ${name.split(" ")[0]}`)],
   directReportsInGroups: false,
   ...extra,
 });
@@ -50,9 +48,7 @@ const leader = (name: string, extra: Partial<Leadership360RequestLeader> = {}): 
 const leaders: Leadership360RequestLeader[] = [
   leader("Amara Wickrama", {
     groups: [{ title: "Senior leadership", people: [person("Elena Costa"), person("Isabel Duarte", true)] }],
-    peerLeads: [person("Grace Kim")],
-    directReports: [person("Samuel Ortiz", true)],
-    peerLeadsInGroups: true,
+    directReports: [person("Samuel Ortiz", true), person("Grace Kim")],
   }),
   ...["Ben", "Cal", "Dev", "Kenji", "Lucas", "Mia", "Noah", "Omar", "Priya", "Ravi", "Sue"].map((first) =>
     leader(`${first} Test`),
@@ -90,9 +86,6 @@ vi.mock("../api/usePar360", () => ({
   }),
 }));
 vi.mock("../api/useEmployeeThumbnails", () => ({ useEmployeeThumbnails: () => () => undefined }));
-// The PAR admin asking.
-let me: { data?: { userInfo: { workEmail: string } } };
-vi.mock("@features/my/api/useMeProfile", () => ({ useMeProfile: () => me }));
 const showSuccess = vi.fn();
 vi.mock("@context/notifications/NotificationsContext", () => ({
   useNotifications: () => ({ showSuccess, showError: vi.fn() }),
@@ -105,7 +98,6 @@ const section = (title: RegExp) => screen.getByRole("region", { name: title });
 
 describe("ParLeadership360RequestDialog", () => {
   beforeEach(() => {
-    me = { data: { userInfo: { workEmail: "Pat@example.com" } } };
     mutate.mockReset();
     showSuccess.mockReset();
     calendarFor = (email) =>
@@ -123,13 +115,13 @@ describe("ParLeadership360RequestDialog", () => {
     expect(screen.queryByRole("checkbox", { name: "Include Ravi Test" })).not.toBeInTheDocument();
 
     expect(within(section(/Senior leadership/)).getByText("Senior leadership (2)")).toBeInTheDocument();
-    expect(screen.getByText("Other leads who also report to Jordan Lee")).toBeInTheDocument();
+    expect(screen.queryByText(/Peer leads/)).not.toBeInTheDocument();
     expect(screen.getByText("Report to Amara")).toBeInTheDocument();
     expect(within(section(/Calendar suggestions/)).getByText("Bianca Moretti")).toBeInTheDocument();
     // Isabel, Samuel and Bianca were asked already: listed, marked, not removable.
     expect(screen.getAllByText("Already asked")).toHaveLength(3);
     expect(screen.queryByRole("button", { name: "Remove Isabel Duarte" })).not.toBeInTheDocument();
-    // Amara: Elena, Grace, Aiden; the nine others: one peer lead each.
+    // Amara: Elena, Grace, Aiden; the nine others: one direct report each.
     expect(screen.getByText("12 requests for 10 leaders")).toBeInTheDocument();
   });
 
@@ -139,7 +131,8 @@ describe("ParLeadership360RequestDialog", () => {
     await user.click(screen.getByRole("button", { name: "Not yet asked" }));
     expect(within(section(/Senior leadership/)).getByText("Senior leadership (1)")).toBeInTheDocument();
     expect(screen.queryByText("Already asked")).not.toBeInTheDocument();
-    expect(within(section(/Direct reports/)).getByText("No one in this list.")).toBeInTheDocument();
+    expect(within(section(/Direct reports/)).getByText("Grace Kim")).toBeInTheDocument();
+    expect(within(section(/Direct reports/)).queryByText("Samuel Ortiz")).not.toBeInTheDocument();
   });
 
   it("sends the ticked leaders' lists, without the people removed", async () => {
@@ -159,14 +152,14 @@ describe("ParLeadership360RequestDialog", () => {
     });
   });
 
-  it("lists everyone who can be added as soon as Search people is clicked, never the PAR admin asking", async () => {
+  it("lists everyone who can be added as soon as Search people is clicked, the PAR admin asking included", async () => {
     const user = userEvent.setup();
     render(<ParLeadership360RequestDialog open cycle={cycle} onClose={() => {}} />);
     await user.click(screen.getByRole("combobox", { name: "Search people" }));
     expect(screen.getByRole("option", { name: /Nora Lindqvist/ })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: /Tara Quinn/ })).toBeInTheDocument();
     expect(screen.queryByRole("option", { name: /Jordan Lee/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole("option", { name: /Pat Admin/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("option", { name: /Pat Admin/ })).toBeInTheDocument();
     expect(screen.queryByText("No colleagues found")).not.toBeInTheDocument();
   });
 
@@ -209,12 +202,6 @@ describe("ParLeadership360RequestDialog", () => {
     render(<ParLeadership360RequestDialog open cycle={cycle} onClose={() => {}} />);
     expect(screen.getByText("Couldn't load calendar suggestions.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
-  });
-
-  it("keeps Search people off until the PAR admin asking is known", () => {
-    me = {};
-    render(<ParLeadership360RequestDialog open cycle={cycle} onClose={() => {}} />);
-    expect(screen.getByRole("combobox", { name: "Search people" })).toBeDisabled();
   });
 
   it("waits for calendars still loading before Send", () => {
