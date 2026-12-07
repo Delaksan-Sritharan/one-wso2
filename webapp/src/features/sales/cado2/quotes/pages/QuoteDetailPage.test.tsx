@@ -31,7 +31,7 @@ async function openMenu(user: ReturnType<typeof userEvent.setup>): Promise<void>
 }
 const menuItems = () => screen.getAllByRole("menuitem").map((m) => m.textContent);
 
-const query = (data: unknown) => ({ data, error: null, isPending: false, isFetching: false, refetch: vi.fn() });
+const query = (data: unknown) => ({ data, error: null as unknown, errorUpdatedAt: 0, isPending: false, isFetching: false, refetch: vi.fn() });
 // D164: the opportunity's state in Salesforce, open unless a test closes it.
 const opportunityState = query({ found: true, open: true, state: "" });
 const quote = query(undefined as unknown);
@@ -192,7 +192,7 @@ beforeEach(() => {
   Object.assign(history, query([]));
   failingVersions.clear();
   Object.assign(opportunityQuotes, { error: null });
-  Object.assign(documents, { error: null });
+  Object.assign(documents, { error: null, errorUpdatedAt: 0, isFetching: false });
   Object.assign(attach, { ...mutation(), mutateAsync: vi.fn() });
 });
 
@@ -903,7 +903,12 @@ describe("QuoteDetailPage — order form", () => {
     await user.click(screen.getByRole("button", { name: "Change" }));
     await user.click(screen.getByRole("checkbox", { name: "Security Overview" }));
 
-    act(() => documentsChanged({ data: { canPreview: true, canIssue: false, issueDate: "2026-10-12", expiryDate: "2026-11-11", documents: [] }, error: null }));
+    // The retry runs: TanStack Query clears the error until it answers, with no data yet.
+    act(() => documentsChanged({ data: undefined, error: null, errorUpdatedAt: 1, isFetching: true }));
+    expect(screen.getByRole("region", { name: "Supporting Documents" })).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Security Overview" })).toBeChecked();
+
+    act(() => documentsChanged({ data: { canPreview: true, canIssue: false, issueDate: "2026-10-12", expiryDate: "2026-11-11", documents: [] }, error: null, isFetching: false }));
 
     expect(panel().getByRole("button", { name: "Preview PDF" })).toBeInTheDocument();
     expect(panel().queryByText(/Couldn't load the order form/)).toBeNull();

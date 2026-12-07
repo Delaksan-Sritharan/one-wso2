@@ -139,8 +139,12 @@ function BeforeApproval({
   const mayPreview = hasOrderForm(status, previewReady);
   const docs = useDocuments(quoteId, version, mayPreview);
   const failed = mayPreview && Boolean(docs.error);
-  // Nothing until it's known which card this is, so the title doesn't flip.
-  if (mayPreview && !failed && !docs.data) return null;
+  // Nothing until the first answer, so the title doesn't flip. A retry after
+  // a failed load clears the error while it runs (TanStack Query, no data
+  // yet), so a load that has failed once counts as answered: the card stays,
+  // and so does an edit begun in it.
+  const answered = Boolean(docs.data) || Boolean(docs.error) || docs.errorUpdatedAt > 0;
+  if (mayPreview && !answered) return null;
   const preview = mayPreview && Boolean(docs.data?.canPreview);
   if (!preview && !visible) return failed ? <DocumentsLoadError docs={docs} /> : null;
   // One card, whatever it shows: the supporting documents keep their place in
