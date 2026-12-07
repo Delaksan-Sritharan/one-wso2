@@ -107,6 +107,9 @@ describe("selfReviewForm", () => {
     expect(answerLength("<p>ශ්‍රී ලංකා</p>")).toBe(10);
     expect(answerLength("<p>\u{1F389} done</p>")).toBe(6);
     expect(answerLength("a <b> c")).toBe(7);
+    // No real entity is longer than 32 characters between "&" and ";", so a longer one counts in full.
+    expect(answerLength(`<p>&${"x".repeat(32)};</p>`)).toBe(1);
+    expect(answerLength(`<p>&${"x".repeat(33)};</p>`)).toBe(35);
   });
 
   it("says nothing of an answer's length until it's near its limit, and stops sharing one the backend would refuse", () => {

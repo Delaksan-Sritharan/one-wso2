@@ -50,11 +50,12 @@ export function isQuestionAnswered(question: FormQuestion, answers: SelfReviewAn
 }
 
 /** How many characters an answer counts against its limit: its text, as the backend counts it. Tags and line breaks
- * don't count, and an entity such as "&amp;" counts as the one character it shows (a tag is taken not to hold "<", as
- * the backend takes it). An answer saved before the editor is plain text, counted as it is but for its line breaks.
- * Characters are code points, so an emoji is one. */
+ * don't count, and an entity such as "&amp;" counts as the one character it shows, up to 32 characters between "&"
+ * and ";" as no real entity is longer (a tag is taken not to hold "<", as the backend takes it). An answer saved
+ * before the editor is plain text, counted as it is but for its line breaks. Characters are code points, so an emoji
+ * is one. */
 export function answerLength(value: string): number {
-  const text = HTML_ANSWER.test(value) ? value.replace(/<[^<>]*>/g, "").replace(/&#?[a-z0-9]+;/gi, "x") : value;
+  const text = HTML_ANSWER.test(value) ? value.replace(/<[^<>]*>/g, "").replace(/&#?[a-z0-9]{1,32};/gi, "x") : value;
   return Array.from(text.replace(/[\r\n]/g, "")).length;
 }
 
