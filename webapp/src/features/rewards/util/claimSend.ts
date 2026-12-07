@@ -26,8 +26,8 @@ export interface SendFailure {
   /** The form field the message belongs under. Absent for a message that sits above the button. */
   readonly field?: keyof ClaimFormErrors;
   /**
-   * Whether sending the same claim again may work: the connection was lost, or the server failed. A refusal
-   * (a 4xx) would only be repeated, so it has no retry.
+   * Whether sending the same claim again may work: the connection was lost, the server failed, or the rate limit
+   * turned it away for now (429). A refusal (any other 4xx) would only be repeated, so it has no retry.
    */
   readonly retryable: boolean;
   /** What to ask the backend for again, because its answer shows the form's copy of it is out of date. */
@@ -51,6 +51,28 @@ export function earlierClaimNo(message: string): string | undefined {
 }
 
 /**
+ * Whether a failed send may still have stored the claim: no answer came (a lost connection, a timeout, a 2xx
+ * without a claim), or the server failed (a 5xx, which a gateway can send after the backend stored it). A 4xx is a
+ * refusal, and a refused claim stores nothing.
+ */
+export function mayHaveBeenStored(err: unknown): boolean {
+  return !(err instanceof HttpError) || err.status >= 500;
+}
+
+/**
+ * What the form says when a send is answered with the claim of an earlier send, which went through after all
+ * though its answer was lost: the changes made since were not sent.
+ *
+ * @param claimNo - The number of the claim the earlier send made
+ */
+export function earlierSendMessage(claimNo: string): string {
+  return (
+    `Your earlier send went through as ${claimNo}, so the changes you made since weren't sent. ` +
+    "To send this form as another claim, press Submit claim."
+  );
+}
+
+/**
  * Sort a failed POST /claims into what the form shows and does (frontend-spec 5.4): the field a 400 rule belongs
  * on, the earlier claim of a hackathon sent twice, the limits or wallets to ask for again, or a message above the
  * button with Retry when only a second try can help.
@@ -62,7 +84,7 @@ export function sendFailureOf(err: unknown, values: RewardsMessageValues): SendF
   const code = errorCodeOf(err);
   const status = err instanceof HttpError ? err.status : undefined;
   const message = isNetworkFailure(err) ? NETWORK : messageFor(err, values);
-  const retryable = status === undefined || status >= 500;
+  const retryable = status === undefined || status === 429 || status >= 500;
 
   switch (code) {
     case "event_already_claimed":

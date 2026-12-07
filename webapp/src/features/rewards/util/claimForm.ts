@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import type { RewardsCatalog, RewardsCatalogActivity, RewardsCreateClaim } from "../api/rewardsTypes";
+import type { RewardsCatalog, RewardsCatalogActivity, RewardsClaim, RewardsCreateClaim } from "../api/rewardsTypes";
 import { claimableCategories, findActivity } from "./catalogView";
 import { dateBounds, formatDate, yearOf } from "./civilDate";
 import { messageForCode, type RewardsMessageValues } from "./rewardsError";
@@ -42,7 +42,7 @@ export interface ClaimFormContext {
   readonly launch: string;
   /** How many days back a claim may name; 0 means no window. */
   readonly windowDays: number;
-  /** Today in the browser (`browserToday()`). */
+  /** Today in the browser's timezone (`localIsoDate()`). */
   readonly today: string;
   /** How many of the form's files are finished, still uploading and failed. */
   readonly uploads: { readonly done: number; readonly pending: number; readonly failed: number };
@@ -53,6 +53,8 @@ export type ClaimFormErrors = Partial<Record<keyof ClaimFormValues | "evidence",
 
 // The limits of the backend (backend-spec 6.1), which the form checks first so it never sends a claim that is
 // refused for them. The note's and the links' are exported: the fields that show them count against the same ones.
+// Each rule matches the backend's but one: the claim window counts back from the claimant's own today, so for part
+// of each day it is one day shorter than the backend's, which counts from today in UTC−12 (see `dateBounds`).
 export const MAX_NOTE = 500;
 const MIN_EVENT_NAME = 3;
 const MAX_EVENT_NAME = 120;
@@ -186,6 +188,30 @@ export function toRequest(
     ...(activity.takesOrganizer && organizerEmail ? { organizerEmail } : {}),
     ...(takesEventName(activity) ? { eventName: values.eventName.trim() } : {}),
   };
+}
+
+const sameList = (a: readonly string[], b: readonly string[]): boolean =>
+  a.length === b.length && a.every((item, i) => item === b[i]);
+
+/**
+ * Whether a claim the backend answered with is the one a request asks for. A send that repeats a stored
+ * `clientRequestId` gets that first claim back whatever its body says, so after an edit the two can differ. The
+ * organizer is not compared: a claim names its approver, never their email.
+ *
+ * @param claim - The claim of a 2xx answer
+ * @param request - The body that was sent, as {@link toRequest} made it
+ */
+export function isClaimOf(claim: RewardsClaim, request: RewardsCreateClaim): boolean {
+  const files = claim.evidence.map((file) => file.id).sort();
+  return (
+    claim.activity.id === request.activityId &&
+    claim.dateCompleted === request.dateCompleted &&
+    claim.note === request.note &&
+    claim.walletAddress === request.walletAddress &&
+    (claim.eventName ?? "") === (request.eventName ?? "") &&
+    sameList(claim.links, request.links ?? []) &&
+    sameList(files, [...(request.evidenceIds ?? [])].sort())
+  );
 }
 
 /**

@@ -109,12 +109,21 @@ describe("useEmployeeSearch", () => {
     expect(authedGet).toHaveBeenCalledWith(`${SEARCH}?q=kamal`, "access-token");
   });
 
-  it.each(["", "k", "ka", "  ka  ", "   "])("asks nothing for %j, under three characters once trimmed", async (q) => {
+  // Two emoji, or a letter and an emoji, are two characters to the backend, though JavaScript's `length` says more.
+  const short = ["", "k", "ka", "  ka  ", "   ", "😀😀", "a😀"];
+
+  it.each(short)("asks nothing for %j, under three characters once trimmed", async (q) => {
     const { result } = renderHook(() => useEmployeeSearch(q), { wrapper: providerFor(newClient()) });
     await pause(400);
     expect(authedGet).not.toHaveBeenCalled();
     expect(result.current.fetchStatus).toBe("idle");
     expect(result.current.data).toBeUndefined();
+  });
+
+  it("counts characters as the backend does: three emoji are three", async () => {
+    const { result } = renderHook(() => useEmployeeSearch("😀😀😀"), { wrapper: providerFor(newClient()) });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(authedGet).toHaveBeenCalledWith(`${SEARCH}?q=${encodeURIComponent("😀😀😀")}`, "access-token");
   });
 
   it("asks for three characters, trimmed, and sends the query trimmed and encoded", async () => {

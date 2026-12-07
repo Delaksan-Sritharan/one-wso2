@@ -61,6 +61,9 @@ function Harness({ error, disabled }: { error?: string; disabled?: boolean }) {
       <EvidenceField uploads={uploads} error={error} disabled={disabled} />
       <output data-testid="done">{JSON.stringify(uploads.doneIds)}</output>
       <output data-testid="counts">{`${uploads.pending}/${uploads.failed}`}</output>
+      <button type="button" onClick={() => uploads.keep(true)}>
+        Keep the files
+      </button>
     </>
   );
 }
@@ -178,7 +181,7 @@ describe("EvidenceField", () => {
     expect(http.authedPostForm).toHaveBeenCalledTimes(1);
   });
 
-  it("refuses a 4th file before any request, with the upload limit copy", async () => {
+  it("refuses a 4th file before any request, and says to remove one", async () => {
     render(<Harness />);
     await user().upload(picker(), [pdf("a.pdf"), pdf("b.pdf"), pdf("c.pdf")]);
     await waitFor(() => expect(doneIds()).toHaveLength(3));
@@ -291,11 +294,13 @@ describe("EvidenceField", () => {
     expect(await screen.findByText(/over 5 MB/)).toBeInTheDocument();
   });
 
-  it("maps the backend's own upload limit (10 waiting uploads) to the same copy as the 4th file", async () => {
+  it("explains the backend's own upload limit (10 unsent files), which files from other forms can reach", async () => {
     http.authedPostForm.mockReset().mockRejectedValue(failure(409, { message: "too many", errorCode: "upload_limit" }));
     render(<Harness />);
     await user().upload(picker(), pdf("a.pdf"));
-    expect(await screen.findByText("Remove a file you no longer need, then try again.")).toBeInTheDocument();
+    expect(await screen.findByText(/perhaps from a claim you didn't finish\./)).toBeInTheDocument();
+    expect(screen.getByText(/Until then, add a link instead\./)).toBeInTheDocument();
+    expect(screen.queryByText(/Remove a file you no longer need/)).not.toBeInTheDocument();
   });
 
   it("Remove on a done item calls DELETE /evidence/{id} and takes the row out of doneIds", async () => {
@@ -347,17 +352,89 @@ describe("EvidenceField", () => {
     expect(doneIds()).toEqual([]);
   });
 
-  it("deletes nothing on unmount: the backend clears uploads that were never sent", async () => {
-    const { unmount } = render(<Harness />);
-    await user().upload(picker(), pdf("a.pdf"));
-    await waitFor(() => expect(doneIds()).toHaveLength(1));
-    unmount();
-    expect(http.authedDelete).not.toHaveBeenCalled();
+  describe("leaving the form", () => {
+    /** A delete waits for the token first, so a request made on leaving lands a tick later. */
+    const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+    it("deletes every stored file, as no claim took them, and makes no request for a failed one", async () => {
+      http.authedPostForm
+        .mockReset()
+        .mockResolvedValueOnce(evidenceUpload({ id: "upload-1" }))
+        .mockRejectedValueOnce(storeDown());
+      const { unmount } = render(<Harness />);
+      await user().upload(picker(), [pdf("a.pdf"), pdf("b.pdf")]);
+      await waitFor(() => expect(counts()).toBe("0/1"));
+      unmount();
+      await tick();
+      expect(http.authedDelete).toHaveBeenCalledTimes(1);
+      expect(http.authedDelete).toHaveBeenCalledWith(rewardsServiceUrls.evidenceFile("upload-1"), "token");
+    });
+
+    it("deletes nothing while the files are kept for a claim", async () => {
+      const { unmount } = render(<Harness />);
+      await user().upload(picker(), pdf("a.pdf"));
+      await waitFor(() => expect(doneIds()).toHaveLength(1));
+      await user().click(screen.getByRole("button", { name: "Keep the files" }));
+      unmount();
+      await tick();
+      expect(http.authedDelete).not.toHaveBeenCalled();
+    });
+
+    it("deletes a file that lands after the form has gone", async () => {
+      const pending = deferred<ReturnType<typeof evidenceUpload>>();
+      http.authedPostForm.mockReset().mockReturnValueOnce(pending.promise);
+      const { unmount } = render(<Harness />);
+      await user().upload(picker(), pdf("slow.pdf"));
+      await screen.findByText("Uploading…");
+      unmount();
+      await tick();
+      expect(http.authedDelete).not.toHaveBeenCalled();
+      pending.resolve(evidenceUpload({ id: "id-late" }));
+      await waitFor(() =>
+        expect(http.authedDelete).toHaveBeenCalledWith(rewardsServiceUrls.evidenceFile("id-late"), "token"),
+      );
+    });
+
+    it("tries a removed file's failed delete once more, even when the other files are kept", async () => {
+      http.authedDelete.mockReset().mockRejectedValueOnce(storeDown()).mockResolvedValue(undefined);
+      const { unmount } = render(<Harness />);
+      await user().upload(picker(), pdf("a.pdf"));
+      await waitFor(() => expect(doneIds()).toHaveLength(1));
+      await user().click(screen.getByRole("button", { name: "Remove a.pdf" }));
+      await waitFor(() => expect(http.authedDelete).toHaveBeenCalledTimes(1));
+      await user().click(screen.getByRole("button", { name: "Keep the files" }));
+      unmount();
+      await tick();
+      expect(http.authedDelete).toHaveBeenCalledTimes(2);
+      expect(http.authedDelete).toHaveBeenLastCalledWith(rewardsServiceUrls.evidenceFile("upload-1"), "token");
+    });
+
+    it("does not try again a delete answered 404: the file is gone, or a claim has it", async () => {
+      http.authedDelete.mockReset().mockRejectedValue(failure(404, { message: "Not found." }));
+      const { unmount } = render(<Harness />);
+      await user().upload(picker(), pdf("a.pdf"));
+      await waitFor(() => expect(doneIds()).toHaveLength(1));
+      await user().click(screen.getByRole("button", { name: "Remove a.pdf" }));
+      await waitFor(() => expect(http.authedDelete).toHaveBeenCalledTimes(1));
+      unmount();
+      await tick();
+      expect(http.authedDelete).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("shows the form's evidence message under the zone", () => {
     render(<Harness error="Add at least one file or link." />);
     expect(screen.getByRole("alert")).toHaveTextContent("Add at least one file or link.");
+  });
+
+  it("describes Browse by the form's evidence message too, so it is read when focus lands there", () => {
+    const { rerender } = render(<Harness />);
+    const browse = screen.getByRole("button", { name: "Browse for files" });
+    expect(browse).toHaveAccessibleDescription("PDF, JPG or PNG · up to 5 MB each · up to 3 files");
+    rerender(<Harness error="Add at least one file or link." />);
+    expect(browse).toHaveAccessibleDescription(
+      "PDF, JPG or PNG · up to 5 MB each · up to 3 files Add at least one file or link.",
+    );
   });
 
   it("names a long file as text, never as markup", async () => {

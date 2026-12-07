@@ -42,17 +42,6 @@ export function formatDate(date: string): string {
 }
 
 /**
- * Today as a civil date in the viewer's own timezone ("2027-03-02"): the date the viewer's wall calendar shows,
- * which is not the UTC date for part of every day. The claim form's date picker stops here. The backend is more
- * lenient at both ends of a claim's window, so it never refuses a date this allows.
- *
- * @param now - The instant to read; the current time by default (a parameter so a test can name one)
- */
-export function browserToday(now: Date = new Date()): string {
-  return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
-}
-
-/**
  * A civil date moved by whole days ("2026-12-31" and 1 is "2027-01-01"). It is worked out in UTC, so no timezone
  * or daylight-saving change can move it by an hour into the neighbouring day. Anything that is not a real date
  * comes back as it was given.
@@ -75,9 +64,13 @@ export function yearOf(date: string): number {
  * less the window) up to today. A window of zero or less means no window, so only the launch date holds it back.
  * Civil dates compare correctly as strings.
  *
+ * Both ends count from today on the claimant's own calendar. The backend never refuses a date in these bounds: it
+ * counts the future from today in UTC+14 and the window from today in UTC−12. So for part of each day the backend
+ * takes one more day at the far end of the window than the picker offers.
+ *
  * @param launch - The launch date, the earliest date any claim may name
  * @param windowDays - How many days back a claim may name; 0 means no window
- * @param today - Today in the browser (see {@link browserToday})
+ * @param today - Today in the browser's timezone (`localIsoDate()`)
  */
 export function dateBounds(launch: string, windowDays: number, today: string): { min: string; max: string } {
   const floor = windowDays > 0 ? addDays(today, -windowDays) : launch;

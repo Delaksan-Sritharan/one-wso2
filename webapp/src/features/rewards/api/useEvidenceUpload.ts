@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { authedDelete, authedPostForm, HttpError } from "@api/http";
 import { rewardsServiceUrls } from "@config/apiConfig";
 import { messageFor, messageForCode } from "../util/rewardsError";
@@ -33,9 +33,11 @@ const CONTENT_TYPES = ["application/pdf", "image/jpeg", "image/png"];
 /** "5 MB": the limit as people say it. */
 const LIMIT_MB = `${MAX_EVIDENCE_BYTES / 1_048_576} MB`;
 
-// The copy has no row for a file that is too big: the backend answers 413 with no code. The other two refusals
-// reuse the rows of the error copy table (frontend-spec 5.5) for the same rules.
+// The copy has no row for a file that is too big (the backend answers 413 with no code), nor for a fourth file.
+// A file of the wrong kind reuses the row of the error copy table (frontend-spec 5.5) for the same rule.
 const TOO_BIG = `That file is over ${LIMIT_MB}. Use a smaller one.`;
+// The form's own three-file limit. The backend's `upload_limit` is another one: ten unsent files across forms.
+const FOURTH = "Remove a file you no longer need, then try again.";
 const NO_ID = "The upload did not finish. Try again.";
 
 /** One file of the form. `id` is the backend's, present once `status` is "done". */
@@ -67,6 +69,11 @@ export interface EvidenceUploads {
   remove(localId: string): void;
   /** Send a failed item's file again. */
   retry(localId: string): void;
+  /**
+   * Whether leaving the form keeps its stored files: true while a claim that may have taken them is being sent, and
+   * after one was. Otherwise leaving deletes them, as nothing can send them any more.
+   */
+  keep(kept: boolean): void;
   /** The backend ids of the finished uploads and nothing else: what the claim may send. */
   readonly doneIds: string[];
   /** Uploads still running. */
@@ -87,7 +94,7 @@ function isEvidenceKind(file: File): boolean {
 function refusalOf(file: File, taken: number): string | null {
   if (!isEvidenceKind(file)) return messageForCode("unsupported_file") ?? "Use a PDF, JPG or PNG.";
   if (file.size > MAX_EVIDENCE_BYTES) return TOO_BIG;
-  if (taken >= MAX_EVIDENCE_FILES) return messageForCode("upload_limit") ?? "Remove a file you no longer need.";
+  if (taken >= MAX_EVIDENCE_FILES) return FOURTH;
   return null;
 }
 
@@ -108,8 +115,9 @@ function settled(item: UploadItem, outcome: Outcome): UploadItem {
  * uploaded at once with its own request (POST /evidence), in parallel with the others. Each item has its own
  * status, so one failure leaves the rest alone and offers Retry. Only finished uploads are in `doneIds`.
  *
- * Nothing is deleted when the form goes away: the backend clears uploads that no claim took after a day. Removing
- * an item that was stored deletes it, so a file the claimant took back is gone.
+ * Removing an item that was stored deletes it, so a file the claimant took back is gone. Leaving the form deletes
+ * every stored file no claim may have taken, and a file that lands after the form has gone, because the backend
+ * lets a person hold only ten unsent uploads for a day. A delete that failed is tried once more on leaving.
  */
 export function useEvidenceUpload(): EvidenceUploads {
   const { getToken } = useRewardsBasis();
@@ -120,30 +128,58 @@ export function useEvidenceUpload(): EvidenceUploads {
   const latest = useRef<readonly UploadItem[]>([]);
   const files = useRef(new Map<string, File>());
   const serial = useRef(0);
+  // Set once the form has gone: an upload that lands after that is deleted at once.
+  const gone = useRef(false);
+  // See `keep`.
+  const kept = useRef(false);
+  // Stored files whose delete failed. They still count against the backend's ten, so leaving tries them again.
+  const undeleted = useRef(new Set<string>());
 
   const commit = useCallback((next: readonly UploadItem[]) => {
     latest.current = next;
     setItems(next);
   }, []);
 
-  /** Delete a stored file nothing refers to. A failure is left alone: the backend clears it within a day. */
+  /**
+   * Delete a stored file nothing refers to. A failure is kept to try again on leaving, but not shown: nothing sends
+   * this id any more, so the form has nothing to tell the claimant. A 404 is a file already gone or sent.
+   */
   const discard = useCallback(
     async (id: string) => {
       try {
         await authedDelete(rewardsServiceUrls.evidenceFile(id), await getToken());
-      } catch {
-        // Nothing sends this id any more, so the form has nothing to tell the claimant.
+        undeleted.current.delete(id);
+      } catch (err) {
+        if (err instanceof HttpError && err.status === 404) undeleted.current.delete(id);
+        else undeleted.current.add(id);
       }
     },
     [getToken],
   );
+  // The newest `discard`, for the cleanup on leaving, which must run once and not again when the token changes.
+  const discardLatest = useRef(discard);
+  useEffect(() => {
+    discardLatest.current = discard;
+  }, [discard]);
+
+  useEffect(() => {
+    gone.current = false;
+    const failedDeletes = undeleted.current;
+    return () => {
+      gone.current = true;
+      const stored = kept.current
+        ? []
+        : latest.current.flatMap((item) => (item.status === "done" && item.id ? [item.id] : []));
+      for (const id of new Set([...stored, ...failedDeletes])) void discardLatest.current(id);
+    };
+  }, []);
 
   const settle = useCallback(
     (localId: string, outcome: Outcome) => {
       // Only a failed item can be retried, so only it needs its file kept.
       if (outcome.status === "done") files.current.delete(localId);
-      if (!latest.current.some((item) => item.localId === localId)) {
-        // Removed while it was still going up: the file landed after nobody wanted it.
+      if (gone.current || !latest.current.some((item) => item.localId === localId)) {
+        // Removed while it was still going up, or the form has gone: the file landed after nobody wanted it.
         if (outcome.status === "done") void discard(outcome.id);
         return;
       }
@@ -220,8 +256,12 @@ export function useEvidenceUpload(): EvidenceUploads {
     [commit, upload],
   );
 
+  const keep = useCallback((next: boolean) => {
+    kept.current = next;
+  }, []);
+
   const doneIds = items.flatMap((item) => (item.status === "done" && item.id ? [item.id] : []));
   const pending = items.filter((item) => item.status === "uploading").length;
   const failed = items.filter((item) => item.status === "failed").length;
-  return { items, refusals, add, remove, retry, doneIds, pending, failed };
+  return { items, refusals, add, remove, retry, keep, doneIds, pending, failed };
 }

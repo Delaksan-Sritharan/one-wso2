@@ -133,6 +133,7 @@ export default function EvidenceField({ uploads, error, disabled = false }: Evid
   const browse = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const hintId = useId();
+  const errorId = useId();
   const [over, setOver] = useState(false);
   // Where focus goes once a removed row is gone: the Remove button of the row that follows it (the localId), or
   // Browse (null) when none does. `undefined` means no removal is waiting for its focus.
@@ -199,7 +200,8 @@ export default function EvidenceField({ uploads, error, disabled = false }: Evid
             ref={browse}
             variant="text"
             aria-label="Browse for files"
-            aria-describedby={hintId}
+            // The form's message joins the hint, so it is read whenever Browse takes focus, as a Send moves it here.
+            aria-describedby={error ? `${hintId} ${errorId}` : hintId}
             disabled={disabled}
             onClick={() => input.current?.click()}
             sx={{ minWidth: 0, p: 0, verticalAlign: "baseline", textDecoration: "underline", fontWeight: 600 }}
@@ -248,7 +250,7 @@ export default function EvidenceField({ uploads, error, disabled = false }: Evid
         </Box>
       ) : null}
       {error ? (
-        <Typography role="alert" variant="caption" color="error">
+        <Typography id={errorId} role="alert" variant="caption" color="error">
           {error}
         </Typography>
       ) : null}
