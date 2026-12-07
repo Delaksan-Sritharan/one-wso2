@@ -80,6 +80,7 @@ import QuoteActionsMenu from "@features/sales/cado2/quotes/components/detail/Quo
 import { useCado2Toast } from "@features/sales/cado2/components/toast/toastContext";
 import CommercialStep from "@features/sales/cado2/quotes/components/steps/CommercialStep";
 import ReviewStep from "@features/sales/cado2/quotes/components/steps/ReviewStep";
+import OrderFormPreview from "@features/sales/cado2/quotes/components/detail/OrderFormPreview";
 import LegalStep from "@features/sales/cado2/quotes/components/steps/LegalStep";
 import SmallDealBanner from "@features/sales/cado2/quotes/components/SmallDealBanner";
 import ApprovalPreviewPanel from "@features/sales/cado2/approvals/components/ApprovalPreviewPanel";
@@ -723,13 +724,6 @@ export default function QuoteWizardPage(): JSX.Element {
                       editable={editable}
                       preview={shown}
                       savedLegalEntityName={legalEntityName(saved)}
-                      previewDisabled={busy}
-                      previewTarget={async () => {
-                        // A save already running would conflict with a second one.
-                        if (save.isPending || submit.isPending) return null;
-                        const res = await savedForDialog();
-                        return res ? { quoteId: res.quote.id, version: res.version.versionNumber } : null;
-                      }}
                       approvals={
                         editable ? (
                           <ApprovalPreviewPanel preview={approvals.data} loading={approvals.isFetching} error={approvals.error} showBlockers={false} />
@@ -810,7 +804,26 @@ export default function QuoteWizardPage(): JSX.Element {
                   ) : null}
                 </Paper>
               </Box>
-              <Box sx={{ order: { xs: 1, lg: 2 } }}>
+              {/* The side column, pinned as one. On Review the order form preview
+                  comes first, as on the quote page's side column (D190). */}
+              <Stack spacing={3} sx={{ order: { xs: 1, lg: 2 }, position: { lg: "sticky" }, top: { lg: 16 } }}>
+                {step === REVIEW_STEP && editable ? (
+                  <OrderFormPreview
+                    disabled={busy}
+                    target={async () => {
+                      // A save already running would conflict with a second one.
+                      if (save.isPending || submit.isPending) return null;
+                      const res = await savedForDialog();
+                      return res ? { quoteId: res.quote.id, version: res.version.versionNumber } : null;
+                    }}
+                    note={
+                      <>
+                        Preview of your draft. For internal review only.{" "}
+                        <strong>Unsaved changes are saved before the preview opens.</strong>
+                      </>
+                    }
+                  />
+                ) : null}
                 <SummaryPanel
                   values={values}
                   legalEntityName={chosenLegalEntity}
@@ -829,7 +842,7 @@ export default function QuoteWizardPage(): JSX.Element {
                     ) : null
                   }
                 />
-              </Box>
+              </Stack>
             </Box>
           </Stack>
 
