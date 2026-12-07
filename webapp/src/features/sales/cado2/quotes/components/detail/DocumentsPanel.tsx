@@ -40,6 +40,8 @@ import ErrorNotice from "@components/error-notice/ErrorNotice";
 import SectionCard from "@features/sales/cado2/components/section-card/SectionCard";
 import { useCado2Toast } from "@features/sales/cado2/components/toast/toastContext";
 import SupportingDocumentsSection from "./SupportingDocumentsSection";
+import OrderFormPreview from "./OrderFormPreview";
+import { previewNote } from "./previewNote";
 import { useHasSupportingDocuments } from "@features/sales/cado2/quotes/api/useSupportingDocuments";
 
 /** Saves a Blob under a file name (a click on a temporary link). */
@@ -53,9 +55,10 @@ function saveBlob(blob: Blob, name: string): void {
 }
 
 /**
- * The order form of an approved version:
+ * The order form of a version:
  *
- *   approved ──[Preview PDF]── watermarked, never stored (DGD-3)
+ *   draft, in approval ──[Preview PDF]── watermarked, never stored; anyone who can open the quote (D190)
+ *   approved ──[Preview PDF]── watermarked, never stored (DGD-3, D190)
  *            └─[Issue order form]── stored; issue date today, expiry +30
  *   issued   ──[Download]── the same file every time
  *
@@ -63,12 +66,14 @@ function saveBlob(blob: Blob, name: string): void {
  * (D111); the panel says whether it's there, with a retry when it failed.
  *
  * The supporting documents that follow the order form (DGD-10) are listed
- * here too, and can change until Issue; before approval the panel is a
- * "Supporting Documents" card with only them, when there are any (there is
- * no order form yet, 2026-11-07). On an older version they are read-only.
+ * here too, and can change until Issue; before approval they sit under the
+ * preview, or, on a version that can't be previewed, in a "Supporting
+ * Documents" card of their own (2026-11-07). On an older version they are
+ * read-only.
  *
  * `downloadOnly`: for an approver who doesn't work on quotes (Legal, CFO, …):
- * once the order form is issued, its Download, nothing else (2026-11-07).
+ * the preview until the order form is issued (D190), then its Download,
+ * nothing else (2026-11-07).
  */
 export default function DocumentsPanel({
   quoteId,
@@ -76,6 +81,7 @@ export default function DocumentsPanel({
   approved,
   olderVersion = false,
   downloadOnly = false,
+  status = "",
 }: {
   quoteId: number;
   version: number;
@@ -83,17 +89,46 @@ export default function DocumentsPanel({
   approved: boolean;
   /** An older version in view mode: the supporting documents can't be changed from it. */
   olderVersion?: boolean;
-  /** Only the issued order form's Download, for an approver who doesn't work on quotes. */
+  /** Only the preview, then the issued order form's Download, for an approver who doesn't work on quotes. */
   downloadOnly?: boolean;
+  /** The version's status, for what the preview says it shows (D190). */
+  status?: string;
 }): JSX.Element | null {
-  if (downloadOnly) return approved ? <IssuedDownload quoteId={quoteId} version={version} /> : null;
-  if (!approved) return <BeforeApproval quoteId={quoteId} olderVersion={olderVersion} />;
+  if (downloadOnly) return <IssuedDownload quoteId={quoteId} version={version} status={status} />;
+  if (!approved) return <BeforeApproval quoteId={quoteId} version={version} olderVersion={olderVersion} status={status} />;
   return <ApprovedOrderForm quoteId={quoteId} version={version} olderVersion={olderVersion} />;
 }
 
-/** Before approval: the supporting documents, if the quote has anything to say about them. */
-function BeforeApproval({ quoteId, olderVersion }: { quoteId: number; olderVersion: boolean }): JSX.Element | null {
+/**
+ * Before approval: the order form preview (D190) with the supporting
+ * documents under it; on a version that can't be previewed (recalled,
+ * returned, closed), the supporting documents only, if there are any.
+ */
+function BeforeApproval({
+  quoteId,
+  version,
+  olderVersion,
+  status,
+}: {
+  quoteId: number;
+  version: number;
+  olderVersion: boolean;
+  status: string;
+}): JSX.Element | null {
   const visible = useHasSupportingDocuments(quoteId);
+  const docs = useDocuments(quoteId, version, true);
+  if (docs.data?.canPreview) {
+    return (
+      <OrderFormPreview target={async () => ({ quoteId, version })} note={previewNote(status)}>
+        {visible ? (
+          <>
+            <Divider sx={{ my: 1.5 }} />
+            <SupportingDocumentsSection quoteId={quoteId} readOnly={olderVersion} />
+          </>
+        ) : null}
+      </OrderFormPreview>
+    );
+  }
   if (!visible) return null;
   return (
     <SectionCard title="Supporting Documents" icon={<FileTextIcon size={18} />}>
@@ -105,14 +140,18 @@ function BeforeApproval({ quoteId, olderVersion }: { quoteId: number; olderVersi
   );
 }
 
-/** The issued order form's Download, and nothing until it is issued. */
-function IssuedDownload({ quoteId, version }: { quoteId: number; version: number }): JSX.Element | null {
+/** The preview until the order form is issued (D190), then its Download. */
+function IssuedDownload({ quoteId, version, status }: { quoteId: number; version: number; status: string }): JSX.Element | null {
   const docs = useDocuments(quoteId, version, true);
   const files = useDocumentFiles();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const active = docs.data?.documents.find((x) => x.status === "ACTIVE");
-  if (!active) return null;
+  if (!active) {
+    return docs.data?.canPreview ? (
+      <OrderFormPreview target={async () => ({ quoteId, version })} note={previewNote(status)} />
+    ) : null;
+  }
   const download = async () => {
     setBusy(true);
     setError(null);
@@ -288,9 +327,16 @@ function ApprovedOrderForm({
           </Button>
         </Stack>
       ) : (
-        <Typography variant="body2" color="text.secondary">
-          Approved. The quote&apos;s owner issues the order form.
-        </Typography>
+        <Stack spacing={1.5}>
+          <Typography variant="body2" color="text.secondary">
+            {d.canPreview ? previewNote("APPROVED") : "Approved. The quote's owner issues the order form."}
+          </Typography>
+          {d.canPreview ? (
+            <Button variant="outlined" startIcon={<EyeIcon size={16} />} onClick={() => void preview()} disabled={busy !== null}>
+              {busy === "preview" ? "Preparing preview…" : "Preview PDF"}
+            </Button>
+          ) : null}
+        </Stack>
       )}
 
       {hasSupporting ? (

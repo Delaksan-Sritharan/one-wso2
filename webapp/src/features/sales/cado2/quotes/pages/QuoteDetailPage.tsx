@@ -364,6 +364,7 @@ export default function QuoteDetailPage(): JSX.Element {
       approved={approvedView}
       olderVersion={viewingOlder}
       downloadOnly={!worksOnQuotes}
+      status={v.status}
     />
   );
   const reviseIsMain = can("REVISE") && (v.status === "RECALLED" || v.status === "RETURNED");
@@ -629,6 +630,9 @@ export default function QuoteDetailPage(): JSX.Element {
                     ) : null}
                   </Paper>
                 ) : null}
+                {/* D190: a pure approver previews the order form under the approval card,
+                    before approval too (approved, it leads the column above). */}
+                {!worksOnQuotes && !approvedView ? documentsPanel : null}
                 {/* The timeline, the order form and the opportunity's quotes are for who works on
                     quotes (Sales, Deal Desk); a pure approver has the approval card above. */}
                 {worksOnQuotes ? (

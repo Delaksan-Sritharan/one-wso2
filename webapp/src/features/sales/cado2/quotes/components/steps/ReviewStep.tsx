@@ -26,6 +26,7 @@ import { discountedLines, type DraftFormValues } from "@features/sales/cado2/quo
 import { sheetFromForm } from "@features/sales/cado2/quotes/sheet/sheetModel";
 import QuoteSheet from "@features/sales/cado2/quotes/components/sheet/QuoteSheet";
 import { SupportingDocumentsSummary } from "@features/sales/cado2/quotes/components/SupportingDocumentsCard";
+import OrderFormPreview, { type PreviewTarget } from "@features/sales/cado2/quotes/components/detail/OrderFormPreview";
 
 interface ReviewStepProps {
   /** The pricing to show: stored for a frozen or unchanged version, else live. */
@@ -38,6 +39,8 @@ interface ReviewStepProps {
   readonly quoteId?: number | null;
   /** The AM may still change the draft: the justification is written here (D141). */
   readonly editable?: boolean;
+  /** Saves the draft and says which version to preview (D190); null hides the preview. */
+  readonly previewTarget?: PreviewTarget | null;
 }
 
 /**
@@ -46,8 +49,16 @@ interface ReviewStepProps {
  * freeze: the order form, the deal figures and, for multi-year, the schedule.
  * Last, just above Submit, the justification (D141): required when a line
  * has a discount (D58), optional for anything else non-standard.
+ * The order form preview (D190) prints the saved draft, so it saves first.
  */
-export default function ReviewStep({ preview, savedLegalEntityName, approvals, quoteId = null, editable = false }: ReviewStepProps): JSX.Element {
+export default function ReviewStep({
+  preview,
+  savedLegalEntityName,
+  approvals,
+  quoteId = null,
+  editable = false,
+  previewTarget = null,
+}: ReviewStepProps): JSX.Element {
   const { control } = useFormContext<DraftFormValues>();
   const v = useWatch({ control }) as DraftFormValues;
   const legalEntities = useActiveLegalEntities();
@@ -72,6 +83,17 @@ export default function ReviewStep({ preview, savedLegalEntityName, approvals, q
       {/* The justification is written below when editable, so the sheet doesn't show it twice. */}
       <QuoteSheet sheet={sheet} showJustification={!editable} />
       <SupportingDocumentsSummary quoteId={quoteId} />
+      {editable && previewTarget ? (
+        <OrderFormPreview
+          target={previewTarget}
+          note={
+            <>
+              Preview of your draft. For internal review only.{" "}
+              <strong>Unsaved changes are saved before the preview opens.</strong>
+            </>
+          }
+        />
+      ) : null}
       {editable ? (
         <SectionCard title="Justification" icon={<MessageSquareTextIcon size={18} />}>
           <Controller

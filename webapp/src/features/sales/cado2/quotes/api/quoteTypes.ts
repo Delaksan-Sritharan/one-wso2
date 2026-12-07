@@ -984,8 +984,9 @@ export interface DocumentView {
 
 /** A version's documents and what the caller may do now. */
 export interface DocumentsView {
-  /** The owner, on an approved version not yet issued (DGD-2, DGD-3). */
+  /** Anyone who can open the quote, from the draft until the order form is issued (D190). */
   readonly canPreview: boolean;
+  /** The owner, on an approved version not yet issued (DGD-2). */
   readonly canIssue: boolean;
   /** What issuing today would set. */
   readonly issueDate: string;

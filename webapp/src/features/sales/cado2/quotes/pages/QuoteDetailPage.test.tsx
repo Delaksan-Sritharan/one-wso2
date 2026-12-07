@@ -816,13 +816,29 @@ describe("QuoteDetailPage — order form", () => {
     expect(await screen.findByText(/Couldn't issue the order form\./)).toBeInTheDocument();
   });
 
-  it("shows no order form before approval", () => {
+  // D190: in approval the order form is previewed, not issued; the supporting documents sit under it.
+  it("previews the order form in approval, with the supporting documents under it", async () => {
+    Object.assign(documents, { data: { canPreview: true, canIssue: false, issueDate: "2026-10-12", expiryDate: "2026-11-11", documents: [] } });
+    supporting.has = true;
+    files.preview.mockResolvedValue(new Blob(["%PDF"]));
+    URL.createObjectURL = vi.fn(() => "blob:x");
+    URL.revokeObjectURL = vi.fn();
+    const tab = { location: { href: "" }, close: vi.fn() };
+    const open = vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);
     show(quoteOf(submitted), submitted);
-    expect(screen.queryByRole("region", { name: "Order Form" })).toBeNull();
+
+    expect(panel().getByText(/Preview of the submitted version\. For internal review only/)).toBeInTheDocument();
+    expect(panel().queryByRole("button", { name: "Issue order form" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Supporting Documents" })).toBeNull();
+    await userEvent.setup().click(panel().getByRole("button", { name: "Preview PDF" }));
+    expect(files.preview).toHaveBeenCalledWith(submitted.quote.id, 1);
+    expect(tab.location.href).toBe("blob:x");
+    open.mockRestore();
   });
 
-  // 2026-11-07: before approval there is no order form, only the attachments.
-  it("calls the card Supporting Documents before approval", () => {
+  // 2026-11-07: a version that can't be previewed shows only the attachments.
+  it("calls the card Supporting Documents when the version can't be previewed", () => {
+    Object.assign(documents, { data: { canPreview: false, canIssue: false, issueDate: "2026-10-12", expiryDate: "2026-11-11", documents: [] } });
     supporting.has = true;
     show(quoteOf(submitted), submitted);
     expect(screen.queryByRole("region", { name: "Order Form" })).toBeNull();
@@ -845,11 +861,31 @@ describe("QuoteDetailPage — order form", () => {
     expect(files.download).toHaveBeenCalledWith(approved.quote.id, 9);
   });
 
-  it("shows such an approver nothing before the order form is issued", () => {
+  // D190: until it is issued, such an approver previews it, in approval too.
+  it.each([
+    ["in approval", submitted],
+    ["approved", approved],
+  ])("lets such an approver preview the order form %s, before it is issued", (_, r) => {
+    me.data.approverRoles = ["CFO"];
+    Object.assign(documents, { data: { canPreview: true, canIssue: false, issueDate: "2026-10-12", expiryDate: "2026-11-11", documents: [] } });
+    show(quoteOf(r), r);
+    expect(panel().getByRole("button", { name: "Preview PDF" })).toBeInTheDocument();
+    expect(panel().queryByRole("button", { name: "Issue order form" })).toBeNull();
+  });
+
+  it("shows such an approver nothing when the version can't be previewed", () => {
     me.data.approverRoles = ["CFO"];
     Object.assign(documents, { data: { canPreview: false, canIssue: false, issueDate: "2026-10-12", expiryDate: "2026-11-11", documents: [] } });
     show(quoteOf(approved), approved);
     expect(screen.queryByRole("region", { name: "Order Form" })).toBeNull();
+  });
+
+  // D190: an approved quote someone else owns: previewed, issued by its owner.
+  it("lets someone who can't issue preview an approved order form", () => {
+    Object.assign(documents, { data: { canPreview: true, canIssue: false, issueDate: "2026-10-12", expiryDate: "2026-11-11", documents: [] } });
+    show(quoteOf(approved), approved);
+    expect(panel().getByText(/Preview of the approved version\. For internal review only/)).toBeInTheDocument();
+    expect(panel().getByRole("button", { name: "Preview PDF" })).toBeInTheDocument();
   });
 });
 

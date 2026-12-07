@@ -723,6 +723,10 @@ export default function QuoteWizardPage(): JSX.Element {
                       editable={editable}
                       preview={shown}
                       savedLegalEntityName={legalEntityName(saved)}
+                      previewTarget={async () => {
+                        const res = await savedForDialog();
+                        return res ? { quoteId: res.quote.id, version: res.version.versionNumber } : null;
+                      }}
                       approvals={
                         editable ? (
                           <ApprovalPreviewPanel preview={approvals.data} loading={approvals.isFetching} error={approvals.error} showBlockers={false} />
