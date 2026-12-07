@@ -158,12 +158,21 @@ export const LIST_FILLED_FIELDS: Field[] = [SPECIAL.optInStatus, AREA_OF_INTERES
  *  with MULTI_SEPARATOR. */
 export type ListFill = Record<Field, string>
 
-/** Marks a row whose `field` came from the list's own choice, not from the file or a
- *  person. Kept in the row, so a later change of that choice reaches it and nothing else;
- *  editing the cell by hand drops it. Never a column: no template defines it, so it is
- *  neither shown nor exported. */
+/** Where a row's `field` stands with the list's own choice, kept in the row under
+ *  fromListKey(field) so it survives a save and reopen:
+ *    "1"    the list filled it: a later change of the list's choice reaches it;
+ *    "0"    the list filled it, then its choice was cleared: empty, and not anyone's edit;
+ *    "own"  a person emptied it: it stays empty, whatever the list says.
+ *  No mark: the value is the file's or a person's, and the list leaves it alone. Never a
+ *  column: no template defines it, so it is neither shown nor exported. */
 export const fromListKey = (field: Field) => `${field}_from_list`
 export const OPT_IN_FROM_LIST = fromListKey(SPECIAL.optInStatus)
+export const LIST_FILLED = '1'
+export const LIST_CLEARED = '0'
+export const EMPTIED_BY_PERSON = 'own'
+
+/** The row keys that hold those marks, never columns. */
+export const LIST_MARKS = new Set(LIST_FILLED_FIELDS.map(fromListKey))
 
 /** Whether column mapping should treat this column as required. */
 export function requiredInMapping(def: { field_name: string; mandatory: boolean }): boolean {

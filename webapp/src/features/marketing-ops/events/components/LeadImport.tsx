@@ -146,10 +146,12 @@ export default function LeadImport() {
     []
   ).find(isArea);
   const areaOptions = areaDef?.picklist ?? [];
+  // Only the areas the chosen lead type allows: changing it drops the others.
+  const pickedAreas = areas.filter((a) => areaOptions.includes(a));
   // What the list gives every row its file leaves without a value.
   const fill: ListFill = {
     ...(optIn ? { opt_in_status: optIn } : {}),
-    ...(areaDef && areas.length ? { [AREA_OF_INTEREST]: areas.join(MULTI_SEPARATOR) } : {}),
+    ...(areaDef && pickedAreas.length ? { [AREA_OF_INTEREST]: pickedAreas.join(MULTI_SEPARATOR) } : {}),
   };
   const meta: EventMeta = {
     event_name: eventName.trim(),
@@ -355,7 +357,7 @@ export default function LeadImport() {
           {areaOptions.length > 0 && (
             <Box>
               <Typography sx={fieldLabel}>Area of interest</Typography>
-              <AreaOfInterestPicker options={areaOptions} value={areas} onChange={setAreas} disabled={locked} />
+              <AreaOfInterestPicker options={areaOptions} value={pickedAreas} onChange={setAreas} disabled={locked} />
               <Typography sx={fieldHint}>
                 Optional. One or more, set on every lead the file leaves without one; leads the file fills keep
                 their own. They reach Salesforce on the new leads.

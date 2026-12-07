@@ -304,14 +304,17 @@ function Workspace({
   );
   const [editingOwner, setEditingOwner] = useState(false);
   const ownerProblem = leadOwnersProblems(leadOwners)[0] ?? null;
-  /** The Area of Interest values Settings keeps, from the first lead type with the column. */
+  /** The Area of Interest values Settings keeps, for the lead types this list holds
+   *  (any lead type's only while it holds none). */
+  const areaTabs = Object.keys(model?.tabs ?? {}).filter((t) => model?.tabs[t]?.length).join("|");
   const areaOptions = useMemo(() => {
-    for (const tab of Object.keys(config.fields)) {
+    const listed = areaTabs ? areaTabs.split("|") : [];
+    for (const tab of [...listed, ...Object.keys(config.fields)]) {
       const values = picklistOf(config, tab, AREA_OF_INTEREST);
       if (values?.length) return values;
     }
     return [];
-  }, [config]);
+  }, [config, areaTabs]);
   // The event date: required, so asked for here as soon as the list opens. Tracked
   // locally because fixing it here changes it without a refetch.
   const [eventDate, setEventDate] = useState(submission.event_date ?? "");
@@ -662,6 +665,14 @@ function Workspace({
     },
     [model, scheduleSave],
   );
+
+  /** The uploader changes what the list gives rows without their own. One step in the
+   *  undo history, like any edit: it drops a redo branch that would bring back the old
+   *  choice. (A change of event details re-derives without this; see rederiveLatest.) */
+  function changeListFill(fill: Record<string, string | null>) {
+    if (!model) return;
+    apply(rederive(model, { name: submission.event_name, date: eventDate, campaignUrl, fill }, ref, config));
+  }
 
   const undo = useCallback(() => {
     if (!past.length || !model) return;
@@ -1263,14 +1274,8 @@ function Workspace({
             size="small"
             displayEmpty
             value={model.listFill?.[SPECIAL.optInStatus] ?? ""}
-            onChange={(e) =>
-              rederiveLatest({
-                name: submission.event_name,
-                date: eventDate,
-                campaignUrl,
-                fill: { [SPECIAL.optInStatus]: (e.target.value as string) || null },
-              })
-            }
+            disabled={uploading}
+            onChange={(e) => changeListFill({ [SPECIAL.optInStatus]: (e.target.value as string) || null })}
             inputProps={{ "aria-label": "Opt-in status for rows without one" }}
             sx={{ fontSize: 12, height: 26, minWidth: 130 }}
           >
@@ -1291,14 +1296,8 @@ function Workspace({
                 label="Area of interest for rows without one"
                 options={areaOptions}
                 value={splitMulti(model.listFill?.[AREA_OF_INTEREST] ?? "")}
-                onChange={(picked) =>
-                  rederiveLatest({
-                    name: submission.event_name,
-                    date: eventDate,
-                    campaignUrl,
-                    fill: { [AREA_OF_INTEREST]: picked.join(MULTI_SEPARATOR) || null },
-                  })
-                }
+                disabled={uploading}
+                onChange={(picked) => changeListFill({ [AREA_OF_INTEREST]: picked.join(MULTI_SEPARATOR) || null })}
               />
             </>
           )}

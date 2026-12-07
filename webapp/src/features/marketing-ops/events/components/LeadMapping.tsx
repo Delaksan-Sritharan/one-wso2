@@ -32,7 +32,7 @@ import {
 } from "@wso2/oxygen-ui";
 import { ArrowRight, Download, RefreshCw, RotateCcw } from "@wso2/oxygen-ui-icons-react";
 import { leadImportError, useSuggestLeadMapping } from "../../api/useLeadImport";
-import { type EventMeta, useCreateSubmission, useSaveSubmission } from "../../api/useEvents";
+import { type EventMeta, useCreateSubmission, useSaveSubmission, useSubmission } from "../../api/useEvents";
 import type { FieldDef } from "../eventsTypes";
 import type { ClaudeStep, MappingEntry } from "../leadImportTypes";
 import { saveBlob } from "../lib/download";
@@ -115,6 +115,9 @@ export default function LeadMapping({
   const { mutateAsync } = useSuggestLeadMapping();
   const createSubmission = useCreateSubmission();
   const saveSubmission = useSaveSubmission();
+  // The list as it stands, so replacing its rows keeps what the list's page has since
+  // changed its defaults to (opt-in status, areas), rather than setup's.
+  const stored = useSubmission(submissionId);
   const [sheetIndex, setSheetIndex] = useState(() => defaultSheet(sheets, status));
   const rows = sheets[sheetIndex].rows;
   const [headerRow, setHeaderRow] = useState(() => headerRowOf(rows));
@@ -227,7 +230,14 @@ export default function LeadMapping({
       }
       await saveSubmission.mutateAsync({
         id,
-        payload: buildPayload(defs, output, status, fill),
+        // The first write takes setup's defaults (and so do its retries); replacing the rows
+        // keeps the list's own, which its page may have changed since.
+        payload: buildPayload(
+          defs,
+          output,
+          status,
+          replacing ? (stored.data?.payload?.list_fill ?? fill) : fill,
+        ),
         rowCount: output.rows.length,
         sourceFilename: fileName,
       });

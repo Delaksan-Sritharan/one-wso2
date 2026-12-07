@@ -26,8 +26,9 @@
 // comparison over a few hundred rows) and means a stale "all clear" can never survive
 // an edit that broke something.
 
-import { COMPUTED_FIELDS, LIST_FILLED_FIELDS, MULTI_SEPARATOR, fromListKey, isMultiPicklist,
-         picklistOf, type EventsConfig, type Field, type ListFill, type Tab } from './schema'
+import { COMPUTED_FIELDS, EMPTIED_BY_PERSON, LIST_CLEARED, LIST_FILLED, LIST_FILLED_FIELDS, LIST_MARKS,
+         MULTI_SEPARATOR, fromListKey, isMultiPicklist, picklistOf, type EventsConfig, type Field,
+         type ListFill, type Tab } from './schema'
 import type { Reference } from './reference'
 import { deriveAll, guessValues, multiParts, tidyMulti, validateRows, type EventContext, type Issue,
          type Row } from './validate'
@@ -186,9 +187,10 @@ export function changesOf(model: Model): Change[] {
     rows.forEach((r, index) => {
       const fields = new Set([...Object.keys(r.original), ...Object.keys(r.data)])
       for (const field of fields) {
-        if (mine.has(field) || MARKERS.has(field)) continue
-        // A value the list filled in is the list's choice, not an edit.
-        if (LIST_FILLED_FIELDS.includes(field) && r.data[fromListKey(field)]) continue
+        if (mine.has(field) || LIST_MARKS.has(field)) continue
+        // A value the list filled in, or cleared, is the list's choice, not an edit.
+        const mark = LIST_FILLED_FIELDS.includes(field) ? r.data[fromListKey(field)] : undefined
+        if (mark === LIST_FILLED || mark === LIST_CLEARED) continue
         const from = r.original[field] ?? ''
         const to = r.data[field] ?? ''
         if (from === to) continue
@@ -486,14 +488,15 @@ export const rejectedCount = (model: Model): number => model.dismissed.size
 /** Edit cells directly. Answering a cell yourself clears any rejection on it — the old
  *  proposal no longer refers to anything, and the new value deserves a fresh look. */
 /** A row with one cell set by a person. What they set is theirs: it no longer follows the
- *  list's choice (LIST_FILLED_FIELDS). */
+ *  list's choice (LIST_FILLED_FIELDS), and a cell they empty stays empty. */
 function setCell(data: Row, field: Field, value: string): Row {
   const next = { ...data, [field]: value }
-  if (LIST_FILLED_FIELDS.includes(field)) delete next[fromListKey(field)]
+  if (LIST_FILLED_FIELDS.includes(field)) {
+    if (value.trim()) delete next[fromListKey(field)]
+    else next[fromListKey(field)] = EMPTIED_BY_PERSON
+  }
   return next
 }
-
-const MARKERS = new Set(LIST_FILLED_FIELDS.map(fromListKey))
 
 /** `base` with `change` applied: a value sets its field, an empty one removes it. Undefined
  *  when nothing is left. */

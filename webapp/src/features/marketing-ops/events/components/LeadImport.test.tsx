@@ -49,7 +49,10 @@ const fields: Record<string, FieldDef[]> = {
 };
 const createSubmission = vi.fn();
 const saveSubmission = vi.fn();
+/** What the stored list holds now, as the list's page may have changed it. */
+let storedFill: Record<string, string> | undefined;
 vi.mock("../../api/useEvents", () => ({
+  useSubmission: () => ({ data: storedFill ? { payload: { tabs: {}, list_fill: storedFill } } : undefined }),
   useMemberStatuses: () => ({ data: statuses, isError: false }),
   useFieldDefs: () => ({ data: fields, isError: false }),
   useEventNames: () => ({ data: [] }),
@@ -403,6 +406,9 @@ describe("Lead import", { timeout: 20000 }, () => {
     await screen.findByText("Workspace for sub-1");
     expect(saveSubmission).toHaveBeenCalledTimes(1);
 
+    // Meanwhile the list's page changed its opt-in status for rows without one.
+    storedFill = { opt_in_status: "Pending" };
+
     // Changed, it offers to replace the rows — in the same submission, after a warning.
     fireEvent.click(screen.getByRole("button", { name: /Map columns/ }));
     fireEvent.mouseDown(within(mappingRow("Company")).getByRole("combobox"));
@@ -414,6 +420,10 @@ describe("Lead import", { timeout: 20000 }, () => {
     expect(createSubmission).toHaveBeenCalledTimes(1);
     expect(saveSubmission).toHaveBeenCalledTimes(2);
     expect(saveSubmission.mock.calls[1][0].id).toBe("sub-1");
+    // The first write took setup's choice; replacing the rows keeps the list's own.
+    expect(saveSubmission.mock.calls[0][0].payload.list_fill).toEqual({ opt_in_status: "Confirmed" });
+    expect(saveSubmission.mock.calls[1][0].payload.list_fill).toEqual({ opt_in_status: "Pending" });
+    storedFill = undefined;
 
     // Step 1 is read-only once the submission exists.
     fireEvent.click(await screen.findByRole("button", { name: /Set up/ }));

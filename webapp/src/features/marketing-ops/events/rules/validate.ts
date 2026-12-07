@@ -30,8 +30,8 @@
 // round trip in front of every keystroke bought nothing and cost the feel of the screen.
 
 import {
-  COMPUTED_FIELDS, LIST_FILLED_FIELDS, MULTI_SEPARATOR, OPT_IN_IMPORTABLE, OPT_IN_STATUS_VALUES, SPECIAL,
-  fromListKey,
+  COMPUTED_FIELDS, EMPTIED_BY_PERSON, LIST_CLEARED, LIST_FILLED, LIST_FILLED_FIELDS, MULTI_SEPARATOR,
+  OPT_IN_IMPORTABLE, OPT_IN_STATUS_VALUES, SPECIAL, fromListKey,
   defsOf, labelOf, scoreOf, slug, splitMulti,
   type EventsConfig, type Field, type Tab,
 } from './schema'
@@ -229,16 +229,19 @@ export function derive(row: Row, tab: Tab, event: EventContext, config: EventsCo
   next.campaign_id = campaignIdFrom(event.campaignUrl)
   // The list's own values fill an empty cell, and follow the list's choice in a cell they
   // filled before. A value from the file or a person is theirs and stays.
+  // A cell a person emptied stays empty. See fromListKey for the marks.
   for (const f of LIST_FILLED_FIELDS) {
     const marker = fromListKey(f)
+    const mark = next[marker]
     const value = (event.fill?.[f] ?? '').trim()
-    if ((next[f] ?? '').trim() && !next[marker]) continue
+    if (mark === EMPTIED_BY_PERSON) continue
+    if ((next[f] ?? '').trim() && mark !== LIST_FILLED) continue
     if (value) {
       next[f] = value
-      next[marker] = '1'
-    } else if (next[marker]) {
+      next[marker] = LIST_FILLED
+    } else if (mark === LIST_FILLED) {
       next[f] = ''
-      delete next[marker]
+      next[marker] = LIST_CLEARED
     }
   }
   for (const def of defsOf(config, tab)) {

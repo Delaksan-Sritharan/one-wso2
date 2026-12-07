@@ -22,6 +22,7 @@ import { describe, expect, it } from "vitest";
 import type { FieldDef } from "../eventsTypes";
 import { attentionOf, buildPayload } from "../lib/leadMapping";
 import type { Reference } from "./reference";
+import { columnsFor } from "./columns";
 import { OPT_IN_FROM_LIST, fromListKey, type EventsConfig } from "./schema";
 import { changesOf, edit, fromPayload, rederive, toPayload, type Model } from "./model";
 
@@ -154,6 +155,42 @@ describe("the list's areas of interest", () => {
     const edited = edit(m, "Booth", [{ rowId: m.tabs.Booth[0].id, field: "lead_area_of_interest", value: "OB" }], ref, config);
     const changed = rederive(edited, { ...event, fill: { lead_area_of_interest: "BFSI" } }, ref, config);
     expect(areas(changed)).toEqual(["OB", "Cloud"]);
+  });
+});
+
+describe("the list's marks", () => {
+  const leads = [
+    { email: "a@x.io", opt_in_status: "", lead_area_of_interest: "" },
+    { email: "b@x.io", opt_in_status: "Confirmed", lead_area_of_interest: "Cloud" },
+  ];
+  const areas = (m: Model) => m.tabs.Booth.map((r) => r.data.lead_area_of_interest);
+  const fill = { opt_in_status: "Confirmed", lead_area_of_interest: "APIM" };
+
+  it("are never a column", () => {
+    const m = fromPayload({ tabs: { Booth: leads }, list_fill: fill }, event, ref, config);
+    const columns = columnsFor(m.tabs.Booth, "Booth", config);
+    expect(columns.some((c) => c.endsWith("_from_list"))).toBe(false);
+  });
+
+  it("keep a cell a person emptied empty after a save and reopen", () => {
+    const m = fromPayload({ tabs: { Booth: leads }, list_fill: fill }, event, ref, config);
+    const cleared = edit(m, "Booth", [{ rowId: m.tabs.Booth[0].id, field: "lead_area_of_interest", value: "" }], ref, config);
+    const reopened = fromPayload(toPayload(cleared), event, ref, config);
+    expect(areas(reopened)).toEqual(["", "Cloud"]);
+    // Still the person's after a later change of the list's areas.
+    const changed = rederive(reopened, { ...event, fill: { lead_area_of_interest: "IAM" } }, ref, config);
+    expect(areas(changed)).toEqual(["", "Cloud"]);
+  });
+
+  it("don't count a value the list cleared after a reopen as anyone's edit", () => {
+    const saved = toPayload(fromPayload({ tabs: { Booth: leads }, list_fill: fill }, event, ref, config));
+    const reopened = fromPayload(saved, event, ref, config);
+    const cleared = rederive(reopened, { ...event, fill: { opt_in_status: null } }, ref, config);
+    expect(optIns(cleared)).toEqual(["", "Confirmed"]);
+    expect(changesOf(cleared)).toEqual([]);
+    // Set again, the cleared cell is filled again.
+    const again = rederive(cleared, { ...event, fill: { opt_in_status: "Confirmed" } }, ref, config);
+    expect(optIns(again)).toEqual(["Confirmed", "Confirmed"]);
   });
 });
 
