@@ -21,6 +21,7 @@ import {
   initialClaimValues,
   isClaimOf,
   isValidHttpsLink,
+  organizerOf,
   toRequest,
   validateClaim,
   type ClaimFormContext,
@@ -427,6 +428,41 @@ describe("isClaimOf", () => {
 
   it("takes no event name and a null one as the same", () => {
     expect(isClaimOf(claim({ eventName: null }), { ...request(), eventName: undefined })).toBe(true);
+  });
+
+  it("does not compare the organizer, which a claim never shows: the form does that (organizerOf)", () => {
+    expect(
+      isClaimOf(claim(), {
+        ...request(),
+        organizerEmail: "kamal.silva@example.com",
+      }),
+    ).toBe(true);
+  });
+});
+
+describe("organizerOf", () => {
+  const withOrganizer = (organizerEmail: string | null) =>
+    toRequest(values({ organizerEmail }), [], REQUEST_ID, activity({ takesOrganizer: true }));
+
+  it("is the email, trimmed and lower-case", () => {
+    expect(
+      organizerOf({
+        ...withOrganizer("kamal.silva@example.com"),
+        organizerEmail: "  Kamal.Silva@Example.COM ",
+      }),
+    ).toBe("kamal.silva@example.com");
+  });
+
+  it("is empty for a request that names none, whether the form had none or only spaces", () => {
+    expect(organizerOf(withOrganizer(null))).toBe("");
+    expect(organizerOf(withOrganizer("   "))).toBe("");
+    expect(organizerOf({ ...withOrganizer(null), organizerEmail: null })).toBe("");
+  });
+
+  it("is empty for an activity that takes no organizer, whatever was typed before it changed", () => {
+    expect(
+      organizerOf(toRequest(values({ organizerEmail: "kamal.silva@example.com" }), [], REQUEST_ID, activity())),
+    ).toBe("");
   });
 });
 

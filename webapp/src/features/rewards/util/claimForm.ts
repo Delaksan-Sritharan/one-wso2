@@ -194,9 +194,18 @@ const sameList = (a: readonly string[], b: readonly string[]): boolean =>
   a.length === b.length && a.every((item, i) => item === b[i]);
 
 /**
+ * The organizer a request names, as two requests are told apart by it: trimmed and lower-case, and "" for none.
+ * {@link isClaimOf} cannot compare it with a claim's approver, which carries no email, so the form compares the
+ * organizers of the requests it sent.
+ *
+ * @param request - The body that was sent, as {@link toRequest} made it
+ */
+export const organizerOf = (request: RewardsCreateClaim): string => request.organizerEmail?.trim().toLowerCase() ?? "";
+
+/**
  * Whether a claim the backend answered with is the one a request asks for. A send that repeats a stored
  * `clientRequestId` gets that first claim back whatever its body says, so after an edit the two can differ. The
- * organizer is not compared: a claim names its approver, never their email.
+ * organizer is not compared: a claim names its approver, never their email (see {@link organizerOf}).
  *
  * @param claim - The claim of a 2xx answer
  * @param request - The body that was sent, as {@link toRequest} made it

@@ -1110,6 +1110,304 @@ describe("NewClaimPage", () => {
       });
     });
 
+    describe("an earlier send that went through, which the next one is answered with", () => {
+      const networkError = () => new TypeError("Failed to fetch");
+      const EARLIER = /Your earlier send went through as RW-0012, so the changes you made since weren't sent\./;
+      const NOT_REACHED = /We couldn't reach Rewards\./;
+      const EDITED = "Passed the exam on the first attempt. I use it every day.";
+      const ids = () => http.authedPost.mock.calls.map((c) => c[2].clientRequestId as string);
+      /** A delete waits for the token first, so a request made on leaving lands a tick later. */
+      const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+      const deletes = () => http.authedDelete.mock.calls.map(([url]) => String(url));
+      const fileUrl = (id: string) => rewardsServiceUrls.evidenceFile(id);
+
+      describe("when only the organizer changed", () => {
+        const VOLUNTEER = `${NEW}?activity=volunteer`;
+        // The claim matches the form, so nothing says the changes were lost; it cannot show which organizer it has.
+        const UNSURE =
+          /Your claim was sent as RW-0012, but we can't tell which organizer it went to\. Check it in My Claims before you send anything else\./;
+        const KAMAL = "kamal.silva@example.com";
+        const NIMALI = "nimali.perera@example.com";
+        /** The claim the body of `fillValid` makes for the volunteer activity, as the backend answers with it. */
+        const first = (overrides: Partial<ReturnType<typeof claim>> = {}) =>
+          claim({
+            evidence: [],
+            activity: { ...claim().activity, id: "volunteer" },
+            ...overrides,
+          });
+
+        beforeEach(() => {
+          server.employees = [
+            employee(),
+            employee({
+              email: NIMALI,
+              firstName: "Nimali",
+              lastName: "Perera",
+            }),
+          ];
+        });
+
+        const organizerBox = () => screen.getByRole("combobox", { name: "Organizer" });
+        /** Search for a person and choose them. */
+        async function choose(user: ReturnType<typeof userEvent.setup>, typed: string, name: RegExp) {
+          await user.type(organizerBox(), typed);
+          await user.click(await screen.findByRole("option", { name }));
+        }
+        const KAMAL_PICK = ["kam", /Kamal Silva/] as const;
+        const NIMALI_PICK = ["nim", /Nimali Perera/] as const;
+
+        /** The volunteer form, with `organizer` named (or none), whose first send is lost on the way. */
+        async function afterLostSend(organizer: readonly [string, RegExp] | null, then = first()) {
+          http.authedPost.mockReset().mockRejectedValueOnce(networkError()).mockResolvedValue(then);
+          const user = renderPage(VOLUNTEER);
+          await formReady();
+          if (organizer) await choose(user, ...organizer);
+          await fillValid(user);
+          await user.click(submit());
+          await screen.findByText(NOT_REACHED);
+          return user;
+        }
+
+        /** Change the organizer: name another person, or clear the box for none. */
+        async function change(user: ReturnType<typeof userEvent.setup>, to: readonly [string, RegExp] | null) {
+          await user.clear(organizerBox());
+          if (to) await choose(user, ...to);
+        }
+
+        it.each([
+          ["one person to another", KAMAL_PICK, NIMALI_PICK, NIMALI],
+          ["none to a person", null, KAMAL_PICK, KAMAL],
+          ["a person to none", KAMAL_PICK, null, undefined],
+        ])(
+          "says it cannot tell which organizer the claim went to, and stays, when it changed from %s",
+          async (_what, before, after, sent) => {
+            const user = await afterLostSend(before);
+            await change(user, after);
+            await user.click(submit());
+            expect(await screen.findByText(UNSURE)).toBeInTheDocument();
+            // The form was not found to differ in anything else, so it does not say its changes were left out, and
+            // it does not ask for another Submit.
+            expect(screen.queryByText(/earlier send went through/)).not.toBeInTheDocument();
+            expect(screen.queryByText(/press Submit/)).not.toBeInTheDocument();
+            expect(where()).toBe(VOLUNTEER);
+            expect(new Set(ids()).size).toBe(1);
+            expect(http.authedPost.mock.calls[1][2].organizerEmail).toBe(sent);
+          },
+        );
+
+        it("says the earlier send went through when the organizer changed and so did something else", async () => {
+          const user = await afterLostSend(KAMAL_PICK);
+          await change(user, NIMALI_PICK);
+          await user.type(note(), " I use it every day.");
+          await user.click(submit());
+          expect(await screen.findByText(EARLIER)).toBeInTheDocument();
+          expect(screen.queryByText(UNSURE)).not.toBeInTheDocument();
+          expect(where()).toBe(VOLUNTEER);
+        });
+
+        it("leaves Submit as it was, which sends the form as another claim under a new id, with the organizer named", async () => {
+          const user = await afterLostSend(KAMAL_PICK);
+          await change(user, NIMALI_PICK);
+          await user.click(submit());
+          await screen.findByText(UNSURE);
+          http.authedPost.mockResolvedValue(first({ claimNo: "RW-0013" }));
+          await user.click(submit());
+          await waitFor(() => expect(where()).toBe("/rewards/claims?sent=RW-0013"));
+          const [one, , third] = ids();
+          expect(third).not.toBe(one);
+          expect(http.authedPost.mock.calls[2][2].organizerEmail).toBe(NIMALI);
+        });
+
+        it("still says it was sent when the organizer is the same and the first send had not arrived", async () => {
+          const user = await afterLostSend(KAMAL_PICK, first({ note: EDITED }));
+          await user.type(note(), " I use it every day.");
+          await user.click(submit());
+          await waitFor(() => expect(where()).toBe("/rewards/claims?sent=RW-0012"));
+          expect(new Set(ids()).size).toBe(1);
+        });
+
+        it("still says it was sent for a Retry that changes nothing, organizer included", async () => {
+          const user = await afterLostSend(KAMAL_PICK);
+          await user.click(screen.getByRole("button", { name: "Retry" }));
+          await waitFor(() => expect(where()).toBe("/rewards/claims?sent=RW-0012"));
+        });
+
+        it("remembers an organizer sent under the id through a second lost send", async () => {
+          http.authedPost
+            .mockReset()
+            .mockRejectedValueOnce(networkError())
+            .mockRejectedValueOnce(networkError())
+            .mockResolvedValue(first());
+          const user = renderPage(VOLUNTEER);
+          await formReady();
+          await choose(user, ...KAMAL_PICK);
+          await fillValid(user);
+          await user.click(submit());
+          await screen.findByText(NOT_REACHED);
+          await change(user, NIMALI_PICK);
+          await user.click(submit());
+          await waitFor(() => expect(http.authedPost).toHaveBeenCalledTimes(2));
+          // Back to the first organizer: the backend may hold either send, so this answer is not confirmed either.
+          await change(user, KAMAL_PICK);
+          await user.click(await screen.findByRole("button", { name: "Submit claim" }));
+          expect(await screen.findByText(UNSURE)).toBeInTheDocument();
+          expect(where()).toBe(VOLUNTEER);
+        });
+
+        it("takes the files the claim took out of the form, and never deletes them, as for any earlier claim", async () => {
+          const taken = { ...claim().evidence[0], id: "upload-1" };
+          http.authedPost
+            .mockReset()
+            .mockRejectedValueOnce(networkError())
+            .mockResolvedValue(first({ evidence: [taken] }));
+          const user = renderPage(VOLUNTEER);
+          await formReady();
+          await choose(user, ...KAMAL_PICK);
+          await fillValid(user);
+          await user.upload(chooser(), pdf("certificate.pdf"));
+          await screen.findByText("Uploaded");
+          await user.click(submit());
+          await screen.findByText(NOT_REACHED);
+          await change(user, NIMALI_PICK);
+          await user.click(submit());
+          expect(await screen.findByText(UNSURE)).toBeInTheDocument();
+          expect(screen.queryByText("certificate.pdf")).not.toBeInTheDocument();
+          await user.click(screen.getByRole("link", { name: "Cancel" }));
+          await screen.findByRole("heading", { name: "Activities" });
+          await tick();
+          expect(deletes()).toEqual([]);
+        });
+      });
+
+      describe("and the files", () => {
+        const TAKEN = { ...claim().evidence[0], id: "upload-1" };
+        let stored = 0;
+        beforeEach(() => {
+          stored = 0;
+          http.authedPostForm.mockReset().mockImplementation(async (_url: string, _token: string, form: FormData) => {
+            stored += 1;
+            return evidenceUpload({
+              id: `upload-${stored}`,
+              fileName: (form.get("file") as File).name,
+            });
+          });
+        });
+
+        /** A form with a date, a note and `files` uploaded, no link; its first send is lost on the way. */
+        async function afterLostSendWithFiles(...files: File[]) {
+          http.authedPost.mockReset().mockRejectedValueOnce(networkError());
+          const user = renderPage(CERT);
+          await formReady();
+          setDate("2026-12-02");
+          await user.click(note());
+          await user.paste("Passed the exam on the first attempt.");
+          await user.upload(chooser(), files);
+          await waitFor(() => expect(screen.getAllByText("Uploaded")).toHaveLength(files.length));
+          await user.click(submit());
+          await screen.findByText(NOT_REACHED);
+          return user;
+        }
+
+        it("takes a file the earlier claim took out of the form, and never sends or deletes it", async () => {
+          const user = await afterLostSendWithFiles(pdf("certificate.pdf"));
+          http.authedPost.mockResolvedValueOnce(claim({ evidence: [TAKEN], links: [] }));
+          await user.type(note(), " I use it every day.");
+          await user.click(submit());
+          expect(await screen.findByText(EARLIER)).toBeInTheDocument();
+          expect(screen.queryByText("certificate.pdf")).not.toBeInTheDocument();
+          // The file is the claim's: the next claim needs its own evidence, here a link.
+          http.authedPost.mockResolvedValue(claim({ claimNo: "RW-0013", links: ["https://example.com/new"] }));
+          await user.click(submit());
+          expect(await screen.findByText("Add at least one file or link.")).toBeInTheDocument();
+          await user.click(screen.getByLabelText("Link 1"));
+          await user.paste("https://example.com/new");
+          await user.click(submit());
+          await waitFor(() => expect(where()).toBe("/rewards/claims?sent=RW-0013"));
+          expect(http.authedPost.mock.calls[2][2].evidenceIds).toEqual([]);
+          await tick();
+          expect(deletes()).toEqual([]);
+        });
+
+        it("never deletes the file the earlier claim took when the claimant leaves instead", async () => {
+          const user = await afterLostSendWithFiles(pdf("certificate.pdf"));
+          http.authedPost.mockResolvedValueOnce(claim({ evidence: [TAKEN], links: [] }));
+          await user.type(note(), " I use it every day.");
+          await user.click(submit());
+          await screen.findByText(EARLIER);
+          await user.click(screen.getByRole("link", { name: "Cancel" }));
+          await screen.findByRole("heading", { name: "Activities" });
+          await tick();
+          expect(deletes()).toEqual([]);
+        });
+
+        it("keeps a file the earlier claim did not take in the form, and deletes it on leaving", async () => {
+          http.authedPost
+            .mockReset()
+            .mockRejectedValueOnce(networkError())
+            .mockResolvedValue(claim({ evidence: [] }));
+          const user = renderPage(CERT);
+          await formReady();
+          await fillValid(user);
+          await user.click(submit());
+          await screen.findByText(NOT_REACHED);
+          // The claimant adds a file before sending again; the first send had arrived, without it.
+          await user.upload(chooser(), pdf("certificate.pdf"));
+          await screen.findByText("Uploaded");
+          await user.click(submit());
+          expect(await screen.findByText(EARLIER)).toBeInTheDocument();
+          expect(screen.getByText("certificate.pdf")).toBeInTheDocument();
+          await user.click(screen.getByRole("link", { name: "Cancel" }));
+          await screen.findByRole("heading", { name: "Activities" });
+          await waitFor(() => expect(deletes()).toEqual([fileUrl("upload-1")]));
+        });
+
+        it("splits two files: the one the claim took goes and is kept, the other stays and is sent next", async () => {
+          const user = await afterLostSendWithFiles(pdf("certificate.pdf"));
+          await user.upload(chooser(), pdf("badge.pdf"));
+          await waitFor(() => expect(screen.getAllByText("Uploaded")).toHaveLength(2));
+          http.authedPost.mockResolvedValueOnce(claim({ evidence: [TAKEN], links: [] }));
+          await user.click(submit());
+          expect(await screen.findByText(EARLIER)).toBeInTheDocument();
+          expect(screen.queryByText("certificate.pdf")).not.toBeInTheDocument();
+          expect(screen.getByText("badge.pdf")).toBeInTheDocument();
+          http.authedPost.mockResolvedValue(claim({ claimNo: "RW-0013" }));
+          await user.click(submit());
+          await waitFor(() => expect(where()).toBe("/rewards/claims?sent=RW-0013"));
+          expect(http.authedPost.mock.calls[2][2].evidenceIds).toEqual(["upload-2"]);
+          await tick();
+          expect(deletes()).toEqual([]);
+        });
+
+        it("deletes the file that stayed when the claimant leaves, and not the one the claim took", async () => {
+          const user = await afterLostSendWithFiles(pdf("certificate.pdf"));
+          await user.upload(chooser(), pdf("badge.pdf"));
+          await waitFor(() => expect(screen.getAllByText("Uploaded")).toHaveLength(2));
+          http.authedPost.mockResolvedValueOnce(claim({ evidence: [TAKEN], links: [] }));
+          await user.click(submit());
+          await screen.findByText(EARLIER);
+          await user.click(screen.getByRole("link", { name: "Cancel" }));
+          await screen.findByRole("heading", { name: "Activities" });
+          await waitFor(() => expect(deletes()).toEqual([fileUrl("upload-2")]));
+        });
+
+        it("keeps the files again for the next send, which may take them", async () => {
+          const user = await afterLostSendWithFiles(pdf("certificate.pdf"));
+          await user.upload(chooser(), pdf("badge.pdf"));
+          await waitFor(() => expect(screen.getAllByText("Uploaded")).toHaveLength(2));
+          http.authedPost.mockResolvedValueOnce(claim({ evidence: [TAKEN], links: [] }));
+          await user.click(submit());
+          await screen.findByText(EARLIER);
+          http.authedPost.mockRejectedValueOnce(networkError());
+          await user.click(submit());
+          await screen.findByText(NOT_REACHED);
+          await user.click(screen.getByRole("link", { name: "Cancel" }));
+          await screen.findByRole("heading", { name: "Activities" });
+          await tick();
+          expect(deletes()).toEqual([]);
+        });
+      });
+    });
+
     describe("the files on leaving the page", () => {
       const fileUrl = rewardsServiceUrls.evidenceFile("upload-1");
       /** A delete waits for the token first, so a request made on leaving lands a tick later. */

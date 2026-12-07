@@ -16,7 +16,13 @@
 
 import { describe, expect, it } from "vitest";
 import { HttpError } from "@api/http";
-import { earlierClaimNo, earlierSendMessage, mayHaveBeenStored, sendFailureOf } from "./claimSend";
+import {
+  earlierClaimNo,
+  earlierSendMessage,
+  mayHaveBeenStored,
+  sendFailureOf,
+  uncertainOrganizerMessage,
+} from "./claimSend";
 
 const URL = "https://rewards.example/v1/claims";
 const failure = (status: number, body: unknown) =>
@@ -190,5 +196,20 @@ describe("earlierSendMessage", () => {
       "Your earlier send went through as RW-0012, so the changes you made since weren't sent. " +
         "To send this form as another claim, press Submit claim.",
     );
+  });
+});
+
+describe("uncertainOrganizerMessage", () => {
+  it("names the claim, says the organizer it went to is not known, and sends the claimant to My Claims", () => {
+    expect(uncertainOrganizerMessage("RW-0012")).toBe(
+      "Your claim was sent as RW-0012, but we can't tell which organizer it went to. " +
+        "Check it in My Claims before you send anything else.",
+    );
+  });
+
+  it("does not ask for another Submit, nor say that changes were left out", () => {
+    const message = uncertainOrganizerMessage("RW-0012");
+    expect(message).not.toMatch(/Submit/);
+    expect(message).not.toMatch(/weren't sent/);
   });
 });
