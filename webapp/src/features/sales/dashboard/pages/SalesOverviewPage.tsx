@@ -16,11 +16,20 @@
 
 import { useEffect, useState } from "react";
 import { Stack } from "@wso2/oxygen-ui";
+import ScopeSwitch from "../../components/ScopeSwitch";
 import PerspectiveHeader from "@components/perspective-header/PerspectiveHeader";
 import { useAsgardeoUser } from "@hooks/useAsgardeoUser";
 import MyCallsSection from "../components/MyCallsSection";
 import MyDealsSection from "../components/MyDealsSection";
+import { GlobalDealsSection, RegionDealsSection } from "../components/TeamDealsSection";
 import { salesDashboardDate, salesGreeting } from "../util/salesGreeting";
+
+type OverviewView = "mine" | "region" | "global";
+const VIEWS: readonly { value: OverviewView; label: string }[] = [
+  { value: "mine", label: "My deals" },
+  { value: "region", label: "My region" },
+  { value: "global", label: "Global" },
+];
 
 /** How often the greeting and date are checked against the clock. */
 const CLOCK_TICK_MS = 60_000;
@@ -53,12 +62,23 @@ function useNow(): Date {
 export default function SalesOverviewPage() {
   const { ready, givenName } = useAsgardeoUser();
   const now = useNow();
+  // Everyone with Echo access can read all three, as on Opportunities; My deals comes first.
+  const [view, setView] = useState<OverviewView>("mine");
   return (
     <>
       <PerspectiveHeader title={salesGreeting(now, ready ? givenName : undefined)} subtitle={salesDashboardDate(now)} />
-      <Stack spacing={2} sx={{ mt: 2 }}>
-        <MyDealsSection now={now} />
-        <MyCallsSection now={now} />
+      <Stack spacing={2} sx={{ mt: 2, alignItems: "stretch" }}>
+        <ScopeSwitch value={view} options={VIEWS} onChange={setView} label="Which deals to show" />
+        {view === "mine" ? (
+          <>
+            <MyDealsSection now={now} />
+            <MyCallsSection now={now} />
+          </>
+        ) : view === "region" ? (
+          <RegionDealsSection now={now} />
+        ) : (
+          <GlobalDealsSection now={now} />
+        )}
       </Stack>
     </>
   );
