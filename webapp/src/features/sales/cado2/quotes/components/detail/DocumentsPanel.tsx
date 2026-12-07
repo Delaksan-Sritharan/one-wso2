@@ -42,7 +42,7 @@ import ErrorNotice from "@components/error-notice/ErrorNotice";
 import SectionCard from "@features/sales/cado2/components/section-card/SectionCard";
 import { useCado2Toast } from "@features/sales/cado2/components/toast/toastContext";
 import SupportingDocumentsSection from "./SupportingDocumentsSection";
-import OrderFormPreview from "./OrderFormPreview";
+import OrderFormPreview, { OrderFormPreviewBody } from "./OrderFormPreview";
 import { previewNote } from "./previewNote";
 import { useHasSupportingDocuments } from "@features/sales/cado2/quotes/api/useSupportingDocuments";
 
@@ -138,34 +138,30 @@ function BeforeApproval({
   const visible = useHasSupportingDocuments(quoteId);
   const mayPreview = hasOrderForm(status, previewReady);
   const docs = useDocuments(quoteId, version, mayPreview);
-  // A failed load says so, with a retry, above the supporting documents, which
-  // don't depend on it and stay usable (an edit begun in them is kept: the
-  // card's tree is the same with or without the error).
-  const failed = mayPreview && docs.error;
-  if (failed && !visible) return <DocumentsLoadError docs={docs} />;
-  // Nothing until it's known which card this is: the supporting documents
-  // move into the preview card, and an edit begun in the other would be lost.
+  const failed = mayPreview && Boolean(docs.error);
+  // Nothing until it's known which card this is, so the title doesn't flip.
   if (mayPreview && !failed && !docs.data) return null;
-  if (mayPreview && docs.data?.canPreview) {
-    return (
-      <OrderFormPreview target={async () => ({ quoteId, version })} note={previewNote(status)}>
-        {visible ? (
-          <>
-            <Divider sx={{ my: 1.5 }} />
-            <SupportingDocumentsSection quoteId={quoteId} readOnly={olderVersion} />
-          </>
-        ) : null}
-      </OrderFormPreview>
-    );
-  }
-  if (!visible) return null;
+  const preview = mayPreview && Boolean(docs.data?.canPreview);
+  if (!preview && !visible) return failed ? <DocumentsLoadError docs={docs} /> : null;
+  // One card, whatever it shows: the supporting documents keep their place in
+  // it, so an edit begun in them is kept when a failed load is retried and the
+  // preview appears. A failed load says so, with a retry, at the top.
   return (
-    <SectionCard title="Supporting Documents" icon={<FileTextIcon size={18} />}>
+    <SectionCard title={preview ? "Order Form" : "Supporting Documents"} icon={<FileTextIcon size={18} />}>
       {failed ? <DocumentsLoadError docs={docs} sx={{ mb: 1.5 }} /> : null}
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-        Added after the order form when it&apos;s issued, once the quote is approved.
-      </Typography>
-      <SupportingDocumentsSection quoteId={quoteId} readOnly={olderVersion} />
+      {preview ? (
+        <OrderFormPreviewBody target={async () => ({ quoteId, version })} note={previewNote(status)} />
+      ) : (
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+          Added after the order form when it&apos;s issued, once the quote is approved.
+        </Typography>
+      )}
+      {visible ? (
+        <>
+          {preview ? <Divider sx={{ my: 1.5 }} /> : null}
+          <SupportingDocumentsSection quoteId={quoteId} readOnly={olderVersion} />
+        </>
+      ) : null}
     </SectionCard>
   );
 }

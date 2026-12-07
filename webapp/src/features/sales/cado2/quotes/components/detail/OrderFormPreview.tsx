@@ -44,6 +44,27 @@ export default function OrderFormPreview({
   /** The page is busy, e.g. the wizard is saving: the preview waits. */
   disabled?: boolean;
 }): JSX.Element {
+  return (
+    <SectionCard title="Order Form" icon={<FileTextIcon size={18} />}>
+      <OrderFormPreviewBody target={target} note={note} disabled={disabled} />
+      {children}
+    </SectionCard>
+  );
+}
+
+/**
+ * The preview's note and button, without the card: for a card that holds
+ * more, e.g. the supporting documents, whatever the card shows (DocumentsPanel).
+ */
+export function OrderFormPreviewBody({
+  target,
+  note,
+  disabled = false,
+}: {
+  target: PreviewTarget;
+  note: ReactNode;
+  disabled?: boolean;
+}): JSX.Element {
   const files = useDocumentFiles();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -80,7 +101,7 @@ export default function OrderFormPreview({
   };
 
   return (
-    <SectionCard title="Order Form" icon={<FileTextIcon size={18} />}>
+    <>
       {error ? (
         <ErrorNotice error={error} sx={{ mb: 1.5 }}>
           Couldn&apos;t open the preview.
@@ -94,7 +115,6 @@ export default function OrderFormPreview({
           {busy ? "Preparing preview…" : "Preview PDF"}
         </Button>
       </Stack>
-      {children}
-    </SectionCard>
+    </>
   );
 }

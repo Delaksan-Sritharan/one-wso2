@@ -15,6 +15,7 @@
 // under the License.
 
 import Cado2ToastProvider from "@features/sales/cado2/components/toast/Cado2ToastProvider";
+import { useSyncExternalStore } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -68,16 +69,33 @@ vi.mock("@features/sales/cado2/api/useCado2Me", async (actual) => ({
 }));
 
 const documents = query(undefined as unknown);
+// A change to `documents` mid-test (e.g. a retry that worked) re-renders whoever reads it.
+const documentsStore = { tick: 0, listeners: new Set<() => void>() };
+function documentsChanged(next: Partial<typeof documents>) {
+  Object.assign(documents, next);
+  documentsStore.tick++;
+  documentsStore.listeners.forEach((l) => l());
+}
+function useDocumentsMock(enabled: boolean) {
+  useSyncExternalStore(
+    (l) => {
+      documentsStore.listeners.add(l);
+      return () => documentsStore.listeners.delete(l);
+    },
+    () => documentsStore.tick,
+  );
+  return enabled ? documents : query(undefined);
+}
 const issue = { ...mutation(), mutateAsync: vi.fn() };
 const attach = { ...mutation(), mutateAsync: vi.fn() };
 const files = { preview: vi.fn(), download: vi.fn() };
 const setPrimary = { mutate: vi.fn(), reset: vi.fn(), isPending: false, error: null };
 const opportunityQuotes = { data: [] as unknown[], error: null, isPending: false, isFetching: false, refetch: vi.fn() };
 // No supporting documents in the library (DGD-10) unless a test says so; tested on their own.
-const supporting = { has: false, data: undefined as unknown };
+const supporting = { has: false, data: undefined as unknown, library: [] as unknown[] };
 vi.mock("@features/sales/cado2/quotes/api/useSupportingDocuments", async (actual) => ({
   ...(await actual<typeof import("@features/sales/cado2/quotes/api/useSupportingDocuments")>()),
-  useSupportingDocumentLibrary: () => ({ data: [], isPending: false, error: null }),
+  useSupportingDocumentLibrary: () => ({ data: supporting.library, isPending: false, error: null }),
   useQuoteSupportingDocuments: () => ({ data: supporting.data, isPending: false, error: null }),
   useSetQuoteSupportingDocuments: () => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false, error: null }),
   useHasSupportingDocuments: () => supporting.has,
@@ -95,7 +113,7 @@ vi.mock("@features/sales/cado2/quotes/api/useQuoteApi", () => ({
   useOpportunityQuotes: () => opportunityQuotes,
   useOpportunityState: () => opportunityState,
   useDeleteDraft: () => del,
-  useDocuments: (_q: number, _v: number, enabled: boolean) => (enabled ? documents : query(undefined)),
+  useDocuments: (_q: number, _v: number, enabled: boolean) => useDocumentsMock(enabled),
   useIssueOrderForm: () => issue,
   useAttachOrderForm: () => attach,
   useDocumentFiles: () => files,
@@ -164,6 +182,7 @@ beforeEach(() => {
   review.data = { lenses: [] };
   supporting.has = false;
   supporting.data = undefined;
+  supporting.library = [];
   me.data.roles = [];
   Object.assign(clone, mutation());
   Object.assign(recall, mutation());
@@ -868,6 +887,28 @@ describe("QuoteDetailPage — order form", () => {
     expect(card.getByText("Support Policy")).toBeInTheDocument();
     await userEvent.setup().click(card.getByRole("button", { name: /retry/i }));
     expect(refetch).toHaveBeenCalled();
+  });
+
+  // The card stays the same when a retry brings the preview: an edit begun in the supporting documents is kept.
+  it("keeps a supporting documents edit when a retried load brings the preview", async () => {
+    Object.assign(documents, { data: undefined, error: new Error("down"), refetch: vi.fn() });
+    supporting.has = true;
+    supporting.library = [
+      { id: 3, title: "Support Policy", pageCount: 12 },
+      { id: 4, title: "Security Overview", pageCount: 4 },
+    ];
+    supporting.data = { documents: [{ id: 3, title: "Support Policy", pageCount: 12 }], retired: [], issued: false, canChange: true };
+    show(quoteOf(submitted), submitted);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Change" }));
+    await user.click(screen.getByRole("checkbox", { name: "Security Overview" }));
+
+    act(() => documentsChanged({ data: { canPreview: true, canIssue: false, issueDate: "2026-10-12", expiryDate: "2026-11-11", documents: [] }, error: null }));
+
+    expect(panel().getByRole("button", { name: "Preview PDF" })).toBeInTheDocument();
+    expect(panel().queryByText(/Couldn't load the order form/)).toBeNull();
+    expect(panel().getByRole("checkbox", { name: "Security Overview" })).toBeChecked();
+    expect(panel().getByRole("checkbox", { name: "Support Policy" })).toBeChecked();
   });
 
   it("shows only the error when there are no supporting documents", () => {
