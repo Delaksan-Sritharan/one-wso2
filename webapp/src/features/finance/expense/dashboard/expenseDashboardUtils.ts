@@ -19,12 +19,79 @@
 // every other finance screen uses, so the portal has one currency format.
 
 import { toIso } from "../../util/financeFormat";
-import type { ExpenseDashboardPeriod, ExpenseSubsidiarySummary } from "../expenseTypes";
+import type {
+  ExpenseDashboardPeriod,
+  ExpenseEmployee,
+  ExpenseReportEmployeeOption,
+  ExpenseReportMonthlyItem,
+  ExpenseSubsidiarySummary,
+  ExpenseTypeData,
+} from "../expenseTypes";
 
 export const ALL_ENTITIES = "All entities";
 export const ALL_CATEGORIES = "All categories";
 export const ALL_STATUSES = "All statuses";
 export const ALL_REGIONS = "All regions";
+export const ALL_EMPLOYEES = "All employees";
+
+/** One entry per distinct expense type name, in the order the catalogue first
+ *  mentions it. The catalogue holds a name once per GL code, so the raw list
+ *  repeats a name as many times as it has rows. */
+export function getCategoryOptions(expenseTypes: readonly ExpenseTypeData[]): string[] {
+  return [...new Set(expenseTypes.map((expenseType) => expenseType.type))];
+}
+
+/** The directory status of someone who has left. */
+const LEFT_EMPLOYEE_STATUS = "left";
+
+/**
+ * Everyone the Employee filter offers: `employees` minus those who have left,
+ * plus anyone in `employeesWithClaims` the directory left out, each as the work
+ * email filtered on and the display name shown, ordered by name. A name two
+ * people share is qualified with the work email, so the two choices read apart.
+ */
+export function getEmployeeOptions(
+  employees: readonly ExpenseEmployee[],
+  employeesWithClaims: readonly ExpenseReportEmployeeOption[],
+): ExpenseReportEmployeeOption[] {
+  const namesByEmail = new Map<string, string>();
+  for (const employee of employees) {
+    // Only leavers are dropped, rather than keeping only "Active", so a missing or
+    // unrecognised status is still offered. Normalised as the status chip helper does.
+    if (employee.employeeStatus?.trim().toLowerCase() === LEFT_EMPLOYEE_STATUS) continue;
+    const name = [employee.firstName, employee.lastName].filter(Boolean).join(" ").trim();
+    namesByEmail.set(employee.workEmail, name.length > 0 ? name : employee.workEmail);
+  }
+  for (const employee of employeesWithClaims) {
+    if (!namesByEmail.has(employee.employeeEmail)) {
+      namesByEmail.set(employee.employeeEmail, employee.employeeName);
+    }
+  }
+
+  const timesNameUsed = new Map<string, number>();
+  for (const name of namesByEmail.values()) timesNameUsed.set(name, (timesNameUsed.get(name) ?? 0) + 1);
+
+  return [...namesByEmail]
+    .map(([employeeEmail, employeeName]) => ({
+      employeeEmail,
+      employeeName:
+        (timesNameUsed.get(employeeName) ?? 0) > 1 ? `${employeeName} (${employeeEmail})` : employeeName,
+    }))
+    .sort((a, b) => a.employeeName.localeCompare(b.employeeName));
+}
+
+/** Every expense type ID filed under `category`, or undefined for the
+ *  `ALL_CATEGORIES` sentinel and for a name the catalogue does not hold. */
+export function getExpenseTypeIdsForCategory(
+  category: string,
+  expenseTypes: readonly ExpenseTypeData[],
+): number[] | undefined {
+  if (category === ALL_CATEGORIES) return undefined;
+  const ids = expenseTypes.filter((expenseType) => expenseType.type === category).map((e) => e.id);
+  // An empty list reads as "no expense type filter" and widens the report to every
+  // category, so an unmatched name stays undefined.
+  return ids.length > 0 ? ids : undefined;
+}
 
 /** `startDate` is omitted for an open-ended period ("All Time"), which the
  *  backend treats as unbounded and skips the prior-period comparison for. */
@@ -101,4 +168,98 @@ export function getEntityCodeForLabel(
   subsidiaries: readonly ExpenseSubsidiarySummary[],
 ): string | undefined {
   return subsidiaries.find((subsidiary) => getEntityLabel(subsidiary, subsidiaries) === label)?.code;
+}
+
+/** One expense category's figures across the period. */
+export interface ExpenseCategoryBreakdownRow {
+  /** The category these figures belong to. */
+  expenseType: string;
+  /** One amount per month, positionally matching the report's months. */
+  amountsByMonth: number[];
+  /** The category's total across every month of the period. */
+  total: number;
+  /** The category's share of the period total, to one decimal place. */
+  percentageOfTotal: number;
+}
+
+/** A period's figures read by category rather than by month. */
+export interface ExpenseCategoryBreakdown {
+  /** One row per category, in the order the categories were given. */
+  rows: ExpenseCategoryBreakdownRow[];
+  /** One total per month, positionally matching the report's months. */
+  monthTotals: number[];
+  /** The period total; both `rows` and `monthTotals` sum to it. */
+  periodTotal: number;
+  /**
+   * The share the totals row represents: 100 for a period with value, and 0
+   * for one without, so the footer agrees with rows that are all at 0%.
+   */
+  footerPercentage: number;
+}
+
+/**
+ * Regroups a report's months into one row per expense category.
+ *
+ * Returns a row per category holding that category's amount in each month,
+ * its period total and its share of the period, alongside the per-month
+ * totals and the period total the two axes reconcile to.
+ *
+ * @param expenseTypeColumns - Every expense category the report covers, in the order to return rows in.
+ * @param monthlyBreakdown - The report's months, in the order their amounts are returned in.
+ * @returns The same figures grouped by category instead of by month.
+ */
+export function getCategoryBreakdown(
+  expenseTypeColumns: readonly string[],
+  monthlyBreakdown: readonly ExpenseReportMonthlyItem[],
+): ExpenseCategoryBreakdown {
+  const monthTotals = monthlyBreakdown.map((item) => item.total);
+  const periodTotal = monthTotals.reduce((sum, total) => sum + total, 0);
+
+  const rows = expenseTypeColumns.map((expenseType) => {
+    // Found by name in each month rather than taken by position, so a month
+    // whose amounts omit a category cannot shift the rest of that row.
+    const amountsByMonth = monthlyBreakdown.map(
+      (item) => item.amounts.find((amount) => amount.expenseType === expenseType)?.amount ?? 0,
+    );
+    const total = amountsByMonth.reduce((sum, amount) => sum + amount, 0);
+    return {
+      expenseType,
+      amountsByMonth,
+      total,
+      // One decimal, matching the month shares the backend sends.
+      percentageOfTotal: periodTotal === 0 ? 0 : Math.round((total / periodTotal) * 1000) / 10,
+    };
+  });
+
+  return { rows, monthTotals, periodTotal, footerPercentage: periodTotal === 0 ? 0 : 100 };
+}
+
+/** The breakdown tables, one per tab, in the order the tabs are shown. */
+export const BREAKDOWN_TABS = ["Business Entity", "Monthly", "Employee"] as const;
+
+/** One of the breakdown tabs in {@link BREAKDOWN_TABS}. */
+export type BreakdownTab = (typeof BREAKDOWN_TABS)[number];
+
+/**
+ * The dashboard's filter selections. Each of `entity`, `region`, `category`,
+ * `employee` and `status` is either a chosen value or the matching "All ..."
+ * sentinel, which stands for "not narrowed".
+ */
+export interface ExpenseDashboardFilterSelection {
+  /** The selected period. */
+  period: ExpenseDashboardPeriod;
+  /** A subsidiary's display label, or `ALL_ENTITIES`. */
+  entity: string;
+  /** A sales region, or `ALL_REGIONS`. */
+  region: string;
+  /** An expense category name, or `ALL_CATEGORIES`. */
+  category: string;
+  /** The selected employee's work email, or `ALL_EMPLOYEES`. */
+  employee: string;
+  /** An `ExpenseClaimStatus`, or `ALL_STATUSES`. */
+  status: string;
+  /** Only read when `period` is "Custom". */
+  startDate: string;
+  /** Only read when `period` is "Custom". */
+  endDate: string;
 }

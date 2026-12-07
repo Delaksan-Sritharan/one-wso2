@@ -15,15 +15,31 @@
 // under the License.
 
 import { useState } from "react";
-import { Avatar, Box, Breadcrumbs, Button, Chip, Divider, IconButton, Link, Stack, Tab, Tabs, Tooltip } from "@wso2/oxygen-ui";
+import {
+  Box,
+  Breadcrumbs,
+  Button,
+  Chip,
+  Divider,
+  IconButton,
+  Link,
+  Skeleton,
+  Stack,
+  Tab,
+  Tabs,
+  Tooltip,
+} from "@wso2/oxygen-ui";
 import { ArrowLeftIcon } from "@wso2/oxygen-ui-icons-react";
-import { useLeaveEmployees } from "@features/leave/api/useLeaveData";
+import ErrorNotice from "@components/error-notice/ErrorNotice";
+import { useEmployeeThumbnails } from "../api/useEmployeeThumbnails";
 import { useParRating } from "../api/useParData";
+import { useParShowsPar2 } from "../api/useReview360";
 import ParLeadReviewPanel from "./ParLeadReviewPanel";
 import ParLead360ReviewsTab from "./ParLead360ReviewsTab";
 import ParLeadF2fPanel from "./ParLeadF2fPanel";
 import ParLeadHistoryModal from "./ParLeadHistoryModal";
 import ParUpdateStatusPanel from "./ParUpdateStatusPanel";
+import ParPersonAvatar from "./ParPersonAvatar";
 import type { ParCycle } from "../api/types";
 
 // par-app's Review.tsx. In admin mode (isAdminAuditViewOn), source shows
@@ -41,12 +57,23 @@ export default function ParLeadReviewTabs({
   isAdminView?: boolean;
 }) {
   const rating = useParRating(cycle.parCycleId, employeeEmail);
-  const thumbnails = useLeaveEmployees();
+  const par2 = useParShowsPar2(cycle.parCycleId);
+  const { showsPar2 } = par2;
+  const thumbnailOf = useEmployeeThumbnails();
   const [tab, setTab] = useState(0);
   const [historyOpen, setHistoryOpen] = useState(false);
 
   const employeeName = rating.data?.parEmployeeName ?? employeeEmail;
-  const thumbnail = thumbnails.data?.find((e) => e.workEmail === employeeEmail)?.employeeThumbnail;
+  // The review and the 360° tab differ in a PAR 2.0 cycle, so neither shows until that's known.
+  const par2Unknown = par2.isLoading || par2.error !== null;
+  const par2Notice = par2.error ? (
+    <ErrorNotice error={par2.error} onRetry={par2.retry} retrying={par2.retrying}>
+      Couldn't load this PAR record.
+    </ErrorNotice>
+  ) : (
+    <Skeleton variant="rectangular" height={260} sx={{ borderRadius: 1.5 }} />
+  );
+  const thumbnail = thumbnailOf(employeeEmail);
   // The employee's own org path, not the list tab's drill-down trail.
   const orgPath = [rating.data?.parBusinessUnit, rating.data?.parDepartment, rating.data?.parTeam, rating.data?.parSubTeam]
     .filter(Boolean)
@@ -76,7 +103,7 @@ export default function ParLeadReviewTabs({
             )}
             <Chip
               label={employeeName}
-              avatar={<Avatar src={thumbnail} slotProps={{ img: { referrerPolicy: "no-referrer" } }} />}
+              avatar={<ParPersonAvatar src={thumbnail}>{employeeName.charAt(0).toUpperCase()}</ParPersonAvatar>}
             />
           </Stack>
         </Breadcrumbs>
@@ -89,7 +116,7 @@ export default function ParLeadReviewTabs({
           {isAdminView ? (
             <Tab label="Update Status" />
           ) : (
-            [<Tab key="360" label="360 Reviews" />, <Tab key="f2f" label="F2F" />]
+            [<Tab key="360" label={showsPar2 ? "360° feedback" : "360 Reviews"} />, <Tab key="f2f" label="F2F" />]
           )}
         </Tabs>
         {!isAdminView && (
@@ -100,17 +127,27 @@ export default function ParLeadReviewTabs({
       </Box>
 
       <Box sx={{ p: "10px 10px 0px 10px" }}>
-        {tab === 0 && <ParLeadReviewPanel cycle={cycle} employeeEmail={employeeEmail} isAdminView={isAdminView} />}
+        {tab === 0 &&
+          (par2Unknown ? (
+            par2Notice
+          ) : (
+            <ParLeadReviewPanel cycle={cycle} employeeEmail={employeeEmail} isAdminView={isAdminView} />
+          ))}
         {isAdminView
           ? tab === 1 && <ParUpdateStatusPanel cycle={cycle} employeeEmail={employeeEmail} />
-          : tab === 1 && (
+          : tab === 1 &&
+            (par2Unknown ? (
+              par2Notice
+            ) : (
               <ParLead360ReviewsTab
                 cycle={cycle}
                 employeeEmail={employeeEmail}
                 leadStatus={rating.data?.parLeadStatus}
                 leadStatusKnown={rating.isSuccess}
+                structured={showsPar2}
+                leadership={showsPar2 && Boolean(rating.data?.parIsLeadershipEmployee)}
               />
-            )}
+            ))}
         {!isAdminView && tab === 2 && <ParLeadF2fPanel cycle={cycle} employeeEmail={employeeEmail} />}
       </Box>
 

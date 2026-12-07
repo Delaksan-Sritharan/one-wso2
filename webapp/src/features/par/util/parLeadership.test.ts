@@ -15,39 +15,71 @@
 // under the License.
 
 import { describe, expect, it } from "vitest";
-import { isEvidenceMissing, ratingOptions } from "./parLeadership";
+import type { ParCycleConfigurations } from "../api/types";
+import { isEvidenceMissing, missedDeadlineRatingFor, ratingOptions, ratingRulesFor, type RatingRules } from "./parLeadership";
 
-const RATINGS = ["Needs Improvement", "Successful", "Step Up"];
-const LEADERSHIP_ALLOWED = ["Successful", "Step Up"];
+const RULES: RatingRules = {
+  parRatings: ["Needs Improvements", "Successful", "Step Up"],
+  employeeRatings: ["Needs Improvements", "Successful"],
+  leadershipAllowedRatings: ["Successful", "Step Up"],
+  top5p20pEnabledRating: "Successful",
+  evidenceEnabledRating: "Needs Improvements",
+  missedDeadlineRating: "Needs Improvements",
+  leadershipMissedDeadlineRating: "Step Up",
+};
 
-describe("ratingOptions", () => {
-  it("offers a leadership employee only the leadership-allowed ratings", () => {
-    expect(
-      ratingOptions(RATINGS, { isLeadership: true, leadershipAllowedRatings: LEADERSHIP_ALLOWED, currentRating: "" }),
-    ).toEqual(["Successful", "Step Up"]);
+describe("ratingRulesFor", () => {
+  const sent: ParCycleConfigurations = {
+    employeeParQuestion: "",
+    threeSixtyReviewQuestion: "",
+    parRatings: ["Great", "Needs Improvements", "Outstanding"],
+    threeSixtyReviewRatings: [],
+    employeeRatings: ["Great", "Needs Improvements"],
+    leadershipAllowedRatings: ["Great", "Outstanding"],
+    top5p20pEnabledRating: "Great",
+    evidenceEnabledRating: "Needs Improvements",
+    missedDeadlineRating: "Needs Improvements",
+    leadershipMissedDeadlineRating: "Outstanding",
+  };
+
+  it("takes the cycle's own lists and rules, and adds none of its own", () => {
+    expect(ratingRulesFor(sent)).toEqual({
+      parRatings: sent.parRatings,
+      employeeRatings: sent.employeeRatings,
+      leadershipAllowedRatings: sent.leadershipAllowedRatings,
+      top5p20pEnabledRating: "Great",
+      evidenceEnabledRating: "Needs Improvements",
+      missedDeadlineRating: "Needs Improvements",
+      leadershipMissedDeadlineRating: "Outstanding",
+    });
+    const listOnly = { parRatings: ["Successful", "Step Up"] } as ParCycleConfigurations;
+    expect(ratingRulesFor(listOnly)).toMatchObject({ employeeRatings: [], top5p20pEnabledRating: undefined });
   });
 
-  it("hides Step Up from a non-leadership employee", () => {
-    expect(
-      ratingOptions(RATINGS, { isLeadership: false, leadershipAllowedRatings: LEADERSHIP_ALLOWED, currentRating: "" }),
-    ).toEqual(["Needs Improvement", "Successful"]);
+  it("offers someone outside the leadership group only the cycle's employee ratings", () => {
+    // "Outstanding" is only the leadership group's.
+    expect(ratingOptions(ratingRulesFor(sent), { isLeadership: false, currentRating: "" })).toEqual([
+      "Great",
+      "Needs Improvements",
+    ]);
+  });
+});
+
+describe("ratingOptions", () => {
+  it("offers a leadership employee only the leadership team's ratings", () => {
+    expect(ratingOptions(RULES, { isLeadership: true, currentRating: "" })).toEqual(["Successful", "Step Up"]);
+  });
+
+  it("offers anyone else only the employee ratings", () => {
+    expect(ratingOptions(RULES, { isLeadership: false, currentRating: "" })).toEqual([
+      "Needs Improvements",
+      "Successful",
+    ]);
   });
 
   it("keeps an already-saved rating listed", () => {
-    expect(
-      ratingOptions(RATINGS, {
-        isLeadership: false,
-        leadershipAllowedRatings: LEADERSHIP_ALLOWED,
-        currentRating: "Step Up",
-      }),
-    ).toEqual(RATINGS);
-    expect(
-      ratingOptions(RATINGS, {
-        isLeadership: true,
-        leadershipAllowedRatings: LEADERSHIP_ALLOWED,
-        currentRating: "Needs Improvement",
-      }),
-    ).toEqual(RATINGS);
+    expect(ratingOptions(RULES, { isLeadership: false, currentRating: "Step Up" })).toEqual(RULES.parRatings);
+    expect(ratingOptions(RULES, { isLeadership: true, currentRating: "Needs Improvements" })).toEqual(RULES.parRatings);
   });
 });
 
@@ -73,5 +105,19 @@ describe("isEvidenceMissing", () => {
 
   it("needs no evidence for other ratings", () => {
     expect(isEvidenceMissing({ ...base, rating: "Successful" })).toBe(false);
+  });
+});
+
+describe("missedDeadlineRatingFor", () => {
+  it("is the cycle's rating for its group", () => {
+    expect(missedDeadlineRatingFor(RULES, false)).toBe("Needs Improvements");
+    expect(missedDeadlineRatingFor(RULES, true)).toBe("Step Up");
+    expect(missedDeadlineRatingFor({ ...RULES, leadershipMissedDeadlineRating: "Successful" }, true)).toBe("Successful");
+  });
+
+  it("is none when the cycle can't give it", () => {
+    expect(missedDeadlineRatingFor({ ...RULES, employeeRatings: ["Successful"] }, false)).toBeUndefined();
+    expect(missedDeadlineRatingFor({ ...RULES, leadershipAllowedRatings: ["Successful"] }, true)).toBeUndefined();
+    expect(missedDeadlineRatingFor({ ...RULES, missedDeadlineRating: undefined }, false)).toBeUndefined();
   });
 });

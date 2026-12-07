@@ -24,7 +24,7 @@
  * branching the build or holding work out of `main`.
  *
  * ```js
- * ONE_WSO2_PREVIEW_FEATURES: { cado2: true },
+ * ONE_WSO2_PREVIEW_FEATURES: { quickquote: true },
  * ```
  *
  * ## Absent means off
@@ -55,19 +55,28 @@
  */
 export type PreviewFeature =
   /**
-   * Sales → CadO2, the whole quote tool: its rail group (My Quotes, My
-   * Approvals, Admin), every route under `/sales/cado2`, and its backend
+   * Sales → QuickQuote (code name CadO2), the whole quote tool: its rail
+   * group (My Quotes, My Approvals, Admin), every route under
+   * `/sales/quickquote`, and its backend
    * calls. Held back as a whole until every screen is in place. CadO2's own
    * `/me` roles still decide who sees which item once this is on. See
    * docs/ported-apps/cado2.md.
    */
-  | "cado2"
+  | "quickquote"
   /**
    * Legal → NDA, the PDF generator — its rail entry and the `/legal/nda`
    * route. Held back until it is ready for production. Due Diligence, the
    * rest of the Legal perspective, is unaffected.
    */
   | "nda"
+  /**
+   * Novera, WSO2's assistant: the `/novera` chat, the Novera button in the
+   * top-bar search and the Ask Novera panel that ends every search. Held back
+   * until the agent orchestrator is deployed for One WSO2: its address in
+   * ONE_WSO2_NOVERA_URL, the One WSO2 origin allowed by its CORS, and the One
+   * WSO2 access token accepted by it. The app search itself is unaffected.
+   */
+  | "novera"
   /**
    * Marketing Ops → Marketing Calendar, the month view of events, content, social
    * posts and emails planned in GitHub: its rail group, the
@@ -76,6 +85,22 @@ export type PreviewFeature =
    * (digiops-marketing#1596).
    */
   | "marketingCalendar"
+  /**
+   * Marketing Ops → Events → Lead Import, which converts a raw event lead file
+   * into the filled List Import Template: its rail entry and the
+   * `/marketing-ops/events/lead-import` route. Held back until the MOP
+   * lead-import backend is live in production. My Submissions and Review
+   * Queue, the rest of Events, are unaffected.
+   */
+  | "eventsLeadImport"
+  /**
+   * Marketing Ops → ISAC, the intent signal and lead enrichment app, hosted here
+   * instead of linked to: its rail group, every route under
+   * `/marketing-ops/isac`, and its backend calls. Held back while its screens
+   * are ported one by one (Leads first). While this is off, the rail keeps the
+   * outbound ISAC link (ONE_WSO2_MARKETINGOPS_ISAC_URL).
+   */
+  | "isac"
   /**
    * Amplify, the whole app: its launcher tile, its rail group (Celebrate,
    * New Post, Current Posts) and every route under `/amplify`. Held back until
@@ -88,7 +113,30 @@ export type PreviewFeature =
    * Marketing Ops → Campaign Tracker → Pacing tab. The BudgetSyncPacingPanel
    * is still being built out; this flag hides the tab until it is ready.
    */
-  | "campaignTrackerPacing";
+  | "campaignTrackerPacing"
+  /**
+   * Swag Store, where employees spend O2C coins on WSO2 swag: its top-bar
+   * button, its launcher tile and rail, every route under `/store`, and its
+   * backend calls. Held back until the store's first release is ready for
+   * the pilot.
+   */
+  | "swagStore"
+  /**
+   * Procurement: Me → Procurement, where an employee raises a purchase request
+   * and follows it and approves requests that name them, and the Procurement
+   * perspective, where the team assigns and handles approved ones. Its rail
+   * entries, every route under `/me/procurement` and `/procurement`, and its
+   * backend calls. Held back while the app is being built: attachments,
+   * Marketing & Events and the rest of the team's screens are not in yet.
+   */
+  | "procurement"
+  /**
+   * Sales → Flight Deck, the sales content hub that replaces Sales Pitstop: its Home, Library and
+   * Admin Panel (editor, search index, insights), with Ask Sales under it. With the flag off the
+   * Sales rail keeps the Sales Pitstop group with Ask Sales on its old address, and none of the
+   * Flight Deck routes exist. Held back while Flight Deck is tested in staging.
+   */
+  | "flightDeck";
 
 /**
  * Whether a preview feature should be shown.

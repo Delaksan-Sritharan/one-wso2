@@ -98,6 +98,22 @@ const ELLIPSIS_SX = {
   },
 } as const;
 
+// MenuApp.wrapLabels: wrap to two lines instead of the ellipsis (fits the 44px row).
+// Oxygen sets nowrap on the root too, so both levels are reset.
+const WRAP_SX = {
+  whiteSpace: "normal",
+  "& .MuiListItemText-primary": {
+    display: "-webkit-box",
+    WebkitBoxOrient: "vertical",
+    WebkitLineClamp: 2,
+    overflow: "hidden",
+    whiteSpace: "normal",
+    overflowWrap: "anywhere",
+    lineHeight: 1.25,
+  },
+} as const;
+const BADGED_WRAP_SX = { ...WRAP_SX, mr: 1 } as const;
+
 /** Size, in px, Oxygen's Sidebar.ItemIcon gives a row icon. */
 const RAIL_ICON_SIZE = 20;
 
@@ -252,11 +268,20 @@ export default function SideRail({ collapsed }: SideRailProps): JSX.Element {
     for (const s of sections) {
       if (s.onSelect) map.set(s.id, s.onSelect);
       for (const c of s.children ?? []) {
+        // Kept for link rows too: the collapsed rail's flyout draws a row
+        // without its link and only reports the selection (see onSelect).
         if (c.onSelect) map.set(c.id, c.onSelect);
       }
     }
     return map;
   }, [sections]);
+
+  // Nested rows whose address is known ahead (a linked app): drawn as anchors
+  // in the expanded rail.
+  const linkIds = useMemo(
+    () => new Set(sections.flatMap((s) => (s.children ?? []).filter((c) => c.outboundUrl).map((c) => c.id))),
+    [sections],
+  );
 
   // Top-level route rows navigate through their own wrapping anchor; nested
   // rows and scroll-anchors arrive here.
@@ -273,6 +298,10 @@ export default function SideRail({ collapsed }: SideRailProps): JSX.Element {
       return;
     }
     if (id === OVERVIEW_ID) return;
+    // A link row in the expanded rail: its own anchor opened the site, so
+    // running the action too would open it twice. The collapsed rail's flyout
+    // draws the row without the link, so there the action is what opens it.
+    if (!collapsed && linkIds.has(id)) return;
     const action = actionById.get(id);
     if (action) {
       action({ queryClient });
@@ -518,11 +547,25 @@ function SectionNode({
             // On a collapsed rail, the popup shows only the child's icon and label, so the dot marks the icon.
             const dot = collapsed ? badge : undefined;
             return (
-              <Sidebar.Item key={c.id} id={c.id} sx={{ pl: NESTED_LABEL_PL }}>
+              <Sidebar.Item
+                key={c.id}
+                id={c.id}
+                sx={{ pl: NESTED_LABEL_PL }}
+                // A known address is a real anchor, so the row can be copied,
+                // middle-clicked or opened from the context menu like any link.
+                // Passed as `link` so the row stays `li > a` (see routeLink).
+                link={
+                  c.outboundUrl ? (
+                    <Link href={c.outboundUrl} target="_blank" rel="noopener noreferrer" color="inherit" underline="none" />
+                  ) : undefined
+                }
+              >
                 {Icon || dot ? (
                   <Sidebar.ItemIcon>{railIcon(Icon, Boolean(dot), dot && (dot.reason ?? dot.label))}</Sidebar.ItemIcon>
                 ) : null}
-                <Sidebar.ItemLabel sx={badge ? BADGED_LABEL_SX : ELLIPSIS_SX}>{c.label}</Sidebar.ItemLabel>
+                <Sidebar.ItemLabel sx={c.wrapLabel ? (badge ? BADGED_WRAP_SX : WRAP_SX) : badge ? BADGED_LABEL_SX : ELLIPSIS_SX}>
+                  {c.label}
+                </Sidebar.ItemLabel>
                 {badge ? railBadgePill(badge, !c.opensInNewTab) : null}
                 {/* The launcher's mark for a tile that leaves One WSO2 (see
                     WaffleOverlay). Inside a badge only because Oxygen takes any

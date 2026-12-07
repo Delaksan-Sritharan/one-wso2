@@ -16,7 +16,7 @@
 
 // TESTS ONLY: an in-memory stand-in for echo-backend that the page and panel
 // tests put behind the client interface; the app itself never imports it. Approve all fills the circles, Move
-// stage advances the stage, Include pulls a call in.
+// stage advances the stage, Include pulls a call in, Reject drops a suggestion.
 //
 // It follows the contract's DESCRIBED rules (§3.4 deal letter state, Gate
 // complete, Ask next, Missed; §3.6 Approve all) closely enough for a demo, and
@@ -33,11 +33,18 @@ import type {
   DealDetail,
   DealField,
   DealLetterState,
+  DealActivity,
+  DealCall,
+  DealHistory,
   DealSummary,
   FieldValue,
   GateFieldDefinition,
+  HistoryCall,
+  HistoryEvent,
   LetterKey,
   MeetingCoverage,
+  RejectProposalRequest,
+  RejectReason,
   RoleHolder,
 } from "../types";
 import { LETTER_KEYS, isEmptyValue, isRoleProposal } from "../util/meddpiccFormat";
@@ -51,12 +58,18 @@ const REANALYSE_MS = 4000;
 
 let state: MockFixtures = createFixtures();
 const reanalysedAt = new Map<number, number>();
+/** What people did on each deal here, newest first, for its history. */
+const historyLog = new Map<string, HistoryEvent[]>();
 
 /** Back to the fixtures as written. For tests; a page refresh does the same. */
 export function resetMockStore(): void {
   state = createFixtures();
   reanalysedAt.clear();
+  historyLog.clear();
 }
+
+/** Who the demo's signed-in user is, in the history. */
+export const MOCK_USER_EMAIL = "you@example.com";
 
 const STAGES = MOCK_GATES.stages;
 const FIELDS = MOCK_GATES.fields;
@@ -180,7 +193,9 @@ function summary(deal: MockDeal): DealSummary {
 }
 
 function field(deal: MockDeal, def: GateFieldDefinition): DealField {
-  const proposal = deal.proposals[def.key];
+  // A rejected proposal is not shown at all, as the backend leaves it out.
+  const kept = deal.proposals[def.key];
+  const proposal = kept?.status === "REJECTED" ? undefined : kept;
   return {
     key: def.key,
     gate: def.gate,
@@ -206,6 +221,25 @@ function field(deal: MockDeal, def: GateFieldDefinition): DealField {
   };
 }
 
+/** A call as an entry of the activity list, with the Letters its analysis covered. */
+function callActivity(call: DealCall): DealActivity {
+  return {
+    type: "CALL",
+    kind: "CUSTOMER_CALL",
+    id: String(call.meetingId),
+    title: call.title,
+    occurredAt: call.start,
+    actor: call.host,
+    letters: LETTER_KEYS.filter((letter) => (call.coverage?.[letter] ?? 0) > 0),
+    meetingId: call.meetingId,
+    url: null,
+  };
+}
+
+function newestActivityFirst(a: DealActivity, b: DealActivity): number {
+  return Date.parse(b.occurredAt) - Date.parse(a.occurredAt);
+}
+
 function detail(deal: MockDeal): DealDetail {
   const index = stageIndex(deal.summary.stage);
   const incomplete = incompleteFields(deal);
@@ -229,6 +263,8 @@ function detail(deal: MockDeal): DealDetail {
     askNext,
     productsDiscussed: deal.productsDiscussed,
     calls: deal.calls,
+    // With Salesforce activity the list carries the calls too, as the backend's does.
+    activity: deal.activity && [...deal.activity, ...deal.calls.map(callActivity)].sort(newestActivityFirst),
     unassignedCalls: deal.unassigned.map((u) => u.call),
     canEdit: deal.canEdit,
     salesforceUrl: mockSalesforceUrl(deal.summary.opportunityId),
@@ -292,35 +328,133 @@ function coverageFor(meetingId: number): MeetingCoverage {
   return base;
 }
 
+// ---- history -----------------------------------------------------------------
+
+function historyEvent(fields: Partial<HistoryEvent> & Pick<HistoryEvent, "type">): HistoryEvent {
+  return {
+    at: new Date().toISOString(),
+    by: null,
+    fieldKey: null,
+    fieldLabel: null,
+    value: null,
+    previous: null,
+    confidence: null,
+    calls: null,
+    fields: null,
+    reason: null,
+    note: null,
+    result: null,
+    message: null,
+    fromStage: null,
+    toStage: null,
+    ...fields,
+  };
+}
+
+function record(deal: MockDeal, event: HistoryEvent): void {
+  const id = deal.summary.opportunityId;
+  historyLog.set(id, [event, ...(historyLog.get(id) ?? [])]);
+}
+
+function fieldLabelOf(key: string): string {
+  return FIELDS.find((def) => def.key === key)?.label ?? key;
+}
+
+/** The calls a suggestion's quotes came from. */
+function callsBehind(deal: MockDeal, key: string): HistoryCall[] {
+  const ids = new Set((deal.proposals[key]?.evidence ?? []).map((quote) => quote.meetingId));
+  return deal.calls.filter((c) => ids.has(c.meetingId)).map(({ meetingId, title, start }) => ({ meetingId, title, start }));
+}
+
+/**
+ * The deal's history, newest first: what people did here, then Echo's own work as the
+ * fixtures have it (each call analysed at its start, each suggestion made from its calls).
+ */
+function history(deal: MockDeal): DealHistory {
+  const echo: HistoryEvent[] = [];
+  for (const call of deal.calls) {
+    echo.push(historyEvent({ type: "CALL_ANALYSED", at: call.start, calls: [{ meetingId: call.meetingId, title: call.title, start: call.start }] }));
+  }
+  for (const [key, proposal] of Object.entries(deal.proposals)) {
+    const calls = callsBehind(deal, key);
+    const at = calls.map((c) => c.start).sort().at(-1) ?? deal.calls.at(-1)?.start ?? new Date(0).toISOString();
+    echo.push(
+      historyEvent({
+        type: "SUGGESTED",
+        at,
+        fieldKey: key,
+        fieldLabel: fieldLabelOf(key),
+        value: proposal.value,
+        confidence: proposal.confidence,
+        calls,
+      }),
+    );
+  }
+  echo.sort((a, b) => b.at.localeCompare(a.at));
+  const events = [...(historyLog.get(deal.summary.opportunityId) ?? []), ...echo];
+  return { opportunityId: deal.summary.opportunityId, events, truncated: false };
+}
+
 // ---- writes (§3.6) -----------------------------------------------------------
 
 function approve(deal: MockDeal, request: ApproveRequest): ApproveResult {
   const path = `/deals/${deal.summary.opportunityId}/approve`;
-  if (!deal.canEdit) fail(path, 403, { message: "Only the Opportunity owner can approve." });
+  if (!deal.canEdit) fail(path, 403, { message: "Only the Opportunity owner or a Sales admin can approve." });
 
   const edits = request.edits ?? {};
   const matches = request.roleMatches ?? {};
+  const fresh = request.newContacts ?? {};
   const edited = (key: string) => Object.prototype.hasOwnProperty.call(edits, key);
 
   const unmatched = FIELDS.filter(
-    (def) => def.kind === "role" && isPending(deal, def) && !matches[def.key] && !(edited(def.key) && edits[def.key] === null),
+    (def) =>
+      def.kind === "role" &&
+      isPending(deal, def) &&
+      !matches[def.key] &&
+      !fresh[def.key] &&
+      !(edited(def.key) && edits[def.key] === null),
   );
   if (unmatched.length > 0) {
     fail(path, 400, { message: `Match or clear every proposed contact role: ${unmatched.map((d) => d.label).join(", ")}.` });
   }
 
+  // Every Contact to create is checked before anything changes, as the backend does: a
+  // refused create leaves the deal untouched (ApproveRequest.newContacts).
+  for (const def of FIELDS) {
+    const toCreate = def.kind === "role" && isPending(deal, def) ? fresh[def.key] : undefined;
+    if (toCreate && (!toCreate.lastName.trim() || !toCreate.email.trim())) {
+      fail(path, 400, { message: `a new contact for ${def.key} needs a last name and an email` });
+    }
+  }
+
   const written: string[] = [];
   const skipped: ApproveResult["skipped"] = [];
+  const createdContacts: NonNullable<ApproveResult["createdContacts"]> = [];
+  // What Salesforce had and what Echo proposed, for the history.
+  const before: Record<string, FieldValue> = { ...deal.salesforce };
+  const proposed = Object.fromEntries(Object.entries(deal.proposals).map(([key, p]) => [key, p.value]));
 
   for (const def of FIELDS) {
     const pending = isPending(deal, def);
     if (!pending && !edited(def.key)) continue;
     const proposal = deal.proposals[def.key];
-    if (proposal) proposal.status = "APPROVED";
+    // Only a suggestion still waiting is approved, as the backend does: approving the AM's own
+    // edit of a field must not bring back a suggestion the AM rejected.
+    if (proposal?.status === "PROPOSED") proposal.status = "APPROVED";
 
     if (def.kind === "role") {
       if (edited(def.key) && edits[def.key] === null) {
         skipped.push({ fieldKey: def.key, reason: "not known" });
+        continue;
+      }
+      // A Contact the AM asked for: created on the Account (here: made up), then given the role.
+      const toCreate = fresh[def.key];
+      if (toCreate) {
+        const contactId = `003NEW${String(createdContacts.length + 1).padStart(4, "0")}`;
+        const name = [toCreate.firstName, toCreate.lastName].filter(Boolean).join(" ");
+        deal.salesforce[def.key] = { contactId, name } satisfies RoleHolder;
+        written.push(def.key);
+        createdContacts.push({ fieldKey: def.key, contactId, name });
         continue;
       }
       const contactId = matches[def.key];
@@ -353,12 +487,61 @@ function approve(deal: MockDeal, request: ApproveRequest): ApproveResult {
   }
 
   deal.lastApproval = { by: "you", at: new Date().toISOString() };
-  return { written, skipped, error: null, deal: detail(deal) };
+  const outcomes = [
+    ...written.map((fieldKey) => ({ fieldKey, outcome: "written" })),
+    ...skipped.map((s) => ({ fieldKey: s.fieldKey, outcome: `skipped:${s.reason}` })),
+  ];
+  record(
+    deal,
+    historyEvent({
+      type: "APPROVED",
+      by: MOCK_USER_EMAIL,
+      result: "OK",
+      fields: outcomes.map(({ fieldKey, outcome }) => ({
+        fieldKey,
+        fieldLabel: fieldLabelOf(fieldKey),
+        before: before[fieldKey] ?? null,
+        proposed: proposed[fieldKey] ?? null,
+        final: deal.salesforce[fieldKey] ?? null,
+        outcome,
+      })),
+    }),
+  );
+  return { written, skipped, createdContacts, error: null, deal: detail(deal) };
+}
+
+const REJECT_REASONS: readonly RejectReason[] = ["WRONG_VALUE", "WRONG_PERSON", "NOT_SUPPORTED", "OUTDATED", "OTHER"];
+
+function rejectProposal(deal: MockDeal, fieldKey: string, request: RejectProposalRequest): DealDetail {
+  const path = `/deals/${deal.summary.opportunityId}/proposals/${fieldKey}/reject`;
+  if (!deal.canEdit) fail(path, 403, { message: "Only the Opportunity owner or a Sales admin can reject a suggestion." });
+  const def = FIELDS.find((d) => d.key === fieldKey);
+  if (!def) fail(path, 400, { message: `No such field: ${fieldKey}.` });
+  if (!REJECT_REASONS.includes(request.reason)) fail(path, 400, { message: `Not a reason: ${String(request.reason)}.` });
+  if (request.note && request.note.length > 1000) fail(path, 400, { message: "The note is longer than 1000 characters." });
+  const proposal = deal.proposals[fieldKey];
+  if (!proposal || !isPending(deal, def)) fail(path, 409, { message: `${def.label} has no pending suggestion.` });
+  proposal.status = "REJECTED";
+  record(
+    deal,
+    historyEvent({
+      type: "REJECTED",
+      by: MOCK_USER_EMAIL,
+      fieldKey,
+      fieldLabel: def.label,
+      value: proposal.value,
+      confidence: proposal.confidence,
+      calls: callsBehind(deal, fieldKey),
+      reason: request.reason,
+      note: request.note,
+    }),
+  );
+  return detail(deal);
 }
 
 function moveStage(deal: MockDeal, toStage: string): { stage: string } {
   const path = `/deals/${deal.summary.opportunityId}/move-stage`;
-  if (!deal.canEdit) fail(path, 403, { message: "Only the Opportunity owner can move the stage." });
+  if (!deal.canEdit) fail(path, 403, { message: "Only the Opportunity owner or a Sales admin can move the stage." });
   const incomplete = incompleteFields(deal);
   if (incomplete.length > 0) {
     fail(path, 409, { message: `The ${deal.summary.stage} Gate isn't complete yet.`, incomplete });
@@ -368,17 +551,27 @@ function moveStage(deal: MockDeal, toStage: string): { stage: string } {
   if (deal.moveRefusal) {
     fail(path, 422, { message: deal.moveRefusal, salesforceUrl: mockSalesforceUrl(deal.summary.opportunityId) });
   }
+  const fromStage = deal.summary.stage;
   deal.summary.stage = toStage;
   if (toStage === "Closed Won") deal.summary.isClosed = true;
+  record(deal, historyEvent({ type: "STAGE_MOVED", by: MOCK_USER_EMAIL, fromStage, toStage, result: "MOVED" }));
   return { stage: toStage };
 }
 
 function includeCalls(deal: MockDeal, meetingIds: number[]): DealDetail {
   const path = `/deals/${deal.summary.opportunityId}/include-calls`;
-  if (!deal.canEdit) fail(path, 403, { message: "Only the Opportunity owner can include calls." });
+  if (!deal.canEdit) fail(path, 403, { message: "Only the Opportunity owner or a Sales admin can include calls." });
   const taken = deal.unassigned.filter((u) => meetingIds.includes(u.call.meetingId));
   for (const { call, coverage, proposals } of taken) {
     deal.calls.push({ meetingId: call.meetingId, title: call.title, start: call.start, host: call.host, coverage });
+    record(
+      deal,
+      historyEvent({
+        type: "CALL_INCLUDED",
+        by: MOCK_USER_EMAIL,
+        calls: [{ meetingId: call.meetingId, title: call.title, start: call.start }],
+      }),
+    );
     for (const [key, proposal] of Object.entries(proposals)) {
       if (deal.proposals[key]?.status !== "PROPOSED") deal.proposals[key] = proposal;
     }
@@ -437,9 +630,17 @@ export const mockMeddpiccClient: MeddpiccClient = {
     await wait();
     return detail(findDeal(opportunityId));
   },
+  history: async (opportunityId) => {
+    await wait();
+    return copy(history(findDeal(opportunityId)));
+  },
   approve: async (opportunityId, request) => {
     await wait();
     return approve(findDeal(opportunityId), request);
+  },
+  rejectProposal: async (opportunityId, fieldKey, request) => {
+    await wait();
+    return rejectProposal(findDeal(opportunityId), fieldKey, request);
   },
   moveStage: async (opportunityId, toStage) => {
     await wait();

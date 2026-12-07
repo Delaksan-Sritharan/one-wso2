@@ -54,8 +54,10 @@ import {
   X,
   XCircle,
 } from "@wso2/oxygen-ui-icons-react";
-import { useEffect, useRef, useState, type JSX } from "react";
+import { Fragment, useEffect, useRef, useState, type JSX } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import ConfirmCheckboxDialog from "@features/security/grc/modules/audit/components/ConfirmCheckboxDialog";
+import RejectCommentDialog from "@features/security/grc/modules/audit/components/RejectCommentDialog";
 import ControlStatusChip from "@features/security/grc/modules/audit/components/ControlStatusChip";
 import UserAvatar from "@features/security/grc/modules/audit/components/UserAvatar";
 import { formatAuditDate } from "@features/security/grc/modules/audit/utils/format";
@@ -81,6 +83,15 @@ import { useOverrideControlStatus } from "@features/security/grc/modules/audit/a
 import { isAssignedAuditor } from "@features/security/grc/modules/audit/utils/auditor";
 import type { AuditControl, ControlStatus } from "@features/security/grc/modules/audit/types/audit";
 import { useAuditPrivileges } from "@features/security/grc/modules/audit/hooks/useAuditPrivileges";
+import { HandlerChip, DelayedBadge, UltimateStatusBadge } from "@features/security/grc/modules/audit/components/DeadlineBadges";
+import {
+  groupDelayLog,
+  isCurrentDeadlineOverdue,
+  planGroups,
+  isDeadlineTracked,
+  lateDaySummary,
+} from "@features/security/grc/modules/audit/utils/deadlines";
+import { todayUtcDateOnlyString } from "@features/security/grc/utils/dateTime";
 import { AuditPrivilege } from "@features/security/grc/modules/audit/privileges";
 import { CONTROL_STATUS_LABELS, isPopulationOverdue } from "@features/security/grc/modules/audit/utils/controlStatus";
 
@@ -749,6 +760,8 @@ function PopulationReviewCard({
   const review = usePopulationReview();
   const validate = usePopulationValidate();
   const mutation = mode === "review" ? review : validate;
+  const [confirmApprove, setConfirmApprove] = useState(false);
+  const [confirmReject, setConfirmReject] = useState(false);
 
   const title = mode === "review" ? "Population Internal Review" : "Population Auditor Validation";
   const description = mode === "review"
@@ -757,9 +770,9 @@ function PopulationReviewCard({
   const color = mode === "review" ? "#b45309" : "#7c3aed";
   const hoverColor = mode === "review" ? "#92400e" : "#6d28d9";
 
-  function decide(decision: "APPROVE" | "REJECT") {
+  function decide(decision: "APPROVE" | "REJECT", comment?: string) {
     mutation.mutate(
-      { auditId, controlId, decision },
+      { auditId, controlId, decision, comment },
       { onSuccess: (data) => onDecided(data.status as ControlStatus) },
     );
   }
@@ -775,7 +788,7 @@ function PopulationReviewCard({
           disableElevation
           disabled={mutation.isPending}
           startIcon={mutation.isPending ? <CircularProgress size={15} color="inherit" /> : <CheckCircle2 size={15} />}
-          onClick={() => decide("APPROVE")}
+          onClick={() => setConfirmApprove(true)}
           sx={{ textTransform: "none", fontWeight: 600, bgcolor: color, color: "#fff", "&:hover": { bgcolor: hoverColor } }}
         >
           Approve
@@ -784,7 +797,7 @@ function PopulationReviewCard({
           variant="outlined"
           disabled={mutation.isPending}
           startIcon={<XCircle size={15} />}
-          onClick={() => decide("REJECT")}
+          onClick={() => setConfirmReject(true)}
           sx={{ textTransform: "none", fontWeight: 600, color: "#dc2626", borderColor: "#dc2626", "&:hover": { borderColor: "#b91c1c", bgcolor: "rgba(220,38,38,0.04)" } }}
         >
           Reject
@@ -793,6 +806,23 @@ function PopulationReviewCard({
       {mutation.isError && (
         <Alert severity="error" sx={{ mt: 1, fontSize: "0.8rem" }}>{(mutation.error as Error).message}</Alert>
       )}
+      <ConfirmCheckboxDialog
+        open={confirmApprove}
+        title="Approve population?"
+        message="Are you sure you want to approve this population? The control will move to the next phase."
+        checkboxLabel="I confirm I want to approve this population"
+        confirmLabel="Approve"
+        onConfirm={() => decide("APPROVE")}
+        onClose={() => setConfirmApprove(false)}
+      />
+      <RejectCommentDialog
+        open={confirmReject}
+        title="Reject population?"
+        message="Add a comment explaining what the process owner needs to correct."
+        confirmLabel="Reject"
+        onConfirm={(comment) => decide("REJECT", comment)}
+        onClose={() => setConfirmReject(false)}
+      />
     </SectionCard>
   );
 }
@@ -885,6 +915,7 @@ function SampleUploadCard({
   function removeFile(idx: number) {
     setFiles((prev) => prev.filter((_, i) => i !== idx));
   }
+  const [confirmSubmit, setConfirmSubmit] = useState(false);
   function handleSubmit() {
     submitSample.mutate(
       { auditId, controlId, files, note },
@@ -974,7 +1005,7 @@ function SampleUploadCard({
           disableElevation
           disabled={(files.length === 0 && note.trim() === "" && existingFiles.length === 0) || busy}
           startIcon={submitSample.isPending ? <CircularProgress size={15} color="inherit" /> : <FileUp size={15} />}
-          onClick={handleSubmit}
+          onClick={editMode ? handleSubmit : () => setConfirmSubmit(true)}
           sx={{ textTransform: "none", fontWeight: 600 }}
         >
           {submitSample.isPending ? (editMode ? "Updating…" : "Submitting…") : (editMode ? "Update Sample" : "Submit Sample")}
@@ -991,6 +1022,15 @@ function SampleUploadCard({
           </Button>
         )}
       </Box>
+      <ConfirmCheckboxDialog
+        open={confirmSubmit}
+        title="Submit sample?"
+        message="Are you sure you want to submit this sample? It will be sent to the team for evidence collection."
+        checkboxLabel="I confirm I want to submit this sample"
+        confirmLabel="Submit"
+        onConfirm={handleSubmit}
+        onClose={() => setConfirmSubmit(false)}
+      />
     </SectionCard>
   );
 }
@@ -1051,6 +1091,7 @@ function PopulationSubmissionCard({
             phase="population"
             hint="CSV or XLSX complete list of in-scope items"
             buttonLabel="Add Files"
+            confirmSubmit={false}
             onSubmitted={() => onStatusChange("POPULATION_INTERNAL_REVIEW")}
           />
         </Box>
@@ -1560,6 +1601,8 @@ export default function ControlDrawer({ control, open, onClose }: ControlDrawerP
   // control can tell the drawer has since moved to another.
   const openControlIdRef = useRef<number | null>(null);
   const [overrideTarget, setOverrideTarget] = useState<ControlStatus | null>(null);
+  const [confirmApprove, setConfirmApprove] = useState<"review" | "validate" | null>(null);
+  const [confirmReject, setConfirmReject] = useState<"review" | "validate" | null>(null);
 
   // Reset to the Overview tab whenever a different control is opened, so the
   // drawer doesn't retain the previous control's active tab. Syncing tab state to
@@ -1569,6 +1612,8 @@ export default function ControlDrawer({ control, open, onClose }: ControlDrawerP
     setTab(0);
     setEvidenceChangedWarning(false);
     setEvidenceRefreshError(null);
+    setConfirmApprove(null);
+    setConfirmReject(null);
   }, [control?.id]);
 
   // Clear any pending override dialog target and mutation state whenever the
@@ -1598,7 +1643,7 @@ export default function ControlDrawer({ control, open, onClose }: ControlDrawerP
 
   // Refetches evidence before deciding; blocks instead of deciding blind if
   // the file set changed since the reviewer's copy.
-  async function handleEvidenceDecision(c: AuditControl, decision: "APPROVE" | "REJECT") {
+  async function handleEvidenceDecision(c: AuditControl, decision: "APPROVE" | "REJECT", comment?: string) {
     const key = evidenceQueryKey(c.auditId, c.id);
     const latestFileIds = (subs: EvidenceSubmission[] | undefined) =>
       (subs?.[0]?.files ?? []).map((f) => f.id).sort((a, b) => a - b).join(",");
@@ -1631,7 +1676,7 @@ export default function ControlDrawer({ control, open, onClose }: ControlDrawerP
     }
     setEvidenceChangedWarning(false);
     reviewEvidence.mutate(
-      { auditId: c.auditId, controlId: c.id, decision },
+      { auditId: c.auditId, controlId: c.id, decision, comment },
       { onSuccess: (data) => applyServerStatus(c, data.status as ControlStatus) },
     );
   }
@@ -1769,7 +1814,7 @@ export default function ControlDrawer({ control, open, onClose }: ControlDrawerP
                   </Typography>
                 </InfoTile>
 
-                <DueDateTile label="Due Date" date={control.dueDate} overdue={control.isOverdue} />
+                <DueDateTile label="Ultimate Deadline" date={control.dueDate} overdue={control.isOverdue} />
 
                 <InfoTile label="Team">
                   <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
@@ -1818,6 +1863,92 @@ export default function ControlDrawer({ control, open, onClose }: ControlDrawerP
 
               </Box>
             </SectionCard>
+
+            {/* Deadlines — workflow-aware due dates. Only for a control the server
+                tracks; the old Due Date tile above is unchanged. The delay log is
+                sent to org-wide GRC viewers only, so its list is shown only when
+                the field is present. */}
+            {isDeadlineTracked(control) && (
+              <SectionCard
+                icon={<CalendarDays size={16} />}
+                iconBg="transparent"
+                title="Deadlines"
+              >
+                <Box sx={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 1 }}>
+                  <InfoTile label="Currently With">
+                    {control.currentHandler ? (
+                      <Box>
+                        <HandlerChip handler={control.currentHandler} />
+                      </Box>
+                    ) : (
+                      <Typography variant="body2" color="text.disabled" fontSize="0.8rem">—</Typography>
+                    )}
+                  </InfoTile>
+                  <DueDateTile
+                    label="Current Deadline"
+                    date={control.currentHandler ? control.currentDueDate ?? null : null}
+                    overdue={isCurrentDeadlineOverdue(control, todayUtcDateOnlyString())}
+                  />
+                  <InfoTile label="Delayed">
+                    <Box>
+                      <DelayedBadge delayed={control.delayed} />
+                    </Box>
+                  </InfoTile>
+                  <InfoTile label="Ultimate Status">
+                    <Box>
+                      <UltimateStatusBadge delayed={control.ultimateDelayed} />
+                    </Box>
+                  </InfoTile>
+                  {planGroups(control).map((g) =>
+                    g.label ? null : (
+                      <Fragment key="plan">
+                        <DueDateTile label="Planned (Owner)" date={g.owner} />
+                        <DueDateTile label="Planned (Compliance)" date={g.compliance} />
+                        <DueDateTile label="Planned (Auditor)" date={g.auditor} />
+                      </Fragment>
+                    ),
+                  )}
+                </Box>
+                {/* An OE control has a plan per phase: population, then evidence once it starts. */}
+                {planGroups(control).map((g) =>
+                  g.label ? (
+                    <Box key={g.label} sx={{ mt: 1.5 }}>
+                      <Typography variant="caption" color="text.secondary" fontWeight={600}>
+                        {g.label} Plan
+                      </Typography>
+                      <Box sx={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 1, mt: 0.5 }}>
+                        <DueDateTile label="Planned (Owner)" date={g.owner} />
+                        <DueDateTile label="Planned (Compliance)" date={g.compliance} />
+                        <DueDateTile label="Planned (Auditor)" date={g.auditor} />
+                      </Box>
+                    </Box>
+                  ) : null,
+                )}
+                {control.delayLog && (
+                  <Box sx={{ mt: 1.5 }}>
+                    <Typography variant="caption" color="text.secondary" fontWeight={600}>
+                      Delay Log
+                    </Typography>
+                    {lateDaySummary(control.delayLog) && (
+                      <Typography variant="body2" fontSize="0.8rem" fontWeight={600} sx={{ color: "#dc2626" }}>
+                        {lateDaySummary(control.delayLog)}
+                      </Typography>
+                    )}
+                    {control.delayLog.length === 0 ? (
+                      <Typography variant="body2" color="text.secondary" fontSize="0.8rem">No delays.</Typography>
+                    ) : (
+                      <Box component="ul" aria-label="Delay log" sx={{ m: 0, mt: 0.5, pl: 2.5 }}>
+                        {groupDelayLog(control.delayLog).map((line) => (
+                          <Typography key={line} component="li" variant="body2" fontSize="0.8rem">
+                            {line}
+                          </Typography>
+                        ))}
+                      </Box>
+                    )}
+                  </Box>
+                )}
+              </SectionCard>
+            )}
 
             {/* Population Details — OE only, its own box separate from Control
                 Details above, same fixed-grid style. Population Comments is
@@ -1938,7 +2069,7 @@ export default function ControlDrawer({ control, open, onClose }: ControlDrawerP
                   disableElevation
                   disabled={reviewEvidence.isPending || isCheckingEvidence}
                   startIcon={reviewEvidence.isPending || isCheckingEvidence ? <CircularProgress size={15} color="inherit" /> : <CheckCircle2 size={15} />}
-                  onClick={() => void handleEvidenceDecision(control, "APPROVE")}
+                  onClick={() => setConfirmApprove("review")}
                   sx={{ textTransform: "none", fontWeight: 600, bgcolor: "#b45309", color: "#fff", "&:hover": { bgcolor: "#92400e" } }}
                 >
                   Approve
@@ -1947,7 +2078,7 @@ export default function ControlDrawer({ control, open, onClose }: ControlDrawerP
                   variant="outlined"
                   disabled={reviewEvidence.isPending || isCheckingEvidence}
                   startIcon={<XCircle size={15} />}
-                  onClick={() => void handleEvidenceDecision(control, "REJECT")}
+                  onClick={() => setConfirmReject("review")}
                   sx={{ textTransform: "none", fontWeight: 600, color: "#dc2626", borderColor: "#dc2626", "&:hover": { borderColor: "#b91c1c", bgcolor: "rgba(220,38,38,0.04)" } }}
                 >
                   Reject
@@ -1974,6 +2105,23 @@ export default function ControlDrawer({ control, open, onClose }: ControlDrawerP
               {reviewEvidence.isError && (
                 <Alert severity="error" sx={{ mt: 1, fontSize: "0.8rem" }}>{(reviewEvidence.error as Error).message}</Alert>
               )}
+              <ConfirmCheckboxDialog
+                open={confirmApprove === "review"}
+                title="Approve evidence?"
+                message="Are you sure you want to approve? The evidence will move on to auditor validation."
+                checkboxLabel="I confirm I want to approve this evidence"
+                confirmLabel="Approve"
+                onConfirm={() => void handleEvidenceDecision(control, "APPROVE")}
+                onClose={() => setConfirmApprove(null)}
+              />
+              <RejectCommentDialog
+                open={confirmReject === "review"}
+                title="Reject evidence?"
+                message="Add a comment explaining what the process owner needs to correct."
+                confirmLabel="Reject"
+                onConfirm={(comment) => void handleEvidenceDecision(control, "REJECT", comment)}
+                onClose={() => setConfirmReject(null)}
+              />
             </SectionCard>
             )}
 
@@ -1993,10 +2141,7 @@ export default function ControlDrawer({ control, open, onClose }: ControlDrawerP
                   disableElevation
                   disabled={validateEvidence.isPending}
                   startIcon={validateEvidence.isPending ? <CircularProgress size={15} color="inherit" /> : <CheckCircle2 size={15} />}
-                  onClick={() => validateEvidence.mutate(
-                    { auditId: control.auditId, controlId: control.id, decision: "APPROVE" },
-                    { onSuccess: (data) => applyServerStatus(control, data.status as ControlStatus) },
-                  )}
+                  onClick={() => setConfirmApprove("validate")}
                   sx={{ textTransform: "none", fontWeight: 600, bgcolor: "#7c3aed", color: "#fff", "&:hover": { bgcolor: "#6d28d9" } }}
                 >
                   Approve
@@ -2005,10 +2150,7 @@ export default function ControlDrawer({ control, open, onClose }: ControlDrawerP
                   variant="outlined"
                   disabled={validateEvidence.isPending}
                   startIcon={<RotateCcw size={15} />}
-                  onClick={() => validateEvidence.mutate(
-                    { auditId: control.auditId, controlId: control.id, decision: "REJECT" },
-                    { onSuccess: (data) => applyServerStatus(control, data.status as ControlStatus) },
-                  )}
+                  onClick={() => setConfirmReject("validate")}
                   sx={{ textTransform: "none", fontWeight: 600 }}
                 >
                   Request Resubmission
@@ -2017,6 +2159,29 @@ export default function ControlDrawer({ control, open, onClose }: ControlDrawerP
               {validateEvidence.isError && (
                 <Alert severity="error" sx={{ mt: 1, fontSize: "0.8rem" }}>{(validateEvidence.error as Error).message}</Alert>
               )}
+              <ConfirmCheckboxDialog
+                open={confirmApprove === "validate"}
+                title="Approve evidence?"
+                message="Are you sure you want to approve? This validates the evidence for this control."
+                checkboxLabel="I confirm I want to approve this evidence"
+                confirmLabel="Approve"
+                onConfirm={() => validateEvidence.mutate(
+                  { auditId: control.auditId, controlId: control.id, decision: "APPROVE" },
+                  { onSuccess: (data) => applyServerStatus(control, data.status as ControlStatus) },
+                )}
+                onClose={() => setConfirmApprove(null)}
+              />
+              <RejectCommentDialog
+                open={confirmReject === "validate"}
+                title="Request resubmission?"
+                message="Add a comment explaining what the process owner needs to correct."
+                confirmLabel="Request Resubmission"
+                onConfirm={(comment) => validateEvidence.mutate(
+                  { auditId: control.auditId, controlId: control.id, decision: "REJECT", comment },
+                  { onSuccess: (data) => applyServerStatus(control, data.status as ControlStatus) },
+                )}
+                onClose={() => setConfirmReject(null)}
+              />
             </SectionCard>
             )}
 

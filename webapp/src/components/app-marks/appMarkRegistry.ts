@@ -19,7 +19,7 @@
 import type { ReactElement } from "react";
 import { AmplifyLogo } from "@features/amplify/components/AmplifyLogo";
 import {
-  CsmMark,
+  CustomerSuccessMark,
   EngineeringMark,
   FinanceMark,
   KnowledgeMark,
@@ -28,6 +28,7 @@ import {
   MarketingMark,
   MeMark,
   PeopleMark,
+  ProcurementMark,
   SalesMark,
   InfrastructureMark,
   type MarkProps,
@@ -42,13 +43,14 @@ const APP_MARKS: Record<string, (p: MarkProps) => ReactElement> = {
   people: PeopleMark,
   finance: FinanceMark,
   marketing: MarketingMark,
-  csm: CsmMark,
   legal: LegalMark,
   security: SecurityMark,
   sales: SalesMark,
   engineering: EngineeringMark,
   infra: InfrastructureMark,
   knowledge: KnowledgeMark,
+  procurement: ProcurementMark,
+  "customer-success": CustomerSuccessMark,
 };
 
 /**

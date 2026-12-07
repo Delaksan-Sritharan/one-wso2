@@ -36,9 +36,12 @@ import { useMeProfile } from "@features/my/api/useMeProfile";
 import { formatShortDate } from "../util/parDate";
 import { useActiveParCycle, useParEmployeeInfo, useParRating } from "../api/useParData";
 import { useSaveParRating } from "../api/useParMutations";
+import { useSelfReview } from "../api/useSelfReview";
 import { decodeParComment, encodeParComment, isEmptyHtml } from "../util/parComment";
 import { isDeadlinePassed } from "../util/parDeadline";
+import { employeeDeadlineFor } from "../util/parDepartments";
 import ParRatingSummary from "../components/ParRatingSummary";
+import ParSelfReviewForm from "../components/ParSelfReviewForm";
 import ParRichTextField from "../components/ParRichTextField";
 import { ParCommentView, ParQuestionText } from "../components/ParContent";
 import type { ParCycle, ParRating } from "../api/types";
@@ -58,6 +61,9 @@ export default function ParEmployeeFeedbackTab() {
   // one to show.
   const cycle = activeCycles.data?.[0];
   const rating = useParRating(cycle?.parCycleId, workEmail);
+  // A PAR 2.0 cycle has a guided self-review; any other cycle answers null
+  // and keeps the single comment below.
+  const selfReview = useSelfReview(cycle?.parCycleId, workEmail);
   const save = useSaveParRating(cycle?.parCycleId, workEmail);
   const { showSuccess, showError } = useNotifications();
 
@@ -75,7 +81,7 @@ export default function ParEmployeeFeedbackTab() {
 
   let body: ReactNode;
   if (activeCycles.isLoading || profile.isLoading) {
-    body = <Skeleton variant="rectangular" height={260} sx={{ borderRadius: 1.5, maxWidth: 1100 }} />;
+    body = <Skeleton variant="rectangular" height={260} sx={{ borderRadius: 1.5 }} />;
   } else if (profile.isError) {
     body = (
       <ErrorNotice error={profile.error} onRetry={() => profile.refetch()} retrying={profile.isFetching}>
@@ -91,7 +97,7 @@ export default function ParEmployeeFeedbackTab() {
   } else if (!cycle) {
     body = <Alert severity="info">There's no PAR cycle open for you right now.</Alert>;
   } else if (rating.isLoading) {
-    body = <Skeleton variant="rectangular" height={260} sx={{ borderRadius: 1.5, maxWidth: 1100 }} />;
+    body = <Skeleton variant="rectangular" height={260} sx={{ borderRadius: 1.5 }} />;
   } else if (rating.isError) {
     body = (
       <ErrorNotice error={rating.error} onRetry={() => rating.refetch()} retrying={rating.isFetching}>
@@ -100,6 +106,25 @@ export default function ParEmployeeFeedbackTab() {
     );
   } else if (!rating.data) {
     body = <Alert severity="info">Your record for this cycle isn't ready yet — check back shortly.</Alert>;
+  } else if (selfReview.isLoading) {
+    body = <Skeleton variant="rectangular" height={260} sx={{ borderRadius: 1.5 }} />;
+  } else if (selfReview.isError) {
+    body = (
+      <ErrorNotice error={selfReview.error} onRetry={() => selfReview.refetch()} retrying={selfReview.isFetching}>
+        Couldn't load your self-review.
+      </ErrorNotice>
+    );
+  } else if (selfReview.data && workEmail) {
+    body = (
+      <ParSelfReviewForm
+        key={cycle.parCycleId}
+        cycle={cycle}
+        rating={rating.data}
+        selfReview={selfReview.data}
+        workEmail={workEmail}
+        leadEmail={leadEmail}
+      />
+    );
   } else {
     const ratingData = rating.data;
     body = (
@@ -197,7 +222,9 @@ function SelfReviewForm({
   onSubmit: () => void;
   onUnshare: () => void;
 }) {
-  const deadlinePassed = isDeadlinePassed(cycle.parEmployeeDeadline);
+  // Their department's own self-review deadline, or the cycle's.
+  const deadline = employeeDeadlineFor(cycle, rating.parDepartment);
+  const deadlinePassed = isDeadlinePassed(deadline);
   const status = rating.parEmployeeStatus;
   const shared = status === "SHARED" || status === "SHARED_BLOCKED";
   // The finalized summary (+ PDF) only shows once actually shared
@@ -254,14 +281,14 @@ function SelfReviewForm({
   }, [comment, finalized, deadlinePassed, showForm, confirming, isSaving]);
 
   return (
-    <Stack spacing={1.75} sx={{ maxWidth: 1100 }}>
+    <Stack spacing={1.75}>
       {!shared && (
         <Alert severity={deadlinePassed ? "error" : status === "DRAFT" ? "warning" : "info"}>
           {deadlinePassed
-            ? `The deadline for submitting your PAR passed on ${formatShortDate(cycle.parEmployeeDeadline)}.`
+            ? `The deadline for submitting your PAR passed on ${formatShortDate(deadline)}.`
             : status === "DRAFT"
-              ? `Draft saved. Share it on or before ${formatShortDate(cycle.parEmployeeDeadline)}.`
-              : `Share your PAR before the deadline: ${formatShortDate(cycle.parEmployeeDeadline)}.`}
+              ? `Draft saved. Share it on or before ${formatShortDate(deadline)}.`
+              : `Share your PAR before the deadline: ${formatShortDate(deadline)}.`}
         </Alert>
       )}
       {status === "SHARED" && (

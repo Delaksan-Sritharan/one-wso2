@@ -14,23 +14,46 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useEffect, type JSX } from "react";
 import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type JSX,
+} from "react";
+// @mui/material is already a direct dependency (see WaffleOverlay).
+import ClickAwayListener from "@mui/material/ClickAwayListener";
+import {
+  alpha,
   Box,
-  ColorSchemeImage,
   ColorSchemeToggle,
   Header,
   IconButton,
+  InputBase,
   Tooltip,
   Typography,
+  useTheme,
 } from "@wso2/oxygen-ui";
-import { MenuIcon, SearchIcon } from "@wso2/oxygen-ui-icons-react";
+import { MenuIcon, SearchIcon, SparklesIcon, XIcon } from "@wso2/oxygen-ui-icons-react";
 import AppsGridIcon from "./AppsGridIcon";
-import { Link as RouterLink } from "react-router";
+import BrandLockup, { BRAND_CLEAR_SPACE } from "./BrandLockup";
+import { Link as RouterLink, useLocation, useNavigate } from "react-router";
 import { landingPath } from "@config/landingConfig";
+import { isPreviewEnabled } from "@config/previewFeatures";
 import PinnedTabs from "@features/pinned/components/PinnedTabs";
 import PinThisPageButton from "@features/pinned/components/PinThisPageButton";
+import StoreButton from "@features/swag-store/components/StoreButton";
 import { usePinnedEntries } from "@features/pinned/usePinned";
+import { useUserInfo } from "@api/useUserInfo";
+import { capabilitiesFromPrivileges } from "@constants/appMenu";
+import AskNoveraPalette from "@components/ask-novera/AskNoveraPalette";
+import type { NoveraPageState } from "@features/novera/pages/NoveraPage";
+import SearchSuggestions from "@components/ask-novera/SearchSuggestions";
+import { isRaillessLocation } from "@layouts/fullPageRoutes";
+import { suggestionDomId, suggestionsFor, type Suggestion } from "@components/ask-novera/suggestionRows";
+import { useSearchResults } from "@components/ask-novera/useSearchResults";
 import ThemeSelect from "./ThemeSelect";
 import UserProfileMenu from "./UserProfileMenu";
 
@@ -52,37 +75,6 @@ const IS_APPLE_PLATFORM =
 /** No "+" in either form, matching the badge's compact style. */
 const SHORTCUT_HINT = IS_APPLE_PLATFORM ? "⌘K" : "Ctrl K";
 
-// Brand lockup sizing. Constrained by https://wso2.com/about/brand, which is
-// stricter than it looks — check there before changing any of this:
-//
-//  - "Icon should not be isolated." The pulse mark may not be used apart from
-//    the wordmark, so the full logo asset is the only option here — regardless
-//    of what any other app does. (The favicon is the one exception, because a
-//    ~16px square slot cannot hold a 2.5:1 lockup at all.)
-//  - The logo "is strictly monochrome": black on light, white on dark. Orange
-//    (#F14E23) is approved for the icon on DARK backgrounds only, so it can't be
-//    used on this header, whose background is `background.paper`.
-//  - The padding inside the SVG is not slack to be cropped out — it is the
-//    mandated clear space ("4x padding"). Leave it alone.
-//
-// Sizing: the visible letters are half the height set here (artwork occupies
-// y 163.7-490.6 of a 0-654.2 viewBox). "One" is one word of the two-word name,
-// so it has to render at the same letter height as "WSO2" beside it — these two
-// constants move together. Inter at weight 600 has a 0.7375x cap height,
-// measured in a browser:
-//
-//   title px   cap height   logo px to match
-//   18         13.27        26.5   <- Oxygen's own BrandTitle token
-//   22         16.22        32.4   <- chosen; the pair scaled up for presence
-//   24         17.70        35.4
-//
-// UNRESOLVED: the brand minimum for digital use is 180x72px, which at this
-// aspect means a 72px-tall logo. The Oxygen toolbar is 56px (xs) / 64px (sm+),
-// so no compliant-minimum logo fits. Needs a ruling from the brand owner on
-// what applies to product chrome; every value here is below that minimum.
-const BRAND_TITLE_PX = 22;
-const BRAND_LOGO_PX = 32;
-
 interface TopBarProps {
   collapsed: boolean;
   onToggleSidebar: () => void;
@@ -90,7 +82,6 @@ interface TopBarProps {
   onToggleWaffle: (anchor: HTMLElement) => void;
   /** Whether the launcher is currently showing, for aria-expanded. */
   waffleOpen: boolean;
-  onOpenAsk: () => void;
 }
 
 // The persistent top bar, on Oxygen's compound `Header`, in the order the
@@ -105,21 +96,126 @@ export default function TopBar({
   onToggleSidebar,
   onToggleWaffle,
   waffleOpen,
-  onOpenAsk,
 }: TopBarProps): JSX.Element {
   // Only the count matters here — the strip itself renders the entries.
   const hasPinned = usePinnedEntries().length > 0;
+  const userInfo = useUserInfo();
+  const userCaps = useMemo(
+    () => capabilitiesFromPrivileges(userInfo.data?.privileges),
+    [userInfo.data?.privileges],
+  );
+  const theme = useTheme();
+  // Novera (the button in the search pill, and the Ask Novera rows of the
+  // search) only while its preview flag is on; the search itself is always there.
+  const noveraEnabled = isPreviewEnabled("novera");
+  const location = useLocation();
+  // On the results page the search bar shows the text it lists results for.
+  const queryFor = (loc: { pathname: string; search: string }) =>
+    loc.pathname === "/search" ? (new URLSearchParams(loc.search).get("q") ?? "") : "";
+  const [searchQuery, setSearchQuery] = useState(() => queryFor(location));
+  // The full-screen search, for phones only: there the search field is hidden
+  // and there is no room for a dropdown under it.
+  const [resultsOpen, setResultsOpen] = useState(false);
+  // Suggestions as you type: a dropdown under the search field, over the page,
+  // which stays where it is. activeIndex is the row ↑/↓ has highlighted (-1: none).
+  const [suggestOpen, setSuggestOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(-1);
+  const suggestionsId = useId();
+  const navigate = useNavigate();
+  // A finished search does not linger: every navigation (opening a result, the
+  // One WSO2 logo, Back) closes the suggestions and empties the search bar,
+  // except on the results page, whose search bar shows the text it lists results
+  // for. Keyed on location.key, which changes on every navigation, even to the
+  // same page (the logo clicked while already home). Set during render, not in an
+  // effect, as React recommends for state derived from a prop or context change.
+  const [searchLocationKey, setSearchLocationKey] = useState(location.key);
+  if (searchLocationKey !== location.key) {
+    setSearchLocationKey(location.key);
+    setSearchQuery(queryFor(location));
+    setResultsOpen(false);
+    setSuggestOpen(false);
+    setActiveIndex(-1);
+  }
+  // Novera is a full page (/novera): the Novera button in the pill opens it,
+  // and the search hands it a question in router state.
+  const openNovera = (question?: string) => {
+    // The question goes in router state, never in the URL (see NoveraPageState).
+    if (question) navigate("/novera", { state: { q: question } satisfies NoveraPageState });
+    else navigate("/novera");
+  };
+
+  // The dropdown's rows: the Best Match app, its first related screens, then
+  // "Show all results" (the same search the results page runs).
+  const results = useSearchResults(searchQuery, userCaps);
+  const suggestions = useMemo<Suggestion[]>(
+    () => (results.trimmed ? suggestionsFor(results.primaryApp, results.subApps, { novera: noveraEnabled }) : []),
+    [results.trimmed, results.primaryApp, results.subApps, noveraEnabled],
+  );
+  const showSuggestions = suggestOpen && suggestions.length > 0;
+
+  const closeSuggestions = (): void => {
+    setSuggestOpen(false);
+    setActiveIndex(-1);
+  };
+  // The results page, as Enter does with no row highlighted.
+  const showAllResults = (): void => {
+    const q = searchQuery.trim();
+    if (!q) return;
+    closeSuggestions();
+    navigate(`/search?q=${encodeURIComponent(q)}`);
+  };
+  const pickSuggestion = (s: Suggestion): void => {
+    if (s.kind === "novera") {
+      closeSuggestions();
+      openNovera(searchQuery.trim());
+      return;
+    }
+    if (!s.entry) {
+      showAllResults();
+      return;
+    }
+    closeSuggestions();
+    if (s.entry.isExternal) window.open(s.entry.href, "_blank", "noopener,noreferrer");
+    else navigate(s.entry.href);
+  };
+  const [isFocused, setIsFocused] = useState(false);
+  const [pillEl, setPillEl] = useState<HTMLElement | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
+    const handler = (e: KeyboardEvent): void => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        onOpenAsk();
+        const input = inputRef.current;
+        const isHidden =
+          window.innerWidth < theme.breakpoints.values.sm ||
+          !input ||
+          (typeof input.checkVisibility === "function" && !input.checkVisibility());
+        if (isHidden) {
+          setResultsOpen(true);
+        } else {
+          input.focus();
+        }
       }
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [onOpenAsk]);
+  }, [theme.breakpoints.values.sm]);
+
+  // Enter: open the row ↑/↓ highlighted, or else the results page.
+  const handleSearchSubmit = (e: FormEvent<HTMLFormElement>): void => {
+    e.preventDefault();
+    const highlighted = showSuggestions ? suggestions[activeIndex] : undefined;
+    if (highlighted) pickSuggestion(highlighted);
+    else showAllResults();
+  };
+
+  const handleClear = (): void => {
+    setSearchQuery("");
+    setResultsOpen(false);
+    closeSuggestions();
+    inputRef.current?.focus();
+  };
 
   return (
     <Header>
@@ -130,9 +226,12 @@ export default function TopBar({
         onToggle={onToggleSidebar}
         expandIcon={<MenuIcon size={20} />}
         collapseIcon={<MenuIcon size={20} />}
+        // A page with no side rail (the search results) has nothing to toggle.
+        // Hidden rather than removed, so the logo doesn't shift.
+        sx={isRaillessLocation(location) ? { visibility: "hidden" } : undefined}
       />
 
-      <Header.Brand sx={{ flexShrink: 0 }}>
+      <Header.Brand sx={{ flexShrink: 0, mr: BRAND_CLEAR_SPACE }}>
         {/* The lockup is the way home, as it is in every other product.
             Deliberately a real link rather than an onClick, so cmd-click and
             middle-click open a new tab the way a logo is expected to.
@@ -144,12 +243,13 @@ export default function TopBar({
             has not changed it. Sending someone to Me when they have chosen a
             different home would contradict their own preference.
 
-            aria-label because the only text inside is "One" and the wordmark
-            carries alt="" — on its own that is a thin name for a link. */}
+            aria-label because the only text inside is "One" and the mark is
+            hidden from assistive tech — on its own that is a thin name for a
+            link. */}
         <Box
           component={RouterLink}
           to={landingPath()}
-          aria-label="One WSO2 home"
+          aria-label="One App home"
           sx={{
             display: "flex",
             alignItems: "center",
@@ -164,97 +264,224 @@ export default function TopBar({
             },
           }}
         >
-          {/* Overrides Oxygen's 16→18px token, paired with BRAND_LOGO_PX above:
-              "One" is one word of the name, so its size is set by the lockup
-              rather than by the app-name token. */}
-          <Header.BrandTitle sx={{ whiteSpace: "nowrap", fontSize: BRAND_TITLE_PX }}>
-            One
-          </Header.BrandTitle>
-          {/* Negative margin so "One" and the WSO2 logo read as one lockup rather
-              than two adjacent elements. */}
-          <Header.BrandLogo sx={{ ml: "-4px" }}>
-            {/* The full logo, monochrome per brand rules — black on light, white
-                on dark. ColorSchemeImage picks the variant from the resolved
-                colour scheme. alt="" because "One" beside it plus the wordmark
-                already read as the product name. */}
-            <ColorSchemeImage
-              src={{ light: "/wso2-logo-black.svg", dark: "/wso2-logo-white.svg" }}
-              alt=""
-              height={BRAND_LOGO_PX}
-              width="auto"
-            />
-          </Header.BrandLogo>
+          {/* The brand lockup with ChoreoLabsMark and "One" wordmark in Sora. */}
+          <BrandLockup />
         </Box>
       </Header.Brand>
 
-      {/* Palette trigger. A click target rather than a real input: the palette
-          owns the query field.
+      <Box sx={{ flexGrow: 1, minWidth: 0 }} />
 
-          Fixed responsive widths rather than `flex: 1`, so the flexible slot
-          belongs to PinnedTabs instead — the pinned strip is the part that
-          benefits from spare room. It also narrows once anything is pinned,
-          since the two share that row; at `xs` it collapses to an icon. */}
-      <Box
-        role="button"
-        tabIndex={0}
-        onClick={onOpenAsk}
-        aria-label="Ask Novera"
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            onOpenAsk();
-          }
-        }}
+      <IconButton
+        size="small"
+        onClick={() => setResultsOpen(true)}
+        // Opens the full-screen search (phones), which also reaches Novera.
+        aria-label="Search"
         sx={{
-          flexShrink: 0,
-          width: hasPinned
-            ? { xs: 40, sm: 200, md: 260, lg: 320 }
-            : { xs: 40, sm: 280, md: 400, lg: 520 },
-          display: "flex",
-          alignItems: "center",
-          justifyContent: { xs: "center", sm: "flex-start" },
-          gap: 1.25,
-          bgcolor: "action.hover",
-          border: 1,
-          borderColor: "divider",
-          borderRadius: 1.5,
-          px: { xs: 0, sm: 1.75 },
-          py: 0.75,
+          display: { xs: "inline-flex", sm: "none" },
           color: "text.secondary",
-          cursor: "text",
-          transition: "border-color .15s, width .15s",
-          "&:hover": { borderColor: "text.disabled" },
-          "&:focus-visible": { outline: 2, outlineStyle: "solid", outlineColor: "primary.main" },
+          p: 1,
         }}
       >
-        <SearchIcon size={16} style={{ flexShrink: 0 }} />
-        {/* Names Novera deliberately: it is a committed part of the product, and
-            the palette states plainly that the assistant is still coming rather
-            than implying it already answers. */}
-        <Typography variant="body2" noWrap sx={{ display: { xs: "none", sm: "block" } }}>
-          Ask Novera
-        </Typography>
-        <Box
-          sx={{
-            ml: "auto",
-            display: { xs: "none", md: "block" },
-            bgcolor: "background.paper",
-            border: 1,
-            borderColor: "divider",
-            borderRadius: 0.75,
-            px: 0.75,
-            flexShrink: 0,
-          }}
-        >
-          <Typography variant="caption">{SHORTCUT_HINT}</Typography>
-        </Box>
-      </Box>
+        <SearchIcon size={18} />
+      </IconButton>
+
+      {/* Hand-built search pill using InputBase rather than Oxygen's SearchBar:
+          Oxygen's SearchBar wraps a standard 40px OutlinedInput with rigid padding and fixed
+          startAdornment. The TopBar search pill needs a 40px height, form-level submit
+          handling, custom focus-ring glowing around the entire pill, and dynamic right-side
+          swapping between the shortcut badge (⌘K) and clear button. */}
+          <ClickAwayListener onClickAway={closeSuggestions}>
+          <Box sx={{ display: "contents" }}>
+          <Box
+            ref={setPillEl}
+            component="form"
+            onSubmit={handleSearchSubmit}
+            onClick={() => inputRef.current?.focus()}
+            sx={{
+              display: { xs: "none", sm: "flex" },
+              cursor: "text",
+              flexShrink: 0,
+              width: hasPinned
+                ? { sm: 200, md: 260, lg: 320 }
+                : { sm: 280, md: 400, lg: 640 },
+              alignItems: "center",
+              gap: 1.25,
+              bgcolor: "action.hover",
+              border: 1,
+              borderColor: isFocused ? "primary.main" : "divider",
+              // A 20px corner: well rounded, but still a search field rather than a capsule.
+              borderRadius: "20px",
+              // Room for the Novera button at the start of the pill when it is shown.
+              pl: noveraEnabled ? (hasPinned ? { sm: 1.75, md: 0.75 } : 0.75) : 1.75,
+              pr: 1.75,
+              py: 0.5,
+              minHeight: 40,
+              color: "text.secondary",
+              transition: "border-color .15s, width .15s, box-shadow .15s",
+              boxShadow: isFocused
+                ? (t) =>
+                    `0 0 0 1px ${
+                      t.vars
+                        ? `rgba(${t.vars.palette.primary.mainChannel} / ${t.palette.mode === "dark" ? 0.45 : 0.25})`
+                        : alpha(t.palette.primary.main, t.palette.mode === "dark" ? 0.45 : 0.25)
+                    }`
+                : "none",
+              "&:hover": { borderColor: isFocused ? "primary.main" : "text.disabled" },
+            }}
+          >
+            {/* Ask Novera: an icon button first in the search pill; asks Novera the
+                typed text, or opens Novera when nothing is typed. Its tooltip
+                describes it (describeChild keeps the button's own name). Hidden
+                below md when pinned apps leave the pill only 200px; the Ask Novera
+                row in the suggestions still reaches Novera there. */}
+            {noveraEnabled ? (
+              <Tooltip
+                describeChild
+                arrow
+                placement="bottom-start"
+                title={
+                  <Box sx={{ py: 0.25 }}>
+                    <Box component="span" sx={{ display: "block", fontWeight: 700 }}>
+                      Ask Novera
+                    </Box>
+                    <Box component="span" sx={{ display: "block", opacity: 0.85 }}>
+                      Chat with Novera, WSO2&rsquo;s assistant
+                    </Box>
+                  </Box>
+                }
+              >
+                <IconButton
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    // Asks Novera what is typed in the search bar, as the same
+                    // button does in the phone search; with nothing typed, it
+                    // opens Novera to start a chat.
+                    closeSuggestions();
+                    openNovera(searchQuery.trim() || undefined);
+                  }}
+                  aria-label="Ask Novera"
+                  sx={{
+                    display: hasPinned ? { sm: "none", md: "inline-flex" } : "inline-flex",
+                    flexShrink: 0,
+                    width: 30,
+                    height: 30,
+                    borderRadius: "14px",
+                    bgcolor: "primary.main",
+                    color: "primary.contrastText",
+                    "&:hover": { bgcolor: "primary.dark" },
+                  }}
+                >
+                  <SparklesIcon size={18} />
+                </IconButton>
+              </Tooltip>
+            ) : null}
+            <SearchIcon size={16} style={{ flexShrink: 0 }} />
+            <InputBase
+              inputRef={inputRef}
+              placeholder="Search apps"
+              value={searchQuery}
+              onChange={(e) => {
+                const value = e.target.value;
+                setSearchQuery(value);
+                // Suggestions as you type, in the dropdown; typing stays here.
+                setSuggestOpen(Boolean(value.trim()));
+                setActiveIndex(-1);
+              }}
+              onFocus={() => {
+                setIsFocused(true);
+                if (searchQuery.trim()) setSuggestOpen(true);
+              }}
+              onBlur={() => setIsFocused(false)}
+              // A click back into the field (already focused) reopens the suggestions.
+              onClick={() => {
+                if (searchQuery.trim()) setSuggestOpen(true);
+              }}
+              onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing) return;
+                if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                  if (!suggestions.length) return;
+                  e.preventDefault();
+                  setSuggestOpen(true);
+                  const step = e.key === "ArrowDown" ? 1 : -1;
+                  setActiveIndex((i) =>
+                    // Nothing highlighted yet: ↓ picks the first row, ↑ the last one.
+                    i < 0 ? (step > 0 ? 0 : suggestions.length - 1) : (i + step + suggestions.length) % suggestions.length,
+                  );
+                } else if (e.key === "Escape") {
+                  // Clears and closes the suggestions; focus stays in the field, so typing can carry on.
+                  setSearchQuery("");
+                  setResultsOpen(false);
+                  closeSuggestions();
+                }
+              }}
+              inputProps={{
+                "aria-label": "Search apps",
+                role: "combobox",
+                "aria-autocomplete": "list",
+                "aria-expanded": showSuggestions,
+                "aria-controls": showSuggestions ? suggestionsId : undefined,
+                "aria-activedescendant":
+                  showSuggestions && activeIndex >= 0 ? suggestionDomId(suggestionsId, activeIndex) : undefined,
+              }}
+              sx={{
+                flex: 1,
+                fontSize: 13.5,
+                color: "text.primary",
+                "& input": { p: 0 },
+              }}
+            />
+
+            {searchQuery ? (
+              <IconButton
+                size="small"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleClear();
+                }}
+                aria-label="Clear search"
+                sx={{ p: 0.25, color: "text.secondary" }}
+              >
+                <XIcon size={14} />
+              </IconButton>
+            ) : (
+              <Box
+                sx={{
+                  ml: "auto",
+                  display: { xs: "none", md: "block" },
+                  bgcolor: "background.paper",
+                  border: 1,
+                  borderColor: "divider",
+                  borderRadius: 0.75,
+                  px: 0.75,
+                  flexShrink: 0,
+                }}
+              >
+                <Typography variant="caption">{SHORTCUT_HINT}</Typography>
+              </Box>
+            )}
+          </Box>
+          <SearchSuggestions
+            anchorEl={pillEl}
+            open={showSuggestions}
+            query={searchQuery}
+            suggestions={suggestions}
+            activeIndex={activeIndex}
+            listId={suggestionsId}
+            onHover={setActiveIndex}
+            onPick={pickSuggestion}
+          />
+          </Box>
+          </ClickAwayListener>
 
       {/* Takes the flexible middle slot, collapsing to a plain spacer when
           nothing is pinned. */}
       <PinnedTabs />
 
       <Header.Actions>
+        {/* Swag Store's shortcut, just left of the app switcher. Renders
+            nothing while its preview flag is off. */}
+        <StoreButton />
         <Tooltip title="Switch app">
           <IconButton
             onClick={(e) => onToggleWaffle(e.currentTarget)}
@@ -278,6 +505,26 @@ export default function TopBar({
         </Box>
         <UserProfileMenu />
       </Header.Actions>
+
+      {/* Full-screen search, for phones (the search field above is hidden there) */}
+      {resultsOpen && (
+        <AskNoveraPalette
+          anchorEl={pillEl}
+          onClose={() => setResultsOpen(false)}
+          initialQuery={searchQuery}
+          userCaps={userCaps}
+          // Without these the panel shows neither the Novera button nor the Ask Novera panel.
+          onAskNovera={noveraEnabled ? (question) => openNovera(question) : undefined}
+          onOpenNovera={noveraEnabled ? () => openNovera() : undefined}
+          // Keep the top bar's field in step with the panel's. Emptying it (the
+          // clear button or deleting the text) closes the panel and returns to the
+          // page, with focus back in the top bar's now-empty field.
+          onQueryChange={(query) => {
+            setSearchQuery(query);
+            if (!query.trim()) setResultsOpen(false);
+          }}
+        />
+      )}
     </Header>
   );
 }

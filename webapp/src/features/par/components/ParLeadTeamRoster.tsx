@@ -15,21 +15,20 @@
 // under the License.
 
 import { useMemo, useState } from "react";
+import { useRedrawAt } from "../hooks/useRedrawAt";
 import {
-  Avatar,
   Box,
   Button,
   Card,
+  Chip,
   DataGrid,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
-  Divider,
   Grid,
   IconButton,
   InputAdornment,
-  Link,
   Skeleton,
   Stack,
   TextField,
@@ -40,14 +39,20 @@ import { CalendarIcon, CopyIcon, EyeIcon, PencilIcon, SearchIcon } from "@wso2/o
 import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { describeError } from "@api/errors";
 import { useNotifications } from "@context/notifications/NotificationsContext";
-import { useLeaveEmployees } from "@features/leave/api/useLeaveData";
+import { useEmployeeThumbnails } from "../api/useEmployeeThumbnails";
 import { useMeProfile } from "@features/my/api/useMeProfile";
-import { useParTeamDetails } from "../api/useLeadTeams";
-import { useSend360Reminder } from "../api/useLeadReminders";
-import { useLeadRatingUpdate } from "../api/useLeadRatingUpdate";
+import { useParTeamsDetails } from "../api/useLeadTeams";
+import { useLeadRatingUpdate, useRefreshAfterRatingUpdates } from "../api/useLeadRatingUpdate";
+import { useParShowsPar2, useReviewIndexes } from "../api/useReview360";
+import { cycleSurvey, useLeadership360Results, useLeadership360Surveys } from "../api/useLeadership360";
+import { formatIndex } from "../util/review360Form";
 import { calculateCycleActiveStep } from "../util/parCycleActiveStep";
 import { resolveGridSelectedIds } from "../util/parGridSelection";
-import ParCycleDatesStepper from "./ParCycleDatesStepper";
+import { deadlinePassedEverywhereAt, isDeadlinePassed } from "../util/parDeadline";
+import { formatShortDate, formatShortDateTime } from "../util/parDate";
+import { shareOpensAfter } from "../util/parDepartments";
+import ParCycleDatesDialog from "./ParCycleDatesDialog";
+import ParPersonAvatar from "./ParPersonAvatar";
 import ParStatusChip from "./ParStatusChip";
 import ParCompletionKpiTile from "./ParCompletionKpiTile";
 import ParSyncEmployeeDialog from "./ParSyncEmployeeDialog";
@@ -77,7 +82,16 @@ function countCompletedStages(row: ParRatingMinimal): number {
 function StageProgress({ row }: { row: ParRatingMinimal }) {
   const done = countCompletedStages(row);
   return (
-    <Box sx={{ width: 120, height: 4, borderRadius: 2, bgcolor: "action.hover", overflow: "hidden", mt: 0.5 }}>
+    <Box
+      sx={{
+        width: 120,
+        height: 4,
+        borderRadius: 2,
+        bgcolor: "action.hover",
+        overflow: "hidden",
+        mt: 0.5,
+      }}
+    >
       <Box
         sx={{
           width: `${(done / 5) * 100}%`,
@@ -89,36 +103,72 @@ function StageProgress({ row }: { row: ParRatingMinimal }) {
   );
 }
 
-// Ports TeamSummary.tsx: one team's completion cards + member roster.
+/** A member with the team they're in. */
+type Member = ParRatingMinimal & { team: ParTeamSummary };
+
+/** A team by its department, team and sub-team: what tells a lead's teams apart. */
+const teamName = (team: ParTeamSummary) =>
+  [team.parDepartment, team.parTeam, team.parSubTeam].filter(Boolean).join(" / ");
+
+// A lead's direct reports, across all their teams, in one list (a Team column tells them apart when there are
+// several): the completion cards, the members, and the tools that act on them.
 export default function ParLeadTeamRoster({
   cycle,
-  team,
-  showBack,
-  onBack,
+  teams,
   onOpenReview,
 }: {
   cycle: ParCycle;
-  team: ParTeamSummary;
-  showBack: boolean;
-  onBack: () => void;
+  teams: ParTeamSummary[];
   onOpenReview: (employeeEmail: string) => void;
 }) {
-  const details = useParTeamDetails(cycle.parCycleId, team.parTeamId);
-  const send360Reminder = useSend360Reminder();
+  const details = useParTeamsDetails(cycle.parCycleId, teams.map((t) => t.parTeamId));
+  const single = teams.length === 1 ? teams[0] : undefined;
   const ratingUpdate = useLeadRatingUpdate(cycle.parCycleId);
+  const refreshAfterRatingUpdates = useRefreshAfterRatingUpdates(cycle.parCycleId);
   const { showSuccess, showError } = useNotifications();
   const leadEmail = useMeProfile().data?.userInfo.workEmail;
-  // No org-wide employee directory of our own — reuses Leave's for avatars.
-  const employees = useLeaveEmployees();
-  const thumbnailByEmail = useMemo(
-    () => new Map(employees.data?.map((e) => [e.workEmail, e.employeeThumbnail]) ?? []),
-    [employees.data],
+  // A PAR 2.0 cycle adds each member's 360° index and the team's headline counts.
+  const { showsPar2 } = useParShowsPar2(cycle.parCycleId);
+  const indexes = useReviewIndexes(cycle.parCycleId, leadEmail, showsPar2);
+  // In a PAR 2.0 cycle a team's PARs are shared once all their 360° feedback is in: once the 360° deadline (or the
+  // team's later self-review deadline) has passed everywhere (the backend's checkShareOpen). Teams in different
+  // departments can open at different times.
+  const opensByTeam = new Map(
+    teams.map((t) => {
+      const opens = shareOpensAfter(cycle, t.parDepartment);
+      return [t.parTeamId, { after: opens.after, at: deadlinePassedEverywhereAt(opens.date) }] as const;
+    }),
   );
+  const now = new Date().getTime();
+  const nextOpeningMs = Math.min(
+    ...[...opensByTeam.values()].map((o) => o.at.getTime()).filter((ms) => ms > now),
+    Number.POSITIVE_INFINITY,
+  );
+  const waits = (team: ParTeamSummary) => showsPar2 && now < (opensByTeam.get(team.parTeamId)?.at.getTime() ?? 0);
+  // The roster redraws when Share opens for a team, as the review panel does.
+  useRedrawAt(nextOpeningMs, showsPar2 && Number.isFinite(nextOpeningMs));
+  const indexByEmail = useMemo(
+    () => new Map((indexes.data?.members ?? []).map((m) => [m.employeeEmail.toLowerCase(), m.index])),
+    [indexes.data],
+  );
+  // Members in the leadership team get Leadership 360° feedback, not PAR 360°: how many responded
+  // to the cycle's survey shows instead.
+  const leadership = showsPar2;
+  const surveys = useLeadership360Surveys(leadership);
+  const leaderResults = useLeadership360Results(
+    leadership ? cycleSurvey(surveys.data, cycle.parCycleId)?.surveyId : undefined,
+    "REPORTS",
+  );
+  const leaderResponsesByEmail = useMemo(
+    () => new Map((leaderResults.data ?? []).map((r) => [r.leader.workEmail.toLowerCase(), r.responseCount])),
+    [leaderResults.data],
+  );
+  // No org-wide employee directory of our own — reuses Leave's for avatars.
+  const thumbnailOf = useEmployeeThumbnails();
 
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [cycleDatesOpen, setCycleDatesOpen] = useState(false);
-  const [reminderConfirmOpen, setReminderConfirmOpen] = useState(false);
   const [shareConfirmOpen, setShareConfirmOpen] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [syncEmployeeOpen, setSyncEmployeeOpen] = useState(false);
@@ -129,21 +179,35 @@ export default function ParLeadTeamRoster({
   if (details.isError) {
     return (
       <ErrorNotice error={details.error} onRetry={() => details.refetch()} retrying={details.isFetching}>
-        Couldn't load this team's roster.
+        {single ? "Couldn't load this team's roster." : "Couldn't load your teams' rosters."}
       </ErrorNotice>
     );
   }
 
-  const members = details.data?.details ?? [];
+  const members: Member[] = (details.data ?? []).flatMap((roster, i) =>
+    (roster.details ?? []).map((m) => ({ ...m, team: teams[i] })),
+  );
+  // The 360° responses tile counts PAR 360° only; leaders' feedback is Leadership 360°.
+  const parMembers = members.filter((m) => !leaderResponsesByEmail.has(m.parEmployeeEmail.toLowerCase()));
   const filteredMembers = members
     .filter((member) =>
-      `${member.parEmployeeName.toLowerCase()}${member.parEmployeeEmail.toLowerCase()}`.includes(
-        searchTerm.toLowerCase(),
-      ),
+      [member.parEmployeeName, member.parEmployeeEmail, single ? "" : teamName(member.team)]
+        .join(" ")
+        .toLowerCase()
+        .includes(searchTerm.toLowerCase()),
     )
     .sort((a, b) => a.parEmployeeName.localeCompare(b.parEmployeeName));
 
+  const teamSize = teams.reduce((n, t) => n + t.numberOfTeamMembers, 0);
   const selectedMembers = members.filter((m) => selectedIds.includes(m.parRatingId));
+  // Share waits while any picked PAR's team does, or, with none picked, while every team does. The time shown is the
+  // latest among them.
+  const waitingFor = (selectedMembers.length > 0 ? selectedMembers : members).filter((m) => waits(m.team));
+  const shareWaits =
+    selectedMembers.length > 0 ? waitingFor.length > 0 : members.length > 0 && waitingFor.length === members.length;
+  const lastToOpen = waitingFor
+    .map((m) => opensByTeam.get(m.team.parTeamId)!)
+    .reduce<{ after: string; at: Date } | undefined>((last, o) => (!last || o.at > last.at ? o : last), undefined);
 
   const handleCopyEmails = async () => {
     try {
@@ -156,6 +220,12 @@ export default function ParLeadTeamRoster({
 
   // Validated before the confirm dialog opens, not only at confirm-time.
   const handleOpenShareConfirm = () => {
+    // After the hard lead deadline of a PAR 2.0 cycle, only PAR admins can share.
+    const hardDeadline = showsPar2 ? cycle.parLeadHardDeadline : undefined;
+    if (hardDeadline !== undefined && isDeadlinePassed(hardDeadline)) {
+      showError(`The hard lead deadline passed on ${formatShortDate(hardDeadline)}. Only PAR admins can share now.`);
+      return;
+    }
     if (!selectedMembers.every((m) => m.parLeadStatus === "DRAFT")) {
       showError("Unable to share selected reviews. Please select only draft reviews.");
       return;
@@ -174,19 +244,24 @@ export default function ParLeadTeamRoster({
     let passedCount = 0;
     let failedCount = 0;
     const reasons: string[] = [];
+    const shared: string[] = [];
+    // The rosters reload once, after the last share, rather than every team's after each one.
     for (const member of selectedMembers) {
       try {
         await ratingUpdate.mutateAsync({
           employeeEmail: member.parEmployeeEmail,
           parRatingId: member.parRatingId,
           payload: { parLeadStatus: "SHARED" },
+          refreshLater: true,
         });
         passedCount++;
+        shared.push(member.parEmployeeEmail);
       } catch (err) {
         failedCount++;
         reasons.push(describeError(err));
       }
     }
+    if (shared.length > 0) await refreshAfterRatingUpdates(shared);
     setSharing(false);
     setSelectedIds([]);
     if (passedCount === 0) {
@@ -198,13 +273,20 @@ export default function ParLeadTeamRoster({
     }
   };
 
-  const columns: DataGrid.GridColDef<ParRatingMinimal>[] = [
+  const columns: DataGrid.GridColDef<Member>[] = [
     {
       field: "parEmployeeName",
       headerName: "Team Member",
       flex: 1.5,
       renderCell: (params) => (
-        <Box sx={{ display: "flex", flexDirection: "column", justifyContent: "center", height: "100%" }}>
+        <Box
+          sx={{
+            display: "flex",
+            flexDirection: "column",
+            justifyContent: "center",
+            height: "100%",
+          }}
+        >
           <Box
             role="button"
             tabIndex={0}
@@ -217,14 +299,26 @@ export default function ParLeadTeamRoster({
                 onOpenReview(params.row.parEmployeeEmail);
               }
             }}
-            sx={{ cursor: "pointer", display: "flex", alignItems: "center", width: "fit-content" }}
+            sx={{
+              cursor: "pointer",
+              display: "flex",
+              alignItems: "center",
+              width: "fit-content",
+            }}
           >
-            <Avatar
-              src={thumbnailByEmail.get(params.row.parEmployeeEmail) || undefined}
-              slotProps={{ img: { referrerPolicy: "no-referrer" } }}
+            <ParPersonAvatar
+              src={thumbnailOf(params.row.parEmployeeEmail)}
               sx={{ mr: 1.5, height: "2.2rem", width: "2.2rem" }}
-            />
-            <Box sx={{ display: "flex", flexDirection: "column", justifyContent: "center" }}>
+            >
+              {params.row.parEmployeeName.charAt(0).toUpperCase()}
+            </ParPersonAvatar>
+            <Box
+              sx={{
+                display: "flex",
+                flexDirection: "column",
+                justifyContent: "center",
+              }}
+            >
               <Typography variant="body2" sx={{ fontSize: 13, fontWeight: 600 }}>
                 {params.row.parEmployeeName}
               </Typography>
@@ -258,9 +352,20 @@ export default function ParLeadTeamRoster({
         </Box>
       ),
     },
+    // Only with more than one team; its column menu filters by it.
+    ...(single
+      ? []
+      : [
+          {
+            field: "team",
+            headerName: "Team",
+            flex: 1.2,
+            valueGetter: (_v, row) => teamName(row.team),
+          } satisfies DataGrid.GridColDef<Member>,
+        ]),
     {
       field: "parEmployeeStatus",
-      headerName: "Employee PAR",
+      headerName: showsPar2 ? "Self-review" : "Employee PAR",
       flex: 0.8,
       display: "flex",
       align: "center",
@@ -274,15 +379,45 @@ export default function ParLeadTeamRoster({
       display: "flex",
       align: "center",
       headerAlign: "center",
-      renderCell: (params) => (
-        <ParStatusChip
-          content={params.row.par360ReviewStatus}
-          countDetails={{
-            completed: params.row.par360ReviewCounts.sharedReviewCount,
-            total: params.row.par360ReviewCounts.requestedReviewCount,
-          }}
-        />
-      ),
+      renderCell: (params) => {
+        const leaderResponses = leaderResponsesByEmail.get(params.row.parEmployeeEmail.toLowerCase());
+        if (leaderResponses !== undefined) {
+          return (
+            <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 0.25 }}>
+              <Chip size="small" variant="outlined" label="Leadership 360°" />
+              <Typography variant="caption" color="text.secondary">
+                {leaderResponses} {leaderResponses === 1 ? "response" : "responses"}
+              </Typography>
+            </Box>
+          );
+        }
+        const chip = (
+          <ParStatusChip
+            content={params.row.par360ReviewStatus}
+            countDetails={{
+              completed: params.row.par360ReviewCounts.sharedReviewCount,
+              total: params.row.par360ReviewCounts.requestedReviewCount,
+            }}
+          />
+        );
+        if (!showsPar2) return chip;
+        const index = indexByEmail.get(params.row.parEmployeeEmail.toLowerCase());
+        return (
+          <Box
+            sx={{
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              gap: 0.25,
+            }}
+          >
+            {chip}
+            <Typography variant="caption" color="text.secondary">
+              {index === undefined ? "No index yet" : `Index ${formatIndex(index)}`}
+            </Typography>
+          </Box>
+        );
+      },
     },
     {
       field: "parLeadStatus",
@@ -291,7 +426,13 @@ export default function ParLeadTeamRoster({
       display: "flex",
       align: "center",
       headerAlign: "center",
-      renderCell: (params) => <ParStatusChip content={params.row.parLeadStatus} />,
+      // Not shared after the lead deadline: still possible until the cycle closes, but late.
+      renderCell: (params) =>
+        params.row.parLeadStatus !== "SHARED" && isDeadlinePassed(cycle.parLeadDeadline) ? (
+          <Chip size="small" variant="outlined" color="error" label="Overdue" />
+        ) : (
+          <ParStatusChip content={params.row.parLeadStatus} />
+        ),
     },
     {
       field: "parRating",
@@ -340,20 +481,21 @@ export default function ParLeadTeamRoster({
   return (
     <Stack spacing={2}>
       <Stack direction="row" justifyContent="space-between" alignItems="center" gap={2}>
-        <Box sx={{ minWidth: 0 }}>
-          {showBack && (
+        <Box sx={{ minWidth: 0, display: "flex", alignItems: "center", flexWrap: "wrap", gap: 1 }}>
+          {single ? (
+            <Typography component="span" variant="body1" sx={{ fontWeight: 600 }}>
+              {[single.parBusinessUnit, single.parDepartment, single.parTeam, single.parSubTeam]
+                .filter(Boolean)
+                .join(" / ")}
+            </Typography>
+          ) : (
             <>
-              <Link component="button" underline="hover" onClick={onBack} sx={{ mr: 0.5 }}>
-                All Teams
-              </Link>
-              <Typography component="span" sx={{ mx: 0.5 }}>
-                /
+              <Chip label={cycle.parCycleName} size="small" color="primary" variant="outlined" />
+              <Typography component="span" variant="caption" color="text.secondary">
+                ({formatShortDate(cycle.parCycleStartDate)} - {formatShortDate(cycle.parCycleEndDate)})
               </Typography>
             </>
           )}
-          <Typography component="span" variant="body1" sx={{ fontWeight: 600 }}>
-            {[team.parBusinessUnit, team.parDepartment, team.parTeam, team.parSubTeam].filter(Boolean).join(" / ")}
-          </Typography>
         </Box>
         <Stack direction="row" spacing={1} alignItems="center" sx={{ flexShrink: 0 }}>
           <Tooltip title="Open Cycle Dates" arrow>
@@ -361,9 +503,6 @@ export default function ParLeadTeamRoster({
               <CalendarIcon size={18} />
             </IconButton>
           </Tooltip>
-          <Button variant="contained" onClick={() => setReminderConfirmOpen(true)}>
-            Send 360° Reminder
-          </Button>
           <Button variant="contained" disabled={!leadEmail} onClick={() => setSyncEmployeeOpen(true)}>
             Sync an Employee
           </Button>
@@ -371,25 +510,34 @@ export default function ParLeadTeamRoster({
       </Stack>
 
       <Grid container spacing={2}>
-        <Grid size={{ xs: 12, sm: 4 }}>
+        <Grid size={{ xs: 12, sm: showsPar2 ? 3 : 4 }}>
           <ParCompletionKpiTile
-            label="Employee PAR"
-            completed={team.summary.employeeParCompletedCount}
-            total={team.numberOfTeamMembers}
+            label={showsPar2 ? "Self-reviews shared" : "Employee PAR"}
+            completed={teams.reduce((n, t) => n + t.summary.employeeParCompletedCount, 0)}
+            total={teamSize}
           />
         </Grid>
-        <Grid size={{ xs: 12, sm: 4 }}>
+        {showsPar2 && (
+          <Grid size={{ xs: 12, sm: 3 }}>
+            <ParCompletionKpiTile
+              label={`PAR 360° responses${indexes.data?.teamIndex !== undefined ? ` · team index ${formatIndex(indexes.data.teamIndex)}` : ""}`}
+              completed={parMembers.reduce((n, m) => n + m.par360ReviewCounts.sharedReviewCount, 0)}
+              total={parMembers.reduce((n, m) => n + m.par360ReviewCounts.requestedReviewCount, 0)}
+            />
+          </Grid>
+        )}
+        <Grid size={{ xs: 12, sm: showsPar2 ? 3 : 4 }}>
           <ParCompletionKpiTile
-            label="Lead's PAR"
-            completed={team.summary.leadsReviewCompletedCount}
-            total={team.numberOfTeamMembers}
+            label={showsPar2 ? "Lead reviews done" : "Lead's PAR"}
+            completed={teams.reduce((n, t) => n + t.summary.leadsReviewCompletedCount, 0)}
+            total={teamSize}
           />
         </Grid>
-        <Grid size={{ xs: 12, sm: 4 }}>
+        <Grid size={{ xs: 12, sm: showsPar2 ? 3 : 4 }}>
           <ParCompletionKpiTile
             label="F2F"
-            completed={team.summary.f2fCompletedCount}
-            total={team.numberOfTeamMembers}
+            completed={teams.reduce((n, t) => n + t.summary.f2fCompletedCount, 0)}
+            total={teamSize}
           />
         </Grid>
       </Grid>
@@ -401,9 +549,29 @@ export default function ParLeadTeamRoster({
             <Button variant="contained" disabled={selectedIds.length === 0} onClick={handleCopyEmails} startIcon={<CopyIcon size={16} />}>
               Copy Emails
             </Button>
-            <Button variant="contained" disabled={selectedIds.length === 0 || sharing} onClick={handleOpenShareConfirm}>
-              Share
-            </Button>
+            <Tooltip
+              title={
+                shareWaits && lastToOpen
+                  ? `Reviews can be shared from ${formatShortDateTime(lastToOpen.at)}, when ${
+                      lastToOpen.after === "360"
+                        ? "the 360° deadline"
+                        : single
+                          ? "this team's self-review deadline"
+                          : "their team's self-review deadline"
+                    } has passed everywhere.`
+                  : ""
+              }
+            >
+              <span>
+                <Button
+                  variant="contained"
+                  disabled={selectedIds.length === 0 || sharing || shareWaits}
+                  onClick={handleOpenShareConfirm}
+                >
+                  Share
+                </Button>
+              </span>
+            </Tooltip>
             <TextField
               size="small"
               placeholder="Search Members"
@@ -437,53 +605,12 @@ export default function ParLeadTeamRoster({
         />
       </Card>
 
-      {/* TeamSummary.tsx opens this in its own CustomModal at width="80vw"
-          — much wider than a fixed maxWidth breakpoint, since five stepper
-          steps need the room. */}
-      <Dialog
+      <ParCycleDatesDialog
+        cycle={cycle}
         open={cycleDatesOpen}
         onClose={() => setCycleDatesOpen(false)}
-        maxWidth={false}
-        slotProps={{ paper: { sx: { width: "80vw" } } }}
-      >
-        <DialogTitle>Cycle Dates</DialogTitle>
-        <Divider />
-        <DialogContent sx={{ pt: 4, pb: 4 }}>
-          <ParCycleDatesStepper cycle={cycle} activeStep={calculateCycleActiveStep(cycle)} />
-        </DialogContent>
-      </Dialog>
-
-      {/* ConfirmationDialog's own threeSixtyReminder copy — same dialog as
-          MultiTeamSummary.tsx's, reused here since both send the same
-          lead-scoped reminder regardless of which team you're viewing.
-          ConfirmationDialog.tsx's own maxWidth="md", not a narrower one-off. */}
-      <Dialog open={reminderConfirmOpen} onClose={() => setReminderConfirmOpen(false)} maxWidth="md" fullWidth>
-        <DialogTitle>Send 360° Feedback Reminder?</DialogTitle>
-        <DialogContent>
-          <Typography variant="body2" color="text.secondary">
-            If you send 360° reminders, employees who haven't yet responded to their 360° feedback
-            requests will receive a reminder. Do you wish to continue?
-          </Typography>
-        </DialogContent>
-        <DialogActions sx={{ px: 3, pb: 2 }}>
-          <Button onClick={() => setReminderConfirmOpen(false)}>Cancel</Button>
-          <Button
-            variant="contained"
-            disabled={send360Reminder.isPending}
-            onClick={() =>
-              send360Reminder.mutate(undefined, {
-                onSuccess: () => {
-                  setReminderConfirmOpen(false);
-                  showSuccess("Successfully sent");
-                },
-                onError: (err) => showError(describeError(err)),
-              })
-            }
-          >
-            {send360Reminder.isPending ? "Sending…" : "Send"}
-          </Button>
-        </DialogActions>
-      </Dialog>
+        activeStep={calculateCycleActiveStep(cycle)}
+      />
 
       {leadEmail && (
         <ParSyncEmployeeDialog

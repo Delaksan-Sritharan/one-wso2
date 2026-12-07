@@ -71,7 +71,7 @@ export default function ParProvideFeedbackTab() {
   const [pickerResetKey, setPickerResetKey] = useState(0);
 
   if (profile.isLoading || activeCycles.isLoading) {
-    return <Skeleton variant="rectangular" height={260} sx={{ borderRadius: 1.5, maxWidth: 880 }} />;
+    return <Skeleton variant="rectangular" height={260} sx={{ borderRadius: 1.5 }} />;
   }
   if (profile.isError) {
     return (
@@ -94,12 +94,12 @@ export default function ParProvideFeedbackTab() {
   const question = cycle.parCycleConfigurations?.threeSixtyReviewQuestion || "";
   const ratings = cycle.parCycleConfigurations?.threeSixtyReviewRatings ?? [];
   const allRequests = requests.data ?? [];
-  const isVoluntary = (r: Par360ReviewRequest) => !r.isEmployeeRequested && !r.isLeadRequested;
+  const isVoluntary = (r: Par360ReviewRequest) => !r.isRequested;
   const filtered = allRequests.filter((r) => (filter === "voluntary" ? isVoluntary(r) : !isVoluntary(r)));
   const deadlinePassed = isDeadlinePassed(cycle.parThreeSixtyRatingDeadline);
 
   return (
-    <Box sx={{ maxWidth: 880 }}>
+    <Box>
       {/* ProvideFeedbackTab.tsx:217-227 — exact wording. */}
       <Alert severity={deadlinePassed ? "error" : "info"} sx={{ mb: 1.5 }}>
         {deadlinePassed

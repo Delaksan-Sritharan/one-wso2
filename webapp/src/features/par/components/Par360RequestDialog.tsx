@@ -18,7 +18,6 @@ import { useMemo, useState } from "react";
 import {
   Alert,
   Autocomplete,
-  Avatar,
   Box,
   Button,
   Chip,
@@ -26,12 +25,18 @@ import {
   DialogContent,
   DialogTitle,
   Divider,
+  Skeleton,
   TextField,
   Typography,
 } from "@wso2/oxygen-ui";
+import { PlusIcon } from "@wso2/oxygen-ui-icons-react";
 import VirtualizedListbox from "@components/virtualized-listbox/VirtualizedListbox";
 import { employeeDisplayName } from "@features/leave/util/employeeName";
 import { useLeaveEmployees } from "@features/leave/api/useLeaveData";
+import { useParticipants } from "../api/usePar360";
+import { useEmployeeThumbnails } from "../api/useEmployeeThumbnails";
+import { useReviewerSuggestions } from "../api/useReviewerSuggestions";
+import ParPersonAvatar from "./ParPersonAvatar";
 import { describeError } from "@api/errors";
 
 // Picks colleagues to add as 360° reviewers — par-app's ReviewRequestModal,
@@ -42,6 +47,34 @@ import { describeError } from "@api/errors";
 // Employee Portal's Request 360° Feedback tab) and a thin Dialog wrapper
 // around it (kept for ParLead360ReviewsTab.tsx, which still opens this from
 // a Fab).
+//
+// In a PAR 2.0 cycle (`parCycleId`) the people come from the cycle itself,
+// the same list Give feedback offers, rather than the whole org directory. A
+// PAR 2.0 cycle also suggests people from the employee's calendar, above the
+// field, 8 at a time with Suggest more for the rest; adding one adds them like
+// any other pick. While they load, grey chips hold their place, so the field
+// doesn't jump down when they arrive. Without `onCancel` it has no Cancel and
+// doesn't take focus: the 360° tab shows it all the time. `activeCycle` is Active cycle's look: the
+// suggestions in the main colour, a "Search people" field without a From:
+// label, and Request under it on the left.
+
+/** Calendar suggestions shown at first, and added by each Suggest more. */
+const SUGGESTIONS_PER_ROUND = 8;
+
+/** The widths of the grey chips shown while the calendar suggestions load. */
+const LOADING_CHIP_WIDTHS = [112, 136, 96, 124];
+
+/** What separates addresses in pasted text: spaces, commas, semicolons, and the brackets and quotes of "Name
+ * <address>" as an email's To line copies it. Each whole piece with an @ in it is one address. */
+const PASTED_SEPARATORS = /[\s,;<>()"]+/;
+
+/** Someone who can be asked, from either source. */
+interface Colleague {
+  workEmail: string;
+  name: string;
+  thumbnail?: string | null;
+}
+
 export function Par360RequestPicker({
   open,
   selfEmail,
@@ -51,6 +84,9 @@ export function Par360RequestPicker({
   onCancel,
   isSubmitting,
   error,
+  parCycleId,
+  subjectName,
+  activeCycle = false,
 }: {
   /** Gates `useLeaveEmployees` the same way the Dialog's own `open` did. */
   open: boolean;
@@ -64,47 +100,77 @@ export function Par360RequestPicker({
   /** Already a reviewer — excluded from the options so it can't be re-added. */
   existingEmails: string[];
   onSubmit: (reviewerEmails: string[]) => void;
-  onCancel: () => void;
+  /** Absent when the picker is always shown. */
+  onCancel?: () => void;
   isSubmitting: boolean;
   error: unknown;
+  /** A PAR 2.0 cycle: pick from its participants. */
+  parCycleId?: number;
+  /** The employee the feedback is about, when it isn't the caller. */
+  subjectName?: string;
+  /** Active cycle's look (the employee's own 360° step). */
+  activeCycle?: boolean;
 }) {
-  const employees = useLeaveEmployees(open);
+  const directory = useLeaveEmployees(open && parCycleId === undefined);
+  const participants = useParticipants(parCycleId, open && parCycleId !== undefined);
+  // A cycle's participants come without photos: theirs are looked up in the directory, without waiting for it.
+  const thumbnailOf = useEmployeeThumbnails(open && parCycleId !== undefined);
+  const employees = parCycleId === undefined ? directory : participants;
   const [selected, setSelected] = useState<string[]>([]);
   const [inputValue, setInputValue] = useState("");
+  const [suggestionsShown, setSuggestionsShown] = useState(SUGGESTIONS_PER_ROUND);
+  // Pasted addresses that couldn't be added, until the field is used again.
+  const [notAdded, setNotAdded] = useState<string[]>([]);
 
+  const people: Colleague[] = useMemo(
+    () =>
+      parCycleId === undefined
+        ? (directory.data ?? [])
+            .filter((e) => e.employeeStatus !== "Left" && e.workEmail)
+            .map((e) => ({ workEmail: e.workEmail, name: employeeDisplayName(e), thumbnail: e.employeeThumbnail }))
+        : (participants.data ?? []).map((p) => ({
+            workEmail: p.workEmail,
+            name: p.employeeName,
+            thumbnail: thumbnailOf(p.workEmail),
+          })),
+    [parCycleId, directory.data, participants.data, thumbnailOf],
+  );
   const offerable = useMemo(
     () =>
-      (employees.data ?? []).filter(
-        (e) =>
-          e.employeeStatus !== "Left" &&
-          e.workEmail &&
-          e.workEmail !== selfEmail &&
-          e.workEmail !== leadEmail &&
-          !existingEmails.includes(e.workEmail),
+      people.filter(
+        (e) => e.workEmail !== selfEmail && e.workEmail !== leadEmail && !existingEmails.includes(e.workEmail),
       ),
-    [employees.data, selfEmail, leadEmail, existingEmails],
+    [people, selfEmail, leadEmail, existingEmails],
   );
   const options = useMemo(() => offerable.map((e) => e.workEmail), [offerable]);
+  const suggestions = useReviewerSuggestions(parCycleId, selfEmail, open && parCycleId !== undefined);
+  // A pick leaves the row without the next one sliding in; Suggest more adds the next round.
+  const offered = (suggestions.data?.suggestions ?? []).filter((s) => options.includes(s.workEmail));
+  const suggested = offered.slice(0, suggestionsShown).filter((s) => !selected.includes(s.workEmail));
+  const moreSuggested = offered.slice(suggestionsShown).some((s) => !selected.includes(s.workEmail));
   const byEmail = useMemo(() => new Map(offerable.map((e) => [e.workEmail, e])), [offerable]);
 
   const handleCancel = () => {
     setSelected([]);
     setInputValue("");
-    onCancel();
+    setNotAdded([]);
+    setSuggestionsShown(SUGGESTIONS_PER_ROUND);
+    onCancel?.();
   };
 
-  // EmailAutocomplete.tsx's own handlePaste: a comma/semicolon/newline
-  // separated paste is split and matched against the available options,
-  // rather than left for the field to reject wholesale.
+  // A pasted list of addresses, however it's separated, or one written as an
+  // email's To line copies it ("Name <address>"), adds everyone in it who can
+  // be asked, in any case; the others are named under the field. A single
+  // bare address is left in the search, as typing it would be.
   const handlePaste = (event: React.ClipboardEvent) => {
     const pastedText = event.clipboardData.getData("text");
-    if (!/[,;\n]/.test(pastedText)) return;
+    const found = pastedText.split(PASTED_SEPARATORS).filter((piece) => piece.includes("@"));
+    if (found.length === 0 || (found.length === 1 && found[0] === pastedText.trim())) return;
     event.preventDefault();
-    const pasted = pastedText
-      .split(/[,;\n\s]+/)
-      .map((e) => e.trim())
-      .filter((e) => e.length > 0 && options.includes(e));
-    setSelected((prev) => Array.from(new Set([...prev, ...pasted])));
+    const optionByAddress = new Map(options.map((o) => [o.toLowerCase(), o]));
+    const added = found.flatMap((e) => optionByAddress.get(e.toLowerCase()) ?? []);
+    setSelected((prev) => Array.from(new Set([...prev, ...added])));
+    setNotAdded(Array.from(new Set(found.filter((e) => !optionByAddress.has(e.toLowerCase())))));
     setInputValue("");
   };
 
@@ -127,7 +193,58 @@ export function Par360RequestPicker({
 
   return (
     <>
-      <Typography sx={{ pb: 2 }}>From:</Typography>
+      {(suggestions.isLoading || suggested.length > 0 || moreSuggested) && (
+        <Box sx={{ mb: 2 }}>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+            {/* A lead's view passes "them" when the name isn't known. */}
+            Suggested from {subjectName === undefined ? "your" : subjectName === "them" ? "their" : `${subjectName}'s`}{" "}
+            calendar:
+          </Typography>
+          {suggestions.isLoading ? (
+            <Box role="status" aria-label="Loading suggestions" sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
+              {LOADING_CHIP_WIDTHS.map((width) => (
+                <Skeleton key={width} variant="rounded" width={width} height={32} sx={{ borderRadius: 4 }} />
+              ))}
+            </Box>
+          ) : (
+            <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
+              {suggested.map((s) => (
+                <Chip
+                  key={s.workEmail}
+                  variant="outlined"
+                  icon={<PlusIcon size={14} />}
+                  // The photo goes in the label, as the chip's own avatar would replace the +. Initials hold
+                  // its place until it comes in, so the chips don't move when it does.
+                  label={
+                    <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
+                      <ParPersonAvatar
+                        src={byEmail.get(s.workEmail)?.thumbnail ?? undefined}
+                        sx={{ width: 20, height: 20, fontSize: 11, ml: -0.25 }}
+                      >
+                        {s.employeeName.charAt(0).toUpperCase()}
+                      </ParPersonAvatar>
+                      {s.employeeName}
+                    </Box>
+                  }
+                  aria-label={`Add ${s.employeeName}`}
+                  onClick={() => setSelected((prev) => [...prev, s.workEmail])}
+                  sx={
+                    activeCycle
+                      ? { borderStyle: "dashed", borderColor: "primary.main", color: "primary.main", "& .MuiChip-icon": { color: "primary.main" } }
+                      : undefined
+                  }
+                />
+              ))}
+              {moreSuggested && (
+                <Button size="small" onClick={() => setSuggestionsShown((n) => n + SUGGESTIONS_PER_ROUND)}>
+                  Suggest more
+                </Button>
+              )}
+            </Box>
+          )}
+        </Box>
+      )}
+      {!activeCycle && <Typography sx={{ pb: 2 }}>From:</Typography>}
       <Autocomplete
           multiple
           size="small"
@@ -135,7 +252,10 @@ export function Par360RequestPicker({
           value={selected}
           onChange={(_e, v) => setSelected(v as string[])}
           inputValue={inputValue}
-          onInputChange={(_e, v) => setInputValue(v)}
+          onInputChange={(_e, v) => {
+            setInputValue(v);
+            if (v) setNotAdded([]);
+          }}
           loading={employees.isLoading}
           loadingText="Loading colleagues…"
           noOptionsText={employees.isError ? "Couldn't load colleagues" : "No colleagues found"}
@@ -144,20 +264,20 @@ export function Par360RequestPicker({
           // Row is one line (~30px) inside VirtualizedListbox's fixed 52px
           // slot (sized for Leave's two-line rows) — the gap under each row
           // is that mismatch, not a bug here.
-          // EmailAutocomplete.tsx's own row: a plain Avatar (no fallback
-          // text, so a missing photo shows MUI's generic person icon, never
-          // an initial letter) beside the name, then the raw address in grey.
+          // A row: the person's photo over their initial, their name, then
+          // the raw address in grey.
           renderOption={(props, option) => {
             const employee = byEmail.get(option);
             return (
               <li {...props} key={option}>
                 <Box sx={{ display: "flex", alignItems: "center", height: 30 }}>
-                  <Avatar
-                    src={employee?.employeeThumbnail || undefined}
-                    slotProps={{ img: { referrerPolicy: "no-referrer" } }}
-                    sx={{ width: 24, height: 24, marginRight: "8px" }}
-                  />
-                  {employee ? employeeDisplayName(employee) : null}
+                  <ParPersonAvatar
+                    src={employee?.thumbnail || undefined}
+                    sx={{ width: 24, height: 24, marginRight: "8px", fontSize: 12 }}
+                  >
+                    {(employee?.name ?? option).charAt(0).toUpperCase()}
+                  </ParPersonAvatar>
+                  {employee?.name}
                   <Typography component="span" variant="body2" color="text.secondary" sx={{ ml: 1 }}>
                     {option}
                   </Typography>
@@ -165,9 +285,8 @@ export function Par360RequestPicker({
               </li>
             );
           }}
-          // EmailAutocomplete.tsx's own tag: the same plain avatar (shown
-          // only when there's a thumbnail, per source) beside the raw
-          // address — not the display name.
+          // A picked person's tag: the same avatar, shown only when they have
+          // a photo, beside the raw address — not the display name.
           renderTags={(value, getTagProps) =>
             value.map((option, index) => {
               const employee = byEmail.get(option);
@@ -178,12 +297,13 @@ export function Par360RequestPicker({
                   variant="outlined"
                   label={
                     <Box sx={{ display: "flex", alignItems: "center" }}>
-                      {employee?.employeeThumbnail && (
-                        <Avatar
-                          src={employee.employeeThumbnail}
-                          slotProps={{ img: { referrerPolicy: "no-referrer" } }}
-                          sx={{ width: 24, height: 24, marginRight: "8px", marginLeft: "-8px" }}
-                        />
+                      {employee?.thumbnail && (
+                        <ParPersonAvatar
+                          src={employee.thumbnail}
+                          sx={{ width: 24, height: 24, marginRight: "8px", marginLeft: "-8px", fontSize: 12 }}
+                        >
+                          {employee.name.charAt(0).toUpperCase()}
+                        </ParPersonAvatar>
                       )}
                       {option}
                     </Box>
@@ -198,24 +318,32 @@ export function Par360RequestPicker({
             if (!q) return opts;
             return opts.filter((o) => {
               const e = byEmail.get(o);
-              return o.toLowerCase().includes(q) || (e ? employeeDisplayName(e).toLowerCase().includes(q) : false);
+              return o.toLowerCase().includes(q) || (e ? e.name.toLowerCase().includes(q) : false);
             });
           }}
           renderInput={(params) => (
             <TextField
               {...params}
-              label="Search by email or paste comma-separated emails"
-              autoFocus
+              {...(activeCycle
+                ? { placeholder: selected.length === 0 ? "Search people" : undefined, slotProps: { htmlInput: { ...params.inputProps, "aria-label": "Search people" } } }
+                : { label: "Search by email or paste comma-separated emails" })}
+              autoFocus={onCancel !== undefined}
               onPaste={handlePaste}
               onKeyDown={handleKeyDown}
             />
           )}
       />
+      {notAdded.length > 0 && (
+        <Alert severity="warning" sx={{ mt: 1.5 }}>
+          Not added, as they've already been asked or can't be asked: {notAdded.join(", ")}
+        </Alert>
+      )}
       {error !== undefined && <Alert severity="error" sx={{ mt: 2 }}>{describeError(error)}</Alert>}
-      <Box sx={{ display: "flex", justifyContent: "flex-end", gap: 1.5, mt: 2 }}>
-        <Button onClick={handleCancel}>Cancel</Button>
+      <Box sx={{ display: "flex", justifyContent: activeCycle ? "flex-start" : "flex-end", gap: 1.5, mt: activeCycle ? 1.5 : 2 }}>
+        {onCancel && <Button onClick={handleCancel}>Cancel</Button>}
         <Button
           variant="contained"
+          size={activeCycle ? "small" : "medium"}
           disabled={selected.length === 0 || isSubmitting}
           onClick={() => onSubmit(selected)}
         >
@@ -237,6 +365,8 @@ export default function Par360RequestDialog({
   onSubmit,
   isSubmitting,
   error,
+  parCycleId,
+  subjectName,
 }: {
   open: boolean;
   onClose: () => void;
@@ -246,9 +376,13 @@ export default function Par360RequestDialog({
   onSubmit: (reviewerEmails: string[]) => void;
   isSubmitting: boolean;
   error: unknown;
+  /** A PAR 2.0 cycle: pick from its participants. */
+  parCycleId?: number;
+  /** The employee the feedback is about. */
+  subjectName?: string;
 }) {
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth>
+    <Dialog open={open} onClose={onClose} maxWidth={parCycleId === undefined ? "xs" : "sm"} fullWidth>
       {/* ReviewRequestModal.tsx: title, a divider under it, then "From:"
           labelling the picker — not just the field on its own. */}
       <DialogTitle sx={{ pb: 2 }}>Request 360° Feedback</DialogTitle>
@@ -263,6 +397,8 @@ export default function Par360RequestDialog({
           onCancel={onClose}
           isSubmitting={isSubmitting}
           error={error}
+          parCycleId={parCycleId}
+          subjectName={subjectName}
         />
       </DialogContent>
     </Dialog>

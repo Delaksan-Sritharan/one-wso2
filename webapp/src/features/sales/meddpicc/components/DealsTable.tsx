@@ -27,14 +27,17 @@ import { DealFlagMarker } from "./DealFlags";
 import { useNow } from "../../util/useNow";
 
 /**
- * Four columns. The stage, amount, close date and any flags ride under the opportunity's
- * name, and the count to review under the circles, so the deal's journey gets the width.
+ * Three columns, MEDDPICC first after the name: it is what the list is for. The account
+ * leads the first column, the opportunity's name under it; the stage, amount, close date
+ * and any flags ride under those. Salesforce's score rides beside the circles (nothing
+ * there when Salesforce has none), and the count to review under them. The journey takes the width that is left, saying only the activity
+ * and when it last moved under its track, since the stage and close date are already
+ * beside the name.
  */
 const COLUMNS = [
   { key: "deal", label: "Opportunity", width: 300 },
-  { key: "score", label: "Score", width: 120 },
+  { key: "meddpicc", label: "MEDDPICC · Score", width: 340 },
   { key: "activity", label: "Journey", width: "auto" },
-  { key: "meddpicc", label: "MEDDPICC", width: 250 },
 ] as const;
 
 /**
@@ -112,23 +115,32 @@ export default function DealsTable({
                     sx={{ cursor: "pointer" }}
                   >
                     <ListingTable.Cell sx={{ maxWidth: 300 }}>
+                      {/* The account leads, bold: it is what people know a deal by. The
+                          opportunity's own name, beneath it, stays the link into the deal. */}
                       <Typography
-                        variant="caption"
-                        color="text.secondary"
-                        sx={{ display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+                        variant="body2"
+                        sx={{
+                          display: "block",
+                          fontWeight: 600,
+                          color: "text.primary",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          whiteSpace: "nowrap",
+                        }}
+                        title={deal.accountName}
                       >
                         {deal.accountName}
                       </Typography>
                       <Link
                         component="button"
                         type="button"
-                        variant="body2"
+                        variant="caption"
                         underline="hover"
                         onClick={(event) => {
                           event.stopPropagation();
                           onOpenDeal(deal.opportunityId);
                         }}
-                        sx={{ textAlign: "left", color: "text.primary", fontWeight: 600 }}
+                        sx={{ display: "block", textAlign: "left", color: "text.secondary" }}
                       >
                         {deal.name}
                       </Link>
@@ -143,26 +155,15 @@ export default function DealsTable({
                       </Box>
                     </ListingTable.Cell>
                     <ListingTable.Cell>
-                      <DealScore score={deal.dealScore} />
-                    </ListingTable.Cell>
-                    <ListingTable.Cell>
-                      <DealJourney
-                        marks={timelineOf(deal)}
-                        journey={journeyOf(deal)}
-                        sources={rowSourcesOf(deal)}
-                        closeDate={deal.closeDate}
-                        stageOrder={stageOrder}
-                        now={now}
-                        onOpenCall={onOpenCall}
-                      />
-                    </ListingTable.Cell>
-                    <ListingTable.Cell>
-                      <MeddpiccCircles
-                        variant="dealState"
-                        values={deal.dealState}
-                        onLetterClick={(letter) => onOpenDeal(deal.opportunityId, letter)}
-                        label={`MEDDPICC for ${deal.name}`}
-                      />
+                      <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, flexWrap: "wrap", rowGap: 0.5 }}>
+                        <MeddpiccCircles
+                          variant="dealState"
+                          values={deal.dealState}
+                          onLetterClick={(letter) => onOpenDeal(deal.opportunityId, letter)}
+                          label={`MEDDPICC for ${deal.name}`}
+                        />
+                        {deal.dealScore != null && <DealScore score={deal.dealScore} />}
+                      </Box>
                       {/* The circles already mark which Letters hold a suggestion; this
                           only says how many fields wait, quietly, under them. */}
                       {deal.pendingCount > 0 && (
@@ -175,6 +176,18 @@ export default function DealsTable({
                           {deal.pendingCount} to review
                         </Typography>
                       )}
+                    </ListingTable.Cell>
+                    <ListingTable.Cell>
+                      <DealJourney
+                        marks={timelineOf(deal)}
+                        journey={journeyOf(deal)}
+                        sources={rowSourcesOf(deal)}
+                        closeDate={deal.closeDate}
+                        stageOrder={stageOrder}
+                        now={now}
+                        onOpenCall={onOpenCall}
+                        caption="activity"
+                      />
                     </ListingTable.Cell>
                   </ListingTable.Row>
                 ))}

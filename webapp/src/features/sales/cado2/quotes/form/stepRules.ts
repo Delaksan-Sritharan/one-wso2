@@ -24,7 +24,14 @@
 // get stuck on bad Salesforce data; revisit if it is reported.
 
 import type { AddressValue, ContactValue, DraftFormValues } from "./draftForm";
+import { isEmptyLegalText } from "@features/sales/cado2/utils/legalRichText";
 import { commissionProblem, formYears, isPartnerLed, lastYearEndProblem, lineDatesProblem } from "./draftForm";
+
+/** The to-do when the billing says "See Special Terms" and they are off (D86), as the backend words it. */
+export const SPECIAL_TERMS_BILLING = "Billing says See Special Terms: switch on special terms and describe the billing";
+
+/** The same for "See Special Terms" payment terms (D186), as the backend words it. */
+export const SPECIAL_TERMS_PAYMENT = "Payment terms say See Special Terms: switch on special terms and describe the payment terms";
 
 export interface StepCheck {
   /** The backend field it corresponds to, so the step can mark it. */
@@ -59,7 +66,7 @@ export function stepChecks(
       need(overview, v.previousOpportunityIds.length > 0, "previousOpportunityIds", "Choose the previous opportunities this renewal replaces");
     }
   }
-  need(overview, Boolean(v.legalEntityId), "legalEntityId", "Choose the WSO2 legal entity");
+  need(overview, Boolean(v.legalEntityId), "legalEntityId", "Choose the Choreo Labs legal entity");
 
   const products: StepCheck[] = [];
   // The start date comes first on Products & Pricing (D73).
@@ -67,17 +74,24 @@ export function stepChecks(
   // The currency sits with the price book on Products & Pricing.
   need(products, Boolean(v.currencyIsoCode), "currencyIsoCode", "Choose the currency");
   need(products, v.lines.length > 0, "lines", "Add at least one product");
-  // Products brought in from the opportunity wait for a category when unmapped (D72).
-  const uncategorised = v.lines.filter((l) => !l.category).length;
+  // A product whose classification isn't set up can't be quoted (D152):
+  // an Admin sets it up, or the AM removes the line.
+  const notSetUp = v.lines.filter((l) => !l.category).length;
   need(
     products,
-    uncategorised === 0,
+    notSetUp === 0,
     "lines",
-    uncategorised === 1 ? "Choose the category of 1 product" : `Choose the category of ${uncategorised} products`,
+    notSetUp === 1
+      ? "1 product can't be quoted: its classification isn't set up"
+      : `${notSetUp} products can't be quoted: their classification isn't set up`,
   );
   // The contract years: at least Year 1, the last
   // year's end within it, and every product's dates within its own year.
   need(products, v.yearCount > 0, "years", "Add Year 1");
+  // Every year has a product (D179): one left empty, e.g. cleared, is filled
+  // or deleted before going on. The first such year is named.
+  const emptyYear = Array.from({ length: v.yearCount }, (_, i) => i + 1).find((y) => !v.lines.some((l) => l.yearNumber === y));
+  need(products, v.lines.length === 0 || emptyYear === undefined, "years", `Year ${emptyYear} has no products. Add one, or delete the year`);
   const lastProblem = lastYearEndProblem(v.startDate, v.yearCount, v.lastYearEndDate);
   need(products, !lastProblem, "lastYearEndDate", lastProblem);
   const years = formYears(v);
@@ -87,9 +101,17 @@ export function stepChecks(
   });
 
   // Partner-led: the partner's commission, 0 allowed.
+  // With a rate per year (D151), each year's.
   if (isPartnerLed(v) && v.lines.length > 0) {
-    const problem = commissionProblem(v.partnerCommissionPercent);
-    need(products, !problem, "partnerCommissionPercent", problem);
+    if (v.partnerCommissionByYear.length > 0) {
+      v.partnerCommissionByYear.forEach((r, i) => {
+        const problem = commissionProblem(r);
+        need(products, !problem, `partnerCommissionByYear[${i}]`, problem && `Year ${i + 1}: ${problem}`);
+      });
+    } else {
+      const problem = commissionProblem(v.partnerCommissionPercent);
+      need(products, !problem, "partnerCommissionPercent", problem);
+    }
   }
   const commercial: StepCheck[] = [];
   // Commercials opens with billing and payment terms (D86), on every quote (D88).
@@ -100,10 +122,23 @@ export function stepChecks(
   need(commercial, !shipNeeded || addressComplete(v.shipTo), "shipTo", "Complete the ship-to address (company, street, city, country)");
   need(commercial, hasContact(v.billingContact), "contacts.billing", "Choose the billing contact");
 
-  // Legal: on a partner deal, its agreement. The non-standard switches need
-  // nothing: Legal writes those terms; nor the special terms: Deal Desk
-  // writes them during its approval, "See Special Terms" billing included (D128).
+  // Legal: the special terms (D86's "See Special Terms"
+  // billing points at them) and, on a partner deal, its agreement. The
+  // non-standard switches need nothing: Legal writes those terms.
   const legalStep: StepCheck[] = [];
+  need(
+    legalStep,
+    v.billingFrequency !== "SPECIAL_TERMS" || v.specialTermsEnabled,
+    "specialTerms.billing",
+    SPECIAL_TERMS_BILLING,
+  );
+  need(
+    legalStep,
+    v.netTermsDays !== "SPECIAL_TERMS" || v.specialTermsEnabled,
+    "specialTerms.payment",
+    SPECIAL_TERMS_PAYMENT,
+  );
+  need(legalStep, !v.specialTermsEnabled || !isEmptyLegalText(v.specialTerms), "specialTerms.text", "Write the special terms, or switch them off");
   if (v.dealType === "PARTNER") {
     need(legalStep, v.partnerContractName.trim() !== "", "partnerContractName", "Choose the partner agreement");
     need(legalStep, v.partnerContractDate !== "", "partnerContractDate", "Enter the date of the partner agreement");

@@ -17,9 +17,11 @@
 // Central perspective registry. The waffle switcher and left rail both read
 // from this — one edit here changes every entry point.
 
-import { csmUrl, isCsmConfigured, isIsacConfigured, isacUrl } from "@config/apiConfig";
+import { isEngagementAppBackendConfigured, isIsacConfigured, isacUrl } from "@config/apiConfig";
 import { isPreviewEnabled } from "@config/previewFeatures";
 import { CADO2_APPS } from "@constants/cado2Apps";
+import { ENGAGEMENT_APPS, MY_ENGAGEMENT_APPS } from "@constants/engagementApps";
+import { otherAppRow, otherAppsSections } from "@constants/otherApps";
 import {
   ArrowBigUpDash,
   AwardIcon,
@@ -30,10 +32,13 @@ import {
   CheckCheckIcon,
   ClipboardCheckIcon,
   DatabaseIcon,
+  UserPlusIcon,
   FileSignatureIcon,
   HouseIcon,
   LandmarkIcon,
-  LifeBuoyIcon,
+  HeartHandshakeIcon,
+  LibraryIcon,
+  SettingsIcon,
   LightbulbIcon,
   LayoutDashboard,
   LucideLayoutGrid,
@@ -46,6 +51,7 @@ import {
   ChartColumnIcon,
   ActivityIcon,
   GaugeIcon,
+  HistoryIcon,
   EyeIcon,
   NetworkIcon,
   RadioIcon,
@@ -53,14 +59,16 @@ import {
   ScaleIcon,
   ShieldIcon,
   TicketIcon,
-  UserRoundIcon,
-  UserRoundMinusIcon,
   UsersIcon,
   UsersRoundIcon,
   VideoIcon,
   HandshakeIcon,
   WalletIcon,
   ServerIcon,
+  ShoppingBagIcon,
+  ShoppingCartIcon,
+  PackageIcon,
+  BellIcon,
   type LucideIcon,
 } from "@wso2/oxygen-ui-icons-react";
 import type { ComponentType } from "react";
@@ -73,6 +81,7 @@ import {
   ME_FINANCE_APPS,
 } from "@constants/financeApps";
 import { MIS_APPS } from "@constants/misApps";
+import { PROCUREMENT_APPS, PROCUREMENT_TEAM_APPS } from "@constants/procurementApps";
 import { DOWNLOAD_STATS_APPS } from "@constants/downloadStatsApps";
 import { CLAIM_APPROVAL_PATH } from "@features/finance/approvals/claimApprovalTabs";
 import { MARKETING_OPS_APPS } from "@constants/marketingOpsApps";
@@ -85,10 +94,15 @@ import { INFRA_APPS } from "@constants/infraApps";
 import { UMT_PATH, umtPaths } from "@features/umt/lib/umtPaths";
 import { UMT_DOCUMENTATION_ITEM_ID, openUmtDocumentation } from "@features/umt/lib/umtDocumentation";
 import { SMART_SEARCH_LIBRARY_PATH } from "@features/sales/smartSearch/smartSearchPaths";
+import { ECHO_STATS_PATH } from "@features/sales/util/salesPaths";
+import { SALES_FLIGHT_DECK_HOME_PATH, SALES_FLIGHT_DECK_LIBRARY_PATH } from "@features/sales/flight-deck/flightDeckPaths";
+import { FLIGHT_DECK_ADMIN_GROUP_ID, FLIGHT_DECK_EDITOR_ID, FLIGHT_DECK_INSIGHTS_ID, FLIGHT_DECK_SEARCH_INDEX_ID, SALES_ADMIN_EDITOR_PATH, SALES_ADMIN_INSIGHTS_PATH, SALES_ADMIN_SEARCH_INDEX_PATH } from "@features/sales/flight-deck/admin/adminPaths";
+import { swagStorePaths } from "@features/swag-store/swagStorePaths";
+import { SWAG_STORE_ADMIN_GROUP_ID, SWAG_STORE_ADMIN_SCREENS } from "@features/swag-store/admin/swagStoreAdminItems";
 import {
   Cado2LogoIcon,
   EchoLogoIcon,
-  SalesPitstopLogoIcon,
+  SalesFlightDeckLogoIcon,
   type RailIconProps,
 } from "@features/sales/components/SalesBrandIcons";
 
@@ -104,6 +118,8 @@ export interface PerspectiveSection {
   // Omitted = visible to everyone. Only app-menu registries (Leave, Finance,
   // Finance) use this.
   requires?: Capability[];
+  // Extra words the top bar search finds this screen by (see MenuAppItem.keywords).
+  keywords?: string[];
   children?: PerspectiveSection[];
   // When set, a leaf item is a route (rail navigates) rather than a
   // scroll-anchor. Used by the native Leave screens.
@@ -128,6 +144,13 @@ export interface PerspectiveSection {
   // with the arrow the launcher puts on tiles that leave One WSO2. Only read on
   // a group's children: a top-level row, or a `path` row, ignores it.
   opensInNewTab?: boolean;
+  // The address an `opensInNewTab` row's action opens, when it is known ahead
+  // of time (a linked app's configured address). Lets a place that lists the
+  // row, such as an empty perspective landing, draw a real link instead of a
+  // button. Absent for a row whose destination is only known at runtime.
+  outboundUrl?: string;
+  // A nested row whose label may wrap onto two lines — see MenuApp.wrapLabels.
+  wrapLabel?: boolean;
 }
 
 // Turn an App → items registry into rail sections: one collapsible group
@@ -148,6 +171,8 @@ function appsToSections(apps: readonly MenuApp[]): PerspectiveSection[] {
       icon: it.icon,
       requires: it.requires,
       path: it.path,
+      keywords: it.keywords,
+      ...(app.wrapLabels ? { wrapLabel: true } : {}),
     })),
   }));
 }
@@ -176,6 +201,10 @@ function appsToSections(apps: readonly MenuApp[]): PerspectiveSection[] {
 // DUE_DILIGENCE_APPS already uses for Finance+Legal. Gated on the banking
 // backend's own GET /employee-privileges, not `requires` — see
 // useBankingAdminAccess and this id's dispatch in usePerspectiveVisibility.
+// Not an admin-only section: the read-only report viewer role gets past that
+// gate too, for the Report tab alone, and because this is one shared object
+// it shows up in whichever of the two rails they open. Intended — the role
+// grants one read-only screen either way.
 // Its route lives OUTSIDE both perspectives, at a neutral top-level
 // /banking/admin (see App.tsx): the URL picks the rail first
 // (findPerspectiveByPath), so a screen under either rail's prefix would switch
@@ -188,6 +217,20 @@ const BANKING_ADMIN_SECTION: PerspectiveSection = {
   label: "Banking",
   icon: LandmarkIcon,
   path: "/banking/admin",
+};
+
+// Swag Store's admin screens, for the store team. Not a People Ops admin
+// screen: who sees each row is the store's own roles (catalog_manager,
+// fulfilment_ops) from its GET /users/me, decided by the swag-store-admin
+// rail gate, never by the People Ops privileges from ONE_WSO2_PEOPLE_BACKEND_URL.
+// The rows come from the store's screens table, which also says who each one
+// is for.
+const SWAG_STORE_ADMIN_SECTION: PerspectiveSection = {
+  id: SWAG_STORE_ADMIN_GROUP_ID,
+  label: "Swag Store",
+  icon: ShoppingBagIcon,
+  alwaysGroup: true,
+  children: Object.values(SWAG_STORE_ADMIN_SCREENS).map(({ id, label, path }) => ({ id, label, path })),
 };
 
 export const PEOPLE_OPS_SECTIONS: PerspectiveSection[] = [
@@ -321,25 +364,61 @@ export const PEOPLE_OPS_SECTIONS: PerspectiveSection[] = [
       },
     ],
   },
+  // people-app's allowRoles for Employees › All and its reports: admin,
+  // Employee View and Resignation — the roles its backend lets read any
+  // employee. The pages check the same (PeopleOpsShell access="readAnyEmployee").
   {
-    id: "people-active-employee-report",
-    label: "Active Employees",
-    icon: UserRoundIcon,
-    path: "/people-ops/reports/active-employees",
-    requires: ["admin"],
+    id: "people-all-employees",
+    label: "All Employees",
+    icon: UsersRoundIcon,
+    path: "/people-ops/employees",
+    requires: ["admin", "employeeView", "resignation"],
   },
+  // Adding employees, as the People App does: one at a time through its
+  // wizard, or many from a CSV. Admin only, as the backend has it.
   {
-    id: "people-resignation-report",
-    label: "Resignations",
-    icon: UserRoundMinusIcon,
-    path: "/people-ops/reports/resignations",
-    requires: ["admin"],
+    id: "people-onboarding",
+    label: "Onboarding",
+    icon: UserPlusIcon,
+    alwaysGroup: true,
+    children: [
+      {
+        id: "people-onboarding-single",
+        label: "Single",
+        path: "/people-ops/onboarding/single",
+        requires: ["admin"],
+      },
+      {
+        id: "people-onboarding-bulk",
+        label: "Bulk",
+        path: "/people-ops/onboarding/bulk",
+        requires: ["admin"],
+      },
+    ],
   },
-  // A group, not a leaf: people-app's Master Data has several screens (org
-  // structure, career functions, …) and Org Structure is the first ported.
-  // Grouping now means the next one is a new child rather than a reshape of
-  // the rail — see MenuApp.alwaysGroup for why a one-child group is right
-  // when more are known to be coming.
+  // A group, as people-app's Reports is: Active Employees and Resignations.
+  {
+    id: "people-reports",
+    label: "Reports",
+    icon: ChartColumnIcon,
+    alwaysGroup: true,
+    children: [
+      {
+        id: "people-active-employee-report",
+        label: "Active Employees",
+        path: "/people-ops/reports/active-employees",
+        requires: ["admin", "employeeView", "resignation"],
+      },
+      {
+        id: "people-resignation-report",
+        label: "Resignations",
+        path: "/people-ops/reports/resignations",
+        requires: ["admin", "employeeView", "resignation"],
+      },
+    ],
+  },
+  // A group, not a leaf: people-app's Master Data has three screens — Org
+  // Structure, Career Functions and Leadership Attributes.
   {
     id: "people-master-data",
     label: "Master Data",
@@ -352,9 +431,22 @@ export const PEOPLE_OPS_SECTIONS: PerspectiveSection[] = [
         path: "/people-ops/master-data/org-structure",
         requires: ["admin"],
       },
+      {
+        id: "people-master-data-career-functions",
+        label: "Career Functions",
+        path: "/people-ops/master-data/career-functions",
+        requires: ["admin"],
+      },
+      {
+        id: "people-master-data-leadership-attributes",
+        label: "Leadership Attributes",
+        path: "/people-ops/master-data/leadership-attributes",
+        requires: ["admin"],
+      },
     ],
   },
   BANKING_ADMIN_SECTION,
+  ...(isPreviewEnabled("swagStore") ? [SWAG_STORE_ADMIN_SECTION] : []),
 ];
 
 /**
@@ -459,11 +551,17 @@ export const PROMOTION_CYCLE_HISTORY_ITEM_ID = "promotion-cycle-history";
 //
 // It is omitted entirely when its URL isn't configured. A rail item that goes
 // nowhere is worse than one that isn't there.
+//
+// The exception is the `isac` preview flag: while it is on, ISAC's screens are
+// hosted here, ISAC IS in MARKETING_OPS_APPS (right after the calendar, where
+// the link sat), and the link below is dropped.
 const MARKETING_OPS_APP_SECTIONS = appsToSections(MARKETING_OPS_APPS);
 const isMarketingCalendar = (section: PerspectiveSection) => section.id === "sec-app-marketing-calendar";
 const MARKETING_OPS_SECTIONS: PerspectiveSection[] = [
   ...MARKETING_OPS_APP_SECTIONS.filter(isMarketingCalendar),
-  ...(isIsacConfigured()
+  // Replaced by the hosted ISAC group (MARKETING_OPS_APPS) while the `isac`
+  // preview flag is on, so the rail never offers both.
+  ...(isIsacConfigured() && !isPreviewEnabled("isac")
     ? [{ id: "mops-isac", label: "ISAC", icon: SatelliteDishIcon, externalUrl: isacUrl }]
     : []),
   ...MARKETING_OPS_APP_SECTIONS.filter((section) => !isMarketingCalendar(section)),
@@ -472,8 +570,8 @@ const MARKETING_OPS_SECTIONS: PerspectiveSection[] = [
 // The Me home landing. The landing page itself already is the ported
 // people-app "Me" profile view (General/Personal/Emergency/Connected, see
 // features/my/pages/MyProfilePage) — no separate "Profile" rail entry
-// needed for it. My Team mirrors people-app's lead-only nav item; it's a
-// placeholder page for now (see MyTeamComingSoonPage). Then the apps that
+// needed for it. My Team is people-app's lead-only My Team, ported (see
+// features/my/my-team). Then the apps that
 // live here — things an employee does (and, for a lead/finance-approver
 // subset of items, approves) for themself or their team, as opposed to
 // People Ops' HR-team tools: Leave, then the digiops-finance claim apps
@@ -496,10 +594,20 @@ const ME_SECTIONS: PerspectiveSection[] = [
   },
   ...appsToSections(ME_APPS),
   ...appsToSections(ME_FINANCE_APPS),
+  // The person's own trips, passport and visas, and allocations, as top-level
+  // rows like Leave and Claims, only while the Engagement App backend URL is set.
+  ...(isEngagementAppBackendConfigured()
+    ? MY_ENGAGEMENT_APPS.flatMap((app) =>
+        app.items.map(({ id, label, icon, requires, path, keywords }) => ({ id, label, icon, requires, path, keywords })),
+      )
+    : []),
   // par-app's employee portal.
   ...appsToSections(ME_PAR_APPS),
   // promotion-app's employee portal.
   ...appsToSections(ME_PROMOTION_APPS),
+  // Procurement: raising a purchase request is something any employee does.
+  // With the flag off the group doesn't exist.
+  ...(isPreviewEnabled("procurement") ? appsToSections(PROCUREMENT_APPS) : []),
 ];
 
 // Amplify — employees share official WSO2 LinkedIn posts and earn points;
@@ -515,6 +623,12 @@ export const AMPLIFY_NEW_POST_PATH = "/amplify/new-post";
 export const AMPLIFY_CURRENT_POSTS_PATH = "/amplify/current-posts";
 export const AMPLIFY_NEW_POST_ITEM_ID = "amplify-new-post";
 export const AMPLIFY_CURRENT_POSTS_ITEM_ID = "amplify-current-posts";
+// Past Leaderboards: a closed month's final company board, for the backend's
+// CAN_ADMIN grant only (GET /me) — see useAmplifyAdminAccess and
+// AmplifyAdminRoute. Everyone else neither sees the row nor opens the route.
+export const AMPLIFY_PAST_LEADERBOARDS_PATH = "/amplify/past-leaderboards";
+export const AMPLIFY_PAST_LEADERBOARDS_ITEM_ID = "amplify-past-leaderboards";
+export const AMPLIFY_ADMIN_ITEM_IDS: ReadonlySet<string> = new Set([AMPLIFY_PAST_LEADERBOARDS_ITEM_ID]);
 export const AMPLIFY_EDITOR_ITEM_IDS: ReadonlySet<string> = new Set([
   AMPLIFY_NEW_POST_ITEM_ID,
   AMPLIFY_CURRENT_POSTS_ITEM_ID,
@@ -548,12 +662,28 @@ const AMPLIFY_SECTIONS: PerspectiveSection[] = [
   { id: AMPLIFY_NEW_POST_ITEM_ID, label: "New Post", icon: CirclePlusIcon, path: AMPLIFY_NEW_POST_PATH },
   { id: AMPLIFY_CURRENT_POSTS_ITEM_ID, label: "Current Posts", icon: Volume2Icon, path: AMPLIFY_CURRENT_POSTS_PATH },
   {
+    id: AMPLIFY_PAST_LEADERBOARDS_ITEM_ID,
+    label: "Past Leaderboards",
+    icon: HistoryIcon,
+    path: AMPLIFY_PAST_LEADERBOARDS_PATH,
+  },
+  {
     id: AMPLIFY_DASHBOARDING_GROUP_ID,
     label: "Dashboarding",
     icon: LayoutDashboardIcon,
     alwaysGroup: true,
     children: AMPLIFY_DASHBOARD_SECTIONS,
   },
+];
+
+// Swag Store's shop rows: flat leaves, open to every employee. Categories are
+// chips on the Shop page rather than rows here, because the rail shows one
+// level and its labels are plain strings.
+const SWAG_STORE_SHOP_SECTIONS: PerspectiveSection[] = [
+  { id: "swag-store-shop", label: "Shop", icon: ShoppingBagIcon, path: swagStorePaths.shop },
+  { id: "swag-store-cart", label: "Cart", icon: ShoppingCartIcon, path: swagStorePaths.cart },
+  { id: "swag-store-orders", label: "Orders", icon: PackageIcon, path: swagStorePaths.orders },
+  { id: "swag-store-alerts", label: "Alerts", icon: BellIcon, path: swagStorePaths.alerts },
 ];
 
 // Knowledge's one item so far. Its own perspective (not nested under Me)
@@ -611,43 +741,88 @@ export const UMT_ITEM_IDS: ReadonlySet<string> = new Set([
   UMT_SECTION.id,
   ...(UMT_SECTION.children ?? []).map((child) => child.id),
 ]);
-// Sales's rail: Echo, the call-intelligence product, as a group of its screens (Calls and
-// Deals); Sales Pitstop's Library while its preview flag is on; and CadO2 while its flag is on.
+// Sales's rail: Opportunities first, where an account manager lands; Echo, the call
+// recordings, as a group of its one screen (Calls); Sales Pitstop's Library; and CadO2
+// while its flag is on.
+//
+// One row per Opportunity with its MEDDPICC state, beside the calls it came from. A row of
+// its own rather than one of Echo's screens: Echo is the recordings, and a deal is worked
+// from here. Served by the MEDDPICC backend (ONE_WSO2_ECHO_BACKEND_URL) rather than the
+// calls' (ONE_WSO2_REVOPS_BACKEND_URL), but gated like Calls: it is the same sales team,
+// and the rail already has ONE_WSO2_REVOPS_BACKEND_URL's answer.
+const SALES_OPPORTUNITIES_ROW: PerspectiveSection = {
+  id: "sales-deals",
+  label: "Opportunities",
+  icon: HandshakeIcon,
+  path: "/sales/deals",
+};
+/** Identifies the admin-only Echo stats rail row. */
+export const SALES_ECHO_STATS_ITEM_ID = "sales-echo-stats";
+
+// Echo: the calls it recorded, with their transcripts and notes, and, for admins, its stats.
+// A group even with one screen, so the rail names both the product and the screen, as Sales
+// Pitstop's does.
 const SALES_ECHO_SECTION: PerspectiveSection = {
   id: "sales-echo",
   label: "Echo",
   icon: EchoLogoIcon,
   alwaysGroup: true,
   children: [
-    // The recordings Echo captured, with their transcripts and MEDDPICC evidence.
     // The id is an internal key and does not need to match the label.
     { id: "sales-meetings", label: "Calls", icon: VideoIcon, path: "/sales/meetings" },
-    // One row per Opportunity with its MEDDPICC state, beside the calls it came from.
-    // Served by the MEDDPICC backend rather than meet-app, but gated like Calls: it is
-    // the same sales team, and meet-app's answer is the one the rail already has.
-    { id: "sales-deals", label: "Opportunities", icon: HandshakeIcon, path: "/sales/deals" },
+    { id: SALES_ECHO_STATS_ITEM_ID, label: "Stats", icon: BarChart3, path: ECHO_STATS_PATH },
   ],
 };
 
-// Sales Pitstop's Library: Smart Search over Pitstop's content. No `requires`, and not in
+// Flight Deck's Library: Smart Search over Flight Deck's content. No `requires`, and not in
 // SALES_ITEM_IDS: it is not gated by the ONE_WSO2_REVOPS_BACKEND_URL backend that gates Calls and
 // Deals. The ONE_WSO2_SMART_SEARCH_BACKEND_URL backend decides what each caller may see. A group even
 // with one screen, so the rail names both the product and the screen.
+const SALES_FLIGHT_DECK_SECTION: PerspectiveSection = {
+  id: "sales-flight-deck",
+  label: "Flight Deck",
+  icon: SalesFlightDeckLogoIcon,
+  alwaysGroup: true,
+  children: [
+    { id: "sales-flight-deck-home", label: "Home", icon: HouseIcon, path: SALES_FLIGHT_DECK_HOME_PATH },
+    { id: "sales-flight-deck-library", label: "Library", icon: LibraryIcon, path: SALES_FLIGHT_DECK_LIBRARY_PATH },
+    { id: "sales-library", label: "Ask Sales", icon: BookOpenIcon, path: SMART_SEARCH_LIBRARY_PATH },
+  ],
+};
+
+// Sales Pitstop's Library, as it was before Flight Deck: Ask Sales alone in a group. Shown while the `flightDeck` flag is off.
 const SALES_PITSTOP_SECTION: PerspectiveSection = {
   id: "sales-pitstop",
   label: "Sales Pitstop",
-  icon: SalesPitstopLogoIcon,
+  icon: SalesFlightDeckLogoIcon,
   alwaysGroup: true,
-  children: [{ id: "sales-library", label: "Ask Sales", icon: BookOpenIcon, path: SMART_SEARCH_LIBRARY_PATH }],
+  children: [
+    { id: "sales-library", label: "Ask Sales", icon: BookOpenIcon, path: SMART_SEARCH_LIBRARY_PATH },
+    ...otherAppRow("sales-pitstop"),
+  ],
+};
+
+// Admin group for Flight Deck's admins; the backend decides who is one (the `flight-deck-admin` adapter).
+const SALES_ENABLEMENT_SECTION: PerspectiveSection = {
+  id: FLIGHT_DECK_ADMIN_GROUP_ID,
+  label: "Admin Panel",
+  icon: SettingsIcon,
+  alwaysGroup: true,
+  children: [
+    { id: FLIGHT_DECK_EDITOR_ID, label: "Flight Deck Editor", icon: LayoutDashboardIcon, path: SALES_ADMIN_EDITOR_PATH },
+    { id: FLIGHT_DECK_SEARCH_INDEX_ID, label: "Smart Search Index", icon: DatabaseIcon, path: SALES_ADMIN_SEARCH_INDEX_PATH },
+    { id: FLIGHT_DECK_INSIGHTS_ID, label: "Insights", icon: ChartColumnIcon, path: SALES_ADMIN_INSIGHTS_PATH },
+  ],
 };
 
 const SALES_SECTIONS: PerspectiveSection[] = [
+  SALES_OPPORTUNITIES_ROW,
   SALES_ECHO_SECTION,
-  SALES_PITSTOP_SECTION,
+  ...(isPreviewEnabled("flightDeck") ? [SALES_FLIGHT_DECK_SECTION, SALES_ENABLEMENT_SECTION] : [SALES_PITSTOP_SECTION]),
   // CadO2 answers to its own backend (CADO2_ITEM_IDS, the `cado2` adapter).
   // With the flag off the group doesn't exist, so nothing asks that backend.
   // Its group shows CADO2's own logo, as Echo's does (D101).
-  ...(isPreviewEnabled("cado2") ? appsToSections(CADO2_APPS).map((s) => ({ ...s, icon: Cado2LogoIcon })) : []),
+  ...(isPreviewEnabled("quickquote") ? appsToSections(CADO2_APPS).map((s) => ({ ...s, icon: Cado2LogoIcon })) : []),
 ];
 
 /**
@@ -660,10 +835,11 @@ const SALES_SECTIONS: PerspectiveSection[] = [
  * id no adapter claims falls through to the capability check, and a group with no `requires`
  * would pass it for everyone.
  *
- * Echo's rows only: CadO2's rows sit in the same perspective but belong to its own adapter, and
- * two adapters claiming one id is a test failure (claimConflicts).
+ * Opportunities and Echo's rows only: CadO2's rows sit in the same perspective but belong to its
+ * own adapter, and two adapters claiming one id is a test failure (claimConflicts).
  */
 export const SALES_ITEM_IDS: ReadonlySet<string> = new Set([
+  SALES_OPPORTUNITIES_ROW.id,
   SALES_ECHO_SECTION.id,
   ...(SALES_ECHO_SECTION.children ?? []).map((child) => child.id),
 ]);
@@ -725,7 +901,7 @@ export const PERSPECTIVES: readonly PerspectiveDef[] = [
     access: true,
     path: "/people-ops",
     forwardsToFirstItem: true,
-    sections: PEOPLE_OPS_SECTIONS,
+    sections: [...PEOPLE_OPS_SECTIONS, ...otherAppsSections("people")],
   },
   // Submitting a claim and looking up your own stay under Me (see ME_SECTIONS)
   // — those are things you do for yourself. Deciding other people's claims is
@@ -752,6 +928,10 @@ export const PERSPECTIVES: readonly PerspectiveDef[] = [
       // not something everyone has — unlike leave or claims, it is not part of
       // the set every employee needs.
       ...appsToSections(FINANCE_PERSPECTIVE_APPS),
+      // Engagement App (engagements, allocations and travel), only while
+      // ONE_WSO2_ENGAGEMENT_APP_BACKEND_URL is set. Gated on the Engagement App
+      // Backend's own privileges, not `requires` — see useEngagementRailGate.
+      ...(isEngagementAppBackendConfigured() ? appsToSections(ENGAGEMENT_APPS) : []),
       // Due Diligence — also surfaced under Legal (see the `legal` perspective
       // below). ONE registry (DUE_DILIGENCE_APPS), included in both places, so
       // the two rails can't drift. Gated on the due-diligence backend's own
@@ -774,6 +954,7 @@ export const PERSPECTIVES: readonly PerspectiveDef[] = [
       // also the only group here that most readers never see at all, so
       // keeping it off the path to the screens they do use costs them nothing.
       ...appsToSections(FINANCE_MASTER_DATA_APPS),
+      ...otherAppsSections("finance"),
     ],
   },
   // Legal. Currently just a second entry point into Due Diligence (see the
@@ -782,6 +963,24 @@ export const PERSPECTIVES: readonly PerspectiveDef[] = [
   // `externallyGated: true` for the same reason Marketing Ops carries it:
   // `access: true` only means the perspective is built, not that everyone who
   // opens it can use what's inside — see useDueDiligenceGate.
+  // Procurement: the team that assigns and handles approved purchase requests.
+  // Everyone else raises and tracks requests under Me. `externallyGated`
+  // because who belongs to the team is the backend's own role, read from its
+  // /me -- see useProcurementRailGate. Held behind the `procurement` flag.
+  ...(isPreviewEnabled("procurement")
+    ? [
+        {
+          key: "procurement",
+          label: "Procurement",
+          icon: PackageIcon,
+          access: true,
+          externallyGated: true,
+          forwardsToFirstItem: true,
+          path: "/procurement",
+          sections: appsToSections(PROCUREMENT_TEAM_APPS),
+        },
+      ]
+    : []),
   {
     key: "legal",
     label: "Legal",
@@ -804,15 +1003,18 @@ export const PERSPECTIVES: readonly PerspectiveDef[] = [
       ...appsToSections(DUE_DILIGENCE_APPS),
     ],
   },
-  // A separate application, opened in a new tab. `access` follows the URL being
-  // configured: without one the tile stays in its unbuilt state rather than
-  // becoming a link to nowhere.
+  // Customer Success — the CSM portal and the CS team's own sites, all of which
+  // live outside One WSO2 (the CSM portal used to be a launcher tile of its own).
+  // Every row is a link that opens in a new tab, so the landing lists them
+  // rather than forwarding (it has nothing in-app to forward to). Offered only
+  // once at least one of them has an address.
   {
-    key: "csm",
-    label: "CSM",
-    icon: LifeBuoyIcon,
-    access: isCsmConfigured(),
-    externalUrl: csmUrl || undefined,
+    key: "customer-success",
+    label: "Customer Success",
+    icon: HeartHandshakeIcon,
+    access: otherAppsSections("customer-success").length > 0,
+    path: "/customer-success",
+    sections: otherAppsSections("customer-success"),
   },
   // Sales — auto-recorded meetings. One screen so far: the meeting history
   // ported from meet-app. Create Meeting stayed behind (scheduling happens in
@@ -843,7 +1045,7 @@ export const PERSPECTIVES: readonly PerspectiveDef[] = [
     externallyGated: true,
     forwardsToFirstItem: true,
     path: "/sales",
-    sections: SALES_SECTIONS,
+    sections: [...SALES_SECTIONS, ...otherAppsSections("sales")],
   },
   // Knowledge, so far just Today I Learned's feed. Its own perspective rather
   // than nested under Me or People Ops: a company-wide feed is a destination
@@ -873,6 +1075,22 @@ export const PERSPECTIVES: readonly PerspectiveDef[] = [
         },
       ]
     : []),
+  // Swag Store, held behind its preview flag until the pilot. The top-bar
+  // button opens it too. `forwardsToFirstItem` drops the Overview row: the
+  // landing route is the Shop page itself, which is the first row.
+  ...(isPreviewEnabled("swagStore")
+    ? [
+        {
+          key: "store",
+          label: "Swag Store",
+          icon: ShoppingBagIcon,
+          access: true,
+          path: swagStorePaths.shop,
+          forwardsToFirstItem: true,
+          sections: SWAG_STORE_SHOP_SECTIONS,
+        },
+      ]
+    : []),
   // Download Stats is the first engineering tool (ADR 0001). It is not under
   // Infra Portal: Infra is GitHub administration, and this is release
   // downloads, package downloads, and repository stats. It is an app inside
@@ -890,17 +1108,21 @@ export const PERSPECTIVES: readonly PerspectiveDef[] = [
     sections: [
       ...appsToSections(DOWNLOAD_STATS_APPS),
       UMT_SECTION,
+      ...otherAppsSections("engineering"),
     ],
   },
   {
+    // The key and path stay "infra" while the label is "Digital Operations",
+    // for the same reason as Security's: the key threads through the route
+    // prefix, every item id, the gate and the colour.
     key: "infra",
-    label: "Infrastructure",
+    label: "Digital Operations",
     icon: ServerIcon,
     access: true,
     path: "/infra",
     externallyGated: true,
     forwardsToFirstItem: true,
-    sections: appsToSections(INFRA_APPS),
+    sections: [...appsToSections(INFRA_APPS), ...otherAppsSections("infra")],
   },
   // Marketing Ops — UNLOCKED. Ported so far: Utilities (UTM + Asset Name
   // generators and their Marketing Admin panels) and Ad Campaigns → Analytics.
@@ -960,7 +1182,7 @@ export const PERSPECTIVES: readonly PerspectiveDef[] = [
     // it belongs to neither one's group, and it's fetched from the GRC
     // backend (GET_USER_GUIDE_URL) rather than carried as registry data — see
     // useUserGuideUrl and SideRail's own pinned-to-bottom category.
-    sections: [...appsToSections(SECURITY_APPS)],
+    sections: [...appsToSections(SECURITY_APPS), ...otherAppsSections("security")],
   },
   // "Me" is the Home landing: the person's own profile plus everyday apps —
   // Leave, Menu, and the finance claims.

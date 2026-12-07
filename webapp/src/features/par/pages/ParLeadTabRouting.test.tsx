@@ -15,7 +15,7 @@
 // under the License.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import type { ReactNode } from "react";
 
@@ -49,8 +49,14 @@ const profile = { data: { userInfo: { workEmail: "someone@wso2.com" } }, isLoadi
 vi.mock("@features/my/api/useMeProfile", () => ({ useMeProfile: () => profile }));
 
 vi.mock("../components/ParShell", () => ({
-  default: ({ children }: { children: ReactNode }) => <>{children}</>,
+  default: ({ actions, children }: { actions?: ReactNode; children: ReactNode }) => (
+    <>
+      {actions}
+      {children}
+    </>
+  ),
 }));
+vi.mock("../components/ParLeadQuotas", () => ({ default: () => <div>Quota groups</div> }));
 
 const { default: ParLeadGroupPage, ParLeadGroupIndex, ParRequiresTeamLeadRoute } = await import(
   "./ParLeadGroupPage"
@@ -104,7 +110,7 @@ function show(initial = "/people-ops/performance/lead") {
         >
           <Route index element={<ParLeadGroupIndex />} />
           <Route path="direct-reports" element={<Tab name="Direct Reports" />} />
-          <Route path="employee-history" element={<Tab name="Employee History" />} />
+          <Route path="employee-history" element={<Tab name="History" />} />
         </Route>
       </Routes>
     </MemoryRouter>,
@@ -124,6 +130,14 @@ describe("a team lead", () => {
     expect(await screen.findByTestId("url")).toHaveTextContent(
       "/people-ops/performance/lead/direct-reports",
     );
+  });
+
+  it("opens the Top 5%/20% quotas from the header, not from a tab", async () => {
+    show();
+    expect(await screen.findByRole("tab", { name: "Direct Reports" })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /Top 5%\/20%/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "View Quotas" }));
+    expect(screen.getByRole("dialog", { name: "Top 5%/20% quotas" })).toHaveTextContent("Quota groups");
   });
 });
 
@@ -159,22 +173,23 @@ describe("a lead with reports but no active cycle", () => {
     hasDirectReports(true);
   });
 
-  it("lands on Employee History, not the Employee Portal", async () => {
+  it("lands on History, not the Employee Portal", async () => {
     show();
     expect(await screen.findByTestId("url")).toHaveTextContent(
       "/people-ops/performance/lead/employee-history",
     );
-    expect(await screen.findByTestId("tab-body")).toHaveTextContent("Employee History");
+    expect(await screen.findByTestId("tab-body")).toHaveTextContent("History");
   });
 
-  it("sees only the Employee History tab", async () => {
+  it("sees only the History tab", async () => {
     show();
     await screen.findByTestId("tab-body");
     expect(screen.queryByRole("tab", { name: "Direct Reports" })).not.toBeInTheDocument();
     expect(screen.getAllByRole("tab")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "View Quotas" })).not.toBeInTheDocument();
   });
 
-  it("is redirected to Employee History when deep-linking straight to a cycle-scoped tab", async () => {
+  it("is redirected to History when deep-linking straight to a cycle-scoped tab", async () => {
     show("/people-ops/performance/lead/direct-reports");
     expect(await screen.findByTestId("url")).toHaveTextContent(
       "/people-ops/performance/lead/employee-history",

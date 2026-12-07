@@ -102,11 +102,6 @@ export const PERSPECTIVE_HUES: Record<string, PerspectiveHue> = {
   // not be told apart from it. Tints computed against the same contrast formula
   // the test uses — 5.07:1 light, 3.91:1 dark, both clear of the 3.5 headroom
   // rule with the wash treatment.
-  csm: {
-    hue: "#9B5DE0",
-    light: { bg: "#F1E8FB", fg: "#7C4AB3" },
-    dark: { bg: "#241D2C", fg: "#9B5DE0" },
-  },
   // Teal, placed between Finance's green (162°) and People's sky blue (207°).
   // At 185° it stays 23° from Finance and 22° from People, wider than the
   // palette's tightest existing pair. The tints measure 5.20:1 in light mode
@@ -197,6 +192,37 @@ export const PERSPECTIVE_HUES: Record<string, PerspectiveHue> = {
     hue: "#3FA34F",
     light: { bg: "#E1F2E4", fg: "#2E7A3B" },
     dark: { bg: "#1C2820", fg: "#3FA34F" },
+  },
+
+  // Swag Store. Past this file's cap, like Knowledge and Amplify, and for the
+  // same reason: without an entry the launcher tile renders unreadably dark.
+  // Olive at 78 degrees, in the widest opening left on the wheel (between
+  // security's gold at 43 and amplify's green at 128), 35 and 50 degrees from
+  // them. Measured 4.49:1 light and 5.22:1 dark. Still owes the "different
+  // encoding" conversation the cap asks for.
+  store: {
+    hue: "#7CA51D",
+    light: { bg: "#EBF2DD", fg: "#597715" },
+    dark: { bg: "#23281A", fg: "#7CA51D" },
+  },
+
+  // Procurement. Past this file's cap, like Knowledge, Amplify and Swag Store, and
+  // for the same reason: without an entry the launcher tile is unreadable in dark
+  // mode. Indigo at 247 degrees, in the opening between legal's blue at 225 and
+  // csm's violet at 268, 22 and 21 degrees from them. Measured 4.63:1 light and
+  // 3.82:1 dark. A stopgap until the launcher's owner picks its colour. Still owes
+  // the "different encoding" conversation the cap asks for.
+  procurement: {
+    hue: "#7B6DE3",
+    light: { bg: "#ECEBFB", fg: "#6354DE" },
+    dark: { bg: "#252131", fg: "#7B6DE3" },
+  },
+
+  // A warm brown, the one family no other perspective uses.
+  "customer-success": {
+    hue: "#C47A50",
+    light: { bg: "#F1E6DF", fg: "#8A4B2A" },
+    dark: { bg: "#2A221E", fg: "#C47A50" },
   },
 };
 

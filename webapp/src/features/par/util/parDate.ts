@@ -35,6 +35,12 @@ const DATE_PREFIX_RE = /^(\d{4})-(\d{2})-(\d{2})/;
  * guards against elsewhere in this file's sibling. String slicing sidesteps
  * that entirely.
  */
+/** A moment in the browser's own timezone, as "11 Nov '26, 5:29 pm". */
+export function formatShortDateTime(value: Date): string {
+  const day = `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`;
+  return `${formatShortDate(day)}, ${value.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
+}
+
 export function formatShortDate(value: string | undefined): string {
   if (!value) return "—";
   const match = DATE_PREFIX_RE.exec(value);
@@ -43,4 +49,11 @@ export function formatShortDate(value: string | undefined): string {
   const monthName = SHORT_MONTHS[Number(month) - 1];
   if (!monthName) return value;
   return `${Number(day)} ${monthName} '${year.slice(-2)}`;
+}
+
+// The day after a `YYYY-MM-DD` date, in the same form, counted in local time.
+export function dayAfter(date: string): string {
+  const d = new Date(`${date}T00:00:00`);
+  d.setDate(d.getDate() + 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }

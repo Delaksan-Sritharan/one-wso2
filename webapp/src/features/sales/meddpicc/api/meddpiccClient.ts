@@ -14,16 +14,18 @@
 // specific language governing permissions and limitations
 // under the License.
 
-// The eight routes of contract §3.6, behind one interface: the backend over
+// The routes of contract §3.6, behind one interface: the backend over
 // HTTP here, and an in-memory test double in ../testing that the tests swap in,
 // so they exercise the same loading, error and cache paths the real screens do.
 
 import { HttpError, authedGet, authedPost } from "@api/http";
 import { buildDealsUrl, echoServiceUrls } from "@config/apiConfig";
+import { echoRead } from "../../util/salesError";
 import type {
   ApproveRequest,
   ApproveResult,
   DealDetail,
+  DealHistory,
   DealList,
   GatesResponse,
   IncludeCallsRequest,
@@ -31,6 +33,7 @@ import type {
   MeetingCoverageRequest,
   MoveStageRequest,
   MoveStageResult,
+  RejectProposalRequest,
 } from "../types";
 
 export interface DealsQuery {
@@ -51,7 +54,11 @@ export interface MeddpiccClient {
   deals(query: DealsQuery): Promise<DealList>;
   /** `refresh` reads the deal from Salesforce again instead of the backend's snapshot. */
   deal(opportunityId: string, options?: { refresh?: boolean }): Promise<DealDetail>;
+  /** What happened on the deal through Echo, newest first. */
+  history(opportunityId: string): Promise<DealHistory>;
   approve(opportunityId: string, request: ApproveRequest): Promise<ApproveResult>;
+  /** Turns down one field's pending Proposal. Writes nothing to Salesforce; answers the new DealDetail. */
+  rejectProposal(opportunityId: string, fieldKey: string, request: RejectProposalRequest): Promise<DealDetail>;
   moveStage(opportunityId: string, toStage: string): Promise<MoveStageResult>;
   includeCalls(opportunityId: string, meetingIds: number[]): Promise<DealDetail>;
 }
@@ -71,24 +78,32 @@ function required<T>(url: string, value: T | null): T {
 
 export function httpMeddpiccClient(getAccessToken: () => Promise<string>): MeddpiccClient {
   return {
-    gates: async () => authedGet<GatesResponse>(echoServiceUrls.gates, await getAccessToken()),
+    gates: async () => authedGet<GatesResponse>(echoServiceUrls.gates, await getAccessToken(), undefined, echoRead),
     meetingCoverage: async (meetingIds) => {
       const body: MeetingCoverageRequest = { meetingIds };
       const url = echoServiceUrls.meetingCoverage;
-      return required(url, await authedPost<MeetingCoverageList>(url, await getAccessToken(), body));
+      return required(url, await authedPost<MeetingCoverageList>(url, await getAccessToken(), body, undefined, echoRead));
     },
     reanalyse: async (meetingId) => {
       await authedPost<unknown>(echoServiceUrls.reanalyse(meetingId), await getAccessToken(), {});
     },
-    deals: async (query) => authedGet<DealList>(buildDealsUrl(query), await getAccessToken()),
+    deals: async (query) => authedGet<DealList>(buildDealsUrl(query), await getAccessToken(), undefined, echoRead),
     deal: async (opportunityId, options) =>
       authedGet<DealDetail>(
         echoServiceUrls.deal(opportunityId) + (options?.refresh ? "?refresh=true" : ""),
         await getAccessToken(),
+        undefined,
+        echoRead,
       ),
+    history: async (opportunityId) =>
+      authedGet<DealHistory>(echoServiceUrls.dealHistory(opportunityId), await getAccessToken(), undefined, echoRead),
     approve: async (opportunityId, request) => {
       const url = echoServiceUrls.approve(opportunityId);
       return required(url, await authedPost<ApproveResult>(url, await getAccessToken(), request));
+    },
+    rejectProposal: async (opportunityId, fieldKey, request) => {
+      const url = echoServiceUrls.rejectProposal(opportunityId, fieldKey);
+      return required(url, await authedPost<DealDetail>(url, await getAccessToken(), request));
     },
     moveStage: async (opportunityId, toStage) => {
       const body: MoveStageRequest = { toStage };

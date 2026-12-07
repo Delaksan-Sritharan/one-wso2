@@ -14,21 +14,15 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import {
   Alert,
-  Avatar,
   Box,
   Breadcrumbs,
   Card,
   Chip,
   DataGrid,
-  Dialog,
-  DialogContent,
-  DialogTitle,
-  Divider,
   FormControlLabel,
-  Grid,
   IconButton,
   InputAdornment,
   Link,
@@ -44,15 +38,16 @@ import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { describeError } from "@api/errors";
 import { useMeProfile } from "@features/my/api/useMeProfile";
 import { useNotifications } from "@context/notifications/NotificationsContext";
-import { useLeaveEmployees } from "@features/leave/api/useLeaveData";
+import { useEmployeeThumbnails } from "../api/useEmployeeThumbnails";
 import { formatShortDate } from "../util/parDate";
 import { useActiveParCycle } from "../api/useParData";
 import { useParReportLevels } from "../api/useLeadReports";
 import { filterChainReports, isEmployeeALead } from "../util/parReportChain";
 import { calculateCycleActiveStep } from "../util/parCycleActiveStep";
-import ParCycleDatesStepper from "../components/ParCycleDatesStepper";
+import ParCycleDatesDialog from "../components/ParCycleDatesDialog";
 import ParStatusChip from "../components/ParStatusChip";
 import ParLeadReviewTabs from "../components/ParLeadReviewTabs";
+import ParPersonAvatar from "../components/ParPersonAvatar";
 import type { ParChainReport } from "../api/types";
 
 interface BreadcrumbEntry {
@@ -64,7 +59,8 @@ interface BreadcrumbEntry {
 // ReportChainView.tsx. Starts at the caller's own direct reports; each row
 // whose isEmployeeALead is "True" gets a "View Subordinates" action that
 // drills into THAT person's own direct reports, one level at a time, with a
-// breadcrumb trail back up. The backend allows this as long as the
+// breadcrumb trail back up once a lead's team is open (none at the top: it
+// would only link to itself). The backend allows this as long as the
 // requested email is somewhere in the caller's own reporting chain.
 export default function ParLeadReportChainTab() {
   const profile = useMeProfile();
@@ -77,11 +73,7 @@ export default function ParLeadReportChainTab() {
   const reports = useParReportLevels(cycle?.parCycleId, currentEmail);
   const { showSuccess, showError } = useNotifications();
   // No org-wide employee directory of our own — reuses Leave's for avatars.
-  const thumbnails = useLeaveEmployees();
-  const thumbnailByEmail = useMemo(
-    () => new Map(thumbnails.data?.map((e) => [e.workEmail, e.employeeThumbnail]) ?? []),
-    [thumbnails.data],
-  );
+  const thumbnailOf = useEmployeeThumbnails();
 
   const [searchQuery, setSearchQuery] = useState("");
   const [showLeadsOnly, setShowLeadsOnly] = useState(false);
@@ -149,11 +141,12 @@ export default function ParLeadReportChainTab() {
             }}
             sx={{ cursor: "pointer", display: "flex", alignItems: "center", width: "fit-content" }}
           >
-            <Avatar
-              src={thumbnailByEmail.get(params.row.parEmployeeEmail) || undefined}
-              slotProps={{ img: { referrerPolicy: "no-referrer" } }}
+            <ParPersonAvatar
+              src={thumbnailOf(params.row.parEmployeeEmail)}
               sx={{ mr: 1.5, height: "2.2rem", width: "2.2rem" }}
-            />
+            >
+              {params.row.parEmployeeName.charAt(0).toUpperCase()}
+            </ParPersonAvatar>
             <Box sx={{ display: "flex", flexDirection: "column", justifyContent: "center" }}>
               <Typography variant="body2" sx={{ fontSize: 13, fontWeight: 600 }}>
                 {params.row.parEmployeeName}
@@ -275,71 +268,66 @@ export default function ParLeadReportChainTab() {
 
   return (
     <Stack spacing={2}>
-      <Breadcrumbs separator={<ChevronRightIcon size={14} />}>
-        <Link
-          component="button"
-          underline={history.length === 0 ? "none" : "hover"}
-          color={history.length === 0 ? "text.primary" : "primary"}
-          onClick={() => navigateTo(-1)}
-        >
-          Direct Reports
-        </Link>
-        {history.map((entry, index) => (
-          <Link
-            key={entry.email}
-            component="button"
-            underline={index === history.length - 1 ? "none" : "hover"}
-            color={index === history.length - 1 ? "text.primary" : "primary"}
-            onClick={() => navigateTo(index)}
-          >
-            {entry.name}
-          </Link>
-        ))}
-      </Breadcrumbs>
+      <Stack direction="row" justifyContent="space-between" alignItems="center" flexWrap="wrap" gap={1}>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+          <Chip label={cycle.parCycleName} size="small" color="primary" variant="outlined" />
+          <Typography component="span" variant="caption" color="text.secondary">
+            ({formatShortDate(cycle.parCycleStartDate)} - {formatShortDate(cycle.parCycleEndDate)})
+          </Typography>
+        </Box>
+        <Tooltip title="Open Cycle Dates" arrow>
+          <IconButton onClick={() => setCycleDatesOpen(true)} aria-label="cycle dates">
+            <CalendarIcon size={18} />
+          </IconButton>
+        </Tooltip>
+      </Stack>
 
-      <Grid container spacing={2} sx={{ alignItems: "center" }}>
-        <Grid size={{ xs: 12, md: 4 }}>
-          <Box display="flex" alignItems="center" gap={1}>
-            <Chip label={cycle.parCycleName} size="small" color="primary" variant="outlined" />
-            <Typography component="span" variant="caption" color="text.secondary">
-              ({formatShortDate(cycle.parCycleStartDate)} - {formatShortDate(cycle.parCycleEndDate)})
-            </Typography>
+      <Card variant="outlined" sx={{ p: 2 }}>
+        <Stack direction="row" justifyContent="space-between" alignItems="center" flexWrap="wrap" gap={1} sx={{ mb: 1.5 }}>
+          {/* Where you are, once a lead's team is open; the top level has no trail (it would only link to itself). */}
+          <Box sx={{ minWidth: 0 }}>
+            {history.length > 0 && (
+              <Breadcrumbs separator={<ChevronRightIcon size={14} />}>
+                <Link component="button" underline="hover" onClick={() => navigateTo(-1)}>
+                  Direct Reports
+                </Link>
+                {history.map((entry, index) =>
+                  // The team that's open is where the trail ends, not a link back to itself.
+                  index === history.length - 1 ? (
+                    <Typography key={entry.email} component="span" color="text.primary" aria-current="page">
+                      {entry.name}
+                    </Typography>
+                  ) : (
+                    <Link key={entry.email} component="button" underline="hover" onClick={() => navigateTo(index)}>
+                      {entry.name}
+                    </Link>
+                  ),
+                )}
+              </Breadcrumbs>
+            )}
           </Box>
-        </Grid>
-        <Grid size={{ xs: 12, md: 4 }}>
-          <TextField
-            fullWidth
-            size="small"
-            placeholder="Search employees..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            slotProps={{
-              input: {
-                startAdornment: (
-                  <InputAdornment position="start">
-                    <SearchIcon size={16} />
-                  </InputAdornment>
-                ),
-              },
-            }}
-          />
-        </Grid>
-        <Grid size={{ xs: 12, md: 4 }}>
-          <Box sx={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 1 }}>
-            <Tooltip title="Open Cycle Dates" arrow>
-              <IconButton onClick={() => setCycleDatesOpen(true)} aria-label="cycle dates">
-                <CalendarIcon size={18} />
-              </IconButton>
-            </Tooltip>
+          <Stack direction="row" spacing={1.5} alignItems="center">
             <FormControlLabel
               control={<Switch checked={showLeadsOnly} onChange={(e) => setShowLeadsOnly(e.target.checked)} />}
               label="Show Leads Only"
             />
-          </Box>
-        </Grid>
-      </Grid>
-
-      <Card variant="outlined" sx={{ p: 2 }}>
+            <TextField
+              size="small"
+              placeholder="Search employees..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              slotProps={{
+                input: {
+                  startAdornment: (
+                    <InputAdornment position="start">
+                      <SearchIcon size={16} />
+                    </InputAdornment>
+                  ),
+                },
+              }}
+            />
+          </Stack>
+        </Stack>
         {reports.isError ? (
           <ErrorNotice error={reports.error} onRetry={() => reports.refetch()} retrying={reports.isFetching}>
             Couldn't load this report chain level.
@@ -359,18 +347,12 @@ export default function ParLeadReportChainTab() {
         )}
       </Card>
 
-      <Dialog
+      <ParCycleDatesDialog
+        cycle={cycle}
         open={cycleDatesOpen}
         onClose={() => setCycleDatesOpen(false)}
-        maxWidth={false}
-        slotProps={{ paper: { sx: { width: "80vw" } } }}
-      >
-        <DialogTitle>Cycle Dates</DialogTitle>
-        <Divider />
-        <DialogContent sx={{ pt: 4, pb: 4 }}>
-          <ParCycleDatesStepper cycle={cycle} activeStep={calculateCycleActiveStep(cycle)} />
-        </DialogContent>
-      </Dialog>
+        activeStep={calculateCycleActiveStep(cycle)}
+      />
     </Stack>
   );
 }

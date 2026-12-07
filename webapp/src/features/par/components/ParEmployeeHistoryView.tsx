@@ -14,21 +14,24 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useMemo, useState } from "react";
-import { Accordion, AccordionDetails, AccordionSummary, Avatar, Card, Chip, ComplexSelect, Divider, Grid, Skeleton, Stack, Typography } from "@wso2/oxygen-ui";
+import { useState } from "react";
+import { Accordion, AccordionDetails, AccordionSummary, Card, Chip, ComplexSelect, Divider, Grid, Skeleton, Stack, Typography } from "@wso2/oxygen-ui";
 import { ChevronDownIcon } from "@wso2/oxygen-ui-icons-react";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
-import { useLeaveEmployees } from "@features/leave/api/useLeaveData";
+import { useEmployeeThumbnails } from "../api/useEmployeeThumbnails";
 import { formatLegacyCycleName } from "../util/parLegacyHistory";
 import { useParRating } from "../api/useParData";
+import { useParShowsPar2 } from "../api/useReview360";
 import { useAllClosedParCycles, useParEmployeeReviews, useParLegacyHistory } from "../api/useLeadHistory";
 import { buildMergedCycleOptions } from "../util/parEmployeeHistory";
 import { decodeParComment } from "../util/parComment";
-import { ParCommentView } from "./ParContent";
+import { ParCommentView, ParLead360SummaryView } from "./ParContent";
 import { ParAutoAssignedChip } from "./ParChips";
 import ParEmptyState from "./ParEmptyState";
 import ParHistoryReviewSection from "./ParHistoryReviewSection";
+import ParLeadHistoryPar2Record from "./ParLeadHistoryPar2Record";
 import ParLegacyRecordDetail from "./ParLegacyRecordDetail";
+import ParPersonAvatar from "./ParPersonAvatar";
 import ParStatusChip from "./ParStatusChip";
 import type { ParLegacyHistoryByEmail } from "../api/useLeadHistory";
 
@@ -61,9 +64,12 @@ function InfoItem({ label, value, secondaryValue }: { label: string; value: stri
 export default function ParEmployeeHistoryView({
   employeeEmail,
   employeeName,
+  asAdmin = false,
 }: {
   employeeEmail: string;
   employeeName: string;
+  /** Opened from People Ops' Admin View rather than a lead's review. */
+  asAdmin?: boolean;
 }) {
   const realCycles = useAllClosedParCycles();
   // This component is only ever rendered via ParLeadHistoryModal.tsx, for
@@ -74,11 +80,7 @@ export default function ParEmployeeHistoryView({
   // relationships entirely; `enabled: false` here is defense-in-depth, not
   // the actual security boundary, which lives in the backend.
   const legacyHistory = useParLegacyHistory(employeeEmail, false);
-  const thumbnails = useLeaveEmployees();
-  const thumbnailByEmail = useMemo(
-    () => new Map(thumbnails.data?.map((e) => [e.workEmail, e.employeeThumbnail]) ?? []),
-    [thumbnails.data],
-  );
+  const thumbnailOf = useEmployeeThumbnails();
 
   const [cycleSelection, setCycleSelection] = useState<CycleSelection>({ kind: "none" });
 
@@ -88,6 +90,17 @@ export default function ParEmployeeHistoryView({
 
   const rating = useParRating(realCycleId, employeeEmail, isRealCycle);
   const reviews = useParEmployeeReviews(realCycleId, isRealCycle ? employeeEmail : undefined);
+  // A PAR 2.0 cycle shows what the lead had while reviewing instead of the single comments.
+  const {
+    showsPar2,
+    isLoading: isPar2Loading,
+    error: par2Error,
+    retry: retryPar2,
+    retrying: retryingPar2,
+  } = useParShowsPar2(realCycleId);
+  // Without knowing whether it's a PAR 2.0 cycle, the record could show without its self-review.
+  const par2Failed = isRealCycle && par2Error !== null;
+  const par2Cycle = showsPar2 ? realCycles.data?.find((c) => c.parCycleId === realCycleId) : undefined;
 
   const legacyByEmail: ParLegacyHistoryByEmail = { [employeeEmail]: legacyHistory.data ?? undefined };
   const cycleOptions = buildMergedCycleOptions(realCycles.data ?? [], legacyByEmail);
@@ -116,9 +129,10 @@ export default function ParEmployeeHistoryView({
   const realCycleNotAvailable = isRealCycle && (rating.isError || (rating.isSuccess && !rating.data));
   const legacyCycleNotAvailable = isLegacyCycle && legacyHistory.isSuccess && !selectedLegacyRecord;
 
-  const showRealDetails = isRealCycle && rating.isSuccess && Boolean(rating.data);
+  const showRealDetails = isRealCycle && rating.isSuccess && Boolean(rating.data) && !isPar2Loading && !par2Failed;
   const showLegacyDetails = isLegacyCycle && Boolean(selectedLegacyRecord);
-  const isLoadingSelection = (isRealCycle && rating.isLoading) || (isLegacyCycle && legacyHistory.isLoading);
+  const isLoadingSelection =
+    (isRealCycle && (rating.isLoading || isPar2Loading)) || (isLegacyCycle && legacyHistory.isLoading);
 
   return (
     <Stack spacing={2}>
@@ -161,11 +175,16 @@ export default function ParEmployeeHistoryView({
       {realCycleNotAvailable && (
         <ParEmptyState text="No PAR record found for the selected cycle, or it could not be loaded right now. Try again, or check back later if this seems wrong." />
       )}
+      {par2Failed && !realCycleNotAvailable && (
+        <ErrorNotice error={par2Error} onRetry={retryPar2} retrying={retryingPar2}>
+          Couldn't load this PAR record.
+        </ErrorNotice>
+      )}
 
       {showLegacyDetails && selectedLegacyRecord && (
         <ParLegacyRecordDetail
           record={selectedLegacyRecord}
-          thumbnail={thumbnailByEmail.get(employeeEmail)}
+          thumbnail={thumbnailOf(employeeEmail)}
         />
       )}
 
@@ -174,12 +193,13 @@ export default function ParEmployeeHistoryView({
           <Card variant="outlined" sx={{ px: 2, py: 1.25 }}>
             <Grid container spacing={1.5} alignItems="center">
               <Grid size="auto">
-                <Avatar
+                <ParPersonAvatar
                   variant="rounded"
-                  src={thumbnailByEmail.get(employeeEmail)}
-                  alt="Employee Thumbnail"
+                  src={thumbnailOf(employeeEmail)}
                   sx={{ width: "3rem", height: "3rem", borderRadius: 3 }}
-                />
+                >
+                  {employeeName.charAt(0).toUpperCase()}
+                </ParPersonAvatar>
               </Grid>
               <Grid size="grow">
                 <Stack direction="row" spacing={1} flexWrap="wrap">
@@ -208,37 +228,49 @@ export default function ParEmployeeHistoryView({
             </Grid>
           </Card>
 
-          <Accordion
-            variant="outlined"
-            disabled={!rating.data.parEmployeeComment?.trim()}
-            defaultExpanded={Boolean(rating.data.parEmployeeComment?.trim())}
-          >
-            <AccordionSummary expandIcon={<ChevronDownIcon size={18} />}>Employee's Feedback</AccordionSummary>
-            <AccordionDetails>
-              <Divider sx={{ my: 1 }} />
-              <ParCommentView html={decodeParComment(rating.data.parEmployeeComment)} />
-            </AccordionDetails>
-          </Accordion>
-          <Accordion
-            variant="outlined"
-            disabled={!rating.data.parLeadComment?.trim()}
-            defaultExpanded={Boolean(rating.data.parLeadComment?.trim())}
-          >
-            <AccordionSummary expandIcon={<ChevronDownIcon size={18} />}>Lead's Feedback</AccordionSummary>
-            <AccordionDetails>
-              <Divider sx={{ my: 1 }} />
-              <ParCommentView html={decodeParComment(rating.data.parLeadComment)} />
-            </AccordionDetails>
-          </Accordion>
-
-          {reviews.isLoading ? (
-            <Skeleton variant="rectangular" height={120} sx={{ borderRadius: 1.5 }} />
-          ) : reviews.isError ? (
-            <ErrorNotice error={reviews.error} onRetry={() => reviews.refetch()} retrying={reviews.isFetching}>
-              Couldn't load this employee's 360° feedback.
-            </ErrorNotice>
+          {par2Cycle ? (
+            <ParLeadHistoryPar2Record
+              cycle={par2Cycle}
+              rating={rating.data}
+              employeeEmail={employeeEmail}
+              asAdmin={asAdmin}
+            />
           ) : (
-            <ParHistoryReviewSection reviews={reviews.data ?? []} />
+            <>
+              <Accordion
+                variant="outlined"
+                disabled={!rating.data.parEmployeeComment?.trim()}
+                defaultExpanded={Boolean(rating.data.parEmployeeComment?.trim())}
+              >
+                <AccordionSummary expandIcon={<ChevronDownIcon size={18} />}>Employee's Feedback</AccordionSummary>
+                <AccordionDetails>
+                  <Divider sx={{ my: 1 }} />
+                  <ParCommentView html={decodeParComment(rating.data.parEmployeeComment)} />
+                </AccordionDetails>
+              </Accordion>
+              <Accordion
+                variant="outlined"
+                disabled={!rating.data.parLeadComment?.trim()}
+                defaultExpanded={Boolean(rating.data.parLeadComment?.trim())}
+              >
+                <AccordionSummary expandIcon={<ChevronDownIcon size={18} />}>Lead's Feedback</AccordionSummary>
+                <AccordionDetails>
+                  <Divider sx={{ my: 1 }} />
+                  <ParCommentView html={decodeParComment(rating.data.parLeadComment)} />
+                  <ParLead360SummaryView summary={rating.data.parLead360Summary} />
+                </AccordionDetails>
+              </Accordion>
+
+              {reviews.isLoading ? (
+                <Skeleton variant="rectangular" height={120} sx={{ borderRadius: 1.5 }} />
+              ) : reviews.isError ? (
+                <ErrorNotice error={reviews.error} onRetry={() => reviews.refetch()} retrying={reviews.isFetching}>
+                  Couldn't load this employee's 360° feedback.
+                </ErrorNotice>
+              ) : (
+                <ParHistoryReviewSection reviews={reviews.data ?? []} />
+              )}
+            </>
           )}
         </Stack>
       )}

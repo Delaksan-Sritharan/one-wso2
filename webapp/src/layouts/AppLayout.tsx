@@ -20,7 +20,6 @@ import { Box, useAppShell } from "@wso2/oxygen-ui";
 import TopBar from "@components/top-bar/TopBar";
 import SideRail from "@components/side-rail/SideRail";
 import WaffleOverlay from "@components/waffle/WaffleOverlay";
-import AskNoveraPalette from "@components/ask-novera/AskNoveraPalette";
 import AppFooter from "@components/footer/AppFooter";
 import TourDriver from "@features/tour/TourDriver";
 import TourGuide from "@features/tour/TourGuide";
@@ -30,7 +29,8 @@ import AuthDebugPanel from "@features/debug/AuthDebugPanel";
 import AppShellLayout from "@layouts/AppShellLayout";
 import IdleTimeoutProvider from "@context/idle-timeout/IdleTimeoutProvider";
 import SessionExpiryWatcher from "@components/session-expiry/SessionExpiryWatcher";
-import { isFullPageLocation } from "@layouts/fullPageRoutes";
+import PageErrorBoundary from "@components/error-boundary/PageErrorBoundary";
+import { isFullPageLocation, isRaillessLocation } from "@layouts/fullPageRoutes";
 
 const SIDEBAR_COLLAPSED_KEY = "one-wso2.sidebar.collapsed";
 
@@ -66,7 +66,6 @@ export default function AppLayout(): JSX.Element {
   // reads as a click away and would close a panel the next step points into.
   // TourDriver raises this while a step needs the launcher open.
   const tourHoldsLauncher = useRef(false);
-  const [askOpen, setAskOpen] = useState(false);
   const location = useLocation();
   const mainRef = useRef<HTMLDivElement>(null);
 
@@ -120,10 +119,10 @@ export default function AppLayout(): JSX.Element {
               onToggleSidebar={shellActions.toggleSidebar}
               onToggleWaffle={(el) => setWaffleAnchor((prev) => (prev ? null : el))}
               waffleOpen={waffleAnchor !== null}
-              onOpenAsk={() => setAskOpen(true)}
             />
           }
-          sidebar={<SideRail collapsed={shellState.sidebarCollapsed} />}
+          // No rail on a page that searches every app (see fullPageRoutes).
+          sidebar={isRaillessLocation(location) ? undefined : <SideRail collapsed={shellState.sidebarCollapsed} />}
         >
           {/* The footer sits OUTSIDE the scroller, pinned to the bottom of the
               content column, which is where it was before this shell rewrite.
@@ -148,7 +147,11 @@ export default function AppLayout(): JSX.Element {
               p: 3,
             }}
           >
-            <Outlet />
+            {/* A crash in one page stays in this area; the top bar and the rail
+                keep working, and moving to another page clears it. */}
+            <PageErrorBoundary resetKey={location.pathname}>
+              <Outlet />
+            </PageErrorBoundary>
           </Box>
           <AppFooter />
         </AppShellLayout>
@@ -162,7 +165,6 @@ export default function AppLayout(): JSX.Element {
             }}
           />
         )}
-        {askOpen && <AskNoveraPalette onClose={() => setAskOpen(false)} />}
         {/* The introductory tour. TourDriver applies what a step needs from the
             shell; the other two are the offer and the running tour itself. */}
         <TourDriver

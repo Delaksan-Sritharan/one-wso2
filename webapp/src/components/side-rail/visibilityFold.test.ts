@@ -17,6 +17,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   AMPLIFY_CURRENT_POSTS_ITEM_ID,
+  AMPLIFY_ADMIN_ITEM_IDS,
   AMPLIFY_DASHBOARD_ITEM_IDS,
   AMPLIFY_EDITOR_ITEM_IDS,
   AMPLIFY_NEW_POST_ITEM_ID,
@@ -164,7 +165,7 @@ describe("foldVisibility", () => {
   it("claims the Amplify editor and dashboard rows, only on the Amplify perspective", () => {
     const claim = claimOf("amplify");
     expect(claim.kind).toBe("sections");
-    for (const id of [...AMPLIFY_EDITOR_ITEM_IDS, ...AMPLIFY_DASHBOARD_ITEM_IDS]) {
+    for (const id of [...AMPLIFY_EDITOR_ITEM_IDS, ...AMPLIFY_DASHBOARD_ITEM_IDS, ...AMPLIFY_ADMIN_ITEM_IDS]) {
       expect(claim.kind === "sections" && claim.ids.has(id)).toBe(true);
     }
     expect(claimsForPerspective("amplify")).toContain("amplify");
@@ -327,6 +328,24 @@ describe("claimsForPerspective", () => {
     window.config = previous;
   });
 
+  it("asks the Swag Store admin gate on People Ops only while the store is switched on", () => {
+    const previous = window.config;
+    window.config = { ...(previous ?? {}), ONE_WSO2_PREVIEW_FEATURES: { swagStore: true } } as Window["config"];
+    expect(claimsForPerspective("people")).toContain("swag-store-admin");
+    expect(claimsForPerspective("me")).not.toContain("swag-store-admin");
+    window.config = { ...(previous ?? {}), ONE_WSO2_PREVIEW_FEATURES: {} } as Window["config"];
+    expect(claimsForPerspective("people")).not.toContain("swag-store-admin");
+    window.config = previous;
+  });
+
+  it("claims the Swag Store admin group and every one of its rows", () => {
+    const claim = claimOf("swag-store-admin");
+    expect(claim.kind).toBe("sections");
+    if (claim.kind === "sections") {
+      expect([...claim.ids]).toEqual(expect.arrayContaining(["swag-store-admin", "swag-store-admin-dashboard"]));
+    }
+  });
+
   it("includes promotion on People Ops and Me", () => {
     expect(claimsForPerspective("people")).toContain("promotion");
     expect(claimsForPerspective("me")).toContain("promotion");
@@ -349,6 +368,7 @@ describe("claimsForPerspective", () => {
       "security",
       "umt",
       "subscriptions",
+      "swag-store-admin",
     ] as const;
     for (const perspective of PERSPECTIVES) {
       const sectionIds = sectionIdsIn(perspective.sections ?? []);

@@ -15,14 +15,15 @@
 // under the License.
 
 import { useState } from "react";
-import { Avatar, Box, DataGrid, IconButton, InputAdornment, Skeleton, Stack, TextField, Tooltip, Typography } from "@wso2/oxygen-ui";
-import { EyeIcon, HistoryIcon, PencilIcon, SearchIcon } from "@wso2/oxygen-ui-icons-react";
+import { Box, DataGrid, IconButton, Skeleton, Stack, Tooltip, Typography } from "@wso2/oxygen-ui";
+import { EyeIcon, HistoryIcon, PencilIcon } from "@wso2/oxygen-ui-icons-react";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
-import { useLeaveEmployees } from "@features/leave/api/useLeaveData";
+import { useEmployeeThumbnails } from "../api/useEmployeeThumbnails";
 import { useParAdminParticipants, useParAllRatings } from "../api/useParAdmin";
-import { ParGridToolbar } from "./parGridToolbar";
+import { ParGridSearch, ParGridToolbar } from "./parGridToolbar";
 import ParEmptyState from "./ParEmptyState";
 import ParLeadHistoryModal from "./ParLeadHistoryModal";
+import ParPersonAvatar from "./ParPersonAvatar";
 import type { ParCycle, ParParticipant } from "../api/types";
 
 // Employee View tab — every participant in the cycle (name + email only;
@@ -40,7 +41,7 @@ export default function ParOrgEmployeeViewTab({
 }) {
   const participants = useParAdminParticipants(cycle.parCycleId);
   const ratings = useParAllRatings(cycle.parCycleId);
-  const employees = useLeaveEmployees();
+  const thumbnailOf = useEmployeeThumbnails();
   const [searchText, setSearchText] = useState("");
   const [historyTarget, setHistoryTarget] = useState<{ email: string; name: string } | undefined>(undefined);
 
@@ -60,7 +61,6 @@ export default function ParOrgEmployeeViewTab({
     return <ParEmptyState text="No employees found" />;
   }
 
-  const thumbnailByEmail = new Map(employees.data?.map((e) => [e.workEmail, e.employeeThumbnail]) ?? []);
   const leadStatusByEmail = new Map((ratings.data ?? []).map((r) => [r.parEmployeeEmail, r.parLeadStatus]));
   const filteredRows = searchText
     ? rows.filter(
@@ -77,11 +77,12 @@ export default function ParOrgEmployeeViewTab({
       flex: 2,
       renderCell: (params) => (
         <Box sx={{ display: "flex", alignItems: "center", height: "100%" }}>
-          <Avatar
-            src={thumbnailByEmail.get(params.row.workEmail) || undefined}
-            slotProps={{ img: { referrerPolicy: "no-referrer" } }}
+          <ParPersonAvatar
+            src={thumbnailOf(params.row.workEmail)}
             sx={{ mr: 2, height: "2.2rem", width: "2.2rem" }}
-          />
+          >
+            {params.row.employeeName.charAt(0).toUpperCase()}
+          </ParPersonAvatar>
           <Typography variant="body2" sx={{ fontSize: 13, fontWeight: 600 }}>
             {params.row.employeeName}
           </Typography>
@@ -125,23 +126,6 @@ export default function ParOrgEmployeeViewTab({
 
   return (
     <Stack spacing={1.5}>
-      <Box sx={{ display: "flex", justifyContent: "flex-end" }}>
-        <TextField
-          size="small"
-          placeholder="Search Employee"
-          value={searchText}
-          onChange={(e) => setSearchText(e.target.value)}
-          slotProps={{
-            input: {
-              startAdornment: (
-                <InputAdornment position="start">
-                  <SearchIcon size={16} />
-                </InputAdornment>
-              ),
-            },
-          }}
-        />
-      </Box>
       <DataGrid.DataGrid
         rows={filteredRows}
         columns={columns}
@@ -150,6 +134,9 @@ export default function ParOrgEmployeeViewTab({
         disableRowSelectionOnClick
         showToolbar
         slots={{ toolbar: ParGridToolbar }}
+        slotProps={{
+          toolbar: { children: <ParGridSearch placeholder="Search Employee" value={searchText} onChange={setSearchText} /> },
+        }}
         sx={{ border: "none" }}
         initialState={{ pagination: { paginationModel: { pageSize: 10 } } }}
         pageSizeOptions={[10, 20, 25]}
@@ -161,6 +148,7 @@ export default function ParOrgEmployeeViewTab({
           onClose={() => setHistoryTarget(undefined)}
           employeeEmail={historyTarget.email}
           employeeName={historyTarget.name}
+          asAdmin
         />
       )}
     </Stack>

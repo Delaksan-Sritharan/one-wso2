@@ -57,6 +57,7 @@ export const draft: DraftResponse = {
     years: [{ yearNumber: 1, startDate: "2026-10-01", endDate: "2027-09-30", net: null, arr: null }],
     billingFrequency: "ANNUAL",
     netTermsDays: 30,
+    paymentTermsSpecial: false,
     specialTerms: { enabled: false, text: null },
     governingTerms: { enabled: false, text: null },
     poNumber: null,
@@ -96,6 +97,9 @@ export const gateway: LineView = {
   recurring: true,
   quantity: 20,
   category: "SUBSCRIPTION",
+  discountPercent: "10.00",
+  volumeCeilingPercent: null,
+  volumeDiscountPercent: "0.00",
   discretionaryDiscountPercent: "10.00",
   yearNumber: 1,
   startDate: "2026-10-01",
@@ -124,6 +128,8 @@ export const ready: DraftResponse = {
   ...draft,
   version: {
     ...draft.version,
+    // A line has a discount, so ready to submit means justified (D58, D141).
+    justification: "Competitive deal",
     contacts: [
       { role: "BILLING", source: "SALESFORCE", sfContactId: "003000000000002", name: "Ana Payables", title: null, email: "ap@acme.example" },
       { role: "SECURITY", source: "SALESFORCE", sfContactId: "003000000000001", name: "Marco Ruiz", title: "Head of IT", email: "marco@acme.example" },
@@ -205,6 +211,7 @@ export const fullPartnerQuote: DraftResponse = {
     partnerCommissionPercent: "0.00",
     totals: { arr: "6480.00", acv: "6480.00", tcv: "6480.00", partnerCommission: "0.00", netOrderValue: "6480.00" },
     netTermsDays: 45,
+    paymentTermsSpecial: false,
     poNumber: "PO-4471",
     specialTerms: { enabled: true, text: "Custom SLA credits" },
     governingTerms: { enabled: false, text: null },

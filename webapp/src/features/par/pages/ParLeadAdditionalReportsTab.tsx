@@ -14,19 +14,13 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import {
   Alert,
-  Avatar,
   Box,
   Card,
   Chip,
   DataGrid,
-  Dialog,
-  DialogContent,
-  DialogTitle,
-  Divider,
-  Grid,
   IconButton,
   InputAdornment,
   Skeleton,
@@ -40,15 +34,16 @@ import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { describeError } from "@api/errors";
 import { useMeProfile } from "@features/my/api/useMeProfile";
 import { useNotifications } from "@context/notifications/NotificationsContext";
-import { useLeaveEmployees } from "@features/leave/api/useLeaveData";
+import { useEmployeeThumbnails } from "../api/useEmployeeThumbnails";
 import { formatShortDate } from "../util/parDate";
 import { useActiveParCycle } from "../api/useParData";
 import { useParAdditionalReports } from "../api/useLeadReports";
 import { filterAdditionalReports } from "../util/parAdditionalReports";
 import { calculateCycleActiveStep } from "../util/parCycleActiveStep";
-import ParCycleDatesStepper from "../components/ParCycleDatesStepper";
+import ParCycleDatesDialog from "../components/ParCycleDatesDialog";
 import ParStatusChip from "../components/ParStatusChip";
 import ParLeadReviewTabs from "../components/ParLeadReviewTabs";
+import ParPersonAvatar from "../components/ParPersonAvatar";
 import type { ParAdditionalReport } from "../api/types";
 
 // People Ops → Performance → Lead Portal → Additional Reports: par-app's
@@ -65,11 +60,7 @@ export default function ParLeadAdditionalReportsTab() {
   const reports = useParAdditionalReports(cycle?.parCycleId, workEmail);
   const { showSuccess, showError } = useNotifications();
   // No org-wide employee directory of our own — reuses Leave's for avatars.
-  const thumbnails = useLeaveEmployees();
-  const thumbnailByEmail = useMemo(
-    () => new Map(thumbnails.data?.map((e) => [e.workEmail, e.employeeThumbnail]) ?? []),
-    [thumbnails.data],
-  );
+  const thumbnailOf = useEmployeeThumbnails();
 
   const [searchQuery, setSearchQuery] = useState("");
   const [cycleDatesOpen, setCycleDatesOpen] = useState(false);
@@ -135,11 +126,12 @@ export default function ParLeadAdditionalReportsTab() {
             }}
             sx={{ cursor: "pointer", display: "flex", alignItems: "center", width: "fit-content" }}
           >
-            <Avatar
-              src={thumbnailByEmail.get(params.row.parEmployeeEmail) || undefined}
-              slotProps={{ img: { referrerPolicy: "no-referrer" } }}
+            <ParPersonAvatar
+              src={thumbnailOf(params.row.parEmployeeEmail)}
               sx={{ mr: 1.5, height: "2.2rem", width: "2.2rem" }}
-            />
+            >
+              {params.row.parEmployeeName.charAt(0).toUpperCase()}
+            </ParPersonAvatar>
             <Box sx={{ display: "flex", flexDirection: "column", justifyContent: "center" }}>
               <Typography variant="body2" sx={{ fontSize: 13, fontWeight: 600 }}>
                 {params.row.parEmployeeName}
@@ -252,18 +244,23 @@ export default function ParLeadAdditionalReportsTab() {
 
   return (
     <Stack spacing={2}>
-      <Grid container spacing={2} sx={{ alignItems: "center" }}>
-        <Grid size={{ xs: 12, md: 4 }}>
-          <Box display="flex" alignItems="center" gap={1}>
-            <Chip label={cycle.parCycleName} size="small" color="primary" variant="outlined" />
-            <Typography component="span" variant="caption" color="text.secondary">
-              ({formatShortDate(cycle.parCycleStartDate)} - {formatShortDate(cycle.parCycleEndDate)})
-            </Typography>
-          </Box>
-        </Grid>
-        <Grid size={{ xs: 12, md: 4 }}>
+      <Stack direction="row" justifyContent="space-between" alignItems="center" flexWrap="wrap" gap={1}>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+          <Chip label={cycle.parCycleName} size="small" color="primary" variant="outlined" />
+          <Typography component="span" variant="caption" color="text.secondary">
+            ({formatShortDate(cycle.parCycleStartDate)} - {formatShortDate(cycle.parCycleEndDate)})
+          </Typography>
+        </Box>
+        <Tooltip title="Open Cycle Dates" arrow>
+          <IconButton onClick={() => setCycleDatesOpen(true)} aria-label="cycle dates">
+            <CalendarIcon size={18} />
+          </IconButton>
+        </Tooltip>
+      </Stack>
+
+      <Card variant="outlined" sx={{ p: 2 }}>
+        <Stack direction="row" justifyContent="flex-end" alignItems="center" sx={{ mb: 1.5 }}>
           <TextField
-            fullWidth
             size="small"
             placeholder="Search employees..."
             value={searchQuery}
@@ -278,19 +275,7 @@ export default function ParLeadAdditionalReportsTab() {
               },
             }}
           />
-        </Grid>
-        <Grid size={{ xs: 12, md: 4 }}>
-          <Box sx={{ display: "flex", justifyContent: "flex-end", gap: 1 }}>
-            <Tooltip title="Open Cycle Dates" arrow>
-              <IconButton onClick={() => setCycleDatesOpen(true)} aria-label="cycle dates">
-                <CalendarIcon size={18} />
-              </IconButton>
-            </Tooltip>
-          </Box>
-        </Grid>
-      </Grid>
-
-      <Card variant="outlined" sx={{ p: 2 }}>
+        </Stack>
         <DataGrid.DataGrid
           rows={rows}
           columns={columns}
@@ -303,18 +288,12 @@ export default function ParLeadAdditionalReportsTab() {
         />
       </Card>
 
-      <Dialog
+      <ParCycleDatesDialog
+        cycle={cycle}
         open={cycleDatesOpen}
         onClose={() => setCycleDatesOpen(false)}
-        maxWidth={false}
-        slotProps={{ paper: { sx: { width: "80vw" } } }}
-      >
-        <DialogTitle>Cycle Dates</DialogTitle>
-        <Divider />
-        <DialogContent sx={{ pt: 4, pb: 4 }}>
-          <ParCycleDatesStepper cycle={cycle} activeStep={calculateCycleActiveStep(cycle)} />
-        </DialogContent>
-      </Dialog>
+        activeStep={calculateCycleActiveStep(cycle)}
+      />
     </Stack>
   );
 }

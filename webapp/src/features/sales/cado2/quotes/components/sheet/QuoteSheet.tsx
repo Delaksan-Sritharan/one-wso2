@@ -30,18 +30,31 @@ import LegalSection, { type LegalWriting } from "./LegalSection";
  * copy is the generated order form (Document Generation, later). Under a
  * lens, `writing` puts the reviewer's editor in its place (D129).
  */
-export default function QuoteSheet({ sheet, writing }: { sheet: Sheet; writing?: LegalWriting }): JSX.Element {
+export default function QuoteSheet({
+  sheet,
+  writing,
+  showJustification = true,
+  onOpenMatrix,
+}: {
+  sheet: Sheet;
+  writing?: LegalWriting;
+  /** Adds "Discount approval matrix" to Products (D176). */
+  onOpenMatrix?: () => void;
+  /** False where the justification is being written, below the sheet (Review, D141). */
+  showJustification?: boolean;
+}): JSX.Element {
   return (
     <Stack spacing={2.5} sx={{ minWidth: 0 }}>
       {/* Who it's for is in the page header (quote page and wizard), not here (C1, 2026-10-14). */}
       <DealSection sheet={sheet} />
-      <ProductsSection sheet={sheet} />
+      <ProductsSection sheet={sheet} onOpenMatrix={onOpenMatrix} />
+      {/* Next to the discounts it explains, not at the bottom (D188): Deal Desk reads both together. */}
+      {showJustification ? <JustificationSection sheet={sheet} /> : null}
       <DealFiguresSection sheet={sheet} />
       <ScheduleSection sheet={sheet} />
       <TermsSection sheet={sheet} specialSlot={writing?.special} />
       <LegalSection sheet={sheet} writing={writing} />
       <AddressesSection sheet={sheet} />
-      <JustificationSection sheet={sheet} />
     </Stack>
   );
 }

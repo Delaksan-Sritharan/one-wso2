@@ -20,7 +20,7 @@
 // cannot serve the previous user's meetings from cache — the list is filtered
 // by the caller's own access, so the rows themselves are user-specific.
 
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { useAsgardeo } from "@asgardeo/react";
 import { authedGet } from "@api/http";
 import { useAccessToken } from "@hooks/useAccessToken";
@@ -30,7 +30,7 @@ import {
   isSalesBackendConfigured,
 } from "@config/apiConfig";
 import { foldIdentityError, useAsgardeoSub } from "@hooks/useAsgardeoSub";
-import { salesRetry } from "../util/salesError";
+import { echoRead, retryOnTimeout, salesRetry } from "../util/salesError";
 import type {
   AttachmentList,
   SalesUserInfo,
@@ -68,7 +68,7 @@ export function useSalesUserInfo(enabled = true) {
     // `enabled` lets the rail ask only while Sales is the open perspective, rather than
     // calling meet-app from every page. Same key, so the rail and the page share one request.
     enabled: ready && enabled,
-    queryFn: async () => authedGet<SalesUserInfo>(salesServiceUrls.userInfo, await getAccessToken()),
+    queryFn: async () => authedGet<SalesUserInfo>(salesServiceUrls.userInfo, await getAccessToken(), undefined, echoRead),
     staleTime: 5 * 60 * 1000,
     retry: salesRetry,
   });
@@ -87,7 +87,7 @@ export function useSalesRegions() {
   return useQuery<Regions>({
     queryKey: ["sales-regions", userSub],
     enabled: ready,
-    queryFn: async () => authedGet<Regions>(salesServiceUrls.regions, await getAccessToken()),
+    queryFn: async () => authedGet<Regions>(salesServiceUrls.regions, await getAccessToken(), undefined, echoRead),
     // Regions change about never; an hour keeps the filter from re-fetching on
     // every visit to the page.
     staleTime: 60 * 60 * 1000,
@@ -104,6 +104,8 @@ export interface MeetingsQueryParams {
   echoOnly: boolean;
   page: number;
   pageSize: number;
+  /** False while another source serves the list (the Echo scope from the Echo backend). */
+  enabled?: boolean;
 }
 
 /**
@@ -119,7 +121,7 @@ export interface MeetingsQueryParams {
  */
 export function useMeetings(params: MeetingsQueryParams) {
   const { getAccessToken, subState, retryIdentity, userSub, ready } = useSalesQueryBasis();
-  const { search, region, echoOnly, page, pageSize } = params;
+  const { search, region, echoOnly, page, pageSize, enabled = true } = params;
 
   const query = useQuery<MeetingList>({
     // Every scope lists only meetings that have already ended. The cutoff is "now", and
@@ -128,7 +130,7 @@ export function useMeetings(params: MeetingsQueryParams) {
     // would make every render a new key. Each fetch recomputes the cutoff below. There is
     // no polling: an open page refreshes on a filter, page or search change, or on remount.
     queryKey: ["sales-meetings", userSub, search, region, echoOnly, page, pageSize],
-    enabled: ready,
+    enabled: ready && enabled,
     queryFn: async () =>
       authedGet<MeetingList>(
         buildMeetingsUrl({
@@ -140,6 +142,8 @@ export function useMeetings(params: MeetingsQueryParams) {
           offset: page * pageSize,
         }),
         await getAccessToken(),
+        undefined,
+        echoRead,
       ),
     staleTime: 60 * 1000,
     refetchOnMount: true,
@@ -177,6 +181,8 @@ export function useMeetingAttachments(meetingId: number | null) {
       authedGet<AttachmentList>(
         salesServiceUrls.attachments(meetingId as number),
         await getAccessToken(),
+        undefined,
+        echoRead,
       ),
     staleTime: 5 * 60 * 1000,
     retry: salesRetry,
@@ -192,22 +198,26 @@ export function useMeetingAttachments(meetingId: number | null) {
  * `staleTime: 0` and no caching beyond the component's life: the URL expires, and a cached
  * one handed to a player an hour later is a token that fails on its first range request.
  
- * `retry: false` on purpose. The failures here are 404 (playback not configured, or no
- * recording attached yet) and 403 (not your meeting) 
+ * No retry on an answer: the failures here are 404 (playback not configured, or no
+ * recording attached yet) and 403 (not your meeting), both final. A timeout is retried
+ * once, since it says nothing about the answer.
  */
-export function useRecordingPlayback(meetingId: number | null) {
+export function useRecordingPlayback(meetingId: number | null, recordingId?: number) {
   const { getAccessToken, userSub, ready } = useSalesQueryBasis();
   return useQuery<PlaybackUrl>({
-    queryKey: ["sales-playback", userSub, meetingId],
+    // The part is in the key: each recording of a call has its own file and its own URL.
+    queryKey: ["sales-playback", userSub, meetingId, recordingId ?? null],
     enabled: ready && meetingId !== null,
     queryFn: async () =>
       authedGet<PlaybackUrl>(
-        salesServiceUrls.playback(meetingId as number),
+        salesServiceUrls.playback(meetingId as number, recordingId),
         await getAccessToken(),
+        undefined,
+        echoRead,
       ),
     staleTime: 0,
     gcTime: 0,
-    retry: false,
+    retry: retryOnTimeout,
   });
 }
 
@@ -227,6 +237,8 @@ export function useMeeting(meetingId: number | null) {
       authedGet<Meeting>(
         salesServiceUrls.meetingById(meetingId as number),
         await getAccessToken(),
+        undefined,
+        echoRead,
       ),
     staleTime: 60 * 1000,
     retry: salesRetry,
@@ -239,31 +251,66 @@ export function useMeeting(meetingId: number | null) {
  *
  * `enabled` on a non-null id so nothing is fetched until the tab is openedd.
  *
- * `retry: false`: the failures are 404 (no timed transcript for this meeting) and 403 (not
- * yours), both final.
+ * No retry on an answer: the failures are 404 (no timed transcript for this meeting) and
+ * 403 (not yours), both final. A timeout is retried once.
  */
-export function useTranscript(meetingId: number | null) {
+export function useTranscript(meetingId: number | null, transcriptId?: number) {
   const { getAccessToken, userSub, ready } = useSalesQueryBasis();
-  return useQuery<Transcript>({
-    queryKey: ["sales-transcript", userSub, meetingId],
-    enabled: ready && meetingId !== null,
-    queryFn: async () =>
-      authedGet<Transcript>(salesServiceUrls.transcript(meetingId as number), await getAccessToken()),
-    // A finished meeting's transcript never changes, so it is worth holding for the visit.
-    staleTime: 30 * 60 * 1000,
-    retry: false,
+  return useQuery<Transcript>(transcriptQuery(getAccessToken, userSub, ready, meetingId, transcriptId));
+}
+
+/**
+ * Every transcript of a call, one query each, in the order given.
+ *
+ * Shares its cache with useTranscript: the same part fetched by the timeline and the
+ * Transcript tab is one request. An empty list asks for the backend's default transcript,
+ * as a meeting from before parts were listed had only that one.
+ */
+export function useTranscripts(meetingId: number | null, transcriptIds: readonly number[]) {
+  const { getAccessToken, userSub, ready } = useSalesQueryBasis();
+  const ids: (number | undefined)[] = transcriptIds.length > 0 ? [...transcriptIds] : [undefined];
+  return useQueries({
+    queries: ids.map((id) => transcriptQuery(getAccessToken, userSub, ready, meetingId, id)),
   });
 }
 
-/** The smart notes, as plain text. Same gating and reasoning as useTranscript. */
-export function useSmartNotes(meetingId: number | null) {
-  const { getAccessToken, userSub, ready } = useSalesQueryBasis();
-  return useQuery<SmartNotes>({
-    queryKey: ["sales-smart-notes", userSub, meetingId],
+function transcriptQuery(
+  getAccessToken: () => Promise<string>,
+  userSub: string | undefined,
+  ready: boolean,
+  meetingId: number | null,
+  transcriptId: number | undefined,
+) {
+  return {
+    queryKey: ["sales-transcript", userSub, meetingId, transcriptId ?? null],
     enabled: ready && meetingId !== null,
     queryFn: async () =>
-      authedGet<SmartNotes>(salesServiceUrls.smartNotes(meetingId as number), await getAccessToken()),
+      authedGet<Transcript>(
+        salesServiceUrls.transcript(meetingId as number, transcriptId),
+        await getAccessToken(),
+        undefined,
+        echoRead,
+      ),
+    // A finished meeting's transcript never changes, so it is worth holding for the visit.
     staleTime: 30 * 60 * 1000,
-    retry: false,
+    retry: retryOnTimeout,
+  };
+}
+
+/** One smart notes of the call, as plain text. Same gating and reasoning as useTranscript. */
+export function useSmartNotes(meetingId: number | null, smartNoteId?: number) {
+  const { getAccessToken, userSub, ready } = useSalesQueryBasis();
+  return useQuery<SmartNotes>({
+    queryKey: ["sales-smart-notes", userSub, meetingId, smartNoteId ?? null],
+    enabled: ready && meetingId !== null,
+    queryFn: async () =>
+      authedGet<SmartNotes>(
+        salesServiceUrls.smartNotes(meetingId as number, smartNoteId),
+        await getAccessToken(),
+        undefined,
+        echoRead,
+      ),
+    staleTime: 30 * 60 * 1000,
+    retry: retryOnTimeout,
   });
 }
