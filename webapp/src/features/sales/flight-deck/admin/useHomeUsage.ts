@@ -22,6 +22,9 @@ import { flightDeckServiceUrls } from "@config/apiConfig";
 import { ROOT } from "../api/flightDeckClient";
 import { useFlightDeckBasis } from "../api/useFlightDeckHome";
 
+/** How long the check may take. It is a few quick lookups, so this is far more than it needs; the dialog is held until it ends, and a failed or timed-out try is read once more, so at most about twice this passes before the warning lets the admin go on. */
+export const HOME_USAGE_TIMEOUT_MS = 10_000;
+
 export type UsageTarget = { kind: "routeId" | "sectionId" | "contentId"; id: number };
 
 /** What Home shows from a page, section or content, asked fresh each time a delete dialog opens. Off while `target` is null. */
@@ -34,7 +37,7 @@ export function useHomeUsage(target: UsageTarget | null) {
     gcTime: 0,
     retry: httpRetry,
     queryFn: async () => {
-      const answer = await authedGet<{ items?: unknown }>(flightDeckServiceUrls.homeUsage((target as UsageTarget).kind, (target as UsageTarget).id), await getAccessToken());
+      const answer = await authedGet<{ items?: unknown }>(flightDeckServiceUrls.homeUsage((target as UsageTarget).kind, (target as UsageTarget).id), await getAccessToken(), undefined, { timeoutMs: HOME_USAGE_TIMEOUT_MS });
       return Array.isArray(answer?.items) ? answer.items.filter((x): x is string => typeof x === "string") : [];
     },
   });
