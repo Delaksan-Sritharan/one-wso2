@@ -73,13 +73,20 @@ import PeopleHrArchiveTab from "@features/promotion/pages/PeopleHrArchiveTab";
 import AuthGuard from "@layouts/AuthGuard";
 import { isEngagementAppBackendConfigured } from "@config/apiConfig";
 import { isPreviewEnabled } from "@config/previewFeatures";
+import { SMART_SEARCH_LIBRARY_PATH } from "@features/sales/smartSearch/smartSearchPaths";
 import AppLayout from "@layouts/AppLayout";
 import ActiveEmployeesReportPage from "@features/people-ops/pages/ActiveEmployeesReportPage";
+import GroupRedirect from "@features/people-ops/components/GroupRedirect";
 import ResignationsReportPage from "@features/people-ops/pages/ResignationsReportPage";
 import OrgStructurePage from "@features/people-ops/pages/OrgStructurePage";
+import CareerFunctionsPage from "@features/people-ops/pages/CareerFunctionsPage";
+import LeadershipAttributesPage from "@features/people-ops/pages/LeadershipAttributesPage";
+import SingleOnboardingPage from "@features/people-ops/pages/SingleOnboardingPage";
+import BulkOnboardingPage from "@features/people-ops/pages/BulkOnboardingPage";
 import MySubscriptionsPage from "@features/subscriptions/pages/MySubscriptionsPage";
 import ManageSubscriptionsPage from "@features/subscriptions/pages/ManageSubscriptionsPage";
 import EmployeeDetailPage from "@features/people-ops/pages/EmployeeDetailPage";
+import AllEmployeesPage from "@features/people-ops/pages/AllEmployeesPage";
 import MyProfilePage from "@features/my/pages/MyProfilePage";
 import ParGroupPage, {
   ParGroupIndex,
@@ -129,9 +136,11 @@ import PerspectiveLanding from "@components/perspective-landing/PerspectiveLandi
 import SriLankaRoute from "@components/route-guards/SriLankaRoute";
 import AmplifyEditorRoute from "@components/route-guards/AmplifyEditorRoute";
 import AmplifyDashboardRoute from "@components/route-guards/AmplifyDashboardRoute";
+import AmplifyAdminRoute from "@components/route-guards/AmplifyAdminRoute";
 import CelebratePage from "@features/amplify/pages/CelebratePage";
 import NewPostPage from "@features/amplify/pages/NewPostPage";
 import CurrentPostsPage from "@features/amplify/pages/CurrentPostsPage";
+import PastLeaderboardPage from "@features/amplify/pages/PastLeaderboardPage";
 import LinkedInCallbackPage from "@features/amplify/pages/LinkedInCallbackPage";
 import GlancePage from "@features/amplify/pages/dashboards/GlanceBoard";
 import OperationsPage from "@features/amplify/pages/dashboards/OperationsBoard";
@@ -160,6 +169,19 @@ import {
   EventsReviewPage,
 } from "@features/marketing-ops/events/pages/EventsPages";
 import { eventPlatformRoutes } from "@features/marketing-ops/event-platform/routes";
+import IsacAskPage from "@features/marketing-ops/isac/ask/AskPage";
+import IsacCompaniesPage from "@features/marketing-ops/isac/companies/CompaniesPage";
+import IsacCompanyDetailPage from "@features/marketing-ops/isac/companies/CompanyDetailPage";
+import IsacDashboardPage from "@features/marketing-ops/isac/dashboard/DashboardPage";
+import IsacIngestionPage from "@features/marketing-ops/isac/ingestion/IngestionPage";
+import IsacG2IntelligencePage from "@features/marketing-ops/isac/intel/G2IntelligencePage";
+import IsacReoLeadsPage from "@features/marketing-ops/isac/intel/ReoLeadsPage";
+import IsacSignalDataPage from "@features/marketing-ops/isac/signals/SignalDataPage";
+import IsacLeadsPage from "@features/marketing-ops/isac/leads/LeadsPage";
+import IsacLeadDetailPage from "@features/marketing-ops/isac/leads/LeadDetailPage";
+import IsacAdvancedSearchPage from "@features/marketing-ops/isac/search/AdvancedSearchPage";
+import IsacDataManagementPage from "@features/marketing-ops/isac/admin/DataManagementPage";
+import IsacActivityLogPage from "@features/marketing-ops/isac/admin/ActivityLogPage";
 import {
   CrmUploadPipelinesPage,
   CrmUploadRecordsPage,
@@ -197,6 +219,17 @@ const SickNotesReportTab = lazy(
 );
 // Sales Library: loaded when its page is opened.
 const LibraryPage = lazy(() => import("@features/sales/smartSearch/pages/LibraryPage"));
+// Flight Deck Home, and the page a link to a not-yet-moved Flight Deck page lands on: loaded when opened.
+const FlightDeckHomePage = lazy(() => import("@features/sales/flight-deck/pages/FlightDeckHomePage"));
+const FlightDeckSoonPage = lazy(() => import("@features/sales/flight-deck/pages/FlightDeckSoonPage"));
+const MyBoardPage = lazy(() => import("@features/sales/flight-deck/pages/MyBoardPage"));
+const MustReadsPage = lazy(() => import("@features/sales/flight-deck/pages/MustReadsPage"));
+const FlightDeckLibraryPage = lazy(() => import("@features/sales/flight-deck/pages/FlightDeckLibraryPage"));
+const FlightDeckPagePage = lazy(() => import("@features/sales/flight-deck/pages/FlightDeckPagePage"));
+const FlightDeckAdminPage = lazy(() => import("@features/sales/flight-deck/pages/FlightDeckAdminPage"));
+const SmartSearchIndexPage = lazy(() => import("@features/sales/flight-deck/pages/SmartSearchIndexPage"));
+const InsightsPage = lazy(() => import("@features/sales/flight-deck/pages/InsightsPage"));
+const OldAddressRedirect = lazy(() => import("@features/sales/flight-deck/components/OldAddressRedirect"));
 
 import SabbaticalApplyTab from "@features/leave/pages/LeaveSabbaticalPage";
 import ClaimsPage, { ClaimsIndex } from "@features/finance/claims/ClaimsPage";
@@ -237,6 +270,7 @@ import ClaimApprovalPage, {
 import NeedsYouTab from "@features/finance/approvals/NeedsYouTab";
 import DecidedTab from "@features/finance/approvals/DecidedTab";
 import NdaPage from "@features/legal/pages/NdaPage";
+import NoveraPage from "@features/novera/pages/NoveraPage";
 import SearchResultsPage from "@features/search/pages/SearchResultsPage";
 import { riskRoutes } from "@features/security/grc/modules/risk/routes";
 import { auditRoutes } from "@features/security/grc/modules/audit/routes";
@@ -280,6 +314,8 @@ import InfraReviewRequestsPage, {
   InfraReviewAssignedTab,
   InfraReviewRequestsIndex,
 } from "@features/infra/pages/InfraReviewRequestsPage";
+
+const CsmRemotePage = lazy(() => import("@features/csm/CsmRemotePage"));
 
 export default function App() {
   return (
@@ -329,8 +365,6 @@ export default function App() {
             <Route path="assigned" element={<InfraReviewAssignedTab />} />
             <Route path="all" element={<InfraReviewAllTab />} />
           </Route>
-          {/* My Team — placeholder for now; the real subordinates view is on
-              hold this iteration (mirrors people-app's lead-only nav item). */}
           {/* My Team — a lead's reporting chain, ported from people-app. */}
           <Route path="me/my-team" element={<MyTeamPage />} />
           <Route path="me/my-team/:employeeId" element={<TeamMemberPage />} />
@@ -980,10 +1014,25 @@ export default function App() {
             <Route path="by-cycle" element={<CycleHistoryTab />} />
             <Route path="people-hr-archive" element={<PeopleHrArchiveTab />} />
           </Route>
-          {/* People Ops reports. Admin-only, but enforced by the backend and
-              explained by PeopleOpsShell — there is no route-level guard, so
-              a non-admin reaching this URL gets the shell's "no access"
-              message rather than a blank page. */}
+          {/* People Ops reports. Open to admin, Employee View and Resignation
+              (people-app's allowRoles), enforced by the backend and explained
+              by PeopleOpsShell — there is no route-level guard, so anyone
+              else reaching this URL gets the shell's "no access" message
+              rather than a blank page. */}
+          {/* A group's own address opens its first page, as the People App's
+              did — so an old People App link maps straight across. */}
+          <Route
+            path="people-ops/reports"
+            element={<GroupRedirect to="/people-ops/reports/active-employees" />}
+          />
+          <Route
+            path="people-ops/master-data"
+            element={<GroupRedirect to="/people-ops/master-data/org-structure" />}
+          />
+          <Route
+            path="people-ops/onboarding"
+            element={<GroupRedirect to="/people-ops/onboarding/single" />}
+          />
           <Route
             path="people-ops/reports/active-employees"
             element={<ActiveEmployeesReportPage />}
@@ -992,14 +1041,29 @@ export default function App() {
             path="people-ops/reports/resignations"
             element={<ResignationsReportPage />}
           />
-          {/* Master Data → Org Structure. The four org-chart entity tabs;
-              the hierarchy drill-down is still to come. */}
+          {/* Master Data → Org Structure: the hierarchy drill-down and the
+              four org-chart entity tabs. */}
           <Route
             path="people-ops/master-data/org-structure"
             element={<OrgStructurePage />}
           />
-          {/* One employee's record, reached from a report row. Same admin
-              gate; the backend allows an admin to read any employee. */}
+          {/* Master Data → Career Functions (with their designations) and
+              Leadership Attributes, as in the People App. Admin only. */}
+          <Route
+            path="people-ops/master-data/career-functions"
+            element={<CareerFunctionsPage />}
+          />
+          <Route
+            path="people-ops/master-data/leadership-attributes"
+            element={<LeadershipAttributesPage />}
+          />
+          {/* The organisation's employee list — people-app's Employees › All —
+              and one employee's record, reached from it or a report row. Same
+              gate as the reports; the backend lets those roles read anyone. */}
+          <Route path="people-ops/employees" element={<AllEmployeesPage />} />
+          {/* Onboarding: one employee through the wizard, or a CSV of them. */}
+          <Route path="people-ops/onboarding/single" element={<SingleOnboardingPage />} />
+          <Route path="people-ops/onboarding/bulk" element={<BulkOnboardingPage />} />
           <Route
             path="people-ops/employees/:employeeId"
             element={<EmployeeDetailPage />}
@@ -1089,6 +1153,8 @@ export default function App() {
             <Route path="pardot" element={<EmailWorkbenchSettingsPage />} />
             <Route path="events" element={<EventsSettingsPage />} />
             <Route path="events-notifications" element={<EventsNotificationsPage />} />
+            {isPreviewEnabled("isac") && <Route path="isac-data" element={<IsacDataManagementPage />} />}
+            {isPreviewEnabled("isac") && <Route path="isac-activity" element={<IsacActivityLogPage />} />}
           </Route>
           {/* Events → Lead Import. Held back by the `eventsLeadImport` preview flag. */}
           {isPreviewEnabled("eventsLeadImport") && (
@@ -1096,6 +1162,43 @@ export default function App() {
           )}
           <Route path="marketing-ops/events/mine" element={<EventsMinePage />} />
           <Route path="marketing-ops/events/review" element={<EventsReviewPage />} />
+          {/* ISAC, hosted here rather than linked to. Leads is the first screen
+              ported; the index opens it. Held back by the `isac` preview flag. */}
+          {isPreviewEnabled("isac") && (
+            <>
+              <Route
+                path="marketing-ops/isac"
+                element={<Navigate to="/marketing-ops/isac/dashboard" replace />}
+              />
+              <Route path="marketing-ops/isac/dashboard" element={<IsacDashboardPage />} />
+              <Route path="marketing-ops/isac/ask" element={<IsacAskPage />} />
+              <Route path="marketing-ops/isac/companies" element={<IsacCompaniesPage />} />
+              <Route path="marketing-ops/isac/companies/:companyId" element={<IsacCompanyDetailPage tab="overview" />} />
+              <Route
+                path="marketing-ops/isac/companies/:companyId/engagement"
+                element={<IsacCompanyDetailPage tab="engagement" />}
+              />
+              <Route path="marketing-ops/isac/companies/:companyId/contacts" element={<IsacCompanyDetailPage tab="contacts" />} />
+              <Route path="marketing-ops/isac/companies/:companyId/sources" element={<IsacCompanyDetailPage tab="sources" />} />
+              <Route path="marketing-ops/isac/companies/:companyId/reo" element={<IsacCompanyDetailPage tab="reo" />} />
+              <Route path="marketing-ops/isac/companies/:companyId/history" element={<IsacCompanyDetailPage tab="history" />} />
+              <Route path="marketing-ops/isac/leads" element={<IsacLeadsPage />} />
+              <Route
+                path="marketing-ops/isac/leads/:leadId"
+                element={<IsacLeadDetailPage tab="overview" />}
+              />
+              <Route
+                path="marketing-ops/isac/leads/:leadId/history"
+                element={<IsacLeadDetailPage tab="history" />}
+              />
+              <Route path="marketing-ops/isac/advanced-search" element={<IsacAdvancedSearchPage />} />
+              <Route path="marketing-ops/isac/reo-leads" element={<IsacReoLeadsPage />} />
+              <Route path="marketing-ops/isac/g2-intelligence" element={<IsacG2IntelligencePage />} />
+              <Route path="marketing-ops/isac/ingestion" element={<IsacIngestionPage />} />
+              <Route path="marketing-ops/isac/signals" element={<IsacSignalDataPage />} />
+              <Route path="marketing-ops/isac/signals/:source" element={<IsacSignalDataPage />} />
+            </>
+          )}
           {/* Event Platform — event agendas, speakers and swag shops, a different
               app from Events above. The tree is deep enough that the feature
               owns it, as the GRC modules own theirs. See
@@ -1164,16 +1267,92 @@ export default function App() {
               opens the address is told it is for admins, and the ONE_WSO2_ECHO_BACKEND_URL
               backend refuses them (403) on its own account. */}
           <Route path="sales/echo-stats" element={<EchoStatsPage />} />
-          {/* Sales → Library, Smart Search over Pitstop's content. Loaded lazily, so nothing of it is
-              downloaded until the page is opened. */}
+          {/* Sales → Ask Sales. Under Flight Deck while the `flightDeck` flag is on, at its old address otherwise. */}
           <Route
-            path="sales/library"
+            path={SMART_SEARCH_LIBRARY_PATH.slice(1)}
             element={
               <Suspense fallback={<Skeleton variant="rectangular" height={260} sx={{ borderRadius: 1.5 }} />}>
                 <LibraryPage />
               </Suspense>
             }
           />
+          {isPreviewEnabled("flightDeck") && (
+            <>
+              <Route
+                path="sales/flight-deck"
+                element={
+                  <Suspense fallback={<Skeleton variant="rectangular" height={260} sx={{ borderRadius: 1.5 }} />}>
+                    <FlightDeckHomePage />
+                  </Suspense>
+                }
+              />
+              <Route
+                path="sales/flight-deck/library"
+                element={
+                  <Suspense fallback={<Skeleton variant="rectangular" height={260} sx={{ borderRadius: 1.5 }} />}>
+                    <FlightDeckLibraryPage />
+                  </Suspense>
+                }
+              />
+              <Route
+                path="sales/flight-deck/library/page"
+                element={
+                  <Suspense fallback={<Skeleton variant="rectangular" height={260} sx={{ borderRadius: 1.5 }} />}>
+                    <FlightDeckPagePage />
+                  </Suspense>
+                }
+              />
+              {/* Admin Panel, for Flight Deck admins. */}
+              <Route
+                path="sales/admin-panel/flight-deck-editor"
+                element={
+                  <Suspense fallback={<Skeleton variant="rectangular" height={260} sx={{ borderRadius: 1.5 }} />}>
+                    <FlightDeckAdminPage />
+                  </Suspense>
+                }
+              />
+              <Route
+                path="sales/admin-panel/smart-search-index"
+                element={
+                  <Suspense fallback={<Skeleton variant="rectangular" height={260} sx={{ borderRadius: 1.5 }} />}>
+                    <SmartSearchIndexPage />
+                  </Suspense>
+                }
+              />
+              <Route
+                path="sales/admin-panel/insights"
+                element={
+                  <Suspense fallback={<Skeleton variant="rectangular" height={260} sx={{ borderRadius: 1.5 }} />}>
+                    <InsightsPage />
+                  </Suspense>
+                }
+              />
+              <Route
+                path="sales/flight-deck/board"
+                element={
+                  <Suspense fallback={<Skeleton variant="rectangular" height={260} sx={{ borderRadius: 1.5 }} />}>
+                    <MyBoardPage />
+                  </Suspense>
+                }
+              />
+              <Route
+                path="sales/flight-deck/must-reads"
+                element={
+                  <Suspense fallback={<Skeleton variant="rectangular" height={260} sx={{ borderRadius: 1.5 }} />}>
+                    <MustReadsPage />
+                  </Suspense>
+                }
+              />
+              <Route
+                path="sales/flight-deck/soon"
+                element={
+                  <Suspense fallback={<Skeleton variant="rectangular" height={260} sx={{ borderRadius: 1.5 }} />}>
+                    <FlightDeckSoonPage />
+                  </Suspense>
+                }
+              />
+            </>
+          )}
           <Route path="settings" element={<SettingsPage />} />
           {/* Me → Menu: the cafeteria screen ported from the standalone
               menu app. One page, as the original was. */}
@@ -1220,6 +1399,16 @@ export default function App() {
                   </AmplifyEditorRoute>
                 }
               />
+              {/* Past Leaderboards: CAN_ADMIN only (GET /me).
+                  AmplifyAdminRoute sends everyone else to Celebrate. */}
+              <Route
+                path="amplify/past-leaderboards"
+                element={
+                  <AmplifyAdminRoute>
+                    <PastLeaderboardPage />
+                  </AmplifyAdminRoute>
+                }
+              />
               {/* Dashboarding: CAN_DASHBOARD only (GET /me).
                   AmplifyDashboardRoute sends everyone else to Celebrate. */}
               <Route path="amplify/dashboards" element={<Navigate to="/amplify/dashboards/glance" replace />} />
@@ -1255,6 +1444,9 @@ export default function App() {
           {/* Behind the same preview flag as its rail entry, so the page is not
               reachable by URL either. */}
           {isPreviewEnabled("nda") && <Route path="legal/nda" element={<NdaPage />} />}
+          {/* Novera as a full page. Behind its preview flag, like the button and the
+              Ask Novera panel that lead here, so the page is not reachable by URL either. */}
+          {isPreviewEnabled("novera") && <Route path="novera" element={<NoveraPage />} />}
           {/* Every result of a search: Enter in the top-bar search, or "Show all results". */}
           <Route path="search" element={<SearchResultsPage />} />
           {/* Security — the GRC platform's Risk Hub and Admin Console, lifted
@@ -1314,8 +1506,10 @@ export default function App() {
               Finance path prefixes, same reason Due Diligence's own routes
               do above: a screen reachable from two different rails can't
               itself live under either one's own prefix. BankingAdminRoute
-              is the "any admin at all" gate; BankingAdminTabRoute is the
-              finer per-tab split (Change Requests is People-Ops-only). */}
+              is the "holds one of this section's roles" gate;
+              BankingAdminTabRoute is the finer per-tab split (Change Requests
+              is People-Ops-only, and a read-only report viewer gets Report
+              alone). */}
           <Route
             path="banking/admin"
             element={
@@ -1328,15 +1522,23 @@ export default function App() {
             <Route
               path="change-requests"
               element={
-                <BankingAdminTabRoute gateId="people-ops-admin">
+                <BankingAdminTabRoute segment="change-requests">
                   <ChangeRequestsTab />
                 </BankingAdminTabRoute>
               }
             />
+            {/* Report is the one tab a read-only report viewer may open; both
+                admins still reach it too. Each route passes only its own
+                `segment` and BankingAdminTabRoute looks the gate up in
+                BANKING_ADMIN_TABS, the same table the tab bar reads — one
+                source of truth on purpose. When the gate was named here as
+                well the two could disagree, and a tab the bar offered but its
+                own route refused sent the index redirect into a loop that
+                never settled. */}
             <Route
               path="report"
               element={
-                <BankingAdminTabRoute gateId="either-admin">
+                <BankingAdminTabRoute segment="report">
                   <ReportTab />
                 </BankingAdminTabRoute>
               }
@@ -1344,7 +1546,7 @@ export default function App() {
             <Route
               path="employee-operations"
               element={
-                <BankingAdminTabRoute gateId="either-admin">
+                <BankingAdminTabRoute segment="employee-operations">
                   <EmployeeOperationsTab />
                 </BankingAdminTabRoute>
               }
@@ -1352,7 +1554,7 @@ export default function App() {
             <Route
               path="admin"
               element={
-                <BankingAdminTabRoute gateId="either-admin">
+                <BankingAdminTabRoute segment="admin">
                   <AdminTab />
                 </BankingAdminTabRoute>
               }
@@ -1387,8 +1589,25 @@ export default function App() {
             <Route path="my-accounts" element={<MyAccountsTab />} />
             <Route path="summary" element={<SummaryTab />} />
           </Route>
-          {/* Catch-all → landing */}
-          <Route path="*" element={<Navigate to={landingPath()} replace />} />
+          {/* CSM, served by its own deployment. It fills the page with its own
+              header and sidebar and routes everything under this path itself,
+              so AppLayout draws no shell around it (see fullPageRoutes). It
+              stays inside AppLayout for the idle timeout and the
+              session-expired prompt, which every signed-in page must have. */}
+          <Route path="csm/*" element={<CsmRemotePage />} />
+          {/* Catch-all → landing; with Flight Deck on, a link from before Flight Deck goes to its Flight Deck page. */}
+          <Route
+            path="*"
+            element={
+              isPreviewEnabled("flightDeck") ? (
+                <Suspense fallback={<Skeleton variant="rectangular" height={160} sx={{ borderRadius: 1.5 }} />}>
+                  <OldAddressRedirect landing={landingPath()} />
+                </Suspense>
+              ) : (
+                <Navigate to={landingPath()} replace />
+              )
+            }
+          />
         </Route>
       </Route>
     </Routes>

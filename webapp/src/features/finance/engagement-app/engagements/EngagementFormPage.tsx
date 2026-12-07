@@ -31,6 +31,7 @@ import { engagementPaths } from "../engagementPaths";
 import { canApprove, canEditEngagement, canEditPending, isPaidType } from "../model/engagementAccess";
 import {
   changesOf,
+  END_BEFORE_START,
   engagementCode,
   formOf,
   inputOf,
@@ -48,7 +49,9 @@ import { HttpError } from "@api/http";
 import { CheckIcon } from "@wso2/oxygen-ui-icons-react";
 import { eaError } from "../api/engagementHttp";
 import { useUnsavedGuard } from "../components/useUnsavedGuard";
+import AllocationTypeLine from "../budgets/AllocationTypeLine";
 import { AccountSearchField, CampaignField, FundingSourcesField, LabelWithLock, SelectField } from "./formFields";
+import { CAMPAIGN_NONE, isNoCampaign } from "../model/campaign";
 
 /** Create Customer Engagement, or Create Internal Engagement / Marketing Event. */
 export function CreateEngagementPage(): JSX.Element {
@@ -157,14 +160,15 @@ function EngagementForm({
   const opportunity = opportunities.data?.find((o) => o.id === (edit ? edit.e.opportunityId : f.opportunityId));
   const lineItem = opportunity?.lineItems.find((l) => l.id === (edit ? edit.e.lineItemId : f.lineItemId));
   const campaignRequired = mkt && !isEdit;
-  // On edit the campaign changes while pending, or is added to an event that has none.
-  const campaignLocked = isEdit && !pendingEdit && Boolean(base.campaignId);
+  // On edit the campaign changes while pending, or is added to an event that has none (or is not campaign related).
+  const campaignLocked = isEdit && !pendingEdit && Boolean(base.campaignId) && !isNoCampaign(base.campaignId);
   const code = isEdit && !(pendingEdit && f.allocationType !== base.allocationType) ? edit!.e.code : engagementCode(f, { opportunity, lineItem, allocationType: allocTypeDef });
   const lockAfterApproval = isEdit && !pendingEdit;
   const guard = useUnsavedGuard(JSON.stringify(f) !== JSON.stringify(base));
   const changes = isEdit ? changesOf(base, f, allocTypeDef ? Number(allocTypeDef.id) : undefined) : {};
   const changed = Object.keys(changes).length > 0;
 
+  const endError = errors.end ?? (!paid && f.start && f.end && f.end < f.start ? END_BEFORE_START : undefined);
   const set = <K extends keyof EngagementFormState>(key: K, value: EngagementFormState[K]) => {
     setF((prev) => ({ ...prev, [key]: value }));
     setErrors((prev) => (prev[key] ? { ...prev, [key]: undefined } : prev));
@@ -286,7 +290,8 @@ function EngagementForm({
       chips={e ? <RequestStatusChip status={e.requestStatus} /> : undefined}
       subtitle={e ? `${e.id}, ${e.typeName}` : cust ? "Fields with a lock are filled from Salesforce." : undefined}
     >
-      <Card variant="outlined" sx={{ p: { xs: 2, sm: 3 }, maxWidth: 960 }}>
+      {/* A locked field is for reading only: a click does not focus or outline it. A long locked text still scrolls. */}
+      <Card variant="outlined" sx={{ p: { xs: 2, sm: 3 }, maxWidth: 960, "& .MuiInputBase-readOnly:not(.MuiInputBase-multiline)": { pointerEvents: "none" } }}>
         {ref.isError ? (
           <Failed what="the dropdown lists" error={ref.error} onRetry={() => void ref.refetch()} retrying={ref.isFetching} />
         ) : null}
@@ -383,7 +388,7 @@ function EngagementForm({
                         helperText={errors.title}
                       />
                       <CampaignField
-                        value={f.campaignId ? { id: f.campaignId, name: f.campaignName || f.campaignId } : null}
+                        value={f.campaignId ? (isNoCampaign(f.campaignId) ? CAMPAIGN_NONE : { id: f.campaignId, name: f.campaignName || f.campaignId }) : null}
                         disabled={campaignLocked}
                         required={!isEdit}
                         error={errors.campaignId}
@@ -411,17 +416,20 @@ function EngagementForm({
                   <Full>{area("description", "Description", 2)}</Full>
                 </>
               )}
-              <SelectField
-                label={mkt ? "Event Type" : "Allocation Type"}
-                required
-                value={f.allocationType}
-                options={(typeDef?.allocationTypes ?? []).map((a) => a.name)}
-                disabled={isEdit && !pendingEdit}
-                lock={isEdit && !pendingEdit}
-                lockTitle="Cannot be changed after creation"
-                error={errors.allocationType}
-                onChange={(v) => set("allocationType", v)}
-              />
+              <Box>
+                <SelectField
+                  label={mkt ? "Event Type" : "Allocation Type"}
+                  required
+                  value={f.allocationType}
+                  options={(typeDef?.allocationTypes ?? []).map((a) => a.name)}
+                  disabled={isEdit && !pendingEdit}
+                  lock={isEdit && !pendingEdit}
+                  lockTitle="Cannot be changed after creation"
+                  error={errors.allocationType}
+                  onChange={(v) => set("allocationType", v)}
+                />
+                <AllocationTypeLine type={allocTypeDef} />
+              </Box>
               <TextField size="small" label="Engagement Code" value={code} slotProps={{ input: { readOnly: true, sx: { fontFamily: "monospace" } } }} />
               <SelectField
                 label={mkt ? "Event Nature" : cust ? "Engagement On-site/Off-site" : "On-site/Off-site"}
@@ -503,9 +511,10 @@ function EngagementForm({
                 label={<LabelWithLock label="End Date" lock={paid} />}
                 value={f.end}
                 onChange={(ev) => set("end", ev.target.value)}
-                slotProps={{ inputLabel: { shrink: true }, input: { readOnly: paid } }}
-                error={Boolean(errors.end)}
-                helperText={errors.end}
+                // Dates before the start date are greyed out, and a start moved past a chosen end shows the error at once. The locked (paid) case is untouched.
+                slotProps={{ inputLabel: { shrink: true }, input: { readOnly: paid }, htmlInput: { min: f.start || undefined } }}
+                error={Boolean(endError)}
+                helperText={endError}
               />
               {cust && !isEdit ? (
                 <Full>

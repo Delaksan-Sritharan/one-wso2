@@ -88,10 +88,10 @@ window.config = {
   // (a dev build serves sample data instead).
   // ONE_WSO2_PROCUREMENT_BACKEND_URL: "<your-procurement-backend-url>",
 
-  // Pitstop backend that serves Smart Search — powers Sales → Library, the
-  // plain-language search over Pitstop's content. Include the version segment.
+  // Flight Deck backend that serves Smart Search — powers Sales → Library, the
+  // plain-language search over Flight Deck's content. Include the version segment.
   // When this is unset, the page says "not connected" and makes no requests.
-  // ONE_WSO2_SMART_SEARCH_BACKEND_URL: "<your-pitstop-backend-url>",
+  // ONE_WSO2_SMART_SEARCH_BACKEND_URL: "<your-flight-deck-backend-url>",
 
   // Promotion backend. Requests carry the x-user-timezone-offset header.
   // Also powers the Me page's "Last promotion" row.
@@ -180,6 +180,12 @@ window.config = {
   // an API. When absent, the rail item is omitted entirely.
   // ONE_WSO2_MARKETINGOPS_ISAC_URL: "<your-isac-url>",
 
+  // ISAC backend base URL, including its /api/v1 segment — the ISAC screens
+  // hosted under Marketing Ops. Shown only while `isac` is on in
+  // ONE_WSO2_PREVIEW_FEATURES below; with the flag on and this unset, the ISAC
+  // screens say "not connected" and make no requests.
+  // ONE_WSO2_ISAC_BACKEND_URL: "<your-isac-backend-url>/api/v1",
+
   // CSM base URL — a separate application, linked as "CSM Portal" at the top of
   // the Customer Success perspective and opened in a new tab (it used to be a
   // launcher tile of its own). When absent, the link is not shown.
@@ -214,6 +220,13 @@ window.config = {
   //   // Security and Compliance
   //   "security-compliance-site": "<url>", "security-self-service-dashboard": "<url>",
   // },
+
+  // CSM as a microfrontend — the remoteEntry.js its own deployment serves.
+  // When set, /csm loads CSM from there and renders it inside this app on the
+  // same sign-in, and "CSM Portal" in Customer Success and in Ask Novera search
+  // goes there instead of opening ONE_WSO2_CSM_URL in a new tab. That URL is
+  // then only the link offered if CSM fails to load.
+  // ONE_WSO2_CSM_REMOTE_ENTRY_URL: "<your-csm-url>/remoteEntry.js",
 
   // Infra Portal backend. Privileges come from this backend's own /user-info
   // (987 employee / 762 approver / 123 admin), not from the People backend.
@@ -272,7 +285,7 @@ window.config = {
   // ONE_WSO2_PREVIEW_FEATURES: {
   //   infra: false, quickquote: false, nda: false, amplify: false,
   //   marketingCalendar: false, eventsLeadImport: false, swagStore: false,
-  //   procurement: false, novera: false
+  //   procurement: false, novera: false, isac: false, flightDeck: false
   // },
 
 };

@@ -26,8 +26,10 @@ import type { AppMatch, AppResult } from "@components/ask-novera/appSearch";
 const icon = () => null;
 const tool = { id: "tool", title: "Tool", href: "https://tool.example/", isExternal: true, icon } as unknown as AppResult;
 const app = { id: "ops", title: "Ops", href: "/ops", isExternal: false, icon } as unknown as AppResult;
+// The Engagement App's access is asked of its backend; these tests do not need it.
+vi.mock("@components/ask-novera/useSearchScreenGate", () => ({ useSearchScreenGate: () => () => undefined }));
 vi.mock("@components/ask-novera/appSearch", () => ({
-  rankApps: () => ({ apps: [{ app, screens: [tool], matched: [tool], score: 80 } satisfies AppMatch], others: [] }),
+  rankApps: () => ({ apps: [{ app, screens: [tool], matched: [tool], scores: new Map([["tool", 80]]), score: 80 } satisfies AppMatch], others: [] }),
 }));
 vi.mock("@api/useUserInfo", () => ({ useUserInfo: () => ({ data: { privileges: [] } }) }));
 
@@ -45,7 +47,7 @@ describe("SearchResultsPage: features outside One WSO2", () => {
         </Routes>
       </MemoryRouter>,
     );
-    await userEvent.setup().click(within(screen.getByRole("list", { name: "Ops features" })).getByText("Tool"));
+    await userEvent.setup().click(within(screen.getByRole("list", { name: "Features" })).getByText("Tool"));
     expect(open).toHaveBeenCalledWith("https://tool.example/", "_blank", "noopener,noreferrer");
   });
 });

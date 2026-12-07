@@ -106,6 +106,21 @@ describe("EaTable row actions", () => {
     expect(screen.queryByRole("button", { name: /More actions/ })).toBeNull();
   });
 
+  it("shows every action as an icon in the row with iconActions, and a click on one does not open the row", () => {
+    const edit = vi.fn();
+    const open = vi.fn();
+    render(
+      <EaTable ariaLabel="Things" columns={columns} rows={[{ id: "A" }]} rowKey={(r) => r.id} iconActions onRowClick={open} actions={() => [{ label: "Edit", icon: <i />, onClick: edit }, { label: "Delete", icon: <i />, onClick: vi.fn() }]} empty="None" />,
+    );
+    expect(screen.queryByRole("button", { name: /More actions/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Delete" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    expect(edit).toHaveBeenCalledTimes(1);
+    expect(open).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("A"));
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+
   it("puts two or more actions in the row's menu", () => {
     draw(() => [act("Edit"), act("Delete")]);
     expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();

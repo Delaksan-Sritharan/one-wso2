@@ -94,6 +94,14 @@ export type PreviewFeature =
    */
   | "eventsLeadImport"
   /**
+   * Marketing Ops → ISAC, the intent signal and lead enrichment app, hosted here
+   * instead of linked to: its rail group, every route under
+   * `/marketing-ops/isac`, and its backend calls. Held back while its screens
+   * are ported one by one (Leads first). While this is off, the rail keeps the
+   * outbound ISAC link (ONE_WSO2_MARKETINGOPS_ISAC_URL).
+   */
+  | "isac"
+  /**
    * Amplify, the whole app: its launcher tile, its rail group (Celebrate,
    * New Post, Current Posts) and every route under `/amplify`. Held back until
    * the Amplify API proxy is live for the phase 1 pilot. Who sees New Post and
@@ -121,7 +129,14 @@ export type PreviewFeature =
    * backend calls. Held back while the app is being built: attachments,
    * Marketing & Events and the rest of the team's screens are not in yet.
    */
-  | "procurement";
+  | "procurement"
+  /**
+   * Sales → Flight Deck, the sales content hub that replaces Sales Pitstop: its Home, Library and
+   * Admin Panel (editor, search index, insights), with Ask Sales under it. With the flag off the
+   * Sales rail keeps the Sales Pitstop group with Ask Sales on its old address, and none of the
+   * Flight Deck routes exist. Held back while Flight Deck is tested in staging.
+   */
+  | "flightDeck";
 
 /**
  * Whether a preview feature should be shown.

@@ -61,6 +61,11 @@ describe("RequestSummary", () => {
     expect(screen.queryByText("Jordan Ellis, jordan.ellis@example.com")).toBeNull();
   });
 
+  it("shows a team lead known only by email once", () => {
+    render(<RequestSummary view={view({ teamLead: { id: lead.email, name: lead.email, email: lead.email } })} />);
+    expect(screen.getByText("jordan.ellis@example.com")).toBeInTheDocument();
+  });
+
   it("names a Marketing & Events request, which it only reads", () => {
     render(<RequestSummary view={view({ category: "EVENTS" })} />);
     expect(screen.getByText("Marketing & Events request")).toBeInTheDocument();

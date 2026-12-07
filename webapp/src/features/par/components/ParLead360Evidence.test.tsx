@@ -18,6 +18,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import type { Review360Responses } from "../api/review360Types";
 
+// The employee directory, where photos come from.
+vi.mock("@features/leave/api/useLeaveData", () => ({
+  useLeaveEmployees: () => ({ data: DIRECTORY, isLoading: false, isError: false }),
+}));
+const DIRECTORY = [{ workEmail: "r1@example.com", employeeThumbnail: "https://photos.test/r1.jpg" }];
+
 let data: Review360Responses;
 vi.mock("../api/useReview360", () => ({
   useReviewResponses: () => ({ data, isLoading: false, isError: false, refetch: vi.fn() }),
@@ -65,6 +71,9 @@ describe("ParLead360Evidence", () => {
     expect(screen.getByText("Reviewer 1")).toBeInTheDocument();
     expect(screen.getByText("Reviewer 2")).toBeInTheDocument();
     expect(screen.queryByText("360° index")).not.toBeInTheDocument();
+    // A reviewer's photo, or their initial for one the directory has none for.
+    expect(document.querySelector('img[src="https://photos.test/r1.jpg"]')).toBeInTheDocument();
+    expect(document.querySelectorAll("img")).toHaveLength(1);
   });
 
   it("from 3, shows the index beside the team average", () => {

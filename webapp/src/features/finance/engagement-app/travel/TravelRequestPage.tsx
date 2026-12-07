@@ -274,7 +274,10 @@ function SectionLoading({ tab }: { tab: TravelTab }): JSX.Element {
   }
 }
 
-function InfoTab({ t }: { t: TravelRequest }): JSX.Element {
+export function InfoTab({ t }: { t: TravelRequest }): JSX.Element {
+  const { onlyAgent, budgetsEnforcing } = useEngagementAccess();
+  // Nothing budget-related for someone who is only a Travel Agent, nor before budget approval starts.
+  const budget = onlyAgent || !budgetsEnforcing ? undefined : t.budget;
   return (
     <Box sx={{ pt: 1 }}>
       <FactsGrid
@@ -285,6 +288,10 @@ function InfoTab({ t }: { t: TravelRequest }): JSX.Element {
           t.engagement && { label: "Customer", value: t.engagement.kind === "customer" ? t.engagement.account : "—" },
           { label: "Country", value: t.country },
           { label: "Travel Location", value: t.travelLocation || t.city || "—" },
+          budget && {
+            label: "Budget Line (From Allocation Type)",
+            value: budget.line?.name ?? "Not set",
+          },
           t.funding?.length
             ? {
                 label: "Funding Sources",

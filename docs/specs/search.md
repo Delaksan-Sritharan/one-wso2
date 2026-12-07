@@ -44,12 +44,15 @@ search field.
 |---|---|---|
 | Best Match | The app's Switch-app icon and colour, an "App" tag, and its hint. A Best Match outside any app shows its own icon and no tag. When nothing matched: "No apps found matching “…”" | The app |
 | Related results | Up to 5 of the app's screens, the matching ones first | The screen |
-| Show all results for “…” | Always last | Every result (see 4) |
+| Show all results for “…” | Last, unless Novera is on | Every result (see 4) |
+| Ask Novera “…” | Only with the `novera` flag on; then the last row | Novera, asking the text ([novera.md](novera.md) §3) |
 
 **Keyboard and mouse**
 
-- ↓ / ↑ move through the rows; with nothing highlighted, ↓ picks the first row and ↑ the last.
-- Enter opens the highlighted row, or, with none, shows every result.
+- ↓ / ↑ move through the rows, wrapping round; with nothing highlighted, ↓ picks the first row and ↑
+  the last (Ask Novera, when Novera is on).
+- Enter opens the highlighted row, or, with none, shows every result. Enter never asks Novera unless
+  its row is highlighted: Novera answers only when chosen.
 - Esc clears the text and closes the dropdown; focus stays in the field.
 - A click outside closes the dropdown; a click back into the field reopens it.
 - Any navigation (a result, the logo, Back) closes the dropdown and empties the search bar, except
@@ -60,7 +63,8 @@ search field.
 `aria-controls` and `aria-activedescendant`. The dropdown is a `listbox` whose rows are `option`s;
 its section headings are `li role="presentation"`, not options.
 
-**Phones.** The search field is hidden; the search button opens the full-screen search.
+**Phones.** The search field is hidden; the button named "Search" opens the full-screen search. There,
+Enter opens the Best Match app, or with no match the results page, as on a computer.
 
 **Layout.** The dropdown is as wide as the search field (at least 440px), and follows it when the
 window resizes.
@@ -78,10 +82,12 @@ the page is open.
 - **Left: "Search Results".** Top Results; Apps, with the number of apps found; each of those apps with
   the number of its matching features (all of them when only the app's name matched); More results,
   for entries outside any app.
-- **Top Results.** The Apps first (5, then "View all"); a row opens the app. Then each app's features
-  (5, then "View all"); a feature opens its screen. Then More results.
-- **An app's header** reads "8 features · 1 match": all of its features, and how many the text
-  matched. It reads the same in Top Results and in the app's own view.
+- **Top Results.** The Apps first (5, then "View all"); a row opens the app. Then **Features**: the
+  matching features from every app in one list, best match first (5, then "View more"); each row
+  shows its app's icon and name on the right, and opens its screen. An app found by its name alone
+  adds all of its features after the matched ones. Then More results.
+- **An app's own view** (chosen on the left) lists all of its features; its header reads
+  "8 features · 1 match".
 - **Views** are in the URL as `?view=`: `apps`, `other`, or an app's key. An unknown view, or one with
   nothing in it, shows Top Results.
 - **Empty states.** No text: "Type in the search bar to find apps." Nothing matched: "No results
@@ -91,7 +97,7 @@ the page is open.
 
 - Searching inside an app's content (documents, records). The search finds apps and screens only.
 - Changes to `scoreEntry()` or to the catalog's keywords.
-- Asking Novera from the search (the Novera chat work).
+- How Novera answers (the Novera chat work); the ways in from the search are in [novera.md](novera.md) §3.
 
 ## 6. Tests
 

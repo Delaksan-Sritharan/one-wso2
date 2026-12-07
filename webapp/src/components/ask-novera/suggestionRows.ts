@@ -23,21 +23,27 @@ export const SUGGESTED_SCREENS = 5;
 /** One row of the dropdown: an app or screen to open, or "Show all results". */
 export interface Suggestion {
   id: string;
-  /** What the row opens; null for "Show all results", which opens the results page. */
+  /** What the row opens; null for "Show all results" and "Ask Novera". */
   entry: AppResult | null;
-  kind: "best" | "screen" | "all";
+  kind: "best" | "screen" | "all" | "novera";
 }
 
 /**
  * The dropdown's rows, in order: the Best Match, its first SUGGESTED_SCREENS
- * related screens, then "Show all results". The top bar's ↑/↓ and Enter move
- * through these, so the order here is the keyboard order.
+ * related screens, "Show all results", and last "Ask Novera" when Novera is on.
+ * The top bar's ↑/↓ and Enter move through these, so the order here is the
+ * keyboard order.
  */
-export function suggestionsFor(primaryApp: AppResult | null, subApps: readonly AppResult[]): Suggestion[] {
+export function suggestionsFor(
+  primaryApp: AppResult | null,
+  subApps: readonly AppResult[],
+  { novera = false }: { novera?: boolean } = {},
+): Suggestion[] {
   const rows: Suggestion[] = [];
   if (primaryApp) rows.push({ id: `best-${primaryApp.id}`, entry: primaryApp, kind: "best" });
   for (const s of subApps.slice(0, SUGGESTED_SCREENS)) rows.push({ id: `screen-${s.id}`, entry: s, kind: "screen" });
   rows.push({ id: "all", entry: null, kind: "all" });
+  if (novera) rows.push({ id: "novera", entry: null, kind: "novera" });
   return rows;
 }
 

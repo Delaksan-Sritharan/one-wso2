@@ -18,7 +18,11 @@ import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import type { ParCycle, ParRating } from "../api/types";
 
-vi.mock("@features/leave/api/useLeaveData", () => ({ useLeaveEmployees: () => ({ data: [] }) }));
+vi.mock("@features/leave/api/useLeaveData", () => ({
+  useLeaveEmployees: () => ({
+    data: [{ workEmail: "hannah@example.com", firstName: "Hannah", lastName: "Lee", employeeThumbnail: "https://photos.test/hannah.jpg" }],
+  }),
+}));
 
 const { default: ParRatingSummary } = await import("./ParRatingSummary");
 
@@ -39,5 +43,12 @@ describe("ParRatingSummary", () => {
     unmount();
     render(<ParRatingSummary cycle={cycle} rating={shared("TOP20P")} />);
     expect(screen.getByText("Top 20%")).toBeInTheDocument();
+  });
+
+  it("shows who shared it with their photo", () => {
+    render(<ParRatingSummary cycle={cycle} rating={{ ...shared("NOT_ASSIGNED"), parRatingSharedBy: "hannah@example.com" }} />);
+    const chip = screen.getByText("Shared by Hannah Lee").closest(".MuiChip-root")!;
+    expect(chip.querySelector("img")).toHaveAttribute("src", "https://photos.test/hannah.jpg");
+    expect(chip.querySelector(".MuiChip-avatar")).toBeInTheDocument();
   });
 });

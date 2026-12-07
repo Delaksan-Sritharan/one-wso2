@@ -16,7 +16,9 @@
 
 import { useState, type JSX } from "react";
 import { Navigate, useParams } from "react-router";
-import { Alert, Box, Card, Table, TableBody, TableCell, TableHead, TableRow } from "@wso2/oxygen-ui";
+import { useAllocationTypeOf } from "../api/budgetApi";
+import { InformTravelTeam } from "../budgets/InformTravelTeam";
+import { Alert, Box, Card, Table, TableBody, TableCell, TableHead, TableRow, Typography } from "@wso2/oxygen-ui";
 import RoutedTabs from "@components/routed-tabs/RoutedTabs";
 import { HttpError } from "@api/http";
 import type { Allocation, Engagement } from "../api/engagementTypes";
@@ -40,6 +42,7 @@ import { engagementName, fmtDate, fmtRange, place } from "../model/format";
 import { useEngagementActions } from "./useEngagementActions";
 import RowActions from "../components/RowActions";
 import { DetailSkeleton, FactsGridSkeleton } from "../components/EaSkeletons";
+import { CAMPAIGN_NONE, isNoCampaign } from "../model/campaign";
 
 const TABS: readonly EngagementTab[] = ["allocations", "details"];
 
@@ -130,7 +133,7 @@ export default function EngagementPage({ area = "finance" }: { area?: "finance" 
           { label: "Engagement Code", value: <Mono>{e.code}</Mono> },
           { label: "Account", value: e.account },
           { label: titleLabel, value: e.title },
-          e.campaign && { label: "Campaign", value: <Two main={e.campaign.name} sub={<Mono>{e.campaign.id}</Mono>} /> },
+          e.campaign && { label: "Campaign", value: isNoCampaign(e.campaign.id) ? CAMPAIGN_NONE.name : <Two main={e.campaign.name} sub={<Mono>{e.campaign.id}</Mono>} /> },
           e.product && { label: "Product", value: e.product },
           { label: "Allocation Type", value: e.allocationType },
           { label: "Dates", value: fmtRange(e.start, e.end) },
@@ -233,7 +236,10 @@ export function AllocationRecords({
   );
 }
 
-function DetailsTab({ e }: { e: Engagement }): JSX.Element {
+export function DetailsTab({ e }: { e: Engagement }): JSX.Element {
+  // The line of the allocation type shows once budget approval has started.
+  const { budgetsEnforcing } = useEngagementAccess();
+  const typeId = useAllocationTypeOf(e.typeId, e.allocationType)?.id;
   return (
     <Box sx={{ pt: 1 }}>
       <FactsGrid
@@ -243,6 +249,18 @@ function DetailsTab({ e }: { e: Engagement }): JSX.Element {
           e.kind !== "marketing" && { label: "Business Unit", value: e.businessUnit },
           e.kind !== "marketing" && { label: "Product Unit", value: e.productUnit },
           e.kind !== "marketing" && { label: "Sales Sub Region", value: e.subRegion },
+          budgetsEnforcing && {
+            label: "Travel Budget Line (From Allocation Type)",
+            value: e.budgetLine?.name ?? (
+              <>
+                Not set
+                <Typography component="span" variant="caption" color="text.secondary" sx={{ display: "block" }}>
+                  Allocations that need travel cannot be added until a budget line is set.
+                </Typography>
+                {typeId ? <InformTravelTeam key={`${e.id}:${typeId}`} allocationTypeId={typeId} engagementId={e.id} /> : null}
+              </>
+            ),
+          },
           { label: "Customer Contact", value: e.contact },
           { label: "Business Domain", value: e.domain },
           { label: "Opportunity Owner", value: e.opportunityOwner },

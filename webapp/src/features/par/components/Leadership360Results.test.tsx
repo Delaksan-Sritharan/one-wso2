@@ -18,6 +18,12 @@ import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { FormDefinition, Leadership360Summary } from "../api/leadership360Types";
 
+// The employee directory, where photos come from.
+vi.mock("@features/leave/api/useLeaveData", () => ({
+  useLeaveEmployees: () => ({ data: DIRECTORY, isLoading: false, isError: false }),
+}));
+const DIRECTORY = [{ workEmail: "bob@example.com", employeeThumbnail: "https://photos.test/bob.jpg" }];
+
 const query = <T,>(data: T) => ({ data, isLoading: false, isError: false, refetch: vi.fn() });
 
 let summary: Leadership360Summary;
@@ -110,6 +116,7 @@ describe("Leadership360Results", () => {
     render(<Leadership360Results surveyId={5} view="REPORTS" leaderEmail="ada@example.com" />);
     expect(screen.getByText("Responses (2)")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Bob Silva · / })).toBeInTheDocument();
+    expect(document.querySelector('img[src="https://photos.test/bob.jpg"]')).toBeInTheDocument();
     const anonymous = screen.getByRole("button", { name: "Anonymous" });
     fireEvent.click(anonymous);
     const details = anonymous.closest(".MuiAccordion-root")!;
