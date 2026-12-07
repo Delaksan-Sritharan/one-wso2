@@ -21,14 +21,12 @@ import { useNotifications } from "@context/notifications/NotificationsContext";
 import {
   useAddCollaborator,
   useAssignRequest,
-  useDirectorySearch,
   useProcurementTeam,
   useRemoveCollaborator,
   useSetPriority,
   useUnassignRequest,
 } from "../../api/useProcurement";
 import { OptionField, SelectField } from "../../request-form/formFields";
-import { MIN_DIRECTORY_QUERY } from "../../request-form/requestFormModel";
 import { MAX_COLLABORATORS, type Person, type Priority, type PurchaseRequest } from "../../types";
 import { raisedOrApproves, refusedEmails } from "../handlingAccess";
 
@@ -49,9 +47,6 @@ export default function HandlingPanel({ request, me }: { request: PurchaseReques
   const { showSuccess } = useNotifications();
   // Who is picked in Assignee and not assigned yet: assigning sends an email, so it waits for the Assign button.
   const [chosen, setChosen] = useState("");
-  const [query, setQuery] = useState("");
-  const [open, setOpen] = useState(false);
-  const search = useDirectorySearch(query, false);
   const mutations = [assign, unassign, setPriority, addCollaborator, removeCollaborator];
   const failure = mutations.find((m) => m.isError);
   const saving = mutations.some((m) => m.isPending);
@@ -69,7 +64,7 @@ export default function HandlingPanel({ request, me }: { request: PurchaseReques
   // Kept the same array between renders: the search box would otherwise take each render for a new value and clear what was typed.
   const collaborators = useMemo(() => request.collaborators.map(fromEmail), [request.collaborators]);
   const full = collaborators.length >= MAX_COLLABORATORS;
-  const options = [...(search.data ?? []), ...collaborators].filter(
+  const options = [...(team.data ?? []).filter((person) => !refused.has(person.email.toLowerCase())), ...collaborators].filter(
     (person, index, all) => all.findIndex((other) => other.email.toLowerCase() === person.email.toLowerCase()) === index,
   );
   // Only the action just taken can show a failure: an earlier action's message is cleared when another starts.
@@ -176,14 +171,10 @@ export default function HandlingPanel({ request, me }: { request: PurchaseReques
           filterSelectedOptions
           forcePopupIcon={false}
           size="small"
-          // The list opens only once there is something to search for, so clicking the empty box shows nothing.
-          open={open && query.trim().length >= MIN_DIRECTORY_QUERY}
-          onOpen={() => setOpen(true)}
-          onClose={() => setOpen(false)}
           options={options}
           value={collaborators}
           disabled={busy}
-          loading={search.isFetching}
+          loading={team.isLoading}
           getOptionLabel={(person) => person.email}
           renderOption={(props, person) => (
             <li {...props} key={person.email}>
@@ -192,10 +183,12 @@ export default function HandlingPanel({ request, me }: { request: PurchaseReques
           )}
           isOptionEqualToValue={(a, b) => a.email.toLowerCase() === b.email.toLowerCase()}
           getOptionDisabled={(person) => full && !collaborators.some((c) => c.email.toLowerCase() === person.email.toLowerCase())}
-          filterOptions={(all) => all}
-          noOptionsText={full ? `A request has at most ${MAX_COLLABORATORS} collaborators` : "No matching employee"}
+          filterOptions={(all, { inputValue }) => {
+            const text = inputValue.trim().toLowerCase();
+            return text ? all.filter((p) => p.email.toLowerCase().includes(text) || p.name.toLowerCase().includes(text)) : all;
+          }}
+          noOptionsText={full ? `A request has at most ${MAX_COLLABORATORS} collaborators` : "No matching team member"}
           onChange={(_, next) => changeCollaborators(next)}
-          onInputChange={(_, next, reason) => setQuery(reason === "input" ? next : "")}
           renderTags={(value, getTagProps) =>
             value.map((person, index) => {
               const { key, ...tag } = getTagProps({ index });
@@ -206,12 +199,11 @@ export default function HandlingPanel({ request, me }: { request: PurchaseReques
             <TextField
               {...params}
               label="Collaborators"
-              placeholder={collaborators.length ? "" : "Search by email"}
+              placeholder={collaborators.length ? "" : "Select team members"}
               slotProps={{ inputLabel: { ...params.InputLabelProps, shrink: true }, htmlInput: { ...params.inputProps, "aria-label": "Collaborators" } }}
             />
           )}
         />
-        {search.isError && <Alert severity="error">{describeError(search.error)}</Alert>}
       </Stack>
       {failure && <Alert severity="error">{describeError(failure.error)}</Alert>}
     </Stack>
