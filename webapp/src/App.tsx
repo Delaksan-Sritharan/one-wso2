@@ -219,6 +219,8 @@ const SickNotesReportTab = lazy(
 );
 // Sales Library: loaded when its page is opened.
 const LibraryPage = lazy(() => import("@features/sales/smartSearch/pages/LibraryPage"));
+// Sales Overview: loaded when its page is opened.
+const SalesOverviewPage = lazy(() => import("@features/sales/dashboard/pages/SalesOverviewPage"));
 // Flight Deck Home, and the page a link to a not-yet-moved Flight Deck page lands on: loaded when opened.
 const FlightDeckHomePage = lazy(() => import("@features/sales/flight-deck/pages/FlightDeckHomePage"));
 const FlightDeckSoonPage = lazy(() => import("@features/sales/flight-deck/pages/FlightDeckSoonPage"));
@@ -1225,10 +1227,22 @@ export default function App() {
               {marketingCalendarViewRoutes}
             </Route>
           )}
-          {/* Sales opens on the first rail row the caller can see, which is
-              Opportunities (`forwardsToFirstItem`); someone the backend
-              refuses is told so here, by PerspectiveLanding. */}
+          {/* Sales opens on the first rail row the caller can see (`forwardsToFirstItem`):
+              Overview with the `salesDashboard` flag on, Opportunities without it. Someone
+              the backend refuses is told so here, by PerspectiveLanding, when no row is left. */}
           <Route path="sales" element={<PerspectiveLanding />} />
+          {/* Sales → Overview, behind the `salesDashboard` flag. Not inside SalesShell: its sections do not all
+              depend on the Echo backend, and each handles its own access. */}
+          {isPreviewEnabled("salesDashboard") && (
+            <Route
+              path="sales/dashboard"
+              element={
+                <Suspense fallback={<Skeleton variant="rectangular" height={260} sx={{ borderRadius: 1.5 }} />}>
+                  <SalesOverviewPage />
+                </Suspense>
+              }
+            />
+          )}
           {/* Echo → Meetings: the recorded meetings. Scheduling stays in the
               calendar add-on. No route-level guard: the backend behind
               ONE_WSO2_REVOPS_BACKEND_URL refuses a caller in no authorised

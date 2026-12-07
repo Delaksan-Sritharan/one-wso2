@@ -23,7 +23,13 @@ import { activeItemId } from "@components/side-rail/railActive";
 type Perspectives = typeof import("./perspectives");
 
 async function load(
-  preview: { quickquote?: boolean; nda?: boolean; procurement?: boolean; flightDeck?: boolean } = {},
+  preview: {
+    quickquote?: boolean;
+    nda?: boolean;
+    procurement?: boolean;
+    flightDeck?: boolean;
+    salesDashboard?: boolean;
+  } = {},
 ): Promise<Perspectives> {
   vi.resetModules();
   window.config = {
@@ -281,6 +287,88 @@ describe("Flight Deck in the Sales rail, behind its flag", () => {
     const perspectives = await load({ flightDeck: true, quickquote: true });
     expect(salesIdsIn(perspectives)).toEqual(["sales-deals", "sales-echo", "sales-flight-deck", "sales-admin-panel", "sec-app-cado2"]);
     expect([...perspectives.SALES_ITEM_IDS]).toEqual(["sales-deals", "sales-echo", "sales-meetings", "sales-echo-stats"]);
+  });
+});
+
+// The Sales rail has one shape per combination of its two flags. With both off it is what it was
+// before either existed.
+describe("The Sales rail across the `flightDeck` and `salesDashboard` flags", () => {
+  const sectionsOf = (perspectives: Perspectives) => perspectives.findPerspectiveByKey("sales")?.sections ?? [];
+  const idsOf = (perspectives: Perspectives) => sectionsOf(perspectives).map((section) => section.id);
+
+  it("is unchanged with both flags off, or with the dashboard flag false or never mentioned", async () => {
+    for (const preview of [{}, { salesDashboard: false }, { flightDeck: false, salesDashboard: false }]) {
+      const perspectives = await load(preview);
+      expect(idsOf(perspectives)).toEqual(["sales-deals", "sales-echo", "sales-pitstop"]);
+      const paths = sectionsOf(perspectives).flatMap((section) => [section.path, ...(section.children ?? []).map((c) => c.path)]);
+      expect(paths).not.toContain("/sales/dashboard");
+      expect([...perspectives.SALES_ITEM_IDS]).toEqual(["sales-deals", "sales-echo", "sales-meetings", "sales-echo-stats"]);
+    }
+  });
+
+  it("with only `flightDeck` on keeps Opportunities and Echo, as before the dashboard", async () => {
+    expect(idsOf(await load({ flightDeck: true }))).toEqual([
+      "sales-deals",
+      "sales-echo",
+      "sales-flight-deck",
+      "sales-admin-panel",
+    ]);
+  });
+
+  it("with only `salesDashboard` on opens on the Overview, then Operations, then the Sales Pitstop group", async () => {
+    const perspectives = await load({ salesDashboard: true });
+    expect(idsOf(perspectives)).toEqual(["sales-dashboard", "sales-operations", "sales-pitstop"]);
+    const dashboard = sectionsOf(perspectives)[0];
+    expect([dashboard.label, dashboard.path]).toEqual(["Overview", "/sales/dashboard"]);
+    expect(dashboard.children).toBeUndefined();
+    // Sales forwards to its first visible row, so with the flag on that is the Overview.
+    expect(perspectives.findPerspectiveByKey("sales")?.forwardsToFirstItem).toBe(true);
+  });
+
+  it("with both on has Overview, Operations, Flight Deck and Admin Panel, in that order", async () => {
+    expect(idsOf(await load({ flightDeck: true, salesDashboard: true }))).toEqual([
+      "sales-dashboard",
+      "sales-operations",
+      "sales-flight-deck",
+      "sales-admin-panel",
+    ]);
+  });
+
+  it("puts Opportunities, Calls and Stats in Operations, with the ids they always had", async () => {
+    const group = sectionsOf(await load({ salesDashboard: true })).find((s) => s.id === "sales-operations");
+    expect(group?.label).toBe("Operations");
+    expect(group?.alwaysGroup).toBe(true);
+    expect(group?.children?.map((c) => [c.id, c.label, c.path])).toEqual([
+      ["sales-deals", "Opportunities", "/sales/deals"],
+      ["sales-meetings", "Calls", "/sales/meetings"],
+      ["sales-echo-stats", "Stats", "/sales/echo-stats"],
+    ]);
+  });
+
+  it("gates Operations and its rows through the Sales gate, and leaves the Overview to nobody's gate", async () => {
+    const { SALES_ITEM_IDS } = await load({ salesDashboard: true, flightDeck: true, quickquote: true });
+    expect([...SALES_ITEM_IDS]).toEqual(["sales-operations", "sales-deals", "sales-meetings", "sales-echo-stats"]);
+    expect(SALES_ITEM_IDS.has("sales-dashboard")).toBe(false);
+    expect(SALES_ITEM_IDS.has("sales-flight-deck")).toBe(false);
+  });
+
+  it("lights the Overview on its own address and Opportunities on a deal, not the other way round", async () => {
+    const sections = sectionsOf(await load({ salesDashboard: true }));
+    const lit = (pathname: string) => activeItemId({ sections, pathname, overviewPath: "/sales", overviewId: "overview" });
+    expect(lit("/sales/dashboard")).toBe("sales-dashboard");
+    expect(lit("/sales/deals")).toBe("sales-deals");
+    expect(lit("/sales/deals/006A")).toBe("sales-deals");
+    expect(lit("/sales/meetings/12")).toBe("sales-meetings");
+    expect(lit("/sales/echo-stats")).toBe("sales-echo-stats");
+  });
+
+  it("sits before CadO2 when that flag is on too", async () => {
+    expect(idsOf(await load({ salesDashboard: true, quickquote: true }))).toEqual([
+      "sales-dashboard",
+      "sales-operations",
+      "sales-pitstop",
+      "sec-app-cado2",
+    ]);
   });
 });
 

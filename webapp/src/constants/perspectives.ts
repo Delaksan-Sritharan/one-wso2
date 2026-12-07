@@ -94,7 +94,7 @@ import { INFRA_APPS } from "@constants/infraApps";
 import { UMT_PATH, umtPaths } from "@features/umt/lib/umtPaths";
 import { UMT_DOCUMENTATION_ITEM_ID, openUmtDocumentation } from "@features/umt/lib/umtDocumentation";
 import { SMART_SEARCH_LIBRARY_PATH } from "@features/sales/smartSearch/smartSearchPaths";
-import { ECHO_STATS_PATH } from "@features/sales/util/salesPaths";
+import { ECHO_STATS_PATH, SALES_DASHBOARD_PATH } from "@features/sales/util/salesPaths";
 import { SALES_FLIGHT_DECK_HOME_PATH, SALES_FLIGHT_DECK_LIBRARY_PATH } from "@features/sales/flight-deck/flightDeckPaths";
 import { FLIGHT_DECK_ADMIN_GROUP_ID, FLIGHT_DECK_EDITOR_ID, FLIGHT_DECK_INSIGHTS_ID, FLIGHT_DECK_SEARCH_INDEX_ID, SALES_ADMIN_EDITOR_PATH, SALES_ADMIN_INSIGHTS_PATH, SALES_ADMIN_SEARCH_INDEX_PATH } from "@features/sales/flight-deck/admin/adminPaths";
 import { swagStorePaths } from "@features/swag-store/swagStorePaths";
@@ -759,6 +759,23 @@ const SALES_OPPORTUNITIES_ROW: PerspectiveSection = {
 /** Identifies the admin-only Echo stats rail row. */
 export const SALES_ECHO_STATS_ITEM_ID = "sales-echo-stats";
 
+// The calls Echo recorded, with their transcripts and notes. The id is an internal key and does
+// not need to match the label.
+const SALES_CALLS_ROW: PerspectiveSection = {
+  id: "sales-meetings",
+  label: "Calls",
+  icon: VideoIcon,
+  path: "/sales/meetings",
+};
+
+// Echo's own numbers, for Sales admins.
+const SALES_ECHO_STATS_ROW: PerspectiveSection = {
+  id: SALES_ECHO_STATS_ITEM_ID,
+  label: "Stats",
+  icon: BarChart3,
+  path: ECHO_STATS_PATH,
+};
+
 // Echo: the calls it recorded, with their transcripts and notes, and, for admins, its stats.
 // A group even with one screen, so the rail names both the product and the screen, as Sales
 // Pitstop's does.
@@ -767,11 +784,27 @@ const SALES_ECHO_SECTION: PerspectiveSection = {
   label: "Echo",
   icon: EchoLogoIcon,
   alwaysGroup: true,
-  children: [
-    // The id is an internal key and does not need to match the label.
-    { id: "sales-meetings", label: "Calls", icon: VideoIcon, path: "/sales/meetings" },
-    { id: SALES_ECHO_STATS_ITEM_ID, label: "Stats", icon: BarChart3, path: ECHO_STATS_PATH },
-  ],
+  children: [SALES_CALLS_ROW, SALES_ECHO_STATS_ROW],
+};
+
+// Where Sales opens while the `salesDashboard` flag is on. No `requires` and not in
+// SALES_ITEM_IDS: the overview is for everyone who can open Sales, and each of its sections
+// asks its own backend what the caller may see.
+const SALES_DASHBOARD_ROW: PerspectiveSection = {
+  id: "sales-dashboard",
+  label: "Overview",
+  icon: LayoutDashboardIcon,
+  path: SALES_DASHBOARD_PATH,
+};
+
+// Opportunities and Echo's screens under one group, while the `salesDashboard` flag is on: the
+// day-to-day sales work, apart from Flight Deck's content. Gated like the Echo group it replaces.
+const SALES_OPERATIONS_SECTION: PerspectiveSection = {
+  id: "sales-operations",
+  label: "Operations",
+  icon: ActivityIcon,
+  alwaysGroup: true,
+  children: [SALES_OPPORTUNITIES_ROW, SALES_CALLS_ROW, SALES_ECHO_STATS_ROW],
 };
 
 // Flight Deck's Library: Smart Search over Flight Deck's content. No `requires`, and not in
@@ -816,8 +849,9 @@ const SALES_ENABLEMENT_SECTION: PerspectiveSection = {
 };
 
 const SALES_SECTIONS: PerspectiveSection[] = [
-  SALES_OPPORTUNITIES_ROW,
-  SALES_ECHO_SECTION,
+  ...(isPreviewEnabled("salesDashboard")
+    ? [SALES_DASHBOARD_ROW, SALES_OPERATIONS_SECTION]
+    : [SALES_OPPORTUNITIES_ROW, SALES_ECHO_SECTION]),
   ...(isPreviewEnabled("flightDeck") ? [SALES_FLIGHT_DECK_SECTION, SALES_ENABLEMENT_SECTION] : [SALES_PITSTOP_SECTION]),
   // CadO2 answers to its own backend (CADO2_ITEM_IDS, the `cado2` adapter).
   // With the flag off the group doesn't exist, so nothing asks that backend.
@@ -835,14 +869,18 @@ const SALES_SECTIONS: PerspectiveSection[] = [
  * id no adapter claims falls through to the capability check, and a group with no `requires`
  * would pass it for everyone.
  *
- * Opportunities and Echo's rows only: CadO2's rows sit in the same perspective but belong to its
+ * Opportunities and Echo's rows (the Operations group and its rows, with the `salesDashboard` flag on): CadO2's rows sit in the same perspective but belong to its
  * own adapter, and two adapters claiming one id is a test failure (claimConflicts).
  */
-export const SALES_ITEM_IDS: ReadonlySet<string> = new Set([
-  SALES_OPPORTUNITIES_ROW.id,
-  SALES_ECHO_SECTION.id,
-  ...(SALES_ECHO_SECTION.children ?? []).map((child) => child.id),
-]);
+export const SALES_ITEM_IDS: ReadonlySet<string> = new Set(
+  isPreviewEnabled("salesDashboard")
+    ? [SALES_OPERATIONS_SECTION.id, ...(SALES_OPERATIONS_SECTION.children ?? []).map((child) => child.id)]
+    : [
+        SALES_OPPORTUNITIES_ROW.id,
+        SALES_ECHO_SECTION.id,
+        ...(SALES_ECHO_SECTION.children ?? []).map((child) => child.id),
+      ],
+);
 
 export interface PerspectiveDef {
   key: string;
