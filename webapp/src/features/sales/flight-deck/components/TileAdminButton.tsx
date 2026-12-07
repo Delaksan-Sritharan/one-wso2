@@ -21,7 +21,8 @@ import type { FlightDeckContent } from "../api/flightDeckTypes";
 import ItemAdminBox from "./ItemAdminBox";
 
 /** A small button on a link tile of a page, for admins: it opens what they can do to the tile (edit, retire, delete). */
-export default function TileAdminButton({ item }: { item: FlightDeckContent }) {
+/** `onNotice` is how the page says what a retire, delete or must-read came to when the dialog was closed before it finished. */
+export default function TileAdminButton({ item, onNotice }: { item: FlightDeckContent; onNotice?: (message: string, severity: "success" | "error") => void }) {
   const [open, setOpen] = useState(false);
   const title = item.description?.trim() || "(No title)";
   return (
@@ -35,7 +36,7 @@ export default function TileAdminButton({ item }: { item: FlightDeckContent }) {
       {open && (
         <Dialog open onClose={() => setOpen(false)} fullWidth maxWidth="xs">
           <DialogTitle>{title}</DialogTitle>
-          <DialogContent><ItemAdminBox item={item} onDeleted={() => setOpen(false)} /></DialogContent>
+          <DialogContent><ItemAdminBox item={item} onDeleted={() => setOpen(false)} onLateNotice={onNotice} /></DialogContent>
           <DialogActions><Button onClick={() => setOpen(false)}>Close</Button></DialogActions>
         </Dialog>
       )}

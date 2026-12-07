@@ -462,3 +462,50 @@ describe("the must-read mark of a content", () => {
   });
 });
 
+describe("what a retire, delete or must-read came to after the box was closed", () => {
+  it("is said by the screen, when the request fails after the dialog holding the box was closed", async () => {
+    const user = userEvent.setup();
+    const late = vi.fn();
+    let fail: (e: Error) => void = () => undefined;
+    mocks.update.mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
+    const { unmount } = render(<ItemAdminBox item={item()} onLateNotice={late} />);
+    await user.click(screen.getByRole("button", { name: "Retire Product deck" }));
+    await user.click(screen.getByRole("button", { name: "Retire it" }));
+    unmount();
+    fail(new Error("nope"));
+    await vi.waitFor(() => expect(late).toHaveBeenCalledWith("Couldn't retire it. Try again.", "error"));
+  });
+
+  it("stays in the box while the box is still open, and the screen is not told", async () => {
+    const user = userEvent.setup();
+    const late = vi.fn();
+    mocks.update.mockRejectedValueOnce(new Error("nope"));
+    render(<ItemAdminBox item={item()} onLateNotice={late} />);
+    await user.click(screen.getByRole("button", { name: "Retire Product deck" }));
+    await user.click(screen.getByRole("button", { name: "Retire it" }));
+    expect(await screen.findByText("Couldn't retire it. Try again.")).toBeInTheDocument();
+    expect(late).not.toHaveBeenCalled();
+  });
+
+  it("tells the screen that a delete went through, since the box closes at once", async () => {
+    const user = userEvent.setup();
+    const late = vi.fn();
+    render(<ItemAdminBox item={item()} onLateNotice={late} onDeleted={vi.fn()} />);
+    await user.click(screen.getByRole("button", { name: "Delete Product deck" }));
+    await user.click(screen.getByRole("button", { name: "Delete it" }));
+    await vi.waitFor(() => expect(late).toHaveBeenCalledWith("Deleted. It is gone for good, and no longer in any list.", "success"));
+  });
+
+  it("is said by the screen for a must-read too, when it fails after the box was closed", async () => {
+    const user = userEvent.setup();
+    const late = vi.fn();
+    let fail: (e: Error) => void = () => undefined;
+    mocks.mustRead.mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
+    const { unmount } = render(<ItemAdminBox item={item()} onLateNotice={late} />);
+    await user.click(screen.getByRole("button", { name: "Mark Product deck as a must-read" }));
+    unmount();
+    fail(new Error("nope"));
+    await vi.waitFor(() => expect(late).toHaveBeenCalledWith("Couldn't mark it as a must-read. Try again.", "error"));
+  });
+});
+

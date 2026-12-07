@@ -159,7 +159,7 @@ function PageScreen() {
               {links.map((c, n) => (
                 <Box key={`link-${c.contentId}`} role="listitem" sx={{ position: "relative" }}>
                   <QuickTile row index={children.length + n} label={c.description} icon={LinkIcon} tint="#0284C7" onClick={() => openLink(c)} />
-                  {admin && <TileAdminButton item={c} />}
+                  {admin && <TileAdminButton item={c} onNotice={admin.onNotice} />}
                 </Box>
               ))}
             </Box>

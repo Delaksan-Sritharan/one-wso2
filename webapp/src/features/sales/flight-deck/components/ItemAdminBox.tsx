@@ -13,7 +13,7 @@
 // KIND, either express or implied.  See the License for the
 // specific language governing permissions and limitations
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Alert, Box, Button, Chip, Skeleton, Stack, Typography } from "@wso2/oxygen-ui";
 import { ArchiveIcon, ArchiveRestoreIcon, CheckIcon, ChartColumnIcon, MousePointerClickIcon, PencilIcon, StarIcon, Trash2Icon } from "@wso2/oxygen-ui-icons-react";
 import { useAdminContentRow, useDeleteContent, useSetMustRead, useUpdateContent } from "../admin/useAdminContent";
@@ -38,7 +38,7 @@ function Figure({ value, label }: { value: ReactNode; label: string }) {
   );
 }
 
-export default function ItemAdminBox({ item, onDeleted }: { item: FlightDeckContent; /** Called once it is deleted, so the screen showing it can stop offering it. */ onDeleted?: () => void }) {
+export default function ItemAdminBox({ item, onDeleted, onLateNotice }: { item: FlightDeckContent; /** Called once it is deleted, so the screen showing it can stop offering it. */ onDeleted?: () => void; /** Given a message the box can no longer show because it has been closed, and the message that a delete went through (its box closes at once), so the screen can still say it. */ onLateNotice?: (message: string, severity: "success" | "error") => void }) {
   const row = useAdminContentRow(item.contentId, true);
   const perf = useContentPerformance(item.contentId, true);
   const update = useUpdateContent();
@@ -50,6 +50,16 @@ export default function ItemAdminBox({ item, onDeleted }: { item: FlightDeckCont
   const homeUsage = useHomeUsage(confirm === "delete" ? { kind: "contentId", id: item.contentId } : null);
   const [notice, setNotice] = useState<{ text: string; severity: "success" | "error" } | null>(null);
   const [gone, setGone] = useState(false);
+  // A request goes on when the dialog or panel holding this box is closed: its result is then said by the screen, not by a box that is gone.
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; };
+  }, []);
+  const tell = (text: string, severity: "success" | "error") => {
+    if (alive.current) setNotice({ text, severity });
+    else onLateNotice?.(text, severity);
+  };
 
   const retired = row.data ? !row.data.isVisible : item.isVisible === false;
   const verification = verificationOf(row.data ? row.data.lastVerifiedOn : item.lastVerifiedOn, now);
@@ -65,9 +75,9 @@ export default function ItemAdminBox({ item, onDeleted }: { item: FlightDeckCont
   const change = async (payload: Record<string, unknown>, success: string, failure: string) => {
     try {
       await update.mutateAsync({ contentId: item.contentId, payload });
-      setNotice({ text: success, severity: "success" });
+      tell(success, "success");
     } catch (error) {
-      setNotice({ text: serverReason(error, failure), severity: "error" });
+      tell(serverReason(error, failure), "error");
     } finally {
       setConfirm(null);
     }
@@ -78,9 +88,9 @@ export default function ItemAdminBox({ item, onDeleted }: { item: FlightDeckCont
     try {
       await setMustRead.mutateAsync({ contentId: item.contentId, mark });
       setAccepted({ mark, rowSaid: rowSaysMustRead });
-      setNotice({ text: mark ? "Marked as a must-read. It shows on Home." : "Taken off the must-reads.", severity: "success" });
+      tell(mark ? "Marked as a must-read. It shows on Home." : "Taken off the must-reads.", "success");
     } catch (error) {
-      setNotice({ text: serverReason(error, mark ? "Couldn't mark it as a must-read. Try again." : "Couldn't take it off the must-reads. Try again."), severity: "error" });
+      tell(serverReason(error, mark ? "Couldn't mark it as a must-read. Try again." : "Couldn't take it off the must-reads. Try again."), "error");
     }
   };
 
@@ -90,8 +100,9 @@ export default function ItemAdminBox({ item, onDeleted }: { item: FlightDeckCont
       setGone(true);
       onDeleted?.();
       setNotice({ text: "Deleted. It is gone for good, and no longer in any list.", severity: "success" });
+      onLateNotice?.("Deleted. It is gone for good, and no longer in any list.", "success");
     } catch (error) {
-      setNotice({ text: serverReason(error, "Couldn't delete it. Try again."), severity: "error" });
+      tell(serverReason(error, "Couldn't delete it. Try again."), "error");
     } finally {
       setConfirm(null);
     }

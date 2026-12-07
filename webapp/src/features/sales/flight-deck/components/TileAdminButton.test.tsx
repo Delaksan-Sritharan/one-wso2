@@ -18,7 +18,7 @@ import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-vi.mock("./ItemAdminBox", () => ({ default: (p: { item: { description: string }; onDeleted: () => void }) => <div>{`Admin box for ${p.item.description}`}<button type="button" onClick={p.onDeleted}>pretend it was deleted</button></div> }));
+vi.mock("./ItemAdminBox", () => ({ default: (p: { item: { description: string }; onDeleted: () => void; onLateNotice?: (m: string, s: "success" | "error") => void }) => <div>{`Admin box for ${p.item.description}`}<button type="button" onClick={p.onDeleted}>pretend it was deleted</button><button type="button" onClick={() => p.onLateNotice?.("It failed", "error")}>pretend it failed late</button></div> }));
 
 import TileAdminButton from "./TileAdminButton";
 import type { FlightDeckContent } from "../api/flightDeckTypes";
@@ -52,6 +52,16 @@ describe("a retired link tile", () => {
   it("is not marked when it is shown to people", () => {
     render(<TileAdminButton item={tile} />);
     expect(screen.queryByText("Retired")).not.toBeInTheDocument();
+  });
+});
+
+describe("a message from the box after the dialog closed", () => {
+  it("is passed to the page, so a failure stays visible", async () => {
+    const onNotice = vi.fn();
+    render(<TileAdminButton item={tile} onNotice={onNotice} />);
+    await userEvent.click(screen.getByRole("button", { name: "Manage the tile Price list" }));
+    await userEvent.click(screen.getByRole("button", { name: "pretend it failed late" }));
+    expect(onNotice).toHaveBeenCalledWith("It failed", "error");
   });
 });
 
