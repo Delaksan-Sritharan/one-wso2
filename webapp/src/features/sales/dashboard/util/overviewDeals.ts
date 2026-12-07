@@ -136,7 +136,8 @@ function groupDeals(
 /** Open deals per owner, most deals first. Deals with no owner are grouped as "No owner". */
 export function dealsByOwner(deals: DealSummary[], now: Date): DealGroupRow[] {
   return groupDeals(deals, now, (deal) => ({
-    key: deal.ownerEmail?.toLowerCase() ?? "",
+    // Owners without an email are told apart by name, so they do not merge into one row.
+    key: deal.ownerEmail ? `email:${deal.ownerEmail.toLowerCase()}` : `name:${deal.ownerName ?? ""}`,
     label: deal.ownerName ?? deal.ownerEmail ?? "No owner",
   }));
 }

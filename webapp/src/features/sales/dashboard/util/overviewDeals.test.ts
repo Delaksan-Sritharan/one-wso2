@@ -140,6 +140,16 @@ describe("dealsByOwner", () => {
   });
 });
 
+describe("dealsByOwner without emails", () => {
+  it("keeps differently named owners with no email in separate rows", () => {
+    const rows = dealsByOwner(
+      [deal("a", { ownerName: "Cy", ownerEmail: null, amount: 10, currencyIsoCode: "USD" }), deal("b", { ownerName: "Di", ownerEmail: null, amount: 20, currencyIsoCode: "USD" })],
+      NOW,
+    );
+    expect(rows.map((r) => [r.label, r.open, r.value.USD]).sort()).toEqual([["Cy", 1, 10], ["Di", 1, 20]]);
+  });
+});
+
 describe("dealsByRegion", () => {
   it("groups open deals by region with the deals that have none last by count", () => {
     const deals = [

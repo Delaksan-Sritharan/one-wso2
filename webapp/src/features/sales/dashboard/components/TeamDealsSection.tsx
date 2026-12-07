@@ -205,16 +205,23 @@ export function RegionDealsSection({ now }: { now: Date }) {
     return (
       <Stack spacing={2}>
         {picker}
-        <Typography variant="body2" color="text.secondary">
-          You own no open deals to take a region from. Pick the region to look at.
-        </Typography>
+        {mine.error ? (
+          <Alert severity="error">
+            Your deals did not load, so no region could be chosen for you. {describeError(mine.error)} Pick a region to continue.
+          </Alert>
+        ) : (
+          <Typography variant="body2" color="text.secondary">
+            You own no open deals to take a region from. Pick the region to look at.
+          </Typography>
+        )}
       </Stack>
     );
   }
   return (
     <Stack spacing={2}>
       {picker}
-      <RegionDeals region={region} now={now} />
+      {/* Keyed by region so a new region never shows the previous region's deals while it loads. */}
+      <RegionDeals key={region} region={region} now={now} />
     </Stack>
   );
 }

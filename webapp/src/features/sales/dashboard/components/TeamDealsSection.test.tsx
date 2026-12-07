@@ -117,6 +117,15 @@ describe("RegionDealsSection", () => {
     expect(screen.getByText(/own no open deals to take a region from/)).toBeInTheDocument();
   });
 
+  it("says the person's deals did not load, and keeps the picker, instead of claiming they own none", () => {
+    state.results = (params) =>
+      params.mine ? { data: undefined, error: new HttpError("https://x/deals", 500, ""), isLoading: false } : ok([]);
+    wrap(<RegionDealsSection now={NOW} />);
+    expect(screen.getByRole("alert")).toHaveTextContent("Your deals did not load");
+    expect(screen.queryByText(/own no open deals/)).not.toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Region" })).toBeInTheDocument();
+  });
+
   it("uses and remembers the region the person picks", () => {
     state.results = byParams([deal("m1", { salesRegion: "APAC" })], []);
     wrap(<RegionDealsSection now={NOW} />);
