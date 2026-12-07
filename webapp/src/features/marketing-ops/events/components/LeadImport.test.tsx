@@ -59,8 +59,16 @@ const saveSubmission = vi.fn();
 let storedFill: Record<string, string> | null | undefined;
 const storedList = () =>
   storedFill === undefined ? undefined : { payload: { tabs: {}, ...(storedFill ? { list_fill: storedFill } : {}) } };
+/** The fresh read of the stored list fails, though a cached copy is still there. */
+let refetchFails = false;
 vi.mock("../../api/useEvents", () => ({
-  useSubmission: () => ({ data: storedList(), refetch: async () => ({ data: storedList() }) }),
+  useSubmission: () => ({
+    data: storedList(),
+    refetch: async (opts?: { throwOnError?: boolean }) => {
+      if (refetchFails && opts?.throwOnError) throw new Error("Network down.");
+      return { data: storedList() };
+    },
+  }),
   useMemberStatuses: () => ({ data: statuses, isError: false }),
   useFieldDefs: () => ({ data: fields, isError: false }),
   useEventNames: () => ({ data: [] }),
@@ -454,12 +462,20 @@ describe("Lead import", { timeout: 20000 }, () => {
     expect(saveSubmission.mock.calls[0][0].payload.list_fill).toEqual({ opt_in_status: "Confirmed" });
     expect(saveSubmission.mock.calls[1][0].payload.list_fill).toEqual({ opt_in_status: "Pending" });
 
-    // With every default cleared on the list's page, replacing doesn't bring setup's back.
-    storedFill = null;
-    fireEvent.click(screen.getByRole("button", { name: /Map columns/ }));
+    // If the list can't be read fresh, nothing is saved: its cached copy may be stale.
+    refetchFails = true;
+    fireEvent.click(await screen.findByRole("button", { name: /Map columns/ }));
     fireEvent.mouseDown(within(mappingRow("Company")).getByRole("combobox"));
     fireEvent.click(screen.getByRole("option", { name: "Not mapped" }));
     fireEvent.click(await screen.findByRole("button", { name: "Replace the rows" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Replace the rows" }));
+    expect(await screen.findByText(/couldn't be loaded to keep its settings/)).toBeTruthy();
+    expect(saveSubmission).toHaveBeenCalledTimes(2);
+    refetchFails = false;
+
+    // With every default cleared on the list's page, replacing doesn't bring setup's back.
+    storedFill = null;
+    fireEvent.click(screen.getByRole("button", { name: "Replace the rows" }));
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Replace the rows" }));
     await screen.findByText("Workspace for sub-1");
     expect(saveSubmission).toHaveBeenCalledTimes(3);

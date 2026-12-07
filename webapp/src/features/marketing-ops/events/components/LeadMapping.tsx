@@ -233,7 +233,14 @@ export default function LeadMapping({
       // and a list with none saved has none. Without the list, nothing is guessed.
       let listFill = fill;
       if (replacing) {
-        const latest = (await stored.refetch()).data;
+        // throwOnError: a failed read would otherwise hand back the cached copy, stale
+        // defaults and all, as if it had succeeded.
+        let latest;
+        try {
+          latest = (await stored.refetch({ throwOnError: true })).data;
+        } catch {
+          latest = undefined;
+        }
         if (!latest) throw new Error("The list couldn't be loaded to keep its settings. Try again.");
         listFill = latest.payload?.list_fill ?? {};
       }
