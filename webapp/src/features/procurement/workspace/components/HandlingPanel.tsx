@@ -21,16 +21,14 @@ import { useNotifications } from "@context/notifications/NotificationsContext";
 import {
   useAddCollaborator,
   useAssignRequest,
-  useDirectorySearch,
   useProcurementTeam,
   useRemoveCollaborator,
   useSetPriority,
   useUnassignRequest,
 } from "../../api/useProcurement";
 import { OptionField, SelectField } from "../../request-form/formFields";
-import { MIN_DIRECTORY_QUERY } from "../../request-form/requestFormModel";
 import { MAX_COLLABORATORS, type Person, type Priority, type PurchaseRequest } from "../../types";
-import { raisedOrApproves, refusedEmails } from "../handlingAccess";
+import { refusedEmails } from "../handlingAccess";
 
 const PRIORITIES: Priority[] = ["P1", "P2", "P3"];
 const PRIORITY_LABELS: Record<Priority, string> = { P1: "P1 — High", P2: "P2 — Medium", P3: "P3 — Normal" };
@@ -49,16 +47,10 @@ export default function HandlingPanel({ request, me }: { request: PurchaseReques
   const { showSuccess } = useNotifications();
   // Who is picked in Assignee and not assigned yet: assigning sends an email, so it waits for the Assign button.
   const [chosen, setChosen] = useState("");
-  const [query, setQuery] = useState("");
-  const [open, setOpen] = useState(false);
-  const search = useDirectorySearch(query, false);
   const mutations = [assign, unassign, setPriority, addCollaborator, removeCollaborator];
   const failure = mutations.find((m) => m.isError);
   const saving = mutations.some((m) => m.isPending);
   const assignedToMe = request.assignee.toLowerCase() === me.toLowerCase();
-  // The backend does not let the requester or an approver of a request handle it.
-  const raisedOrApprovesIt = raisedOrApproves(request, me);
-  const busy = saving || raisedOrApprovesIt;
   // The backend does not give a request to the people who raised or approve it.
   const refused = refusedEmails(request);
   const candidates = (team.data ?? [])
@@ -69,7 +61,7 @@ export default function HandlingPanel({ request, me }: { request: PurchaseReques
   // Kept the same array between renders: the search box would otherwise take each render for a new value and clear what was typed.
   const collaborators = useMemo(() => request.collaborators.map(fromEmail), [request.collaborators]);
   const full = collaborators.length >= MAX_COLLABORATORS;
-  const options = [...(search.data ?? []), ...collaborators].filter(
+  const options = [...(team.data ?? []).filter((person) => !refused.has(person.email.toLowerCase())), ...collaborators].filter(
     (person, index, all) => all.findIndex((other) => other.email.toLowerCase() === person.email.toLowerCase()) === index,
   );
   // Only the action just taken can show a failure: an earlier action's message is cleared when another starts.
@@ -115,7 +107,6 @@ export default function HandlingPanel({ request, me }: { request: PurchaseReques
         </Typography>
         <Chip size="small" variant="outlined" color={request.status === "assigned" ? "success" : "warning"} label={request.status === "assigned" ? "Assigned" : "Unassigned"} />
       </Stack>
-      {raisedOrApprovesIt && <Alert severity="info">You raised or approve this request, so you can't handle it.</Alert>}
       <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", sm: "minmax(0, 1fr) minmax(0, 2fr) auto" } }}>
         <SelectField
           label="Priority"
@@ -123,7 +114,7 @@ export default function HandlingPanel({ request, me }: { request: PurchaseReques
           options={PRIORITIES}
           labels={PRIORITY_LABELS}
           value={request.priority ?? ""}
-          disabled={busy}
+          disabled={saving}
           onChange={(priority) => changePriority(priority as Priority)}
         />
         <OptionField
@@ -132,10 +123,10 @@ export default function HandlingPanel({ request, me }: { request: PurchaseReques
           emptyText="No Procurement team members"
           choices={candidates}
           value={chosen || request.assignee}
-          disabled={busy || team.isError}
+          disabled={saving || team.isError}
           onChange={setChosen}
         />
-        <Button variant="contained" disabled={busy || !hasUnassignedPick} onClick={assignChosen} sx={{ alignSelf: "end", height: 40 }}>
+        <Button variant="contained" disabled={saving || !hasUnassignedPick} onClick={assignChosen} sx={{ alignSelf: "end", height: 40 }}>
           Assign
         </Button>
       </Box>
@@ -157,13 +148,13 @@ export default function HandlingPanel({ request, me }: { request: PurchaseReques
         </Alert>
       )}
       <Stack direction="row" spacing={2} useFlexGap flexWrap="wrap">
-        {!assignedToMe && !raisedOrApprovesIt && (
-          <Button variant="contained" disabled={busy} onClick={assignToMe}>
+        {!assignedToMe && (
+          <Button variant="contained" disabled={saving} onClick={assignToMe}>
             {request.assignee ? "Take over" : "Assign to me"}
           </Button>
         )}
         {request.status === "assigned" && (
-          <Button color="inherit" variant="outlined" disabled={busy} onClick={unassignRequest}>
+          <Button color="inherit" variant="outlined" disabled={saving} onClick={unassignRequest}>
             Unassign
           </Button>
         )}
@@ -176,14 +167,10 @@ export default function HandlingPanel({ request, me }: { request: PurchaseReques
           filterSelectedOptions
           forcePopupIcon={false}
           size="small"
-          // The list opens only once there is something to search for, so clicking the empty box shows nothing.
-          open={open && query.trim().length >= MIN_DIRECTORY_QUERY}
-          onOpen={() => setOpen(true)}
-          onClose={() => setOpen(false)}
           options={options}
           value={collaborators}
-          disabled={busy}
-          loading={search.isFetching}
+          disabled={saving}
+          loading={team.isLoading}
           getOptionLabel={(person) => person.email}
           renderOption={(props, person) => (
             <li {...props} key={person.email}>
@@ -192,10 +179,12 @@ export default function HandlingPanel({ request, me }: { request: PurchaseReques
           )}
           isOptionEqualToValue={(a, b) => a.email.toLowerCase() === b.email.toLowerCase()}
           getOptionDisabled={(person) => full && !collaborators.some((c) => c.email.toLowerCase() === person.email.toLowerCase())}
-          filterOptions={(all) => all}
-          noOptionsText={full ? `A request has at most ${MAX_COLLABORATORS} collaborators` : "No matching employee"}
+          filterOptions={(all, { inputValue }) => {
+            const text = inputValue.trim().toLowerCase();
+            return text ? all.filter((p) => p.email.toLowerCase().includes(text) || p.name.toLowerCase().includes(text)) : all;
+          }}
+          noOptionsText={full ? `A request has at most ${MAX_COLLABORATORS} collaborators` : "No matching team member"}
           onChange={(_, next) => changeCollaborators(next)}
-          onInputChange={(_, next, reason) => setQuery(reason === "input" ? next : "")}
           renderTags={(value, getTagProps) =>
             value.map((person, index) => {
               const { key, ...tag } = getTagProps({ index });
@@ -206,12 +195,11 @@ export default function HandlingPanel({ request, me }: { request: PurchaseReques
             <TextField
               {...params}
               label="Collaborators"
-              placeholder={collaborators.length ? "" : "Search by email"}
+              placeholder={collaborators.length ? "" : "Select team members"}
               slotProps={{ inputLabel: { ...params.InputLabelProps, shrink: true }, htmlInput: { ...params.inputProps, "aria-label": "Collaborators" } }}
             />
           )}
         />
-        {search.isError && <Alert severity="error">{describeError(search.error)}</Alert>}
       </Stack>
       {failure && <Alert severity="error">{describeError(failure.error)}</Alert>}
     </Stack>

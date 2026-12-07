@@ -79,7 +79,24 @@ export function applyAskEvent(m: ChatMessage, evt: AskEvent): ChatMessage {
       return { ...m, rows: [...m.rows, block] };
     }
     case "action":
-      return { ...m, actions: [...(m.actions ?? []), String(evt.action ?? "")] };
+      return {
+        ...m,
+        actions: [
+          ...(m.actions ?? []),
+          {
+            action: String(evt.action ?? ""),
+            name: String(evt.name ?? ""),
+            total: Number(evt.total ?? 0),
+            will_save: Number(evt.will_save ?? 0),
+            filters: (evt.filters as Record<string, unknown>) ?? {},
+            target: evt.target === "leads" || evt.target === "accounts" ? evt.target : undefined,
+            ids: Array.isArray(evt.ids) ? evt.ids.filter((id): id is number => typeof id === "number") : undefined,
+            count: typeof evt.count === "number" ? evt.count : undefined,
+            labels: Array.isArray(evt.labels) ? evt.labels.map(String) : undefined,
+            skipped_optout: typeof evt.skipped_optout === "number" ? evt.skipped_optout : undefined,
+          },
+        ],
+      };
     case "question":
       return {
         ...m,

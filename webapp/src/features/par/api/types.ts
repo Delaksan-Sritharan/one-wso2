@@ -203,6 +203,8 @@ export interface Par360Reviewer {
   reviewStatus: Par360ReviewStatus;
   isLeadRequested: boolean;
   isEmployeeRequested: boolean;
+  // A PAR admin asked (Leadership 360° requests sent in bulk). Never set for the employee themself.
+  isAdminRequested?: boolean;
   // PAR 2.0 cycles only.
   reviewerName?: string;
 }

@@ -25,6 +25,8 @@ import { employeeChipLabel } from "../util/parLabels";
 import { downloadParPdf } from "../util/parPdf";
 import { useLeaveEmployees } from "@features/leave/api/useLeaveData";
 import { employeeDisplayName } from "@features/leave/util/employeeName";
+import { useEmployeeThumbnails } from "../api/useEmployeeThumbnails";
+import ParPersonAvatar from "./ParPersonAvatar";
 
 // The read-only view of one cycle's record from the employee's side: their
 // own submitted comment, and — once the lead has shared — the lead's
@@ -91,6 +93,10 @@ export function ParLeadFeedbackCard({ rating, onDownloadPdf }: { rating: ParRati
     () => new Map(employees.data?.map((e) => [e.workEmail, employeeDisplayName(e)]) ?? []),
     [employees.data],
   );
+  const thumbnailOf = useEmployeeThumbnails();
+  const sharedByName = rating.parRatingSharedBy
+    ? (nameByEmail.get(rating.parRatingSharedBy) ?? rating.parRatingSharedBy)
+    : "";
   // Only a Top 5% or Top 20% gets a chip: NOT_ASSIGNED, the usual case, isn't
   // worth a chip of its own.
   const specialRating =
@@ -124,7 +130,16 @@ export function ParLeadFeedbackCard({ rating, onDownloadPdf }: { rating: ParRati
           />
         )}
         {rating.parRatingSharedBy && (
-          <Chip size="small" variant="outlined" label={`Shared by ${nameByEmail.get(rating.parRatingSharedBy) ?? rating.parRatingSharedBy}`} />
+          <Chip
+            size="small"
+            variant="outlined"
+            avatar={
+              <ParPersonAvatar src={thumbnailOf(rating.parRatingSharedBy)}>
+                {sharedByName.charAt(0).toUpperCase()}
+              </ParPersonAvatar>
+            }
+            label={`Shared by ${sharedByName}`}
+          />
         )}
         {rating.parRatingUpdatedBy === "SYSTEM" && <ParAutoAssignedChip />}
       </Stack>

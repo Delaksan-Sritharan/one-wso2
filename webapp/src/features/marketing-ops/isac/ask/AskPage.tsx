@@ -16,7 +16,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Box, Button, Chip, CircularProgress, Drawer, IconButton, Paper, TextField, Typography } from "@wso2/oxygen-ui";
-import { ArrowUp, History, Plus, Search, Sparkles } from "@wso2/oxygen-ui-icons-react";
+import { ArrowUp, FileText, History, Paperclip, Plus, Search, Sparkles, X } from "@wso2/oxygen-ui-icons-react";
 import ConfirmationDialog, { type ConfirmationContent } from "@components/confirmation-dialog/ConfirmationDialog";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { HttpError } from "@api/http";
@@ -32,7 +32,8 @@ import {
   nextMessageId,
   withoutFailedTurn,
 } from "./askStream";
-import type { AskEvent, ChatMessage, QuestionOption, ThreadSummary, TraceStep } from "./askTypes";
+import type { AskEvent, ChatMessage, QuestionOption, RowsBlock, ThreadSummary, TraceStep } from "./askTypes";
+import { contactsAnswer, CREDITS_PER_ROW, csvDataRows, ENRICH_CAP, enrichAnswer, enrichCredits, readFileText } from "./askUpload";
 import MessageView from "./MessageView";
 import QuestionCard from "./QuestionCard";
 import ThreadList from "./ThreadList";
@@ -68,6 +69,10 @@ function Ask() {
   const [threadsOpen, setThreadsOpen] = useState(false);
   const [confirm, setConfirm] = useState<ConfirmationContent | null>(null);
   const [openError, setOpenError] = useState<string | null>(null);
+  // An attached CSV: a list to enrich, or accounts to find people at.
+  const [file, setFile] = useState<File | null>(null);
+  const [uploadMode, setUploadMode] = useState<"enrich" | "contacts">("enrich");
+  const fileInput = useRef<HTMLInputElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   // Bumped by every change of what's on screen (open, new chat, send), so a slow
@@ -109,6 +114,75 @@ function Ask() {
       setBusy(false);
       refreshThreads();
     }
+  };
+
+  const addRows = (msgId: number, block: RowsBlock) =>
+    setMessages((prev) => prev.map((m) => (m.id === msgId ? { ...m, rows: [...m.rows, block] } : m)));
+
+  const upload = async (csv: File, note: string, mode: "enrich" | "contacts") => {
+    if (busy) return;
+    view.current += 1;
+    setBusy(true);
+    setInput("");
+    setFile(null);
+    const label = note.trim() || (mode === "contacts" ? `Find contacts at the accounts in ${csv.name}` : `Enrich ${csv.name}`);
+    setMessages((prev) => [
+      ...prev.map((m) => (m.question ? { ...m, question: undefined } : m)),
+      { id: nextMessageId(), role: "user", text: label, rows: [], steps: [] },
+      {
+        id: nextMessageId(),
+        role: "assistant",
+        text: "",
+        rows: [],
+        steps: [{ tool: mode === "contacts" ? "account_contacts" : "enrich_csv", input: {}, done: true }],
+        streaming: true,
+      },
+    ]);
+    try {
+      const data = await api.upload(mode, csv);
+      if (data.error) {
+        patchLast((m) => ({ ...m, error: data.error }));
+      } else if (mode === "contacts") {
+        const { text, choice } = contactsAnswer(csv.name, data);
+        patchLast((m) => ({ ...m, text, contactChoice: choice }));
+      } else {
+        const { text, block } = enrichAnswer(csv.name, data);
+        patchLast((m) => ({ ...m, text, rows: [block] }));
+      }
+    } catch (e) {
+      patchLast((m) => ({ ...m, error: failureMessage(e) }));
+    } finally {
+      patchLast((m) => ({ ...m, streaming: false }));
+      setBusy(false);
+    }
+  };
+
+  // Enriching a list spends credits, so it is confirmed first with the most it could cost.
+  const submit = async () => {
+    if (busy) return;
+    if (!file) return void send(input);
+    if (uploadMode === "contacts") return void upload(file, input, "contacts");
+    const csv = file;
+    const note = input;
+    let rows: number;
+    try {
+      rows = csvDataRows(await readFileText(csv));
+    } catch (e) {
+      setOpenError(`Couldn't read ${csv.name}. ${describeAskFailure(e)}`);
+      return;
+    }
+    const runs = Math.min(rows, ENRICH_CAP);
+    setConfirm({
+      title: `Enrich ${runs.toLocaleString()} row${runs === 1 ? "" : "s"} from ${csv.name}?`,
+      text: `ISAC looks each row up in Apollo, then ZoomInfo, using up to about ${enrichCredits(rows).toLocaleString()} credits (about ${CREDITS_PER_ROW} a row).${
+        rows > ENRICH_CAP ? ` Only the first ${ENRICH_CAP} of the ${rows.toLocaleString()} rows are enriched.` : ""
+      } Nothing is saved to ISAC.`,
+      confirmLabel: "Enrich",
+      confirmAction: () => {
+        setConfirm(null);
+        void upload(csv, note, "enrich");
+      },
+    });
   };
 
   const newChat = () => {
@@ -221,35 +295,89 @@ function Ask() {
   );
 
   const composer = (
-    <Paper variant="outlined" sx={{ display: "flex", alignItems: "flex-end", gap: 1, px: 1.5, py: 1 }}>
-      <TextField
-        inputRef={inputRef}
-        fullWidth
-        multiline
-        maxRows={6}
-        minRows={messages.length ? 1 : 2}
-        variant="standard"
-        placeholder={answeringOther ? "Type your answer…" : "Ask for accounts or people"}
-        value={input}
-        disabled={busy}
-        autoFocus
-        onChange={(e) => setInput(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && !e.shiftKey) {
-            e.preventDefault();
-            void send(input);
+    <Paper variant="outlined" sx={{ px: 1.5, py: 1 }}>
+      {file && (
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap", mb: 1 }}>
+          <Chip size="small" icon={<FileText size={14} />} label={file.name} onDelete={() => setFile(null)} deleteIcon={<X size={14} />} />
+          {(
+            [
+              ["enrich", "Enrich this list"],
+              ["contacts", "Find contacts at these accounts"],
+            ] as const
+          ).map(([mode, label]) => (
+            <Chip
+              key={mode}
+              size="small"
+              label={label}
+              color={uploadMode === mode ? "primary" : "default"}
+              variant={uploadMode === mode ? "filled" : "outlined"}
+              onClick={() => setUploadMode(mode)}
+              aria-pressed={uploadMode === mode}
+            />
+          ))}
+        </Box>
+      )}
+      <Box sx={{ display: "flex", alignItems: "flex-end", gap: 1 }}>
+        <input
+          ref={fileInput}
+          type="file"
+          accept=".csv,text/csv"
+          hidden
+          aria-label="Attach a CSV"
+          onChange={(e) => {
+            setFile(e.target.files?.[0] ?? null);
+            e.target.value = "";
+          }}
+        />
+        <IconButton
+          aria-label="Attach a CSV: enrich it, or find contacts at its accounts"
+          disabled={busy}
+          onClick={() => fileInput.current?.click()}
+        >
+          <Paperclip size={18} />
+        </IconButton>
+        <TextField
+          inputRef={inputRef}
+          fullWidth
+          multiline
+          maxRows={6}
+          minRows={messages.length ? 1 : 2}
+          variant="standard"
+          placeholder={
+            file
+              ? uploadMode === "contacts"
+                ? "Press send to find the people at these accounts; add a note (optional)"
+                : "Press send to enrich the file; add a note (optional)"
+              : answeringOther
+                ? "Type your answer…"
+                : "Ask for accounts or people, or attach a CSV"
           }
-        }}
-        slotProps={{ input: { disableUnderline: true }, htmlInput: { "aria-label": "Ask ISAC" } }}
-      />
-      <IconButton
-        color="primary"
-        aria-label="Send"
-        disabled={busy || !input.trim()}
-        onClick={() => void send(input)}
-      >
-        {busy ? <CircularProgress size={18} /> : <ArrowUp size={18} />}
-      </IconButton>
+          value={input}
+          disabled={busy}
+          autoFocus
+          onChange={(e) => setInput(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              void submit();
+            }
+          }}
+          slotProps={{ input: { disableUnderline: true }, htmlInput: { "aria-label": "Ask ISAC" } }}
+        />
+        <IconButton
+          color="primary"
+          aria-label="Send"
+          disabled={busy || (!input.trim() && !file)}
+          onClick={() => void submit()}
+        >
+          {busy ? <CircularProgress size={18} /> : <ArrowUp size={18} />}
+        </IconButton>
+      </Box>
+      {!messages.length && (
+        <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 0.5 }}>
+          Attach a CSV to enrich up to {ENRICH_CAP} rows, or an account list (company_name, domain) to find the people ISAC holds at up to 25 accounts.
+        </Typography>
+      )}
     </Paper>
   );
 
@@ -308,6 +436,7 @@ function Ask() {
                     onRate={(msg, v) => void rate(msg, v)}
                     onRetry={busy ? undefined : (msg) => void send(msg.prompt ?? "", msg.id)}
                     onShowResults={showResults}
+                    onAddRows={addRows}
                   />
                 ))}
                 <div ref={bottomRef} />

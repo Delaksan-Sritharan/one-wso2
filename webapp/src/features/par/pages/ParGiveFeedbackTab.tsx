@@ -36,6 +36,7 @@ import { describeError } from "@api/errors";
 import { useNotifications } from "@context/notifications/NotificationsContext";
 import { useMeProfile } from "@features/my/api/useMeProfile";
 import { useParEmployeeInfo } from "../api/useParData";
+import { useEmployeeThumbnails } from "../api/useEmployeeThumbnails";
 import { useReviewers, useReviewRequests, useSubmitReview } from "../api/usePar360";
 import { useDiscardReviewForm } from "../api/useReview360";
 import { useParFeedbackParts } from "../api/useParFeedbackParts";
@@ -98,6 +99,7 @@ export default function ParGiveFeedbackTab() {
   const surveyId = openSurvey?.survey.surveyId;
   const mine = useMyLeadership360Feedback(surveyId);
   const leaders = useLeadership360Leaders();
+  const thumbnailOf = useEmployeeThumbnails();
   const decline = useSubmitReview(cycle?.parCycleId);
   const discard = useDiscardReviewForm(cycle?.parCycleId);
   const discardLeadership = useDiscardLeadership360Draft(surveyId, workEmail);
@@ -269,6 +271,9 @@ export default function ParGiveFeedbackTab() {
                     email={item.email}
                     note={feedbackSource(item)}
                     kind={item.kind}
+                    thumbnail={
+                      thumbnailOf(item.email) ?? leaderByEmail.get(item.email.toLowerCase())?.employeeThumbnail ?? undefined
+                    }
                   >
                     <ItemActions
                       item={item}

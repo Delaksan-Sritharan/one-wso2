@@ -24,9 +24,9 @@ vi.hoisted(() => {
 import { isNoveraConfigured, noveraUrl, noveraUrls } from "@config/apiConfig";
 
 describe("Novera config", () => {
-  it("reads ONE_WSO2_NOVERA_URL without its trailing slashes, and builds the two endpoints", () => {
+  it("reads ONE_WSO2_NOVERA_URL without its trailing slashes, and builds the chat endpoint", () => {
     expect(noveraUrl).toBe("https://novera.example/v1");
     expect(isNoveraConfigured()).toBe(true);
-    expect(noveraUrls).toEqual({ chat: "https://novera.example/v1/chat", health: "https://novera.example/v1/health" });
+    expect(noveraUrls).toEqual({ chat: "https://novera.example/v1/chat" });
   });
 });

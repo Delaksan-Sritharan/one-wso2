@@ -23,7 +23,7 @@ import HandlingPanel from "./HandlingPanel";
 const names = ["assign", "unassign", "priority", "addCollaborator", "removeCollaborator"] as const;
 const mutations = vi.hoisted(() => ({ assign: vi.fn(), unassign: vi.fn(), priority: vi.fn(), addCollaborator: vi.fn(), removeCollaborator: vi.fn() }));
 const resets = vi.hoisted(() => ({ assign: vi.fn(), unassign: vi.fn(), priority: vi.fn(), addCollaborator: vi.fn(), removeCollaborator: vi.fn() }));
-const state = vi.hoisted(() => ({ team: {} as Record<string, unknown>, directory: {} as Record<string, unknown>, refetch: vi.fn() }));
+const state = vi.hoisted(() => ({ team: {} as Record<string, unknown>, refetch: vi.fn() }));
 const showSuccess = vi.hoisted(() => vi.fn());
 vi.mock("@context/notifications/NotificationsContext", () => ({ useNotifications: () => ({ showSuccess }) }));
 vi.mock("../../api/useProcurement", () => {
@@ -35,7 +35,6 @@ vi.mock("../../api/useProcurement", () => {
     useAddCollaborator: hook(mutations.addCollaborator, resets.addCollaborator),
     useRemoveCollaborator: hook(mutations.removeCollaborator, resets.removeCollaborator),
     useProcurementTeam: () => state.team,
-    useDirectorySearch: () => state.directory,
   };
 });
 
@@ -62,7 +61,6 @@ beforeEach(() => {
   // A saved action succeeds at once, so what the panel does on success can be seen.
   Object.values(mutations).forEach((m) => m.mockImplementation((_value: unknown, options?: { onSuccess?: () => void }) => options?.onSuccess?.()));
   state.team = loaded(TEAM);
-  state.directory = loaded([]);
 });
 
 describe("HandlingPanel", () => {
@@ -156,20 +154,6 @@ describe("HandlingPanel", () => {
     expect(mutations.assign).toHaveBeenCalledWith(undefined, expect.anything());
   });
 
-  it.each([["the requester", "alex@example.com"], ["the team lead", "lead@example.com"], ["an additional approver", "Second@example.com"]])(
-    "offers no handling to %s, and says why",
-    async (_who, me) => {
-      render(<HandlingPanel request={request({ status: "assigned", assignee: "sam@example.com", collaborators: ["kim@example.com"] })} me={me} />);
-      expect(screen.getByText(/you can't handle it/)).toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: /Take over|Assign to me/ })).toBeNull();
-      expect(screen.getByRole("button", { name: "Unassign" })).toBeDisabled();
-      expect(screen.getByRole("button", { name: "Assign" })).toBeDisabled();
-      expect(screen.getByRole("combobox", { name: "Assignee" })).toBeDisabled();
-      expect(screen.getByRole("combobox", { name: "Priority" })).toHaveAttribute("aria-disabled", "true");
-      expect(screen.getByRole("combobox", { name: "Collaborators" })).toBeDisabled();
-    },
-  );
-
   it("clears the other actions' messages when an action starts, so an old failure cannot hide a new one", async () => {
     const user = userEvent.setup();
     render(<HandlingPanel request={request({})} me="pat@example.com" />);
@@ -191,17 +175,20 @@ describe("HandlingPanel, collaborators", () => {
     expect(showSuccess).toHaveBeenCalledWith("kim@example.com has been removed as a collaborator from this request.");
   });
 
-  it("adds the person picked from the directory, and lists nobody until three characters are typed", async () => {
-    state.directory = loaded([person("Drew Parker", "drew.parker@example.com")]);
+  it("offers the Procurement team to add, found by name or email, and not the people who raised or approve the request", async () => {
     const user = userEvent.setup();
     render(<HandlingPanel request={request({})} me="pat@example.com" />);
     const field = screen.getByRole("combobox", { name: "Collaborators" });
-    await user.type(field, "dr");
-    expect(screen.queryByRole("listbox")).toBeNull();
-    await user.type(field, "e");
-    await user.click(await screen.findByRole("option", { name: "Drew Parker (drew.parker@example.com)" }));
-    expect(mutations.addCollaborator).toHaveBeenCalledWith("drew.parker@example.com", expect.anything());
-    expect(showSuccess).toHaveBeenCalledWith("drew.parker@example.com has been added as a collaborator on this request.");
+    await user.click(field);
+    expect(await screen.findByRole("option", { name: "Robin Shaw (robin@example.com)" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "Alex Morgan (alex@example.com)" })).toBeNull();
+    expect(screen.queryByRole("option", { name: "Lead (lead@example.com)" })).toBeNull();
+    expect(screen.queryByRole("option", { name: "Second (second@example.com)" })).toBeNull();
+    await user.type(field, "rob");
+    expect(screen.queryByRole("option", { name: "Sam Lee (sam@example.com)" })).toBeNull();
+    await user.click(await screen.findByRole("option", { name: "Robin Shaw (robin@example.com)" }));
+    expect(mutations.addCollaborator).toHaveBeenCalledWith("robin@example.com", expect.anything());
+    expect(showSuccess).toHaveBeenCalledWith("robin@example.com has been added as a collaborator on this request.");
   });
 
   it("offers no clear-all on the collaborators, so each is taken off one at a time", async () => {
@@ -216,11 +203,10 @@ describe("HandlingPanel, collaborators", () => {
   });
 
   it("stops offering people once the request has twenty collaborators", async () => {
-    state.directory = loaded([person("Drew Parker", "drew.parker@example.com")]);
     const user = userEvent.setup();
     const twenty = Array.from({ length: 20 }, (_, i) => `c${i}@example.com`);
     render(<HandlingPanel request={request({ collaborators: twenty })} me="pat@example.com" />);
-    await user.type(screen.getByRole("combobox", { name: "Collaborators" }), "dre");
-    expect(await screen.findByRole("option", { name: "Drew Parker (drew.parker@example.com)" })).toHaveAttribute("aria-disabled", "true");
+    await user.click(screen.getByRole("combobox", { name: "Collaborators" }));
+    expect(await screen.findByRole("option", { name: "Robin Shaw (robin@example.com)" })).toHaveAttribute("aria-disabled", "true");
   });
 });

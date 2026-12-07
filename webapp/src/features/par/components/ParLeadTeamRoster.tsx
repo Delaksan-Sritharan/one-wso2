@@ -17,7 +17,6 @@
 import { useMemo, useState } from "react";
 import { useRedrawAt } from "../hooks/useRedrawAt";
 import {
-  Avatar,
   Box,
   Button,
   Card,
@@ -40,10 +39,9 @@ import { CalendarIcon, CopyIcon, EyeIcon, PencilIcon, SearchIcon } from "@wso2/o
 import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { describeError } from "@api/errors";
 import { useNotifications } from "@context/notifications/NotificationsContext";
-import { useLeaveEmployees } from "@features/leave/api/useLeaveData";
+import { useEmployeeThumbnails } from "../api/useEmployeeThumbnails";
 import { useMeProfile } from "@features/my/api/useMeProfile";
 import { useParTeamsDetails } from "../api/useLeadTeams";
-import { useSend360Reminder } from "../api/useLeadReminders";
 import { useLeadRatingUpdate, useRefreshAfterRatingUpdates } from "../api/useLeadRatingUpdate";
 import { useParShowsPar2, useReviewIndexes } from "../api/useReview360";
 import { cycleSurvey, useLeadership360Results, useLeadership360Surveys } from "../api/useLeadership360";
@@ -54,6 +52,7 @@ import { deadlinePassedEverywhereAt, isDeadlinePassed } from "../util/parDeadlin
 import { formatShortDate, formatShortDateTime } from "../util/parDate";
 import { shareOpensAfter } from "../util/parDepartments";
 import ParCycleDatesDialog from "./ParCycleDatesDialog";
+import ParPersonAvatar from "./ParPersonAvatar";
 import ParStatusChip from "./ParStatusChip";
 import ParCompletionKpiTile from "./ParCompletionKpiTile";
 import ParSyncEmployeeDialog from "./ParSyncEmployeeDialog";
@@ -124,7 +123,6 @@ export default function ParLeadTeamRoster({
 }) {
   const details = useParTeamsDetails(cycle.parCycleId, teams.map((t) => t.parTeamId));
   const single = teams.length === 1 ? teams[0] : undefined;
-  const send360Reminder = useSend360Reminder();
   const ratingUpdate = useLeadRatingUpdate(cycle.parCycleId);
   const refreshAfterRatingUpdates = useRefreshAfterRatingUpdates(cycle.parCycleId);
   const { showSuccess, showError } = useNotifications();
@@ -166,16 +164,11 @@ export default function ParLeadTeamRoster({
     [leaderResults.data],
   );
   // No org-wide employee directory of our own — reuses Leave's for avatars.
-  const employees = useLeaveEmployees();
-  const thumbnailByEmail = useMemo(
-    () => new Map(employees.data?.map((e) => [e.workEmail, e.employeeThumbnail]) ?? []),
-    [employees.data],
-  );
+  const thumbnailOf = useEmployeeThumbnails();
 
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [cycleDatesOpen, setCycleDatesOpen] = useState(false);
-  const [reminderConfirmOpen, setReminderConfirmOpen] = useState(false);
   const [shareConfirmOpen, setShareConfirmOpen] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [syncEmployeeOpen, setSyncEmployeeOpen] = useState(false);
@@ -313,11 +306,12 @@ export default function ParLeadTeamRoster({
               width: "fit-content",
             }}
           >
-            <Avatar
-              src={thumbnailByEmail.get(params.row.parEmployeeEmail) || undefined}
-              slotProps={{ img: { referrerPolicy: "no-referrer" } }}
+            <ParPersonAvatar
+              src={thumbnailOf(params.row.parEmployeeEmail)}
               sx={{ mr: 1.5, height: "2.2rem", width: "2.2rem" }}
-            />
+            >
+              {params.row.parEmployeeName.charAt(0).toUpperCase()}
+            </ParPersonAvatar>
             <Box
               sx={{
                 display: "flex",
@@ -509,9 +503,6 @@ export default function ParLeadTeamRoster({
               <CalendarIcon size={18} />
             </IconButton>
           </Tooltip>
-          <Button variant="contained" onClick={() => setReminderConfirmOpen(true)}>
-            Send 360° Reminder
-          </Button>
           <Button variant="contained" disabled={!leadEmail} onClick={() => setSyncEmployeeOpen(true)}>
             Sync an Employee
           </Button>
@@ -620,38 +611,6 @@ export default function ParLeadTeamRoster({
         onClose={() => setCycleDatesOpen(false)}
         activeStep={calculateCycleActiveStep(cycle)}
       />
-
-      {/* ConfirmationDialog's own threeSixtyReminder copy — same dialog as
-          MultiTeamSummary.tsx's, reused here since both send the same
-          lead-scoped reminder regardless of which team you're viewing.
-          ConfirmationDialog.tsx's own maxWidth="md", not a narrower one-off. */}
-      <Dialog open={reminderConfirmOpen} onClose={() => setReminderConfirmOpen(false)} maxWidth="md" fullWidth>
-        <DialogTitle>Send 360° Feedback Reminder?</DialogTitle>
-        <DialogContent>
-          <Typography variant="body2" color="text.secondary">
-            If you send 360° reminders, employees who haven't yet responded to their 360° feedback
-            requests will receive a reminder. Do you wish to continue?
-          </Typography>
-        </DialogContent>
-        <DialogActions sx={{ px: 3, pb: 2 }}>
-          <Button onClick={() => setReminderConfirmOpen(false)}>Cancel</Button>
-          <Button
-            variant="contained"
-            disabled={send360Reminder.isPending}
-            onClick={() =>
-              send360Reminder.mutate(undefined, {
-                onSuccess: () => {
-                  setReminderConfirmOpen(false);
-                  showSuccess("Successfully sent");
-                },
-                onError: (err) => showError(describeError(err)),
-              })
-            }
-          >
-            {send360Reminder.isPending ? "Sending…" : "Send"}
-          </Button>
-        </DialogActions>
-      </Dialog>
 
       {leadEmail && (
         <ParSyncEmployeeDialog

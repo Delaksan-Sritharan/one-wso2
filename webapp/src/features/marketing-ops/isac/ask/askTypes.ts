@@ -32,6 +32,40 @@ export interface RowsBlock {
   total?: number;
   columns?: BackendColumn[];
   items: Record<string, unknown>[];
+  /** Download name, e.g. an enriched upload's "<file>-enriched.csv". */
+  filename?: string;
+}
+
+/** Something the agent proposed but didn't do: nothing happens until it's confirmed. */
+export interface ProposedAction {
+  /** "save_apollo_list", or "enrich_…". */
+  action: string;
+  name: string;
+  total: number;
+  will_save: number;
+  filters: Record<string, unknown>;
+  target?: "leads" | "accounts";
+  ids?: number[];
+  count?: number;
+  labels?: string[];
+  skipped_optout?: number;
+}
+
+/** One account from an uploaded list, with how many people ISAC holds there. */
+export interface UploadAccount {
+  name?: string | null;
+  domain?: string | null;
+  people: number;
+  /** Of `people`, those found by an earlier ZoomInfo or Apollo search. */
+  discovered?: number;
+}
+
+/** After an account-list upload: who ISAC holds is known, and the user picks where to look next. */
+export interface ContactChoice {
+  file: string;
+  accounts: UploadAccount[];
+  items: Record<string, unknown>[];
+  total: number;
 }
 
 /** One tool call, as the backend ran it. */
@@ -66,8 +100,8 @@ export interface ChatMessage {
   reasoning?: string;
   rows: RowsBlock[];
   steps: TraceStep[];
-  /** Actions the agent proposed (enrich, Apollo list); confirmed in ISAC for now. */
-  actions?: string[];
+  actions?: ProposedAction[];
+  contactChoice?: ContactChoice;
   question?: Question;
   /** Reopened from a saved conversation: tables weren't stored. */
   restored?: boolean;

@@ -38,14 +38,17 @@ export default function QuestionCard({
   question,
   onPick,
   onOther,
-  otherActive,
+  otherActive = false,
   onDismiss,
+  isDisabled,
 }: {
   question: Question;
   onPick: (o: QuestionOption) => void;
   onOther?: () => void;
-  otherActive: boolean;
-  onDismiss: () => void;
+  otherActive?: boolean;
+  /** Absent for a card that stays in its message, like the contact-source choice. */
+  onDismiss?: () => void;
+  isDisabled?: (o: QuestionOption) => boolean;
 }) {
   return (
     <Paper variant="outlined" role="group" aria-label={question.question} sx={{ p: 1.5, mb: 1.25, borderColor: "primary.main" }}>
@@ -56,13 +59,20 @@ export default function QuestionCard({
         <Typography variant="subtitle2" sx={{ flex: 1 }}>
           {question.question}
         </Typography>
-        <IconButton size="small" aria-label="Close question" onClick={onDismiss}>
-          <X size={16} />
-        </IconButton>
+        {onDismiss && (
+          <IconButton size="small" aria-label="Close question" onClick={onDismiss}>
+            <X size={16} />
+          </IconButton>
+        )}
       </Box>
       <Box sx={{ display: "flex", flexDirection: "column", gap: 0.75 }}>
         {question.options.map((o, i) => (
-          <ButtonBase key={i} onClick={() => onPick(o)} sx={{ ...OPTION_SX, ...(o.recommended && { borderColor: "primary.main" }) }}>
+          <ButtonBase
+            key={i}
+            disabled={isDisabled?.(o)}
+            onClick={() => onPick(o)}
+            sx={{ ...OPTION_SX, ...(o.recommended && { borderColor: "primary.main" }), "&.Mui-disabled": { opacity: 0.5 } }}
+          >
             <Typography variant="caption" sx={{ fontWeight: 700, minWidth: 16 }}>
               {i + 1}
             </Typography>

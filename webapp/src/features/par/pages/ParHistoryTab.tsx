@@ -37,6 +37,7 @@ import { formatShortDate } from "../util/parDate";
 import { deriveLegacyCycleDates, formatLegacyCycleName, legacyCycleLabel } from "../util/parLegacyHistory";
 import { useParLegacyHistory } from "../api/useLeadHistory";
 import { useClosedParCycles, useParRating } from "../api/useParData";
+import { useEmployeeThumbnails } from "../api/useEmployeeThumbnails";
 import { useSelfReview } from "../api/useSelfReview";
 import { useCycleLeadership360ForPdf } from "../api/useLeadership360";
 import ParRatingSummary from "../components/ParRatingSummary";
@@ -64,6 +65,8 @@ export default function ParHistoryTab() {
   const realCycles = useClosedParCycles(workEmail, Boolean(workEmail));
   const legacyHistory = useParLegacyHistory(workEmail, Boolean(workEmail));
   const [opened, setOpened] = useState<Row | undefined>(undefined);
+  // Your photo on a legacy record: looked up once one is opened.
+  const thumbnailOf = useEmployeeThumbnails(opened?.kind === "legacy");
 
   // Hoisted above every early return (Rules of Hooks) and memoized so
   // re-renders (e.g. opening/closing a record) don't re-sort/re-derive the
@@ -137,7 +140,7 @@ export default function ParHistoryTab() {
             <RealCycleDetail cycle={opened.cycle} workEmail={workEmail} />
           </Box>
         ) : (
-          <ParLegacyRecordDetail record={opened.record} hideThreeSixtyFeedback />
+          <ParLegacyRecordDetail record={opened.record} thumbnail={thumbnailOf(workEmail)} hideThreeSixtyFeedback />
         )}
       </Box>
     );

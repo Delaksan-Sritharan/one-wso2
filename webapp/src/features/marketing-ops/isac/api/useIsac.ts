@@ -56,6 +56,7 @@ import type {
   IsacSyncRun,
 } from "./isacTypes";
 import type { AskEvent, StoredThread, ThreadList } from "../ask/askTypes";
+import type { AskUploadResult, DiscoverResult } from "../ask/askUpload";
 import { readSseFrames } from "../ask/askStream";
 
 const ROOT = ["isac"] as const;
@@ -193,6 +194,29 @@ export function useIsacAskApi() {
           { tool, input, ...(cap ? { cap } : {}) },
         ),
         "results",
+      ),
+    // A CSV to enrich (spends credits; the caller confirms first) or an account list to
+    // find who ISAC holds there (free). Multipart, so the browser sets the boundary.
+    upload: async (mode: "enrich" | "contacts", file: File) => {
+      const url = mode === "enrich" ? urls.askEnrichCsv : urls.askAccountContacts;
+      const body = new FormData();
+      body.append("file", file);
+      const res = await fetchWithReauth(url, { method: "POST", body }, await getAccessToken());
+      if (!res.ok) throw new HttpError(url, res.status, await res.text().catch(() => ""));
+      return (await res.json()) as AskUploadResult;
+    },
+    // Free: who ZoomInfo and Apollo have at the accounts, without contact details.
+    discover: async (accounts: { name?: string; domain?: string }[]) =>
+      required(await authedPost<DiscoverResult>(urls.askDiscoverContacts, await getAccessToken(), { accounts }), "contacts"),
+    // Saves discovered people to their account, so they can be revealed.
+    saveContacts: async (companyId: number, contacts: Record<string, unknown>[], totalAvailable: unknown) =>
+      required(
+        await authedPost<{ saved: { id: number }[] }>(urls.contactSave, await getAccessToken(), {
+          company_id: companyId,
+          contacts,
+          total_available: totalAvailable ?? null,
+        }),
+        "saved contacts",
       ),
     // POST /ask and read its server-sent events until the stream ends. Never
     // replayed on a 401 (fetchWithReauth), so a question is never asked twice.
@@ -365,17 +389,21 @@ export function useIsacLead(leadId: number) {
 
 const HISTORY_PAGE_SIZE = 50;
 
-export function useIsacLeadHistory(leadId: number, kind: IsacHistoryKind) {
+export type IsacHistoryEntity = "lead" | "company";
+
+// Leads and companies share one history feed shape, paged by before_id.
+export function useIsacHistory(entity: IsacHistoryEntity, id: number, kind: IsacHistoryKind) {
   const { getAccessToken, ready } = useBase();
   return useInfiniteQuery({
-    queryKey: KEY.history(leadId, kind),
+    queryKey: entity === "lead" ? KEY.history(id, kind) : [...ROOT, "companies", "history", id, kind],
     enabled: ready,
     initialPageParam: null as number | null,
     queryFn: async ({ pageParam }) => {
       const params = new URLSearchParams({ limit: String(HISTORY_PAGE_SIZE) });
       if (kind !== "all") params.set("kind", kind);
       if (pageParam) params.set("before_id", String(pageParam));
-      return authedGet<IsacHistoryPage>(urls.leadHistory(leadId, params), await getAccessToken());
+      const url = entity === "lead" ? urls.leadHistory(id, params) : urls.companyHistory(id, params);
+      return authedGet<IsacHistoryPage>(url, await getAccessToken());
     },
     getNextPageParam: (last) => last.next_before_id,
     retry: httpRetry,
@@ -465,13 +493,8 @@ export interface IsacExport {
   truncated: boolean;
 }
 
-// GET /lead-enrichment/export — a CSV of every matching lead, read with the
-// export headers ISAC's CORS exposes for exactly this.
-export async function fetchIsacLeadExport(
-  params: URLSearchParams,
-  accessToken: string,
-): Promise<IsacExport> {
-  const url = urls.leadExport(params);
+// A CSV export (leads or companies), read with the export headers ISAC's CORS exposes for exactly this.
+export async function fetchIsacExport(url: string, accessToken: string): Promise<IsacExport> {
   const res = await fetchWithReauth(url, {}, accessToken);
   if (!res.ok) throw new HttpError(url, res.status, await res.text().catch(() => ""));
   const match = (res.headers.get("Content-Disposition") ?? "").match(/filename="?([^";]+)/i);
@@ -483,3 +506,6 @@ export async function fetchIsacLeadExport(
     truncated: res.headers.get("X-Export-Truncated") === "true",
   };
 }
+
+export const fetchIsacLeadExport = (params: URLSearchParams, accessToken: string) =>
+  fetchIsacExport(urls.leadExport(params), accessToken);

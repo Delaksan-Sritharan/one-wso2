@@ -16,10 +16,14 @@
 
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render as rtlRender, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
 import userEvent from "@testing-library/user-event";
 import type { IsacDashboard } from "../api/isacTypes";
 import IsacDashboardPage from "./DashboardPage";
+
+// Company names link to One's company pages.
+const render = (ui: ReactNode) => rtlRender(<MemoryRouter>{ui}</MemoryRouter>);
 
 vi.mock("../components/IsacShell", () => ({
   default: ({ children }: { children: ReactNode }) => <>{children}</>,
@@ -103,11 +107,13 @@ describe("ISAC dashboard", () => {
     expect(screen.getByText("2 (50%)")).toBeInTheDocument();
     expect(screen.getByText("Globex")).toBeInTheDocument();
     expect(screen.getByText(/12 this week/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "View all" })).toHaveAttribute("href", "/marketing-ops/isac/companies");
   });
 
   it("invites you to follow accounts when you follow none", () => {
     render(<IsacDashboardPage />);
     expect(screen.getByText(/You aren't following any accounts yet/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Browse companies" })).toHaveAttribute("href", "/marketing-ops/isac/companies");
   });
 
   it("shows a followed account's last stage move", () => {
@@ -125,6 +131,7 @@ describe("ISAC dashboard", () => {
       },
     ]);
     render(<IsacDashboardPage />);
+    expect(screen.getByRole("link", { name: "Initech" })).toHaveAttribute("href", "/marketing-ops/isac/companies/9");
     expect(screen.getByText("Accounts you follow · 1")).toBeInTheDocument();
     expect(screen.getByText("▲")).toBeInTheDocument();
     expect(screen.getByText(/Engage →/)).toBeInTheDocument();

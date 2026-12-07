@@ -27,7 +27,7 @@ vi.mock("@context/notifications/NotificationsContext", () => ({ useNotifications
 vi.mock("../../api/useProcurement", () => ({ useOverrideRequest: () => override }));
 
 const lead = { id: "lead@example.com", name: "Lead", email: "lead@example.com" };
-const admin: ProcurementMe = { id: "pat@example.com", name: "Pat Kim", email: "pat@example.com", roles: ["procurement_user", "procurement_admin"], teamLead: lead, approvalExempt: false };
+const admin: ProcurementMe = { id: "pat@example.com", name: "Pat Kim", email: "pat@example.com", roles: ["procurement_user", "procurement_admin"], teamLead: lead, approvalExempt: false, isApprover: false };
 const request = (patch: Partial<PurchaseRequest> = {}): PurchaseRequest =>
   ({
     id: "7",

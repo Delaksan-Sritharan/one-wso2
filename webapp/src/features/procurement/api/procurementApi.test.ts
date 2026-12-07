@@ -43,7 +43,7 @@ const getToken = async () => "token";
 
 /** What the backend answers, by the end of the path it is asked. */
 const answers: Record<string, unknown> = {
-  "/me": { email: "me@example.com", roles: ["procurement_user"] },
+  "/me": { email: "me@example.com", roles: ["procurement_user"], isApprover: true },
   "/me/team-lead": { approvalExempt: false, teamLead: { email: "lead@example.com", name: "Lead" } },
   "/reference-data?type=BUDGET_CATEGORY": [{ code: "CAT-1", label: "Software" }],
   "/reference-data?type=BUSINESS_UNIT": [{ code: "BU-1", label: "Sales" }],
@@ -143,6 +143,7 @@ describe("the Procurement backend adapter", () => {
       roles: ["procurement_user"],
       teamLead: { email: "lead@example.com" },
       approvalExempt: false,
+      isApprover: true,
     });
     expect(asked().sort()).toEqual(["/me", "/me/team-lead"]);
   });
