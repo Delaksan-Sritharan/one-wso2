@@ -32,7 +32,7 @@ import { ArrowLeft } from "@wso2/oxygen-ui-icons-react";
 import { STATUS_LABEL, type Status } from "../eventsTypes";
 import { useCampaignCheck } from "../../api/useEvents";
 import { campaignLeadTypes, campaignUrlHint, type LeadTypeFit } from "../lib/campaignUrl";
-import { leadOwnerHint, sdrOwnerHint, type OwnerHint } from "../lib/owners";
+import { leadOwnerHint, type OwnerHint } from "../lib/owners";
 import { eventDateProblem, localToday } from "../lib/eventDate";
 import { campaignIdFrom } from "../rules/validate";
 import { fieldHint, fieldInput, primaryBtn, quietBtn, STATUS_STYLE } from "./eventsStyles";
@@ -238,14 +238,10 @@ type OwnerFieldProps = {
   required?: boolean;
 };
 
-/** The Lead Owner's email, with the rule shown as it is typed. */
+/** The Lead Owner's email, with the rule shown as it is typed. Uploaders know this
+ *  person as the SDR owner, so the label says both. */
 export function LeadOwnerField(props: OwnerFieldProps) {
-  return <OwnerEmailField {...props} hint={leadOwnerHint(props.value)} label="Lead Owner email" />;
-}
-
-/** The SDR owner's email (optional), with the rule shown as it is typed. */
-export function SdrOwnerField(props: OwnerFieldProps) {
-  return <OwnerEmailField {...props} hint={sdrOwnerHint(props.value)} label="SDR owner email" />;
+  return <OwnerEmailField {...props} hint={leadOwnerHint(props.value)} label="Lead Owner (SDR owner) email" />;
 }
 
 function OwnerEmailField({

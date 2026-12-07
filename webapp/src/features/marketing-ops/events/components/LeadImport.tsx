@@ -30,10 +30,10 @@ import { ArrowRight, Check, FileSpreadsheet, TriangleAlert, Upload, X } from "@w
 import { describeError } from "@api/errors";
 import { type EventMeta, useEventNames, useFieldDefs, useMemberStatuses } from "../../api/useEvents";
 import type { FieldDef } from "../eventsTypes";
-import { leadOwnerProblem, normaliseOwner, sdrOwnerProblem } from "../lib/owners";
+import { leadOwnerProblem, normaliseOwner } from "../lib/owners";
 import { optInMethod } from "../rules/validate";
 import { checkLeadFile, LeadFileError, MAX_FILE_BYTES, readLeadFile, type RawSheet } from "../lib/leadFile";
-import { CampaignUrlField, EventDateField, EventsLoading, LeadOwnerField, Panel, Required, SdrOwnerField } from "./EventsUi";
+import { CampaignUrlField, EventDateField, EventsLoading, LeadOwnerField, Panel, Required } from "./EventsUi";
 import { eventDateProblem } from "../lib/eventDate";
 import LeadMapping from "./LeadMapping";
 import SubmissionWorkspace from "./SubmissionWorkspace";
@@ -83,7 +83,6 @@ export default function LeadImport() {
   const [eventDate, setEventDate] = useState("");
   const [campaignUrl, setCampaignUrl] = useState("");
   const [leadOwner, setLeadOwner] = useState("");
-  const [sdrOwner, setSdrOwner] = useState("");
   const names = useEventNames(eventName);
   const [status, setStatus] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -111,8 +110,7 @@ export default function LeadImport() {
   const missing = [
     !eventName.trim() && "the event name",
     eventDateProblem(eventDate) && (eventDate ? "a valid event date" : "the event date"),
-    leadOwnerProblem(leadOwner) && (leadOwner.trim() ? "a WSO2 Lead Owner address" : "the Lead Owner"),
-    sdrOwnerProblem(sdrOwner) && "a WSO2 SDR owner address, or none",
+    leadOwnerProblem(leadOwner) && (leadOwner.trim() ? "a WSO2 Lead Owner address" : "the Lead Owner (SDR owner)"),
     !status && "the lead type",
     !file && "the raw lead file",
   ].filter((m): m is string => Boolean(m));
@@ -121,7 +119,6 @@ export default function LeadImport() {
     event_date: eventDate || null,
     sf_campaign_url: campaignUrl.trim() || null,
     lead_owner_email: normaliseOwner(leadOwner) || null,
-    sdr_owner_email: normaliseOwner(sdrOwner) || null,
   };
   // The file and lead type step 2 was built from are still the chosen ones.
   const sameRead = Boolean(opened && opened.file === file && opened.status === status);
@@ -138,7 +135,6 @@ export default function LeadImport() {
     setEventDate("");
     setCampaignUrl("");
     setLeadOwner("");
-    setSdrOwner("");
     setStatus("");
     setFile(null);
     setError(null);
@@ -283,13 +279,9 @@ export default function LeadImport() {
           </Box>
           <Box>
             <Typography sx={fieldLabel}>
-              Lead Owner<Required />
+              Lead Owner (SDR owner)<Required />
             </Typography>
             <LeadOwnerField value={leadOwner} onChange={setLeadOwner} disabled={locked} required />
-          </Box>
-          <Box>
-            <Typography sx={fieldLabel}>SDR owner</Typography>
-            <SdrOwnerField value={sdrOwner} onChange={setSdrOwner} disabled={locked} />
           </Box>
         </Box>
 

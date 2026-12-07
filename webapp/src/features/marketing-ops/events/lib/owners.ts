@@ -14,16 +14,17 @@
 // specific language governing permissions and limitations
 // under the License.
 
-// Who a list's leads belong to, given as WSO2 email addresses:
+// Who a list's leads belong to: the Lead Owner, a WSO2 email address. The push makes them
+// Lead Owner of the new leads in Salesforce. Required — automatic review refuses a list
+// without one.
 //
-//   Lead Owner  who owns the new leads in Salesforce: the push makes them Lead Owner.
-//               Required — automatic review refuses a list without one.
-//   SDR owner   the sales development rep who follows them up. Optional, and kept on the
-//               list only: it isn't sent to Salesforce.
+// Regional marketing managers know this person as the SDR owner, so the screens say
+// "Lead Owner (SDR owner)". There is one field: the list no longer asks for a separate
+// SDR owner.
 //
-// The server is the authority (invariants.lead_owner_problems and sdr_owner_problems,
-// whose domains come from EVENTS_SDR_EMAIL_DOMAINS). This mirrors it so each field can
-// say so as it is typed; keep the two in step.
+// The server is the authority (invariants.lead_owner_problems, whose domains come from
+// EVENTS_SDR_EMAIL_DOMAINS). This mirrors it so the field can say so as it is typed;
+// keep the two in step.
 
 import { EMAIL_RE } from "../rules/validate";
 
@@ -51,30 +52,19 @@ export function leadOwnerProblem(value: string | null | undefined): string | nul
   return wso2AddressProblem(v, "Lead Owner’s");
 }
 
-/** Why this can't be the SDR owner; null when it can, or when there is none. */
-export function sdrOwnerProblem(value: string | null | undefined): string | null {
-  const v = normaliseOwner(value ?? "");
-  return v ? wso2AddressProblem(v, "SDR’s") : null;
-}
 
 export type OwnerHint = { tone: "plain" | "ok" | "error"; text: string };
 
 /** The line under the Lead Owner field: a prompt while it's empty, the problem once typed. */
 export function leadOwnerHint(value: string): OwnerHint {
   if (!value.trim()) {
-    return { tone: "plain", text: `Required. Who owns these leads in Salesforce — an ${DOMAINS_TEXT} address.` };
+    return {
+      tone: "plain",
+      text: `Required. The SDR who owns these leads; they become the Lead Owner in Salesforce. An ${DOMAINS_TEXT} address.`,
+    };
   }
   const problem = leadOwnerProblem(value);
   return problem
     ? { tone: "error", text: problem }
     : { tone: "ok", text: "They’ll be Lead Owner of the new leads in Salesforce." };
-}
-
-/** The line under the SDR owner field. */
-export function sdrOwnerHint(value: string): OwnerHint {
-  if (!value.trim()) {
-    return { tone: "plain", text: "Optional. The sales development rep who follows up these leads. Kept with the list, not sent to Salesforce." };
-  }
-  const problem = sdrOwnerProblem(value);
-  return problem ? { tone: "error", text: problem } : { tone: "ok", text: "Kept with the list." };
 }

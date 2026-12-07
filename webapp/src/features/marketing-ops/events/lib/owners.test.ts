@@ -14,12 +14,11 @@
 // specific language governing permissions and limitations
 // under the License.
 
-// The browser's copy of the owner rules — worded exactly as the server's
-// (invariants.lead_owner_problems and sdr_owner_problems), so nothing changes when
-// review runs.
+// The browser's copy of the Lead Owner rule — worded exactly as the server's
+// (invariants.lead_owner_problems), so nothing changes when review runs.
 
 import { describe, expect, it } from "vitest";
-import { leadOwnerHint, leadOwnerProblem, normaliseOwner, sdrOwnerHint, sdrOwnerProblem } from "./owners";
+import { leadOwnerHint, leadOwnerProblem, normaliseOwner } from "./owners";
 
 const BAD = ["nadia@gmail.com", "nadia@wso2.com.evil.io", "nadia@mail.wso2.com", "nadia@wso2", "Nadia <nadia@wso2.com>"];
 
@@ -36,23 +35,10 @@ describe("Lead Owner", () => {
 
   it("is required", () => {
     expect(leadOwnerProblem("  ")).toBe("Add the Lead Owner — who owns these leads in Salesforce.");
-    expect(leadOwnerHint("").text).toMatch(/^Required\./);
+    expect(leadOwnerHint("").text).toMatch(/^Required\. The SDR who owns these leads/);
   });
 });
 
-describe("SDR owner", () => {
-  it("is optional", () => {
-    expect(sdrOwnerProblem("")).toBeNull();
-    expect(sdrOwnerProblem(null)).toBeNull();
-    expect(sdrOwnerHint("")).toEqual({ tone: "plain", text: expect.stringMatching(/^Optional\./) });
-  });
-
-  it.each(BAD)("refuses %s when given", (v) => {
-    expect(sdrOwnerProblem(v)).toBe(
-      `“${normaliseOwner(v)}” isn’t a WSO2 address. Use the SDR’s @wso2.com or @choreolabs.com email.`,
-    );
-  });
-});
 
 it("stores lower-case and trimmed", () => {
   expect(normaliseOwner(" Nadia@WSO2.com ")).toBe("nadia@wso2.com");

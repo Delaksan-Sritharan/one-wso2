@@ -104,7 +104,7 @@ async function openFile() {
   expect(screen.getByText(/4 columns, 2 required: First Name, Last Name, Email, Company\./)).toBeTruthy();
   fireEvent.change(screen.getByPlaceholderText(/Exito BFSI Summit/), { target: { value: "Apidays Paris" } });
   fireEvent.change(screen.getByLabelText("Event date"), { target: { value: "2026-10-22" } });
-  fireEvent.change(screen.getByLabelText("Lead Owner email"), { target: { value: "nadia.owner@wso2.com" } });
+  fireEvent.change(screen.getByLabelText("Lead Owner (SDR owner) email"), { target: { value: "nadia.owner@wso2.com" } });
   chooseFile(view.container, "Apidays.xlsx");
   fireEvent.click(screen.getByRole("button", { name: "Next: map columns" }));
   await screen.findByRole("table", { name: "Column mapping" });
@@ -132,11 +132,11 @@ describe("Lead import", { timeout: 20000 }, () => {
       </MemoryRouter>,
     );
     expect(screen.getByRole("status").textContent).toBe(
-      "To go on, add the event name, the event date, the Lead Owner, the lead type and the raw lead file.",
+      "To go on, add the event name, the event date, the Lead Owner (SDR owner), the lead type and the raw lead file.",
     );
   });
 
-  it("needs a WSO2 Lead Owner; the SDR owner is optional but must be WSO2 when given", () => {
+  it("needs a WSO2 Lead Owner, labelled with the SDR owner uploaders know, and no separate SDR field", () => {
     const view = render(
       <MemoryRouter>
         <LeadImport />
@@ -148,19 +148,18 @@ describe("Lead import", { timeout: 20000 }, () => {
     fireEvent.change(screen.getByLabelText("Event date"), { target: { value: "2026-10-22" } });
     chooseFile(view.container, "Apidays.xlsx");
     const next = screen.getByRole("button", { name: "Next: map columns" }) as HTMLButtonElement;
-    expect(screen.getByRole("status").textContent).toBe("To go on, add the Lead Owner.");
-    const owner = screen.getByLabelText("Lead Owner email");
+    expect(screen.getByRole("status").textContent).toBe("To go on, add the Lead Owner (SDR owner).");
+    expect(screen.getByText("Lead Owner (SDR owner)")).toBeTruthy();
+    expect(screen.queryByLabelText("SDR owner email")).toBeNull();
+    const owner = screen.getByLabelText("Lead Owner (SDR owner) email");
     expect(owner.getAttribute("aria-required")).toBe("true");
     // The rule under the field is read with it.
-    expect(document.getElementById(owner.getAttribute("aria-describedby") ?? "")?.textContent).toMatch(/^Required\./);
-    expect(screen.getByLabelText("SDR owner email").getAttribute("aria-required")).toBeNull();
-    fireEvent.change(screen.getByLabelText("Lead Owner email"), { target: { value: "nadia@gmail.com" } });
+    expect(document.getElementById(owner.getAttribute("aria-describedby") ?? "")?.textContent).toMatch(
+      /^Required\. The SDR who owns these leads; they become the Lead Owner in Salesforce\./,
+    );
+    fireEvent.change(screen.getByLabelText("Lead Owner (SDR owner) email"), { target: { value: "nadia@gmail.com" } });
     expect(screen.getByRole("status").textContent).toBe("To go on, add a WSO2 Lead Owner address.");
-    fireEvent.change(screen.getByLabelText("Lead Owner email"), { target: { value: "Nadia.Owner@wso2.com" } });
-    expect(next.disabled).toBe(false);
-    fireEvent.change(screen.getByLabelText("SDR owner email"), { target: { value: "sam@gmail.com" } });
-    expect(screen.getByRole("status").textContent).toBe("To go on, add a WSO2 SDR owner address, or none.");
-    fireEvent.change(screen.getByLabelText("SDR owner email"), { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText("Lead Owner (SDR owner) email"), { target: { value: "Nadia.Owner@wso2.com" } });
     expect(next.disabled).toBe(false);
   });
 
@@ -173,7 +172,7 @@ describe("Lead import", { timeout: 20000 }, () => {
     fireEvent.mouseDown(screen.getByRole("combobox", { name: "Lead type" }));
     fireEvent.click(screen.getByRole("option", { name: "Booth" }));
     fireEvent.change(screen.getByPlaceholderText(/Exito BFSI Summit/), { target: { value: "Apidays Paris" } });
-    fireEvent.change(screen.getByLabelText("Lead Owner email"), { target: { value: "nadia.owner@wso2.com" } });
+    fireEvent.change(screen.getByLabelText("Lead Owner (SDR owner) email"), { target: { value: "nadia.owner@wso2.com" } });
     chooseFile(view.container, "Apidays.xlsx");
     const next = screen.getByRole("button", { name: "Next: map columns" }) as HTMLButtonElement;
     expect(next.disabled).toBe(true);
@@ -305,9 +304,10 @@ describe("Lead import", { timeout: 20000 }, () => {
         event_name: "Apidays Paris",
         event_date: "2026-10-22",
         lead_owner_email: "nadia.owner@wso2.com",
-        sdr_owner_email: null,
       }),
     );
+    // There is no separate SDR owner: the Lead Owner is the one uploaders know as SDR owner.
+    expect(createSubmission.mock.calls[0][0]).not.toHaveProperty("sdr_owner_email");
     expect(saveSubmission).toHaveBeenCalledWith({
       id: "sub-1",
       payload: {
