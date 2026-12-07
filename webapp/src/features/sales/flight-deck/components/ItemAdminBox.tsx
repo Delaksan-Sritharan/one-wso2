@@ -66,9 +66,11 @@ export default function ItemAdminBox({ item, onDeleted, onLateNotice }: { item: 
   const busy = update.isPending || remove.isPending || setMustRead.isPending;
   // A change the backend accepted is shown at once, even if reading the row again fails. It holds only while the row still shows what it
   // showed before the change: as soon as the row has caught up with it, or changed, what the row says is used again.
-  const rowSaysMustRead = Boolean(row.data?.mustReadSince);
-  const [accepted, setAccepted] = useState<{ mark: boolean; rowSaid: boolean } | null>(null);
-  if (accepted !== null && accepted.rowSaid !== rowSaysMustRead) setAccepted(null);
+  // What the row says is the date it was marked, not only yes or no: a mark put on again by someone else has a new date, and is not the one removed.
+  const rowSaid = row.data?.mustReadSince ?? null;
+  const rowSaysMustRead = Boolean(rowSaid);
+  const [accepted, setAccepted] = useState<{ mark: boolean; rowSaid: string | null } | null>(null);
+  if (accepted !== null && accepted.rowSaid !== rowSaid) setAccepted(null);
   const mustRead = accepted !== null ? accepted.mark : rowSaysMustRead;
   const title = item.description?.trim() || "(No title)";
 
@@ -87,7 +89,7 @@ export default function ItemAdminBox({ item, onDeleted, onLateNotice }: { item: 
     const mark = !mustRead;
     try {
       await setMustRead.mutateAsync({ contentId: item.contentId, mark });
-      setAccepted({ mark, rowSaid: rowSaysMustRead });
+      setAccepted({ mark, rowSaid });
       tell(mark ? "Marked as a must-read. It shows on Home." : "Taken off the must-reads.", "success");
     } catch (error) {
       tell(serverReason(error, mark ? "Couldn't mark it as a must-read. Try again." : "Couldn't take it off the must-reads. Try again."), "error");

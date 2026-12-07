@@ -455,6 +455,19 @@ describe("the must-read mark of a content", () => {
     expect(screen.getByRole("button", { name: "Mark Product deck as a must-read" })).toBeInTheDocument();
   });
 
+  it("shows a mark someone else put on again after this one was taken off, even though the row said marked both times", async () => {
+    const user = userEvent.setup();
+    mocks.row = ok(adminRow({ mustReadSince: "2026-11-20 09:00:00.000000" }));
+    const { rerender } = render(<ItemAdminBox item={item()} />);
+    await user.click(screen.getByRole("button", { name: "Take Product deck off the must-reads" }));
+    // The removal is accepted, so the box shows it as taken off even though the row has not caught up.
+    expect(await screen.findByRole("button", { name: "Mark Product deck as a must-read" })).toBeInTheDocument();
+    // Another admin marked it again: the row now says marked, on a new date.
+    mocks.row = ok(adminRow({ mustReadSince: "2026-11-26 11:00:00.000000" }));
+    rerender(<ItemAdminBox item={item()} />);
+    expect(screen.getByRole("button", { name: "Take Product deck off the must-reads" })).toBeInTheDocument();
+  });
+
   it("waits until the content's own details are known, since they say whether it is on", () => {
     mocks.row = { data: undefined, isPending: true, isError: false, isFetching: true, error: null, refetch: vi.fn() };
     render(<ItemAdminBox item={item()} />);
