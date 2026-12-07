@@ -128,24 +128,33 @@ export default function EvidenceField({ uploads, error, disabled = false }: Evid
   const hintId = useId();
   const errorId = useId();
   const [over, setOver] = useState(false);
-  // Where focus goes once a removed row is gone: the Remove button of the row that follows it (the localId), or
-  // Browse (null) when none does. `undefined` means no removal is waiting for its focus.
-  const afterRemove = useRef<string | null | undefined>(undefined);
+  // Where focus goes once the control that held it is gone: the Remove button of a row (the localId), or Browse
+  // (null) when there is none to go to. `undefined` means nothing is waiting for its focus. A removed row hands it
+  // to the row that follows it; a retried row, whose Retry button goes while the file uploads, to its own Remove.
+  const focusAfter = useRef<string | null | undefined>(undefined);
 
-  // The removed row held focus, and with it gone focus would fall to the page. This runs on the render that no
-  // longer has the row.
+  // The control that held focus is gone, and with it gone focus would fall to the page. This runs on the render
+  // that no longer has it.
   useEffect(() => {
-    if (afterRemove.current === undefined) return;
-    const next = afterRemove.current;
-    afterRemove.current = undefined;
+    if (focusAfter.current === undefined) return;
+    const next = focusAfter.current;
+    focusAfter.current = undefined;
     const row = next === null ? null : list.current?.querySelector<HTMLElement>(`[data-remove-file="${next}"]`);
     (row ?? browse.current)?.focus();
   }, [uploads.items]);
 
   const remove = (localId: string) => {
     const at = uploads.items.findIndex((item) => item.localId === localId);
-    if (at >= 0) afterRemove.current = uploads.items[at + 1]?.localId ?? null;
+    if (at >= 0) focusAfter.current = uploads.items[at + 1]?.localId ?? null;
     uploads.remove(localId);
+  };
+
+  const retry = (localId: string) => {
+    // Only a failed row has a Retry button to lose, and only its retry changes the items.
+    if (uploads.items.some((item) => item.localId === localId && item.status === "failed")) {
+      focusAfter.current = localId;
+    }
+    uploads.retry(localId);
   };
 
   const take = (picked: ArrayLike<File> | null | undefined) => {
@@ -237,7 +246,7 @@ export default function EvidenceField({ uploads, error, disabled = false }: Evid
               item={item}
               disabled={disabled}
               onRemove={() => remove(item.localId)}
-              onRetry={() => uploads.retry(item.localId)}
+              onRetry={() => retry(item.localId)}
             />
           ))}
         </Box>

@@ -24,7 +24,8 @@ import type { RewardsWallet } from "./rewardsTypes";
 
 /**
  * The caller's own coin wallets, default first (GET /wallets; wallets shared with them are not listed). Balances
- * are money, so they are never served from cache: every mount asks again.
+ * are money, so every mount asks again. Until that answer lands, the wallets of an earlier visit may still be in
+ * the result, balances included.
  */
 export function useWallets(): UseQueryResult<readonly RewardsWallet[], Error> {
   const { getToken, ready, key, subState, retryIdentity } = useRewardsBasis();

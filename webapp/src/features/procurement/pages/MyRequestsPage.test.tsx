@@ -31,12 +31,20 @@ const request = (id: string, reference: string | null, submittedAt: string | nul
   updatedAt: "2026-10-28T09:12:00.000Z",
 });
 
+const paging = vi.hoisted(() => ({ asked: vi.fn(), hasMore: false, fail: false }));
 vi.mock("../api/useProcurement", () => ({
-  useMyRequests: () => ({
-    data: [request("a", "PR-2026-00002"), request("b", "PR-2026-00001"), request("c", null, null)],
-    isPending: false,
-    isError: false,
-  }),
+  useMyRequests: (page: unknown) => {
+    paging.asked(page);
+    if (paging.fail && (page as { offset: number }).offset > 0) {
+      return { data: undefined, isPending: false, isError: true, error: new Error("Page failed."), isPlaceholderData: false, refetch: vi.fn() };
+    }
+    return {
+      data: { items: [request("a", "PR-2026-00002"), request("b", "PR-2026-00001"), request("c", null, null)], hasMore: paging.hasMore },
+      isPending: false,
+      isError: false,
+      isPlaceholderData: false,
+    };
+  },
 }));
 vi.mock("../components/ProcurementShell", () => ({ default: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
 
@@ -50,6 +58,50 @@ function renderPage() {
     </MemoryRouter>,
   );
 }
+
+describe("MyRequestsPage paging", () => {
+  it("asks for the first 15 rows, turns Next on only while the list goes on, and asks for the next page when it is clicked", async () => {
+    paging.hasMore = false;
+    paging.asked.mockClear();
+    const { unmount } = renderPage();
+    expect(paging.asked).toHaveBeenLastCalledWith({ limit: 15, offset: 0 });
+    expect(screen.getByRole("button", { name: "Go to next page" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Go to previous page" })).toBeDisabled();
+    unmount();
+    paging.hasMore = true;
+    renderPage();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Go to next page" }));
+    expect(paging.asked).toHaveBeenLastCalledWith({ limit: 15, offset: 15 });
+    await user.click(screen.getByRole("button", { name: "Go to previous page" }));
+    expect(paging.asked).toHaveBeenLastCalledWith({ limit: 15, offset: 0 });
+  });
+
+  it("goes back to the first page when the number of rows a page holds is changed", async () => {
+    paging.hasMore = true;
+    renderPage();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Go to next page" }));
+    await user.click(screen.getByRole("combobox", { name: /Rows per page/ }));
+    await user.click(screen.getByRole("option", { name: "25" }));
+    expect(paging.asked).toHaveBeenLastCalledWith({ limit: 25, offset: 0 });
+  });
+});
+
+describe("MyRequestsPage when a later page fails", () => {
+  it("keeps the pager, so the person can go back a page", async () => {
+    paging.hasMore = true;
+    paging.fail = true;
+    renderPage();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Go to next page" }));
+    expect(screen.getByText(/Page failed\./)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Go to previous page" }));
+    expect(paging.asked).toHaveBeenLastCalledWith({ limit: 15, offset: 0 });
+    paging.fail = false;
+    paging.hasMore = false;
+  });
+});
 
 describe("MyRequestsPage rows", () => {
   it("show a draft as Draft and Not submitted, since it has no reference or date yet", () => {

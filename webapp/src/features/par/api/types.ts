@@ -450,17 +450,22 @@ export interface ParChainReport extends ParRatingMinimal {
 }
 
 // One row of GET /par-cycles/{cycleId}/special-rating-groups-quota — mirrors
-// the backend's SpecialRatingAllocation record exactly. Rows share a
-// parQuotaId across every (BU, department, team) combination the quota
-// group covers; SpecialRatingAllocationView groups by it client-side.
+// the backend's SpecialRatingAllocation record exactly: one row per (BU,
+// department, team, sub-team) group a quota covers, sharing its parQuotaId;
+// groupSpecialRatingAllocations groups them by it.
 export interface ParSpecialRatingAllocation {
   parBusinessUnit: string;
   parDepartment: string;
   parTeam: string;
+  // null for a team's people with no sub-team. Left out, like parHeadCount, by
+  // a backend from before either was sent.
+  parSubTeam?: string | null;
   parQuotaId: number;
   parSpecialQuotaName: string;
   parTop5Quota: number;
   parTop20Quota: number;
+  // The people in the group who can get Top 5% or Top 20%.
+  parHeadCount?: number;
 }
 
 // ---- Admin Portal ----------------------------------------------------------

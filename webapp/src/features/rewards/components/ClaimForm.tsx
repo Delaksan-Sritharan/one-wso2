@@ -148,7 +148,11 @@ export default function ClaimForm({ me, catalog, prefill }: ClaimFormProps): JSX
   const limits = useLimits(year);
   const limit = activity ? limits.data?.find((l) => l.activityId === activity.id) : undefined;
   const limitUsed = limit !== undefined && limit.used >= limit.maxPerYear;
-  const blocked = sending || uploads.pending > 0 || limitUsed;
+  // After a send that may have been stored, the next send carries its id and the backend answers it with that claim
+  // if it has one. The slot that claim used is no reason to hold the send back: without it the claimant could not
+  // learn that the claim exists. A refusal or a new id (see `requestId`) brings the limit's guard back.
+  const resending = sendClaim.isError && mayHaveBeenStored(sendClaim.error);
+  const blocked = sending || uploads.pending > 0 || (limitUsed && !resending);
 
   const { min, max } = dateBounds(catalog.launchDate, catalog.claimWindowDays, today);
   const clearServerError = (field: ErrorField) => setServerError((error) => (error?.field === field ? null : error));

@@ -24,18 +24,24 @@ import { saveBlob } from "@utils/saveFile";
 import { MIN_DIRECTORY_QUERY } from "../request-form/requestFormModel";
 import type {
   ApprovalDecisionInput,
+  ApprovalItem,
   Attachment,
   BudgetApproverChange,
   BudgetApproverScopes,
   BudgetChange,
   NewReferenceOption,
   OverrideInput,
+  PageOf,
+  PageRequest,
   Person,
   Priority,
   PurchaseRequestInput,
+  QueueItem,
   ReferenceOptionChange,
   RequestStatus,
+  RequestSummary,
 } from "../types";
+import { keepSameList } from "./keepSameList";
 import { createProcurementApi, isProcurementAvailable } from "./procurementApi";
 
 const REFERENCE_STALE_TIME = 5 * 60 * 1000;
@@ -156,13 +162,16 @@ export function useDirectorySearch(query: string, leadsOnly: boolean) {
   });
 }
 
-export function useMyRequests() {
+/** One page of the signed-in user's requests. The previous page stays on screen while the next one loads. */
+export function useMyRequests(page: PageRequest) {
   const { api, userId, enabled } = useProcurementContext();
+  const queryKey = [...root(userId), "requests", page.limit, page.offset];
   return useQuery({
-    queryKey: [...root(userId), "requests"],
+    queryKey,
     enabled,
     retry: defaultQueryRetry,
-    queryFn: () => api!.listMyRequests(),
+    placeholderData: keepSameList<PageOf<RequestSummary>>(queryKey),
+    queryFn: () => api!.listMyRequests(page),
   });
 }
 
@@ -247,13 +256,15 @@ export function useCancelRequest(requestId: string) {
   });
 }
 
-export function useApprovals(status?: RequestStatus) {
+export function useApprovals(page: PageRequest, status?: RequestStatus) {
   const { api, userId, enabled } = useProcurementContext();
+  const queryKey = [...root(userId), "approvals", status ?? "waiting", page.limit, page.offset];
   return useQuery({
-    queryKey: [...root(userId), "approvals", status ?? "waiting"],
+    queryKey,
     enabled,
     retry: defaultQueryRetry,
-    queryFn: () => api!.listApprovals(status),
+    placeholderData: keepSameList<PageOf<ApprovalItem>>(queryKey),
+    queryFn: () => api!.listApprovals(page, status),
   });
 }
 
@@ -272,16 +283,32 @@ export function useDecideRequest(requestId: string) {
 }
 
 /**
+ * One page of the requests Procurement handles. The previous page stays on screen while the next one loads.
+ *
  * @param filter.assignee - Only the requests assigned to this email
  * @param active - Whether to ask yet; "Assigned to me" waits until the signed-in user's email is known
  */
-export function useTeamQueue(filter: { status?: RequestStatus; priority?: Priority; assignee?: string }, active = true) {
+export function useTeamQueue(
+  page: PageRequest,
+  filter: { status?: RequestStatus; priority?: Priority; assignee?: string },
+  active = true,
+) {
   const { api, userId, enabled } = useProcurementContext();
+  const queryKey = [
+    ...root(userId),
+    "team-queue",
+    filter.status ?? "all",
+    filter.priority ?? "all",
+    filter.assignee?.toLowerCase() ?? "anyone",
+    page.limit,
+    page.offset,
+  ];
   return useQuery({
-    queryKey: [...root(userId), "team-queue", filter.status ?? "all", filter.priority ?? "all", filter.assignee?.toLowerCase() ?? "anyone"],
+    queryKey,
     enabled: enabled && active,
     retry: defaultQueryRetry,
-    queryFn: () => api!.listTeamQueue(filter),
+    placeholderData: keepSameList<PageOf<QueueItem>>(queryKey),
+    queryFn: () => api!.listTeamQueue(page, filter),
   });
 }
 
