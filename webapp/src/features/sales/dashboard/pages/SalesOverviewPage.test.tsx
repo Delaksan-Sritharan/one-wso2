@@ -69,6 +69,8 @@ describe("SalesOverviewPage", () => {
     vi.setSystemTime(new Date(2026, 11, 7, 11, 59));
     render(<SalesOverviewPage />);
     expect(screen.getByText("Good morning, Alex")).toBeInTheDocument();
+    expect(screen.getByText("my deals 7")).toBeInTheDocument();
+    expect(screen.getByText("my calls 7")).toBeInTheDocument();
     act(() => {
       vi.setSystemTime(new Date(2026, 11, 7, 12, 1));
       vi.advanceTimersByTime(60_000);
