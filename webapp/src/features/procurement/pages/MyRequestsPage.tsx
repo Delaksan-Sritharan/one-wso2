@@ -29,6 +29,8 @@ import {
   Typography,
 } from "@wso2/oxygen-ui";
 import { describeError } from "@api/errors";
+import ListPager from "../components/ListPager";
+import { usePaging } from "../components/usePaging";
 import { RequestStatusChip } from "../components/ProcurementChips";
 import { useMyRequests } from "../api/useProcurement";
 import { formatDate } from "../procurementFormat";
@@ -37,7 +39,8 @@ import { procurementPaths } from "../procurementPaths";
 const CATEGORY_LABEL = { IT: "IT", "NON-IT": "Non-IT", EVENTS: "Marketing & Events" } as const;
 
 export default function MyRequestsPage() {
-  const requests = useMyRequests();
+  const paging = usePaging();
+  const requests = useMyRequests(paging.request);
   const navigate = useNavigate();
 
   return (
@@ -55,11 +58,13 @@ export default function MyRequestsPage() {
         </Alert>
       )}
       {requests.isPending && !requests.isError && <Skeleton variant="rounded" height={200} />}
-      {requests.data && requests.data.length === 0 && (
-        <Typography color="text.secondary">You haven't submitted any requests yet</Typography>
+      {requests.data && requests.data.items.length === 0 && (
+        <Typography color="text.secondary">
+          {paging.page === 0 ? "You haven't submitted any requests yet" : "No requests on this page"}
+        </Typography>
       )}
-      {requests.data && requests.data.length > 0 && (
-        <TableContainer>
+      {requests.data && requests.data.items.length > 0 && (
+        <TableContainer sx={{ opacity: requests.isPlaceholderData ? 0.6 : 1 }}>
           <Table size="small">
             <TableHead>
               <TableRow>
@@ -71,7 +76,7 @@ export default function MyRequestsPage() {
               </TableRow>
             </TableHead>
             <TableBody>
-              {requests.data.map((r) => (
+              {requests.data.items.map((r) => (
                 <TableRow
                   key={r.id}
                   hover
@@ -97,6 +102,17 @@ export default function MyRequestsPage() {
             </TableBody>
           </Table>
         </TableContainer>
+      )}
+      {requests.data && (paging.page > 0 || requests.data.items.length > 0) && (
+        <ListPager
+          page={paging.page}
+          pageSize={paging.pageSize}
+          itemCount={requests.data.items.length}
+          hasMore={requests.data.hasMore}
+          busy={requests.isPlaceholderData}
+          onPageChange={paging.goTo}
+          onPageSizeChange={paging.resize}
+        />
       )}
     </>
   );

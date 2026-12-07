@@ -28,6 +28,8 @@ import type {
   BudgetApproverSetting,
   Choice,
   NewReferenceOption,
+  PageOf,
+  PageRequest,
   Person,
   Priority,
   ProcurementLookups,
@@ -367,6 +369,12 @@ function teamSeeds(): PurchaseRequest[] {
 /** The most urgent first; a request with no priority yet comes last. */
 const urgencyRank = (priority: Priority | null): number => (priority ? ["P1", "P2", "P3"].indexOf(priority) : 3);
 
+/** The rows of the page asked for, and whether the list goes on after them. */
+const toPage = <T>(rows: T[], { limit, offset }: PageRequest): PageOf<T> => ({
+  items: rows.slice(offset, offset + limit),
+  hasMore: rows.length > offset + limit,
+});
+
 function titleFor(input: PurchaseRequestInput): string {
   const text = input.category === "IT" ? input.details.product : input.category === "EVENTS" ? input.event.name : input.details.description;
   return text.trim().split("\n")[0].slice(0, 80) || "Untitled request";
@@ -511,10 +519,13 @@ function buildMockProcurementApi(user: Person): ProcurementApi {
           p.email.toLowerCase().startsWith(q),
       ).slice(0, SEARCH_LIMIT);
     },
-    listMyRequests: async () =>
-      [...requests]
-        .sort((a, b) => (b.submittedAt ?? b.updatedAt).localeCompare(a.submittedAt ?? a.updatedAt))
-        .map(({ id, reference, title, category, status, submittedAt, updatedAt }) => ({ id, reference, title, category, status, submittedAt, updatedAt })),
+    listMyRequests: async (page) =>
+      toPage(
+        [...requests]
+          .sort((a, b) => (b.submittedAt ?? b.updatedAt).localeCompare(a.submittedAt ?? a.updatedAt))
+          .map(({ id, reference, title, category, status, submittedAt, updatedAt }) => ({ id, reference, title, category, status, submittedAt, updatedAt })),
+        page,
+      ),
     // A copy, so that a save which changes the stored request is seen as new data by the screens that read it.
     getRequest: async (requestId) => ({ ...find(requestId) }),
     submitRequest: async (input) => {

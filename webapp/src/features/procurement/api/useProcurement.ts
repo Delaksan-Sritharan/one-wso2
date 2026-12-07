@@ -15,7 +15,7 @@
 // under the License.
 
 import { useMemo } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAsgardeo } from "@asgardeo/react";
 import { defaultQueryRetry } from "@api/http";
 import { useAccessToken } from "@hooks/useAccessToken";
@@ -30,6 +30,7 @@ import type {
   BudgetChange,
   NewReferenceOption,
   OverrideInput,
+  PageRequest,
   Person,
   Priority,
   PurchaseRequestInput,
@@ -156,13 +157,15 @@ export function useDirectorySearch(query: string, leadsOnly: boolean) {
   });
 }
 
-export function useMyRequests() {
+/** One page of the signed-in user's requests. The previous page stays on screen while the next one loads. */
+export function useMyRequests(page: PageRequest) {
   const { api, userId, enabled } = useProcurementContext();
   return useQuery({
-    queryKey: [...root(userId), "requests"],
+    queryKey: [...root(userId), "requests", page.limit, page.offset],
     enabled,
     retry: defaultQueryRetry,
-    queryFn: () => api!.listMyRequests(),
+    placeholderData: keepPreviousData,
+    queryFn: () => api!.listMyRequests(page),
   });
 }
 

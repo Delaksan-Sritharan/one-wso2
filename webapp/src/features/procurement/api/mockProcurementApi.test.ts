@@ -15,11 +15,14 @@
 // under the License.
 
 import { beforeEach, describe, expect, it } from "vitest";
-import type { Person, PurchaseRequestInput } from "../types";
+import type { PageRequest, Person, PurchaseRequestInput } from "../types";
 import { draftToInput, emptyDraft } from "../request-form/requestFormModel";
 import { createMockProcurementApi, MOCK_DIRECTORY, resetMockProcurementApis } from "./mockProcurementApi";
 
 const user: Person = { id: "requester@example.com", name: "Req Uester", email: "requester@example.com" };
+
+/** A page big enough to hold every row of the sample data. */
+const ALL: PageRequest = { limit: 100, offset: 0 };
 
 const input = (approvers: Person[] = [], declared = true): PurchaseRequestInput => {
   const draft = emptyDraft();
@@ -47,11 +50,11 @@ describe("the Procurement sample data", () => {
     const created = await api.getRequest(submitted.id);
     expect(created).toMatchObject({ status: "submitted", requester: user });
     expect(created.teamLeadDecision.decision).toBe("pending");
-    expect((await api.listMyRequests()).map((r) => r.id)).toContain(created.id);
+    expect((await api.listMyRequests(ALL)).items.map((r) => r.id)).toContain(created.id);
   });
 
   it("lists rows without the request's content, newest first", async () => {
-    const rows = await createMockProcurementApi(user).listMyRequests();
+    const rows = (await createMockProcurementApi(user).listMyRequests(ALL)).items;
     expect(rows.map((r) => r.reference)).toEqual(["PR-2026-00003", "PR-2026-00002", "PR-2026-00001"]);
     expect(Object.keys(rows[0]).sort()).toEqual(["category", "id", "reference", "status", "submittedAt", "title", "updatedAt"]);
   });

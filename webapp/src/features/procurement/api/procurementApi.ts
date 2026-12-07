@@ -37,6 +37,8 @@ import type {
   ProcurementLookups,
   ProcurementMe,
   OverrideInput,
+  PageOf,
+  PageRequest,
   PurchaseRequest,
   Priority,
   PurchaseRequestInput,
@@ -103,7 +105,8 @@ export interface ProcurementApi {
    * @param leadsOnly - Keep only leads, who are the people who can approve a request
    */
   searchDirectory: (query: string, leadsOnly: boolean) => Promise<Person[]>;
-  listMyRequests: () => Promise<RequestSummary[]>;
+  /** One page of the signed-in user's requests, the newest first. */
+  listMyRequests: (page: PageRequest) => Promise<PageOf<RequestSummary>>;
   getRequest: (requestId: string) => Promise<PurchaseRequest>;
   submitRequest: (input: PurchaseRequestInput) => Promise<SubmittedRequest>;
   /** Edit a rejected request and send it back to the approvers. */
@@ -173,6 +176,12 @@ const REQUEST_PAGE_SIZE = 100;
 
 /** The most pages read of the queue to find the requests assigned to one person, so a fault in the paging cannot read for ever. */
 const MAX_QUEUE_PAGES = 50;
+
+/** Turns the rows read, which hold one row more than the page, into the page and whether the list goes on. */
+const toPage = <B, T>(rows: B[], { limit }: PageRequest, map: (row: B) => T): PageOf<T> => ({
+  items: rows.slice(0, limit).map(map),
+  hasMore: rows.length > limit,
+});
 
 const ALREADY_SUBMITTED = "This request was already submitted. Check My Requests before sending it again.";
 
@@ -281,7 +290,8 @@ function createHttpProcurementApi(getAccessToken: () => Promise<string>, user: P
       businessUnitName ? toEngagementChoices(await get<BackendEngagementOption[]>(urls.engagementCodes(businessUnitName))) : [],
     searchDirectory: async (query, leadsOnly) =>
       (await get<BackendDirectoryUser[]>(urls.directoryEmployees(query, leadsOnly))).map(toPerson),
-    listMyRequests: async () => (await get<BackendRequestSummary[]>(urls.requests(REQUEST_PAGE_SIZE))).map(toSummary),
+    listMyRequests: async (page) =>
+      toPage(await get<BackendRequestSummary[]>(urls.requests(page.limit + 1, page.offset)), page, toSummary),
     getRequest: async (requestId) => toRequest(await get<BackendRequestDetail>(urls.request(requestId))),
     submitRequest: async (input) => {
       const requestId = await saveDraft(input);

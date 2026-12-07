@@ -41,6 +41,9 @@ import { resetMockProcurementApis } from "./mockProcurementApi";
 const user: Person = { id: "me@example.com", name: "Me Myself", email: "me@example.com" };
 const getToken = async () => "token";
 
+/** The first page of 15 rows, which the adapter asks for as 16 to learn whether the list goes on. */
+const PAGE = { limit: 15, offset: 0 };
+
 /** What the backend answers, by the end of the path it is asked. */
 const answers: Record<string, unknown> = {
   "/me": { email: "me@example.com", roles: ["procurement_user"], isApprover: true },
@@ -67,7 +70,7 @@ const answers: Record<string, unknown> = {
     { id: 8, referenceNo: "PR-2026-00008", title: "Desks", category: "NON_IT", status: "APPROVED", version: 1, submittedOn: null, updatedOn: "2026-11-01T00:00:00Z", priority: null, assigneeEmail: null, requesterName: "Alex Morgan", requesterEmail: "alex@example.com" },
   ],
   "/procurement/requests?limit=100&status=ASSIGNED&priority=P1": [],
-  "/requests?limit=100": [
+  "/requests?limit=16": [
     { id: 3, referenceNo: "PR-2026-00003", title: "ZoomInfo", category: "IT", status: "PENDING_APPROVAL", version: 1, submittedOn: "2026-11-01T00:00:00Z", updatedOn: "2026-11-01T00:00:00Z" },
   ],
 };
@@ -247,15 +250,29 @@ describe("the Procurement backend adapter", () => {
     expect(asked()).toEqual(["/directory/employees?query=dre&leadsOnly=true"]);
   });
 
-  it("lists the user's requests as rows, one page of 100", async () => {
-    expect(await api().listMyRequests()).toEqual([
-      { id: "3", reference: "PR-2026-00003", title: "ZoomInfo", category: "IT", status: "submitted", submittedAt: "2026-11-01T00:00:00Z", updatedAt: "2026-11-01T00:00:00Z" },
-    ]);
+  it("lists the user's requests as rows, one page", async () => {
+    expect(await api().listMyRequests(PAGE)).toEqual({
+      items: [
+        { id: "3", reference: "PR-2026-00003", title: "ZoomInfo", category: "IT", status: "submitted", submittedAt: "2026-11-01T00:00:00Z", updatedAt: "2026-11-01T00:00:00Z" },
+      ],
+      hasMore: false,
+    });
+  });
+
+  it("asks for one row more than the page, and says the list goes on only when that row is there", async () => {
+    const row = (id: number) => ({ id, referenceNo: `PR-2026-${id}`, title: `Request ${id}`, category: "NON_IT", status: "PENDING_APPROVAL", version: 1, submittedOn: null, updatedOn: "2026-11-01T00:00:00Z" });
+    answers["/requests?limit=3&offset=3"] = [row(4), row(5), row(6)];
+    const full = await api().listMyRequests({ limit: 2, offset: 3 });
+    expect(full.items.map((r) => r.id)).toEqual(["4", "5"]);
+    expect(full.hasMore).toBe(true);
+    answers["/requests?limit=3&offset=6"] = [row(7)];
+    expect((await api().listMyRequests({ limit: 2, offset: 6 })).hasMore).toBe(false);
+    expect(asked()).toEqual(["/requests?limit=3&offset=3", "/requests?limit=3&offset=6"]);
   });
 
   it("surfaces a failed read rather than an empty answer", async () => {
     authedGet.mockRejectedValue(new Error("boom"));
-    await expect(api().listMyRequests()).rejects.toThrow("boom");
+    await expect(api().listMyRequests(PAGE)).rejects.toThrow("boom");
   });
 
   it("saves the request as a draft, then submits it with the declaration, and answers with the reference the backend gave", async () => {
