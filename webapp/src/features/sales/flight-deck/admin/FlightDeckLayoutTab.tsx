@@ -97,8 +97,8 @@ function Preview({ layout, today }: { layout: HomeLayout; today: string }) {
   );
 }
 
-/** `reload` reads the published layout again and says whether that worked. */
-function LayoutEditor({ published, onMessage, reload }: { published: PublishedHomeLayout; onMessage: Notify; reload: () => Promise<boolean> }) {
+/** `reload` reads the published layout again and gives back the latest one held, which is the last one read even when this read failed. */
+function LayoutEditor({ published, onMessage, reload }: { published: PublishedHomeLayout; onMessage: Notify; reload: () => Promise<PublishedHomeLayout | undefined> }) {
   const [draft, setDraft] = useState<HomeLayout>(published.layout);
   const [editing, setEditing] = useState<{ card: HomeCard; isNew: boolean } | null>(null);
   const [menu, setMenu] = useState<HTMLElement | null>(null);
@@ -135,8 +135,10 @@ function LayoutEditor({ published, onMessage, reload }: { published: PublishedHo
       onMessage("Published. Everyone sees the new Home now.", "success");
     } catch (error) {
       if (error instanceof HttpError && error.status === 409) {
-        // The newer layout is only called loaded once it has been: if the reload fails the editor still holds the old one.
-        const loaded = await reload();
+        // The newer layout is only called loaded once the editor holds it. That is judged by the layout held, not by whether this one read worked:
+        // an earlier read may have brought it in even though this one failed.
+        const latest = await reload();
+        const loaded = latest !== undefined && latest.publishedAt !== basedOn;
         onMessage(loaded ? "Someone else published a newer Home layout. It is loaded now, so make your changes again." : "Someone else published a newer Home layout, but it couldn't be loaded. Use Reload above, then make your changes again.", "error");
         return;
       }
@@ -287,7 +289,7 @@ export default function FlightDeckLayoutTab({ onMessage }: { onMessage: Notify }
   if (!published.data) {
     return <Box aria-busy="true" aria-label="Loading the layout"><Skeleton variant="rectangular" height={120} sx={{ borderRadius: 1.5, mb: 2 }} /><Skeleton variant="rectangular" height={300} sx={{ borderRadius: 1.5 }} /></Box>;
   }
-  const reload = async () => !(await published.refetch()).isError;
+  const reload = async () => (await published.refetch()).data;
   return (
     <>
       {published.isError && <Alert severity="warning" sx={{ mb: 2 }} action={<Button color="inherit" size="small" onClick={() => void published.refetch()}>Reload</Button>}>Couldn&apos;t load the newest Home layout, so what you see may be out of date.</Alert>}

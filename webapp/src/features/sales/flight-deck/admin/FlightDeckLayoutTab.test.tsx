@@ -85,6 +85,8 @@ const row = (contentId: number, over: Partial<AdminContentRow> = {}): AdminConte
 const q = (over: Record<string, unknown>) => ({ data: undefined, isPending: false, isError: false, refetch: mocks.refetch, ...over });
 const published = (layout: HomeLayout, by: string | null = "admin@example.com") => q({ data: { layout, publishedBy: by, publishedAt: by ? "2026-11-20 10:00:00.000000" : null } });
 
+const newerLayout = () => ({ layout: SIX_CARD_LAYOUT, publishedBy: "someone@example.com", publishedAt: "2026-11-21 09:00:00.000000" });
+
 const onMessage = vi.fn();
 const renderTab = () => render(<MemoryRouter><FlightDeckLayoutTab onMessage={onMessage} /></MemoryRouter>);
 const publishButton = () => screen.getByRole("button", { name: "Publish" });
@@ -108,7 +110,7 @@ beforeEach(() => {
   [mocks.publish, mocks.refetch, mocks.list, mocks.fetchNext, onMessage].forEach((m) => m.mockReset());
   mocks.hasNext = false;
   mocks.publish.mockResolvedValue(undefined);
-  mocks.refetch.mockResolvedValue({ isError: false });
+  mocks.refetch.mockResolvedValue({ isError: false, data: newerLayout() });
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -689,12 +691,32 @@ describe("publishing", () => {
   it("does not say the newer layout is loaded when reading it again failed", async () => {
     const user = userEvent.setup();
     mocks.publish.mockRejectedValueOnce(new HttpError("u", 409, ""));
-    mocks.refetch.mockResolvedValue({ isError: true });
+    mocks.refetch.mockResolvedValue({ isError: true, data: { layout: SIX_CARD_LAYOUT, publishedBy: "admin@example.com", publishedAt: "2026-11-20 10:00:00.000000" } });
     renderTab();
     await user.click(screen.getByLabelText("Show Content feed"));
     await user.click(publishButton());
     expect(onMessage).toHaveBeenCalledWith("Someone else published a newer Home layout, but it couldn't be loaded. Use Reload above, then make your changes again.", "error");
     expect(onMessage).not.toHaveBeenCalledWith(expect.stringContaining("It is loaded now"), "error");
+  });
+
+  it("says the newer layout is loaded when an earlier read already brought it in, even though this read failed", async () => {
+    const user = userEvent.setup();
+    mocks.publish.mockRejectedValueOnce(new HttpError("u", 409, ""));
+    mocks.refetch.mockResolvedValue({ isError: true, data: newerLayout() });
+    renderTab();
+    await user.click(screen.getByLabelText("Show Content feed"));
+    await user.click(publishButton());
+    expect(onMessage).toHaveBeenCalledWith("Someone else published a newer Home layout. It is loaded now, so make your changes again.", "error");
+  });
+
+  it("does not say it is loaded when nothing was read at all", async () => {
+    const user = userEvent.setup();
+    mocks.publish.mockRejectedValueOnce(new HttpError("u", 409, ""));
+    mocks.refetch.mockResolvedValue({ isError: true, data: undefined });
+    renderTab();
+    await user.click(screen.getByLabelText("Show Content feed"));
+    await user.click(publishButton());
+    expect(onMessage).toHaveBeenCalledWith("Someone else published a newer Home layout, but it couldn't be loaded. Use Reload above, then make your changes again.", "error");
   });
 
   it("offers a Reload above the editor while the newest layout could not be read, and reads it again from there", async () => {
