@@ -15,7 +15,7 @@
 // under the License.
 
 import { useMemo } from "react";
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAsgardeo } from "@asgardeo/react";
 import { defaultQueryRetry } from "@api/http";
 import { useAccessToken } from "@hooks/useAccessToken";
@@ -24,19 +24,24 @@ import { saveBlob } from "@utils/saveFile";
 import { MIN_DIRECTORY_QUERY } from "../request-form/requestFormModel";
 import type {
   ApprovalDecisionInput,
+  ApprovalItem,
   Attachment,
   BudgetApproverChange,
   BudgetApproverScopes,
   BudgetChange,
   NewReferenceOption,
   OverrideInput,
+  PageOf,
   PageRequest,
   Person,
   Priority,
   PurchaseRequestInput,
+  QueueItem,
   ReferenceOptionChange,
   RequestStatus,
+  RequestSummary,
 } from "../types";
+import { keepSameList } from "./keepSameList";
 import { createProcurementApi, isProcurementAvailable } from "./procurementApi";
 
 const REFERENCE_STALE_TIME = 5 * 60 * 1000;
@@ -160,11 +165,12 @@ export function useDirectorySearch(query: string, leadsOnly: boolean) {
 /** One page of the signed-in user's requests. The previous page stays on screen while the next one loads. */
 export function useMyRequests(page: PageRequest) {
   const { api, userId, enabled } = useProcurementContext();
+  const queryKey = [...root(userId), "requests", page.limit, page.offset];
   return useQuery({
-    queryKey: [...root(userId), "requests", page.limit, page.offset],
+    queryKey,
     enabled,
     retry: defaultQueryRetry,
-    placeholderData: keepPreviousData,
+    placeholderData: keepSameList<PageOf<RequestSummary>>(queryKey),
     queryFn: () => api!.listMyRequests(page),
   });
 }
@@ -252,11 +258,12 @@ export function useCancelRequest(requestId: string) {
 
 export function useApprovals(page: PageRequest, status?: RequestStatus) {
   const { api, userId, enabled } = useProcurementContext();
+  const queryKey = [...root(userId), "approvals", status ?? "waiting", page.limit, page.offset];
   return useQuery({
-    queryKey: [...root(userId), "approvals", status ?? "waiting", page.limit, page.offset],
+    queryKey,
     enabled,
     retry: defaultQueryRetry,
-    placeholderData: keepPreviousData,
+    placeholderData: keepSameList<PageOf<ApprovalItem>>(queryKey),
     queryFn: () => api!.listApprovals(page, status),
   });
 }
@@ -287,19 +294,20 @@ export function useTeamQueue(
   active = true,
 ) {
   const { api, userId, enabled } = useProcurementContext();
+  const queryKey = [
+    ...root(userId),
+    "team-queue",
+    filter.status ?? "all",
+    filter.priority ?? "all",
+    filter.assignee?.toLowerCase() ?? "anyone",
+    page.limit,
+    page.offset,
+  ];
   return useQuery({
-    queryKey: [
-      ...root(userId),
-      "team-queue",
-      filter.status ?? "all",
-      filter.priority ?? "all",
-      filter.assignee?.toLowerCase() ?? "anyone",
-      page.limit,
-      page.offset,
-    ],
+    queryKey,
     enabled: enabled && active,
     retry: defaultQueryRetry,
-    placeholderData: keepPreviousData,
+    placeholderData: keepSameList<PageOf<QueueItem>>(queryKey),
     queryFn: () => api!.listTeamQueue(page, filter),
   });
 }

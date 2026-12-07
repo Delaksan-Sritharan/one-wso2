@@ -43,8 +43,9 @@ export default function ListPager({
   onPageChange: (page: number) => void;
   onPageSizeChange: (size: number) => void;
 }) {
-  // The length is unknown, so the count is the least that would turn Next on or off.
-  const count = hasMore ? (page + 1) * pageSize + 1 : page * pageSize + itemCount;
+  // The length is unknown, so the count is the least that keeps the open page in range and turns Next on or off.
+  const count = hasMore ? (page + 1) * pageSize + 1 : page * pageSize + Math.max(itemCount, 1);
+  const first = page * pageSize + 1;
   return (
     <TablePagination
       component="div"
@@ -53,7 +54,7 @@ export default function ListPager({
       rowsPerPage={pageSize}
       rowsPerPageOptions={PAGE_SIZES}
       labelRowsPerPage="Rows per page"
-      labelDisplayedRows={({ from, to }) => `${from}–${to}`}
+      labelDisplayedRows={() => (itemCount === 0 ? "0–0" : `${first}–${first + itemCount - 1}`)}
       slotProps={{ actions: { previousButton: { disabled: busy || page === 0 }, nextButton: { disabled: busy || !hasMore } } }}
       onPageChange={(_, next) => onPageChange(next)}
       onRowsPerPageChange={(event) => onPageSizeChange(Number(event.target.value))}

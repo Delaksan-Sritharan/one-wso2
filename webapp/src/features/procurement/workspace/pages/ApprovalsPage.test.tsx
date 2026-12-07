@@ -33,11 +33,14 @@ const item = (id: string): ApprovalItem => ({
 });
 
 const asked = vi.hoisted(() => vi.fn());
-const pages = vi.hoisted(() => ({ asked: vi.fn(), hasMore: false }));
+const pages = vi.hoisted(() => ({ asked: vi.fn(), hasMore: false, fail: false }));
 vi.mock("../../api/useProcurement", () => ({
   useApprovals: (page: unknown, status?: string) => {
     asked(status);
     pages.asked(page);
+    if (pages.fail && (page as { offset: number }).offset > 0) {
+      return { data: undefined, isPending: false, isError: true, error: new Error("Page failed."), isPlaceholderData: false, refetch: vi.fn() };
+    }
     return {
       data: { items: status === "rejected" ? [] : [item("1"), item("2")], hasMore: pages.hasMore },
       isPending: false,
@@ -83,6 +86,19 @@ describe("ApprovalsPage", () => {
     expect(pages.asked).toHaveBeenLastCalledWith({ limit: 15, offset: 15 });
     await user.click(screen.getByRole("button", { name: "Approved" }));
     expect(pages.asked).toHaveBeenLastCalledWith({ limit: 15, offset: 0 });
+    pages.hasMore = false;
+  });
+
+  it("keeps the pager when a later page fails, so the person can go back a page", async () => {
+    pages.hasMore = true;
+    pages.fail = true;
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(screen.getByRole("button", { name: "Go to next page" }));
+    expect(screen.getByText(/Page failed\./)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Go to previous page" }));
+    expect(pages.asked).toHaveBeenLastCalledWith({ limit: 15, offset: 0 });
+    pages.fail = false;
     pages.hasMore = false;
   });
 

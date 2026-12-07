@@ -148,11 +148,11 @@ export default function TeamQueuePage() {
           </Table>
         </TableContainer>
       )}
-      {!identityFailed && rows && (paging.page > 0 || rows.length > 0) && (
+      {!identityFailed && (paging.page > 0 || (rows?.length ?? 0) > 0) && (
         <ListPager
           page={paging.page}
           pageSize={paging.pageSize}
-          itemCount={rows.length}
+          itemCount={rows?.length ?? 0}
           hasMore={queue.data?.hasMore ?? false}
           busy={queue.isPlaceholderData}
           onPageChange={paging.goTo}

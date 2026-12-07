@@ -103,12 +103,12 @@ export default function MyRequestsPage() {
           </Table>
         </TableContainer>
       )}
-      {requests.data && (paging.page > 0 || requests.data.items.length > 0) && (
+      {(paging.page > 0 || (requests.data?.items.length ?? 0) > 0) && (
         <ListPager
           page={paging.page}
           pageSize={paging.pageSize}
-          itemCount={requests.data.items.length}
-          hasMore={requests.data.hasMore}
+          itemCount={requests.data?.items.length ?? 0}
+          hasMore={requests.data?.hasMore ?? false}
           busy={requests.isPlaceholderData}
           onPageChange={paging.goTo}
           onPageSizeChange={paging.resize}

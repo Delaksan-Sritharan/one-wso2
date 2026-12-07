@@ -129,12 +129,12 @@ export default function ApprovalsPage() {
           </Table>
         </TableContainer>
       )}
-      {approvals.data && (paging.page > 0 || approvals.data.items.length > 0) && (
+      {(paging.page > 0 || (approvals.data?.items.length ?? 0) > 0) && (
         <ListPager
           page={paging.page}
           pageSize={paging.pageSize}
-          itemCount={approvals.data.items.length}
-          hasMore={approvals.data.hasMore}
+          itemCount={approvals.data?.items.length ?? 0}
+          hasMore={approvals.data?.hasMore ?? false}
           busy={approvals.isPlaceholderData}
           onPageChange={paging.goTo}
           onPageSizeChange={paging.resize}
