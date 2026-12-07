@@ -17,7 +17,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { Box, Button, Slider, Stack, Typography } from "@wso2/oxygen-ui";
 import type { CropSizing } from "../api/flightDeckTypes";
-import { clampView, cropOf, fractionOfCrop, frameHeightOf, isWholePicture, scaleOf, validFrame, viewOf, ZOOM_MAX, ZOOM_MIN, type Frame, type View } from "../util/cropImage";
+import { clampView, cropOf, fractionOfCrop, frameHeightOf, isWholePicture, MIN_FRAME_ASPECT, scaleOf, validCrop, validFrame, viewOf, ZOOM_MAX, ZOOM_MIN, type Frame, type View } from "../util/cropImage";
 
 // The window the picture is shown in is as tall as the whole picture needs, within these limits, with room above and below the frame.
 const VIEW_MIN = 240;
@@ -32,6 +32,9 @@ export default function ImageCropper({ src, value, onChange }: { src: string; va
   const [view, setView] = useState<View>({ zoom: ZOOM_MIN, dx: 0, dy: 0 });
   // How tall the frame is, from a thin strip (0) to the whole picture (1, where it starts).
   const [fraction, setFraction] = useState(1);
+  // The frame height of a crop saved before, when that is not one the Height slider can make (a very wide picture that was zoomed in): kept so
+  // the editor opens with the frame the page shows, until the slider is moved.
+  const [shape, setShape] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
   const drag = useRef<{ x: number; y: number; dx: number; dy: number } | null>(null);
   const placed = useRef(false);
@@ -42,6 +45,7 @@ export default function ImageCropper({ src, value, onChange }: { src: string; va
     placed.current = false;
     setView({ zoom: ZOOM_MIN, dx: 0, dy: 0 });
     setFraction(1);
+    setShape(null);
   }, [src]);
 
   useEffect(() => {
@@ -61,22 +65,30 @@ export default function ImageCropper({ src, value, onChange }: { src: string; va
   const frameWidth = ready ? Math.min(boxWidth, ((VIEW_MAX - VIEW_MARGIN) * size.w) / size.h) : boxWidth;
   const wholeHeight = ready ? (frameWidth * size.h) / size.w : 0;
   const viewHeight = ready ? Math.min(VIEW_MAX, Math.max(VIEW_MIN, wholeHeight + VIEW_MARGIN)) : VIEW_START;
-  const frameFor = (fr: number): Frame | null => (ready ? { boxWidth: frameWidth, boxHeight: frameHeightOf(frameWidth, size.w, size.h, fr), imageWidth: size.w, imageHeight: size.h } : null);
+  const thinHeight = Math.min(wholeHeight, frameWidth / MIN_FRAME_ASPECT);
+  const frameFor = (fr: number, ownHeight: number | null = shape): Frame | null =>
+    ready ? { boxWidth: frameWidth, boxHeight: ownHeight !== null ? Math.min(ownHeight, viewHeight - VIEW_MARGIN) : frameHeightOf(frameWidth, size.w, size.h, fr), imageWidth: size.w, imageHeight: size.h } : null;
   const frame = frameFor(fraction);
+  // Where the slider stands: for a kept frame, as near as the slider can show it.
+  const sliderAt = shape !== null && wholeHeight > thinHeight ? Math.min(1, Math.max(0, (shape - thinHeight) / (wholeHeight - thinHeight))) : fraction;
 
   useEffect(() => {
     if (!ready || placed.current) return;
     placed.current = true;
     const start = fractionOfCrop(value, frameWidth, size.w, size.h);
     setFraction(start);
-    const f = frameFor(start);
+    // A saved crop keeps its own shape when the slider could not make it.
+    const savedHeight = value && validCrop(value, size.w, size.h) ? (frameWidth * value.height) / value.width : null;
+    const own = savedHeight !== null && Math.abs(savedHeight - frameHeightOf(frameWidth, size.w, size.h, start)) > 0.5 ? savedHeight : null;
+    setShape(own);
+    const f = frameFor(start, own);
     if (f) setView(viewOf(f, value));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [boxWidth, size?.w, size?.h]);
 
   // Keeping the whole picture is no crop at all: the page then shows the picture as it is.
-  const apply = (next: View, nextFraction: number = fraction) => {
-    const f = frameFor(nextFraction);
+  const apply = (next: View, nextFraction: number = fraction, ownHeight: number | null = shape) => {
+    const f = frameFor(nextFraction, ownHeight);
     if (!f || !validFrame(f)) return;
     const clamped = clampView(f, next);
     setView(clamped);
@@ -149,11 +161,11 @@ export default function ImageCropper({ src, value, onChange }: { src: string; va
       <Stack direction="row" spacing={2} sx={{ alignItems: "center", mt: 1 }}>
         <Typography variant="body2" sx={{ minWidth: 48 }}>Zoom</Typography>
         <Slider size="small" min={ZOOM_MIN} max={ZOOM_MAX} step={0.05} value={view.zoom} disabled={!frame} onChange={(_, z) => apply({ ...view, zoom: Number(z) })} aria-label="Zoom the picture" />
-        <Button size="small" sx={{ flexShrink: 0, whiteSpace: "nowrap" }} disabled={value === null} onClick={() => { setView({ zoom: ZOOM_MIN, dx: 0, dy: 0 }); setFraction(1); onChange(null); }}>Reset crop</Button>
+        <Button size="small" sx={{ flexShrink: 0, whiteSpace: "nowrap" }} disabled={value === null} onClick={() => { setView({ zoom: ZOOM_MIN, dx: 0, dy: 0 }); setFraction(1); setShape(null); onChange(null); }}>Reset crop</Button>
       </Stack>
       <Stack direction="row" spacing={2} sx={{ alignItems: "center" }}>
         <Typography variant="body2" sx={{ minWidth: 48 }}>Height</Typography>
-        <Slider size="small" min={0} max={1} step={0.01} value={fraction} disabled={!frame} onChange={(_, h) => { const next = Number(h); setFraction(next); apply(view, next); }} aria-label="Height of the banner" />
+        <Slider size="small" min={0} max={1} step={0.01} value={sliderAt} disabled={!frame} onChange={(_, h) => { const next = Number(h); setShape(null); setFraction(next); apply(view, next, null); }} aria-label="Height of the banner" />
       </Stack>
       <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 0.5 }}>The banner shows exactly what is inside the frame. It starts as the whole picture; lower the height for a thinner strip, and zoom or drag to choose the part.</Typography>
     </Box>

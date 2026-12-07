@@ -26,8 +26,8 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
-const loaded = (width = 1200, height = 800) => {
-  const view = render(<ImageCropper src="https://img.example.com/a.png" value={null} onChange={onChange} />);
+const loaded = (width = 1200, height = 800, value: { x: number; y: number; width: number; height: number } | null = null) => {
+  const view = render(<ImageCropper src="https://img.example.com/a.png" value={value} onChange={onChange} />);
   const img = view.container.querySelector("img") as HTMLImageElement;
   Object.defineProperty(img, "naturalWidth", { value: width, configurable: true });
   Object.defineProperty(img, "naturalHeight", { value: height, configurable: true });
@@ -118,6 +118,36 @@ describe("a very tall picture", () => {
     expect(crop).not.toBeNull();
     expect(crop.height).toBeLessThan(3000);
     expect(crop.height).toBeGreaterThan(2000);
+  });
+});
+
+describe("reopening a saved crop", () => {
+  const last = () => onChange.mock.calls[onChange.mock.calls.length - 1][0];
+
+  it("keeps the shape of a crop the slider could not make: a very wide picture zoomed in, as the earlier editor saved it", () => {
+    const box = loaded(3000, 300, { x: 750, y: 0, width: 1500, height: 300 });
+    fireEvent.keyDown(box, { key: "ArrowRight" });
+    expect(last().width).toBe(1500);
+    expect(last().height).toBe(300);
+  });
+
+  it("keeps the shape of an ordinary saved crop too", () => {
+    const box = loaded(1200, 800, { x: 0, y: 100, width: 1200, height: 300 });
+    fireEvent.keyDown(box, { key: "ArrowDown" });
+    expect(last().width).toBe(1200);
+    expect(last().height).toBe(300);
+  });
+
+  it("lets go of the kept shape as soon as the Height slider is used", () => {
+    loaded(3000, 300, { x: 750, y: 0, width: 1500, height: 300 });
+    fireEvent.change(screen.getByRole("slider", { name: "Height of the banner" }), { target: { value: "0.5" } });
+    expect(last().height).toBe(150);
+  });
+
+  it("still opens a picture with no saved crop as the whole picture", () => {
+    loaded(3000, 300);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.getByRole("slider", { name: "Height of the banner" })).toHaveValue("1");
   });
 });
 
