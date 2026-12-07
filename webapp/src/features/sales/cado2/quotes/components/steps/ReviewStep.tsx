@@ -41,6 +41,8 @@ interface ReviewStepProps {
   readonly editable?: boolean;
   /** Saves the draft and says which version to preview (D190); null hides the preview. */
   readonly previewTarget?: PreviewTarget | null;
+  /** The wizard is saving or submitting: no preview until it's done, so it never saves twice. */
+  readonly previewDisabled?: boolean;
 }
 
 /**
@@ -58,6 +60,7 @@ export default function ReviewStep({
   quoteId = null,
   editable = false,
   previewTarget = null,
+  previewDisabled = false,
 }: ReviewStepProps): JSX.Element {
   const { control } = useFormContext<DraftFormValues>();
   const v = useWatch({ control }) as DraftFormValues;
@@ -86,6 +89,7 @@ export default function ReviewStep({
       {editable && previewTarget ? (
         <OrderFormPreview
           target={previewTarget}
+          disabled={previewDisabled}
           note={
             <>
               Preview of your draft. For internal review only.{" "}

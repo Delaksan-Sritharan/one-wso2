@@ -117,6 +117,7 @@ function BeforeApproval({
 }): JSX.Element | null {
   const visible = useHasSupportingDocuments(quoteId);
   const docs = useDocuments(quoteId, version, true);
+  if (docs.error) return <DocumentsLoadError docs={docs} />;
   if (docs.data?.canPreview) {
     return (
       <OrderFormPreview target={async () => ({ quoteId, version })} note={previewNote(status)}>
@@ -146,6 +147,7 @@ function IssuedDownload({ quoteId, version, status }: { quoteId: number; version
   const files = useDocumentFiles();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  if (docs.error) return <DocumentsLoadError docs={docs} />;
   const active = docs.data?.documents.find((x) => x.status === "ACTIVE");
   if (!active) {
     return docs.data?.canPreview ? (
@@ -383,6 +385,15 @@ function ApprovedOrderForm({
         </DialogActions>
       </Dialog>
     </SectionCard>
+  );
+}
+
+/** A failed documents load says so, with a retry, rather than the card vanishing (2026-10-13). */
+function DocumentsLoadError({ docs }: { docs: ReturnType<typeof useDocuments> }): JSX.Element {
+  return (
+    <ErrorNotice error={docs.error} onRetry={() => void docs.refetch()} retrying={docs.isFetching}>
+      Couldn&apos;t load the order form.
+    </ErrorNotice>
   );
 }
 

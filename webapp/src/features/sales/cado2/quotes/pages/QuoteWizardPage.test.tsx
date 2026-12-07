@@ -421,6 +421,16 @@ describe("QuoteWizardPage — review and submit", () => {
       expect(files.preview).toHaveBeenCalledWith(5, 1);
     });
 
+    // A second save while one runs would answer a false conflict.
+    it("waits for a running save before previewing", async () => {
+      // A complete draft opens on Review.
+      Object.assign(version, { data: ready });
+      save.isPending = true;
+      renderWizard();
+      const card = within(await screen.findByRole("region", { name: "Order Form" }));
+      expect(card.getByRole("button", { name: "Preview PDF" })).toBeDisabled();
+    });
+
     it("previews nothing when the save fails", async () => {
       Object.assign(version, { data: ready });
       save.mutateAsync.mockRejectedValue(new Error("network down"));

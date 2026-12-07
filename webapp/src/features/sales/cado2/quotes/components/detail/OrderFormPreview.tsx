@@ -33,6 +33,7 @@ export default function OrderFormPreview({
   target,
   note,
   children,
+  disabled = false,
 }: {
   /** Which saved version to preview; on the Review step it saves the draft first. */
   target: PreviewTarget;
@@ -40,6 +41,8 @@ export default function OrderFormPreview({
   note: ReactNode;
   /** Shown under the button, e.g. the supporting documents. */
   children?: ReactNode;
+  /** The page is busy, e.g. the wizard is saving: the preview waits. */
+  disabled?: boolean;
 }): JSX.Element {
   const files = useDocumentFiles();
   const [busy, setBusy] = useState(false);
@@ -85,7 +88,7 @@ export default function OrderFormPreview({
         <Typography variant="body2" color="text.secondary">
           {note}
         </Typography>
-        <Button variant="outlined" startIcon={<EyeIcon size={16} />} onClick={() => void open()} disabled={busy}>
+        <Button variant="outlined" startIcon={<EyeIcon size={16} />} onClick={() => void open()} disabled={busy || disabled}>
           {busy ? "Preparing preview…" : "Preview PDF"}
         </Button>
       </Stack>

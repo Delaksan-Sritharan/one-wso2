@@ -74,11 +74,11 @@ const files = { preview: vi.fn(), download: vi.fn() };
 const setPrimary = { mutate: vi.fn(), reset: vi.fn(), isPending: false, error: null };
 const opportunityQuotes = { data: [] as unknown[], error: null, isPending: false, isFetching: false, refetch: vi.fn() };
 // No supporting documents in the library (DGD-10) unless a test says so; tested on their own.
-const supporting = { has: false };
+const supporting = { has: false, data: undefined as unknown };
 vi.mock("@features/sales/cado2/quotes/api/useSupportingDocuments", async (actual) => ({
   ...(await actual<typeof import("@features/sales/cado2/quotes/api/useSupportingDocuments")>()),
   useSupportingDocumentLibrary: () => ({ data: [], isPending: false, error: null }),
-  useQuoteSupportingDocuments: () => ({ data: undefined, isPending: false, error: null }),
+  useQuoteSupportingDocuments: () => ({ data: supporting.data, isPending: false, error: null }),
   useSetQuoteSupportingDocuments: () => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false, error: null }),
   useHasSupportingDocuments: () => supporting.has,
 }));
@@ -163,6 +163,7 @@ beforeEach(() => {
   me.data.approverRoles = ["DEAL_DESK"];
   review.data = { lenses: [] };
   supporting.has = false;
+  supporting.data = undefined;
   me.data.roles = [];
   Object.assign(clone, mutation());
   Object.assign(recall, mutation());
@@ -820,6 +821,7 @@ describe("QuoteDetailPage — order form", () => {
   it("previews the order form in approval, with the supporting documents under it", async () => {
     Object.assign(documents, { data: { canPreview: true, canIssue: false, issueDate: "2026-10-12", expiryDate: "2026-11-11", documents: [] } });
     supporting.has = true;
+    supporting.data = { documents: [{ id: 3, title: "Support Policy", pageCount: 12 }], retired: [], issued: false, canChange: false };
     files.preview.mockResolvedValue(new Blob(["%PDF"]));
     URL.createObjectURL = vi.fn(() => "blob:x");
     URL.revokeObjectURL = vi.fn();
@@ -830,10 +832,23 @@ describe("QuoteDetailPage — order form", () => {
     expect(panel().getByText(/Preview of the submitted version\. For internal review only/)).toBeInTheDocument();
     expect(panel().queryByRole("button", { name: "Issue order form" })).toBeNull();
     expect(screen.queryByRole("region", { name: "Supporting Documents" })).toBeNull();
+    expect(panel().getByText("Support Policy")).toBeInTheDocument();
     await userEvent.setup().click(panel().getByRole("button", { name: "Preview PDF" }));
     expect(files.preview).toHaveBeenCalledWith(submitted.quote.id, 1);
     expect(tab.location.href).toBe("blob:x");
     open.mockRestore();
+  });
+
+  // A failed load before approval says so, with a retry, rather than hiding the preview.
+  it("says when the order form couldn't be loaded before approval", async () => {
+    const refetch = vi.fn();
+    Object.assign(documents, { data: undefined, error: new Error("down"), refetch });
+    supporting.has = true;
+    show(quoteOf(submitted), submitted);
+    expect(screen.getByText(/Couldn't load the order form\./)).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Supporting Documents" })).toBeNull();
+    await userEvent.setup().click(screen.getByRole("button", { name: /retry/i }));
+    expect(refetch).toHaveBeenCalled();
   });
 
   // 2026-11-07: a version that can't be previewed shows only the attachments.

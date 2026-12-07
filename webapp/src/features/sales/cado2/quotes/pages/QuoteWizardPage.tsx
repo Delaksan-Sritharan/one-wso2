@@ -723,7 +723,10 @@ export default function QuoteWizardPage(): JSX.Element {
                       editable={editable}
                       preview={shown}
                       savedLegalEntityName={legalEntityName(saved)}
+                      previewDisabled={busy}
                       previewTarget={async () => {
+                        // A save already running would conflict with a second one.
+                        if (save.isPending || submit.isPending) return null;
                         const res = await savedForDialog();
                         return res ? { quoteId: res.quote.id, version: res.version.versionNumber } : null;
                       }}
