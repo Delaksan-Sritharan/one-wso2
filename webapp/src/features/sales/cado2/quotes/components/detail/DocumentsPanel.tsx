@@ -57,7 +57,8 @@ function saveBlob(blob: Blob, name: string): void {
 /**
  * The order form of a version:
  *
- *   draft, in approval ──[Preview PDF]── watermarked, never stored; anyone who can open the quote (D190)
+ *   draft, in approval ──[Preview PDF]── watermarked, never stored; anyone who can open the quote (D190);
+ *                                        a draft only once every step up to Review is filled in
  *   approved ──[Preview PDF]── watermarked, never stored (DGD-3, D190)
  *            └─[Issue order form]── stored; issue date today, expiry +30
  *   issued   ──[Download]── the same file every time
@@ -82,6 +83,7 @@ export default function DocumentsPanel({
   olderVersion = false,
   downloadOnly = false,
   status = "",
+  previewReady = true,
 }: {
   quoteId: number;
   version: number;
@@ -93,9 +95,13 @@ export default function DocumentsPanel({
   downloadOnly?: boolean;
   /** The version's status, for what the preview says it shows (D190). */
   status?: string;
+  /** False for a draft that hasn't reached the Review step yet: no preview until it does. */
+  previewReady?: boolean;
 }): JSX.Element | null {
-  if (downloadOnly) return <IssuedDownload quoteId={quoteId} version={version} status={status} />;
-  if (!approved) return <BeforeApproval quoteId={quoteId} version={version} olderVersion={olderVersion} status={status} />;
+  if (downloadOnly) return <IssuedDownload quoteId={quoteId} version={version} status={status} previewReady={previewReady} />;
+  if (!approved) {
+    return <BeforeApproval quoteId={quoteId} version={version} olderVersion={olderVersion} status={status} previewReady={previewReady} />;
+  }
   return <ApprovedOrderForm quoteId={quoteId} version={version} olderVersion={olderVersion} />;
 }
 
@@ -109,16 +115,18 @@ function BeforeApproval({
   version,
   olderVersion,
   status,
+  previewReady,
 }: {
   quoteId: number;
   version: number;
   olderVersion: boolean;
   status: string;
+  previewReady: boolean;
 }): JSX.Element | null {
   const visible = useHasSupportingDocuments(quoteId);
   const docs = useDocuments(quoteId, version, true);
   if (docs.error) return <DocumentsLoadError docs={docs} />;
-  if (docs.data?.canPreview) {
+  if (docs.data?.canPreview && previewReady) {
     return (
       <OrderFormPreview target={async () => ({ quoteId, version })} note={previewNote(status)}>
         {visible ? (
@@ -142,7 +150,17 @@ function BeforeApproval({
 }
 
 /** The preview until the order form is issued (D190), then its Download. */
-function IssuedDownload({ quoteId, version, status }: { quoteId: number; version: number; status: string }): JSX.Element | null {
+function IssuedDownload({
+  quoteId,
+  version,
+  status,
+  previewReady,
+}: {
+  quoteId: number;
+  version: number;
+  status: string;
+  previewReady: boolean;
+}): JSX.Element | null {
   const docs = useDocuments(quoteId, version, true);
   const files = useDocumentFiles();
   const [busy, setBusy] = useState(false);
@@ -150,7 +168,7 @@ function IssuedDownload({ quoteId, version, status }: { quoteId: number; version
   if (docs.error) return <DocumentsLoadError docs={docs} />;
   const active = docs.data?.documents.find((x) => x.status === "ACTIVE");
   if (!active) {
-    return docs.data?.canPreview ? (
+    return docs.data?.canPreview && previewReady ? (
       <OrderFormPreview target={async () => ({ quoteId, version })} note={previewNote(status)} />
     ) : null;
   }

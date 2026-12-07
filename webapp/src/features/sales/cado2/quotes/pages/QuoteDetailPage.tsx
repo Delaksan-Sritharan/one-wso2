@@ -65,6 +65,8 @@ import LegalTermsEditor from "@features/sales/cado2/approvals/components/LegalTe
 import SpecialTermsEditor from "@features/sales/cado2/approvals/components/SpecialTermsEditor";
 import ActingAsChip from "@features/sales/cado2/quotes/components/detail/ActingAsChip";
 import { legalApproveBlock } from "@features/sales/cado2/quotes/form/legalModel";
+import { fromVersion } from "@features/sales/cado2/quotes/form/draftForm";
+import { reachableStep, REVIEW_STEP, stepChecks } from "@features/sales/cado2/quotes/form/stepRules";
 import YourApprovalPanel, { YOUR_APPROVAL_ANCHOR } from "@features/sales/cado2/approvals/components/YourApprovalPanel";
 import {
   ArrowDownIcon,
@@ -357,6 +359,9 @@ export default function QuoteDetailPage(): JSX.Element {
   // Once approved, the order form leads the side column and the notes fold (2026-11-07).
   const approvedView = v.status === "APPROVED";
   const worksOnQuotes = cado2Access(me.data).canWorkOnQuotes;
+  // A draft is previewed once it has reached Review, every step before it
+  // filled in, as in the wizard; not halfway through (D190).
+  const previewReady = v.status !== "DRAFT" || reachableStep(stepChecks(fromVersion(shown.data))) === REVIEW_STEP;
   const documentsPanel = (
     <DocumentsPanel
       quoteId={q.id}
@@ -365,6 +370,7 @@ export default function QuoteDetailPage(): JSX.Element {
       olderVersion={viewingOlder}
       downloadOnly={!worksOnQuotes}
       status={v.status}
+      previewReady={previewReady}
     />
   );
   const reviseIsMain = can("REVISE") && (v.status === "RECALLED" || v.status === "RETURNED");

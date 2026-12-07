@@ -89,7 +89,7 @@ import DiscountMatrixDialog from "@features/sales/cado2/approvals/components/Dis
 import { useApprovalPreview } from "@features/sales/cado2/approvals/api/useApprovalApi";
 import WizardStepper from "@features/sales/cado2/quotes/components/wizard/WizardStepper";
 import StepIntro from "@features/sales/cado2/quotes/components/wizard/StepIntro";
-import { nextHint, reachableStep, stepChecks } from "@features/sales/cado2/quotes/form/stepRules";
+import { nextHint, reachableStep, REVIEW_STEP, stepChecks } from "@features/sales/cado2/quotes/form/stepRules";
 import PageHeader from "@features/sales/cado2/components/page-header/PageHeader";
 import ActingAsChip from "@features/sales/cado2/quotes/components/detail/ActingAsChip";
 import StatusChip from "@features/sales/cado2/components/status-chip/StatusChip";
@@ -107,7 +107,6 @@ const { LocalizationProvider } = DatePickers;
 /** Live totals refresh this long after the rep stops typing. */
 const PREVIEW_DEBOUNCE_MS = 500;
 
-const REVIEW_STEP = 4;
 // Products & Pricing: Sync to SF shows from here on, not on Overview (2026-11-08).
 const PRODUCTS_STEP = 1;
 

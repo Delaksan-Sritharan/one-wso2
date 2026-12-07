@@ -839,6 +839,22 @@ describe("QuoteDetailPage — order form", () => {
     open.mockRestore();
   });
 
+  // D190: a draft is previewed once it has reached Review, not while a step before it is unfinished.
+  it("previews a draft that has reached Review", () => {
+    Object.assign(documents, { data: { canPreview: true, canIssue: false, issueDate: "2026-10-12", expiryDate: "2026-11-11", documents: [] } });
+    show(quoteOf(ready), ready);
+    expect(panel().getByText(/Preview of the saved draft\. For internal review only/)).toBeInTheDocument();
+    expect(panel().getByRole("button", { name: "Preview PDF" })).toBeInTheDocument();
+  });
+
+  it("doesn't preview a draft still short of Review", () => {
+    Object.assign(documents, { data: { canPreview: true, canIssue: false, issueDate: "2026-10-12", expiryDate: "2026-11-11", documents: [] } });
+    const unfinished: DraftResponse = { ...ready, version: { ...ready.version, netTermsDays: null } } as unknown as DraftResponse;
+    show(quoteOf(unfinished), unfinished);
+    expect(screen.queryByRole("region", { name: "Order Form" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Preview PDF" })).toBeNull();
+  });
+
   // A failed load before approval says so, with a retry, rather than hiding the preview.
   it("says when the order form couldn't be loaded before approval", async () => {
     const refetch = vi.fn();
