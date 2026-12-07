@@ -32,8 +32,9 @@ export default function ImageCropper({ src, value, onChange }: { src: string; va
   const [view, setView] = useState<View>({ zoom: ZOOM_MIN, dx: 0, dy: 0 });
   // How tall the frame is, from a thin strip (0) to the whole picture (1, where it starts).
   const [fraction, setFraction] = useState(1);
-  // The frame height of a crop saved before, when that is not one the Height slider can make (a very wide picture that was zoomed in): kept so
-  // the editor opens with the frame the page shows, until the slider is moved.
+  // The frame shape of a crop saved before (its height as a part of its width), when that is not one the Height slider can make (a very wide
+  // picture that was zoomed in): kept so the editor opens with the frame the page shows, until the slider is moved. A part of the width,
+  // not pixels, so it still holds when the editor is made wider or narrower.
   const [shape, setShape] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
   const drag = useRef<{ x: number; y: number; dx: number; dy: number } | null>(null);
@@ -66,11 +67,11 @@ export default function ImageCropper({ src, value, onChange }: { src: string; va
   const wholeHeight = ready ? (frameWidth * size.h) / size.w : 0;
   const viewHeight = ready ? Math.min(VIEW_MAX, Math.max(VIEW_MIN, wholeHeight + VIEW_MARGIN)) : VIEW_START;
   const thinHeight = Math.min(wholeHeight, frameWidth / MIN_FRAME_ASPECT);
-  const frameFor = (fr: number, ownHeight: number | null = shape): Frame | null =>
-    ready ? { boxWidth: frameWidth, boxHeight: ownHeight !== null ? Math.min(ownHeight, viewHeight - VIEW_MARGIN) : frameHeightOf(frameWidth, size.w, size.h, fr), imageWidth: size.w, imageHeight: size.h } : null;
+  const frameFor = (fr: number, ownShape: number | null = shape): Frame | null =>
+    ready ? { boxWidth: frameWidth, boxHeight: ownShape !== null ? Math.min(ownShape * frameWidth, viewHeight - VIEW_MARGIN) : frameHeightOf(frameWidth, size.w, size.h, fr), imageWidth: size.w, imageHeight: size.h } : null;
   const frame = frameFor(fraction);
   // Where the slider stands: for a kept frame, as near as the slider can show it.
-  const sliderAt = shape !== null && wholeHeight > thinHeight ? Math.min(1, Math.max(0, (shape - thinHeight) / (wholeHeight - thinHeight))) : fraction;
+  const sliderAt = shape !== null && wholeHeight > thinHeight ? Math.min(1, Math.max(0, (shape * frameWidth - thinHeight) / (wholeHeight - thinHeight))) : fraction;
 
   useEffect(() => {
     if (!ready || placed.current) return;
@@ -78,8 +79,8 @@ export default function ImageCropper({ src, value, onChange }: { src: string; va
     const start = fractionOfCrop(value, frameWidth, size.w, size.h);
     setFraction(start);
     // A saved crop keeps its own shape when the slider could not make it.
-    const savedHeight = value && validCrop(value, size.w, size.h) ? (frameWidth * value.height) / value.width : null;
-    const own = savedHeight !== null && Math.abs(savedHeight - frameHeightOf(frameWidth, size.w, size.h, start)) > 0.5 ? savedHeight : null;
+    const savedShape = value && validCrop(value, size.w, size.h) ? value.height / value.width : null;
+    const own = savedShape !== null && Math.abs(savedShape * frameWidth - frameHeightOf(frameWidth, size.w, size.h, start)) > 0.5 ? savedShape : null;
     setShape(own);
     const f = frameFor(start, own);
     if (f) setView(viewOf(f, value));
@@ -87,8 +88,8 @@ export default function ImageCropper({ src, value, onChange }: { src: string; va
   }, [boxWidth, size?.w, size?.h]);
 
   // Keeping the whole picture is no crop at all: the page then shows the picture as it is.
-  const apply = (next: View, nextFraction: number = fraction, ownHeight: number | null = shape) => {
-    const f = frameFor(nextFraction, ownHeight);
+  const apply = (next: View, nextFraction: number = fraction, ownShape: number | null = shape) => {
+    const f = frameFor(nextFraction, ownShape);
     if (!f || !validFrame(f)) return;
     const clamped = clampView(f, next);
     setView(clamped);

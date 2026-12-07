@@ -15,7 +15,7 @@
 // under the License.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createEvent, fireEvent, render, screen } from "@testing-library/react";
+import { act, createEvent, fireEvent, render, screen } from "@testing-library/react";
 import ImageCropper from "./ImageCropper";
 
 const onChange = vi.fn();
@@ -136,6 +136,27 @@ describe("reopening a saved crop", () => {
     fireEvent.keyDown(box, { key: "ArrowDown" });
     expect(last().width).toBe(1200);
     expect(last().height).toBe(300);
+  });
+
+  it("keeps that shape when the editor is resized, wider or narrower, not the height it had in pixels", () => {
+    const observers: (() => void)[] = [];
+    vi.stubGlobal("ResizeObserver", class { constructor(cb: () => void) { observers.push(cb); } observe() {} unobserve() {} disconnect() {} });
+    try {
+      const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get");
+      width.mockReturnValue(320);
+      const box = loaded(4096, 512, { x: 1024, y: 0, width: 2048, height: 512 });
+      width.mockReturnValue(512);
+      act(() => observers.forEach((cb) => cb()));
+      fireEvent.keyDown(box, { key: "ArrowRight" });
+      expect(last().width).toBe(2048);
+      expect(last().height).toBe(512);
+      width.mockReturnValue(300);
+      act(() => observers.forEach((cb) => cb()));
+      fireEvent.keyDown(box, { key: "ArrowLeft" });
+      expect(last().height / last().width).toBeCloseTo(0.25, 2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("lets go of the kept shape as soon as the Height slider is used", () => {
