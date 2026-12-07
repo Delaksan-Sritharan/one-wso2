@@ -359,11 +359,15 @@ export function LeadOwnersField({
       )}
       <Box sx={{ display: "flex", gap: 1, mt: 0.75, flexWrap: "wrap" }}>
         {owners.length < MAX_LEAD_OWNERS && (
+          // Easy to miss as a quiet link, so it stands out: several owners is the
+          // reason this field exists.
           <Button
             size="small"
+            variant="outlined"
+            color="primary"
             disabled={disabled}
-            startIcon={<Plus size={14} />}
-            sx={{ ...quietBtn, fontSize: 12 }}
+            startIcon={<Plus size={15} />}
+            sx={{ ...primaryBtn, fontSize: 12.5, borderStyle: "dashed", borderWidth: 1.5, px: 1.5 }}
             onClick={() => resplit([...owners, { email: "" }])}
           >
             Add another owner
