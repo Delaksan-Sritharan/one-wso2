@@ -19,6 +19,7 @@ import {
   Box,
   Button,
   Checkbox,
+  IconButton,
   LinearProgress,
   Skeleton,
   Table,
@@ -101,6 +102,7 @@ export default function EaTable<T>({
   sorting,
   ariaLabel,
   bare = false,
+  iconActions = false,
 }: {
   readonly columns: readonly Column<T>[];
   readonly rows: readonly T[];
@@ -125,6 +127,8 @@ export default function EaTable<T>({
   readonly ariaLabel: string;
   /** Inside a card (a dashboard widget): no box of its own, labels and figures kept on one line. */
   readonly bare?: boolean;
+  /** Show every action as its icon in the row, with its label as the tooltip (the label itself when it has no icon), instead of a button and a menu. */
+  readonly iconActions?: boolean;
 }): JSX.Element {
   const slow = useAfterDelay(refreshing);
   const hasActions = Boolean(actions) && (loading || rows.some((r) => (actions?.(r).length ?? 0) > 0));
@@ -257,7 +261,18 @@ export default function EaTable<T>({
                   {hasActions ? (
                     <TableCell align="right" onClick={(e) => e.stopPropagation()} sx={{ whiteSpace: "nowrap" }}>
                       <Box sx={{ display: "inline-flex", alignItems: "center", gap: 0.5 }}>
-                        {action ? (
+                        {iconActions
+                          ? (actions?.(row) ?? []).map((a) => (
+                              <Tooltip key={a.label} title={a.label}>
+                                <span>
+                                  <IconButton size="small" aria-label={a.label} color={a.danger ? "error" : "default"} disabled={a.disabled} onClick={a.onClick}>
+                                    {a.icon ?? a.label}
+                                  </IconButton>
+                                </span>
+                              </Tooltip>
+                            ))
+                          : null}
+                        {!iconActions && action ? (
                           <Button
                             size="small"
                             variant="outlined"
@@ -270,7 +285,7 @@ export default function EaTable<T>({
                             {action.label}
                           </Button>
                         ) : null}
-                        {items.length ? <RowMenu items={items} label={id} /> : null}
+                        {!iconActions && items.length ? <RowMenu items={items} label={id} /> : null}
                       </Box>
                     </TableCell>
                   ) : null}

@@ -14,13 +14,10 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { isacUrl } from "@config/apiConfig";
-import { httpUrl } from "./leadFormat";
 
-// Screens not hosted in One yet open in ISAC itself, when its address is set.
-export function isacPageUrl(path: string): string | null {
-  const base = httpUrl(isacUrl);
-  return base ? `${base.replace(/\/+$/, "")}${path}` : null;
+export const ROOT = "flight-deck-home";
+
+/** What the backend sent as a list: the answer when it is one, and nothing when it is anything else (an error envelope, say). */
+export function listOf<T>(raw: unknown): T[] {
+  return Array.isArray(raw) ? (raw as T[]) : [];
 }
-
-export const isacCompanyUrl = (companyId: number) => isacPageUrl(`/companies/${companyId}`);

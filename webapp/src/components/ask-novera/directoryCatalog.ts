@@ -37,6 +37,7 @@ import {
   NetworkIcon,
   PackageIcon,
   PaletteIcon,
+  PlaneIcon,
   RefreshCwIcon,
   SatelliteDishIcon,
   ScaleIcon,
@@ -69,6 +70,10 @@ import {
   otherAppUrls,
 } from "@config/apiConfig";
 import { OTHER_APP_CATEGORY, OTHER_APPS, VPN_ONLY_SUFFIX, otherAppItemId } from "@constants/otherApps";
+import { SMART_SEARCH_LIBRARY_PATH } from "@features/sales/smartSearch/smartSearchPaths";
+
+/** What the Sales content hub is called in search: Flight Deck while its flag is on, Sales Pitstop otherwise. */
+const SALES_CONTENT_NAME = isPreviewEnabled("flightDeck") ? "Flight Deck" : "Sales Pitstop";
 
 /**
  * Represents a searchable app or portal entry within One App.
@@ -730,19 +735,32 @@ export const DIRECTORY_CATALOG: readonly DirectoryEntry[] = [
     ],
   },
   {
+    id: "sales-flight-deck",
+    title: "Flight Deck",
+    label: "Open Flight Deck",
+    hint: "The sales content hub: the Library, decks, battle cards and everything you need to sell",
+    href: "/sales/flight-deck",
+    icon: PlaneIcon,
+    previewFlag: "flightDeck",
+    category: "Sales",
+    tags: ["Flight Deck", "Content", "Library", "Enablement", "Sales"],
+    hasWebApp: true,
+    keywords: ["flight deck", "flightdeck", "flight-deck", "content library", "sales content", "decks", "collateral", "enablement", "library"],
+  },
+  {
     id: "sales-smart-search",
     title: "Ask Sales Library",
     label: "Open Ask Sales",
-    hint: "Search Sales Pitstop collateral, competitive battle cards, and decks",
-    href: "/sales/library",
+    hint: `Search ${SALES_CONTENT_NAME} collateral, competitive battle cards, and decks`,
+    href: SMART_SEARCH_LIBRARY_PATH,
     icon: BookOpenIcon,
     category: "Sales",
-    tags: ["Sales Pitstop", "Ask Sales", "Battlecards", "Enablement", "Search"],
+    tags: [SALES_CONTENT_NAME, "Ask Sales", "Battlecards", "Enablement", "Search"],
     hasWebApp: true,
     keywords: [
       "smart search",
       "ask sales",
-      "pitstop",
+      isPreviewEnabled("flightDeck") ? "flight-deck" : "pitstop",
       "battlecards",
       "sales library",
       "enablement",

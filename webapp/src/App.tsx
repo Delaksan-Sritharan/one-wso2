@@ -73,6 +73,7 @@ import PeopleHrArchiveTab from "@features/promotion/pages/PeopleHrArchiveTab";
 import AuthGuard from "@layouts/AuthGuard";
 import { isEngagementAppBackendConfigured } from "@config/apiConfig";
 import { isPreviewEnabled } from "@config/previewFeatures";
+import { SMART_SEARCH_LIBRARY_PATH } from "@features/sales/smartSearch/smartSearchPaths";
 import AppLayout from "@layouts/AppLayout";
 import ActiveEmployeesReportPage from "@features/people-ops/pages/ActiveEmployeesReportPage";
 import GroupRedirect from "@features/people-ops/components/GroupRedirect";
@@ -135,9 +136,11 @@ import PerspectiveLanding from "@components/perspective-landing/PerspectiveLandi
 import SriLankaRoute from "@components/route-guards/SriLankaRoute";
 import AmplifyEditorRoute from "@components/route-guards/AmplifyEditorRoute";
 import AmplifyDashboardRoute from "@components/route-guards/AmplifyDashboardRoute";
+import AmplifyAdminRoute from "@components/route-guards/AmplifyAdminRoute";
 import CelebratePage from "@features/amplify/pages/CelebratePage";
 import NewPostPage from "@features/amplify/pages/NewPostPage";
 import CurrentPostsPage from "@features/amplify/pages/CurrentPostsPage";
+import PastLeaderboardPage from "@features/amplify/pages/PastLeaderboardPage";
 import LinkedInCallbackPage from "@features/amplify/pages/LinkedInCallbackPage";
 import GlancePage from "@features/amplify/pages/dashboards/GlanceBoard";
 import OperationsPage from "@features/amplify/pages/dashboards/OperationsBoard";
@@ -216,6 +219,17 @@ const SickNotesReportTab = lazy(
 );
 // Sales Library: loaded when its page is opened.
 const LibraryPage = lazy(() => import("@features/sales/smartSearch/pages/LibraryPage"));
+// Flight Deck Home, and the page a link to a not-yet-moved Flight Deck page lands on: loaded when opened.
+const FlightDeckHomePage = lazy(() => import("@features/sales/flight-deck/pages/FlightDeckHomePage"));
+const FlightDeckSoonPage = lazy(() => import("@features/sales/flight-deck/pages/FlightDeckSoonPage"));
+const MyBoardPage = lazy(() => import("@features/sales/flight-deck/pages/MyBoardPage"));
+const MustReadsPage = lazy(() => import("@features/sales/flight-deck/pages/MustReadsPage"));
+const FlightDeckLibraryPage = lazy(() => import("@features/sales/flight-deck/pages/FlightDeckLibraryPage"));
+const FlightDeckPagePage = lazy(() => import("@features/sales/flight-deck/pages/FlightDeckPagePage"));
+const FlightDeckAdminPage = lazy(() => import("@features/sales/flight-deck/pages/FlightDeckAdminPage"));
+const SmartSearchIndexPage = lazy(() => import("@features/sales/flight-deck/pages/SmartSearchIndexPage"));
+const InsightsPage = lazy(() => import("@features/sales/flight-deck/pages/InsightsPage"));
+const OldAddressRedirect = lazy(() => import("@features/sales/flight-deck/components/OldAddressRedirect"));
 
 import SabbaticalApplyTab from "@features/leave/pages/LeaveSabbaticalPage";
 import ClaimsPage, { ClaimsIndex } from "@features/finance/claims/ClaimsPage";
@@ -256,6 +270,7 @@ import ClaimApprovalPage, {
 import NeedsYouTab from "@features/finance/approvals/NeedsYouTab";
 import DecidedTab from "@features/finance/approvals/DecidedTab";
 import NdaPage from "@features/legal/pages/NdaPage";
+import NoveraPage from "@features/novera/pages/NoveraPage";
 import SearchResultsPage from "@features/search/pages/SearchResultsPage";
 import { riskRoutes } from "@features/security/grc/modules/risk/routes";
 import { auditRoutes } from "@features/security/grc/modules/audit/routes";
@@ -1252,16 +1267,92 @@ export default function App() {
               opens the address is told it is for admins, and the ONE_WSO2_ECHO_BACKEND_URL
               backend refuses them (403) on its own account. */}
           <Route path="sales/echo-stats" element={<EchoStatsPage />} />
-          {/* Sales → Library, Smart Search over Pitstop's content. Loaded lazily, so nothing of it is
-              downloaded until the page is opened. */}
+          {/* Sales → Ask Sales. Under Flight Deck while the `flightDeck` flag is on, at its old address otherwise. */}
           <Route
-            path="sales/library"
+            path={SMART_SEARCH_LIBRARY_PATH.slice(1)}
             element={
               <Suspense fallback={<Skeleton variant="rectangular" height={260} sx={{ borderRadius: 1.5 }} />}>
                 <LibraryPage />
               </Suspense>
             }
           />
+          {isPreviewEnabled("flightDeck") && (
+            <>
+              <Route
+                path="sales/flight-deck"
+                element={
+                  <Suspense fallback={<Skeleton variant="rectangular" height={260} sx={{ borderRadius: 1.5 }} />}>
+                    <FlightDeckHomePage />
+                  </Suspense>
+                }
+              />
+              <Route
+                path="sales/flight-deck/library"
+                element={
+                  <Suspense fallback={<Skeleton variant="rectangular" height={260} sx={{ borderRadius: 1.5 }} />}>
+                    <FlightDeckLibraryPage />
+                  </Suspense>
+                }
+              />
+              <Route
+                path="sales/flight-deck/library/page"
+                element={
+                  <Suspense fallback={<Skeleton variant="rectangular" height={260} sx={{ borderRadius: 1.5 }} />}>
+                    <FlightDeckPagePage />
+                  </Suspense>
+                }
+              />
+              {/* Admin Panel, for Flight Deck admins. */}
+              <Route
+                path="sales/admin-panel/flight-deck-editor"
+                element={
+                  <Suspense fallback={<Skeleton variant="rectangular" height={260} sx={{ borderRadius: 1.5 }} />}>
+                    <FlightDeckAdminPage />
+                  </Suspense>
+                }
+              />
+              <Route
+                path="sales/admin-panel/smart-search-index"
+                element={
+                  <Suspense fallback={<Skeleton variant="rectangular" height={260} sx={{ borderRadius: 1.5 }} />}>
+                    <SmartSearchIndexPage />
+                  </Suspense>
+                }
+              />
+              <Route
+                path="sales/admin-panel/insights"
+                element={
+                  <Suspense fallback={<Skeleton variant="rectangular" height={260} sx={{ borderRadius: 1.5 }} />}>
+                    <InsightsPage />
+                  </Suspense>
+                }
+              />
+              <Route
+                path="sales/flight-deck/board"
+                element={
+                  <Suspense fallback={<Skeleton variant="rectangular" height={260} sx={{ borderRadius: 1.5 }} />}>
+                    <MyBoardPage />
+                  </Suspense>
+                }
+              />
+              <Route
+                path="sales/flight-deck/must-reads"
+                element={
+                  <Suspense fallback={<Skeleton variant="rectangular" height={260} sx={{ borderRadius: 1.5 }} />}>
+                    <MustReadsPage />
+                  </Suspense>
+                }
+              />
+              <Route
+                path="sales/flight-deck/soon"
+                element={
+                  <Suspense fallback={<Skeleton variant="rectangular" height={260} sx={{ borderRadius: 1.5 }} />}>
+                    <FlightDeckSoonPage />
+                  </Suspense>
+                }
+              />
+            </>
+          )}
           <Route path="settings" element={<SettingsPage />} />
           {/* Me → Menu: the cafeteria screen ported from the standalone
               menu app. One page, as the original was. */}
@@ -1308,6 +1399,16 @@ export default function App() {
                   </AmplifyEditorRoute>
                 }
               />
+              {/* Past Leaderboards: CAN_ADMIN only (GET /me).
+                  AmplifyAdminRoute sends everyone else to Celebrate. */}
+              <Route
+                path="amplify/past-leaderboards"
+                element={
+                  <AmplifyAdminRoute>
+                    <PastLeaderboardPage />
+                  </AmplifyAdminRoute>
+                }
+              />
               {/* Dashboarding: CAN_DASHBOARD only (GET /me).
                   AmplifyDashboardRoute sends everyone else to Celebrate. */}
               <Route path="amplify/dashboards" element={<Navigate to="/amplify/dashboards/glance" replace />} />
@@ -1343,6 +1444,9 @@ export default function App() {
           {/* Behind the same preview flag as its rail entry, so the page is not
               reachable by URL either. */}
           {isPreviewEnabled("nda") && <Route path="legal/nda" element={<NdaPage />} />}
+          {/* Novera as a full page. Behind its preview flag, like the button and the
+              Ask Novera panel that lead here, so the page is not reachable by URL either. */}
+          {isPreviewEnabled("novera") && <Route path="novera" element={<NoveraPage />} />}
           {/* Every result of a search: Enter in the top-bar search, or "Show all results". */}
           <Route path="search" element={<SearchResultsPage />} />
           {/* Security — the GRC platform's Risk Hub and Admin Console, lifted
@@ -1491,8 +1595,19 @@ export default function App() {
               stays inside AppLayout for the idle timeout and the
               session-expired prompt, which every signed-in page must have. */}
           <Route path="csm/*" element={<CsmRemotePage />} />
-          {/* Catch-all → landing */}
-          <Route path="*" element={<Navigate to={landingPath()} replace />} />
+          {/* Catch-all → landing; with Flight Deck on, a link from before Flight Deck goes to its Flight Deck page. */}
+          <Route
+            path="*"
+            element={
+              isPreviewEnabled("flightDeck") ? (
+                <Suspense fallback={<Skeleton variant="rectangular" height={160} sx={{ borderRadius: 1.5 }} />}>
+                  <OldAddressRedirect landing={landingPath()} />
+                </Suspense>
+              ) : (
+                <Navigate to={landingPath()} replace />
+              )
+            }
+          />
         </Route>
       </Route>
     </Routes>

@@ -80,7 +80,7 @@ declare global {
       // Optional — when absent (and the `procurement` preview flag is on)
       // Me → Procurement shows a not-connected state and makes no requests.
       ONE_WSO2_PROCUREMENT_BACKEND_URL?: string;
-      // Base URL for the Pitstop backend that serves Smart Search, version
+      // Base URL for the Flight Deck backend that serves Smart Search, version
       // segment included. Optional — when absent Sales → Library shows a
       // not-connected state and makes no requests.
       ONE_WSO2_SMART_SEARCH_BACKEND_URL?: string;

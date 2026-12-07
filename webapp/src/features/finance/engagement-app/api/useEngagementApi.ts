@@ -41,7 +41,7 @@ const FRESH_TIME = MINUTE / 2;
 const PREPARING_POLL_MS = 5000;
 
 /** One GET against the Engagement App Backend, keyed by `parts`, mapped by `select`. */
-function useEngagementGet<TWire, TView>(
+export function useEngagementGet<TWire, TView>(
   parts: readonly unknown[],
   url: string,
   select: (wire: TWire) => TView,
@@ -52,6 +52,7 @@ function useEngagementGet<TWire, TView>(
     persist,
     expectForbidden = false,
     pollWhilePreparing = false,
+    pollWhile,
   }: {
     enabled?: boolean;
     staleTime?: number;
@@ -62,10 +63,14 @@ function useEngagementGet<TWire, TView>(
     expectForbidden?: boolean;
     /** Ask again every few seconds while the answer is "preparing", for up to 15 minutes. */
     pollWhilePreparing?: boolean;
+    /** Ask again every 30 seconds while the answer says something is still being prepared (an allocation's budget step), for up to 15 minutes. */
+    pollWhile?: (wire: TWire) => boolean;
   } = {},
 ): UseQueryResult<TView, Error> {
   const { getToken, ready, key, sub, subState, retryIdentity } = useEngagementBasis();
   const preparingSince = useRef<{ url: string; at: number } | null>(null);
+  // When `pollWhile` first said yes, so a row that stays unfinished does not keep the page asking for as long as it is open.
+  const pollingSince = useRef<number | null>(null);
   const query = useQuery<TWire, Error, TView>({
     queryKey: key(...parts),
     queryFn: async () => {
@@ -99,7 +104,15 @@ function useEngagementGet<TWire, TView>(
     refetchOnMount: true,
     gcTime: CACHE_TIME,
     retry: pollWhilePreparing ? (count, error) => !isPreparing(error) && httpRetry(count, error) : httpRetry,
-    refetchInterval: pollWhilePreparing ? (q) => (isPreparing(q.state.error) ? PREPARING_POLL_MS : false) : false,
+    refetchInterval: (q) => {
+      if (pollWhilePreparing && isPreparing(q.state.error)) return PREPARING_POLL_MS;
+      if (q.state.data === undefined || !pollWhile?.(q.state.data)) {
+        pollingSince.current = null;
+        return false;
+      }
+      pollingSince.current ??= Date.now();
+      return Date.now() - pollingSince.current >= PREPARING_GIVE_UP_MS ? false : 30_000;
+    },
     // Keep the previous result (its total, for the pager) while the next page loads, the table showing a skeleton meanwhile; never another subject's rows (key[1] is the subject).
     placeholderData: keepPrevious ? (previous, previousQuery) => (previousQuery?.queryKey[1] === sub ? previous : undefined) : undefined,
   });
@@ -245,7 +258,11 @@ export const useEngagementFacets = (segment: string, enabled = true) =>
   );
 
 export const useEngagement = (id: string | undefined) =>
-  useEngagementGet(["engagements", "one", id], urls.engagement(id ?? ""), M.engagementDetail, { enabled: Boolean(id) });
+  useEngagementGet(["engagements", "one", id], urls.engagement(id ?? ""), M.engagementDetail, {
+    enabled: Boolean(id),
+    // A confirmed allocation's budget step runs just after the save: look again until no row says Preparing.
+    pollWhile: (w) => (w.allocations ?? []).some((a) => a.budget?.state === "Preparing"),
+  });
 
 // ---------------------------------------------------------------- allocations
 
@@ -253,6 +270,8 @@ export const useAllocations = (params: EngagementQueryParams, enabled = true) =>
   useEngagementGet(["allocations", params], urls.allocations(params), pageOf((a: W.WAllocationWithEngagement) => M.allocation(a)), {
     enabled,
     keepPrevious: true,
+    // A confirmed allocation's budget step runs just after the save: look again until no row says Preparing.
+    pollWhile: (w) => w.items.some((a) => a.budget?.state === "Preparing"),
   });
 
 /** The Allocate page's timeline: people by email, or by business unit / department / team. */
@@ -389,6 +408,7 @@ export const useMyAllocations = (params: EngagementQueryParams, enabled = true) 
   useEngagementGet(["me", "allocations", params], urls.myAllocations(params), pageOf((a: W.WAllocationWithEngagement) => M.allocation(a)), {
     enabled,
     keepPrevious: true,
+    pollWhile: (w) => w.items.some((a) => a.budget?.state === "Preparing"),
   });
 
 export const useMyOverview = (enabled = true) =>

@@ -18,7 +18,7 @@ import type { JSX, MouseEvent } from "react";
 import { Box, Paper, Typography } from "@wso2/oxygen-ui";
 // @mui/material is already a direct dependency (see WaffleOverlay).
 import Popper, { type PopperProps } from "@mui/material/Popper";
-import { SearchIcon } from "@wso2/oxygen-ui-icons-react";
+import { SearchIcon, SparklesIcon } from "@wso2/oxygen-ui-icons-react";
 import AppChip from "./AppChip";
 import AppIconBadge from "./AppIconBadge";
 import { suggestionDomId, type Suggestion } from "./suggestionRows";
@@ -62,7 +62,8 @@ interface Props {
  * Search suggestions as you type: a dropdown under the top-bar search, over the
  * page, which stays where it is (no full-screen takeover). The Best Match app
  * first, then its related screens, then "Show all results", which opens the
- * results page (as Enter does when no row is highlighted).
+ * results page (as Enter does when no row is highlighted), and last "Ask
+ * Novera" when Novera is on.
  *
  * Focus never leaves the search field: rows are picked with the mouse (their
  * mousedown is cancelled so the field keeps focus) or with ↑/↓ and Enter in the
@@ -193,6 +194,40 @@ export default function SearchSuggestions({
                 <Typography sx={{ fontSize: 13.5, fontWeight: 600, color: "primary.main" }}>
                   Show all results for &ldquo;{query.trim()}&rdquo;
                 </Typography>
+              </Box>
+            ))}
+          {/* Last: ask Novera the text (only while Novera is on). */}
+          {suggestions
+            .filter((s) => s.kind === "novera")
+            .map((s) => (
+              <Box
+                component="li"
+                key={s.id}
+                {...rowProps(s)}
+                sx={{ ...rowSx(suggestions.indexOf(s)), borderTop: 1, borderColor: "divider", py: 1.25 }}
+              >
+                <Box
+                  sx={{
+                    display: "grid",
+                    placeItems: "center",
+                    width: 32,
+                    height: 32,
+                    flexShrink: 0,
+                    borderRadius: "10px",
+                    bgcolor: "primary.main",
+                    color: "primary.contrastText",
+                  }}
+                >
+                  <SparklesIcon size={16} />
+                </Box>
+                <Box sx={{ minWidth: 0, flex: 1 }}>
+                  <Typography noWrap sx={{ fontSize: 13.5, fontWeight: 600 }}>
+                    Ask Novera &ldquo;{query.trim()}&rdquo;
+                  </Typography>
+                  <Typography noWrap sx={{ fontSize: 12, color: "text.secondary" }}>
+                    Chat with Novera, WSO2&rsquo;s assistant
+                  </Typography>
+                </Box>
               </Box>
             ))}
         </Box>
