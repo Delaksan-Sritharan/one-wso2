@@ -15,8 +15,8 @@
 // under the License.
 
 import Cado2ToastProvider from "@features/sales/cado2/components/toast/Cado2ToastProvider";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { HttpError } from "@api/http";
@@ -92,8 +92,11 @@ vi.mock("@features/sales/cado2/quotes/api/useQuoteApi", () => {
     useDeleteDraft: () => deleteDraft,
     useRefreshFromSalesforce: () => refresh,
     useSalesforceChanges: () => sfChanges,
+    useDocumentFiles: () => files,
   };
 });
+
+const files = { preview: vi.fn(), download: vi.fn() };
 
 const approvals = { data: undefined as unknown, isFetching: false, error: null };
 vi.mock("@features/sales/cado2/utils/scroll", () => ({ scrollMainToTop: vi.fn() }));
@@ -375,6 +378,71 @@ describe("QuoteWizardPage — review and submit", () => {
     expect(submit.mutateAsync).toHaveBeenCalledWith({ quoteId: 5, version: 1, expectedUpdatedAt: "2026-09-25T10:00:00.123Z" });
     expect(await screen.findByText("quote page /sales/quickquote/quotes/5/quote")).toBeInTheDocument();
     expect(await screen.findByRole("status")).toHaveTextContent("Version 1 submitted for approval");
+  });
+
+  // D190: the order form preview prints the saved draft, so Review saves first.
+  describe("order form preview", () => {
+    const tab = { location: { href: "" }, close: vi.fn() };
+    beforeEach(() => {
+      files.preview.mockReset().mockResolvedValue(new Blob(["%PDF"]));
+      URL.createObjectURL = vi.fn(() => "blob:x");
+      URL.revokeObjectURL = vi.fn();
+      tab.location.href = "";
+      vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);
+    });
+    afterEach(() => vi.mocked(window.open).mockRestore());
+
+    it("previews the saved draft, saying so", async () => {
+      Object.assign(version, { data: ready });
+      renderWizard();
+      const user = await openReview();
+      const card = within(screen.getByRole("region", { name: "Order Form" }));
+      expect(card.getByText("Unsaved changes are saved before the preview opens.")).toBeInTheDocument();
+
+      await user.click(card.getByRole("button", { name: "Preview PDF" }));
+
+      expect(save.mutateAsync).not.toHaveBeenCalled();
+      expect(files.preview).toHaveBeenCalledWith(5, 1);
+      await waitFor(() => expect(tab.location.href).toBe("blob:x"));
+    });
+
+    it("saves unsaved changes first, then previews", async () => {
+      Object.assign(version, { data: ready });
+      const resaved = { ...ready, version: { ...ready.version, justification: "Why", updatedAt: "2026-09-25T11:00:00.000Z" } };
+      save.mutateAsync.mockImplementation(async () => (version.data = resaved));
+      renderWizard();
+      const user = await openReview();
+      await user.type(screen.getByRole("textbox", { name: /Justification/ }), " more");
+
+      await user.click(within(screen.getByRole("region", { name: "Order Form" })).getByRole("button", { name: "Preview PDF" }));
+
+      expect(save.mutateAsync).toHaveBeenCalledTimes(1);
+      expect(save.mutateAsync.mock.invocationCallOrder[0]).toBeLessThan(files.preview.mock.invocationCallOrder[0]);
+      expect(files.preview).toHaveBeenCalledWith(5, 1);
+    });
+
+    // A second save while one runs would answer a false conflict.
+    it("waits for a running save before previewing", async () => {
+      // A complete draft opens on Review.
+      Object.assign(version, { data: ready });
+      save.isPending = true;
+      renderWizard();
+      const card = within(await screen.findByRole("region", { name: "Order Form" }));
+      expect(card.getByRole("button", { name: "Preview PDF" })).toBeDisabled();
+    });
+
+    it("previews nothing when the save fails", async () => {
+      Object.assign(version, { data: ready });
+      save.mutateAsync.mockRejectedValue(new Error("network down"));
+      renderWizard();
+      const user = await openReview();
+      await user.type(screen.getByRole("textbox", { name: /Justification/ }), " more");
+
+      await user.click(within(screen.getByRole("region", { name: "Order Form" })).getByRole("button", { name: "Preview PDF" }));
+
+      await waitFor(() => expect(tab.close).toHaveBeenCalled());
+      expect(files.preview).not.toHaveBeenCalled();
+    });
   });
 
   it("saves the changes when moving to another step, then submits the saved copy", async () => {

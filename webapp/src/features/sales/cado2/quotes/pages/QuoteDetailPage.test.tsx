@@ -15,6 +15,7 @@
 // under the License.
 
 import Cado2ToastProvider from "@features/sales/cado2/components/toast/Cado2ToastProvider";
+import { useSyncExternalStore } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -30,7 +31,7 @@ async function openMenu(user: ReturnType<typeof userEvent.setup>): Promise<void>
 }
 const menuItems = () => screen.getAllByRole("menuitem").map((m) => m.textContent);
 
-const query = (data: unknown) => ({ data, error: null, isPending: false, isFetching: false, refetch: vi.fn() });
+const query = (data: unknown) => ({ data, error: null as unknown, errorUpdatedAt: 0, isPending: false, isFetching: false, refetch: vi.fn() });
 // D164: the opportunity's state in Salesforce, open unless a test closes it.
 const opportunityState = query({ found: true, open: true, state: "" });
 const quote = query(undefined as unknown);
@@ -68,17 +69,34 @@ vi.mock("@features/sales/cado2/api/useCado2Me", async (actual) => ({
 }));
 
 const documents = query(undefined as unknown);
+// A change to `documents` mid-test (e.g. a retry that worked) re-renders whoever reads it.
+const documentsStore = { tick: 0, listeners: new Set<() => void>() };
+function documentsChanged(next: Partial<typeof documents>) {
+  Object.assign(documents, next);
+  documentsStore.tick++;
+  documentsStore.listeners.forEach((l) => l());
+}
+function useDocumentsMock(enabled: boolean) {
+  useSyncExternalStore(
+    (l) => {
+      documentsStore.listeners.add(l);
+      return () => documentsStore.listeners.delete(l);
+    },
+    () => documentsStore.tick,
+  );
+  return enabled ? documents : query(undefined);
+}
 const issue = { ...mutation(), mutateAsync: vi.fn() };
 const attach = { ...mutation(), mutateAsync: vi.fn() };
 const files = { preview: vi.fn(), download: vi.fn() };
 const setPrimary = { mutate: vi.fn(), reset: vi.fn(), isPending: false, error: null };
 const opportunityQuotes = { data: [] as unknown[], error: null, isPending: false, isFetching: false, refetch: vi.fn() };
 // No supporting documents in the library (DGD-10) unless a test says so; tested on their own.
-const supporting = { has: false };
+const supporting = { has: false, data: undefined as unknown, library: [] as unknown[] };
 vi.mock("@features/sales/cado2/quotes/api/useSupportingDocuments", async (actual) => ({
   ...(await actual<typeof import("@features/sales/cado2/quotes/api/useSupportingDocuments")>()),
-  useSupportingDocumentLibrary: () => ({ data: [], isPending: false, error: null }),
-  useQuoteSupportingDocuments: () => ({ data: undefined, isPending: false, error: null }),
+  useSupportingDocumentLibrary: () => ({ data: supporting.library, isPending: false, error: null }),
+  useQuoteSupportingDocuments: () => ({ data: supporting.data, isPending: false, error: null }),
   useSetQuoteSupportingDocuments: () => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false, error: null }),
   useHasSupportingDocuments: () => supporting.has,
 }));
@@ -95,7 +113,7 @@ vi.mock("@features/sales/cado2/quotes/api/useQuoteApi", () => ({
   useOpportunityQuotes: () => opportunityQuotes,
   useOpportunityState: () => opportunityState,
   useDeleteDraft: () => del,
-  useDocuments: (_q: number, _v: number, enabled: boolean) => (enabled ? documents : query(undefined)),
+  useDocuments: (_q: number, _v: number, enabled: boolean) => useDocumentsMock(enabled),
   useIssueOrderForm: () => issue,
   useAttachOrderForm: () => attach,
   useDocumentFiles: () => files,
@@ -163,6 +181,8 @@ beforeEach(() => {
   me.data.approverRoles = ["DEAL_DESK"];
   review.data = { lenses: [] };
   supporting.has = false;
+  supporting.data = undefined;
+  supporting.library = [];
   me.data.roles = [];
   Object.assign(clone, mutation());
   Object.assign(recall, mutation());
@@ -172,7 +192,7 @@ beforeEach(() => {
   Object.assign(history, query([]));
   failingVersions.clear();
   Object.assign(opportunityQuotes, { error: null });
-  Object.assign(documents, { error: null });
+  Object.assign(documents, { error: null, errorUpdatedAt: 0, isFetching: false });
   Object.assign(attach, { ...mutation(), mutateAsync: vi.fn() });
 });
 
@@ -816,13 +836,127 @@ describe("QuoteDetailPage — order form", () => {
     expect(await screen.findByText(/Couldn't issue the order form\./)).toBeInTheDocument();
   });
 
-  it("shows no order form before approval", () => {
+  // D190: in approval the order form is previewed, not issued; the supporting documents sit under it.
+  it("previews the order form in approval, with the supporting documents under it", async () => {
+    Object.assign(documents, { data: { canPreview: true, canIssue: false, issueDate: "2026-10-12", expiryDate: "2026-11-11", documents: [] } });
+    supporting.has = true;
+    supporting.data = { documents: [{ id: 3, title: "Support Policy", pageCount: 12 }], retired: [], issued: false, canChange: false };
+    files.preview.mockResolvedValue(new Blob(["%PDF"]));
+    URL.createObjectURL = vi.fn(() => "blob:x");
+    URL.revokeObjectURL = vi.fn();
+    const tab = { location: { href: "" }, close: vi.fn() };
+    const open = vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);
     show(quoteOf(submitted), submitted);
+
+    expect(panel().getByText(/Preview of the submitted version\. For internal review only/)).toBeInTheDocument();
+    expect(panel().queryByRole("button", { name: "Issue order form" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Supporting Documents" })).toBeNull();
+    expect(panel().getByText("Support Policy")).toBeInTheDocument();
+    await userEvent.setup().click(panel().getByRole("button", { name: "Preview PDF" }));
+    expect(files.preview).toHaveBeenCalledWith(submitted.quote.id, 1);
+    expect(tab.location.href).toBe("blob:x");
+    open.mockRestore();
+  });
+
+  // D190: a draft is previewed once it has reached Review, not while a step before it is unfinished.
+  it("previews a draft that has reached Review", () => {
+    Object.assign(documents, { data: { canPreview: true, canIssue: false, issueDate: "2026-10-12", expiryDate: "2026-11-11", documents: [] } });
+    show(quoteOf(ready), ready);
+    expect(panel().getByText(/Preview of the saved draft\. For internal review only/)).toBeInTheDocument();
+    expect(panel().getByRole("button", { name: "Preview PDF" })).toBeInTheDocument();
+  });
+
+  it("doesn't preview a draft still short of Review", () => {
+    Object.assign(documents, { data: { canPreview: true, canIssue: false, issueDate: "2026-10-12", expiryDate: "2026-11-11", documents: [] } });
+    const unfinished: DraftResponse = { ...ready, version: { ...ready.version, netTermsDays: null } } as unknown as DraftResponse;
+    show(quoteOf(unfinished), unfinished);
+    expect(screen.queryByRole("region", { name: "Order Form" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Preview PDF" })).toBeNull();
+  });
+
+  // A failed load before approval says so, with a retry, rather than hiding the preview.
+  // The supporting documents don't depend on the order form: they stay, with the error and its retry above them.
+  it("says when the order form couldn't be loaded before approval, keeping the supporting documents", async () => {
+    const refetch = vi.fn();
+    Object.assign(documents, { data: undefined, error: new Error("down"), refetch });
+    supporting.has = true;
+    supporting.data = { documents: [{ id: 3, title: "Support Policy", pageCount: 12 }], retired: [], issued: false, canChange: false };
+    show(quoteOf(submitted), submitted);
+    const card = within(screen.getByRole("region", { name: "Supporting Documents" }));
+    expect(card.getByText(/Couldn't load the order form\./)).toBeInTheDocument();
+    expect(card.getByText("Support Policy")).toBeInTheDocument();
+    await userEvent.setup().click(card.getByRole("button", { name: /retry/i }));
+    expect(refetch).toHaveBeenCalled();
+  });
+
+  // The card stays the same when a retry brings the preview: an edit begun in the supporting documents is kept.
+  it("keeps a supporting documents edit when a retried load brings the preview", async () => {
+    Object.assign(documents, { data: undefined, error: new Error("down"), refetch: vi.fn() });
+    supporting.has = true;
+    supporting.library = [
+      { id: 3, title: "Support Policy", pageCount: 12 },
+      { id: 4, title: "Security Overview", pageCount: 4 },
+    ];
+    supporting.data = { documents: [{ id: 3, title: "Support Policy", pageCount: 12 }], retired: [], issued: false, canChange: true };
+    show(quoteOf(submitted), submitted);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Change" }));
+    await user.click(screen.getByRole("checkbox", { name: "Security Overview" }));
+
+    // The retry runs: TanStack Query clears the error until it answers, with no data yet.
+    act(() => documentsChanged({ data: undefined, error: null, errorUpdatedAt: 1, isFetching: true }));
+    expect(screen.getByRole("region", { name: "Supporting Documents" })).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Security Overview" })).toBeChecked();
+
+    act(() => documentsChanged({ data: { canPreview: true, canIssue: false, issueDate: "2026-10-12", expiryDate: "2026-11-11", documents: [] }, error: null, isFetching: false }));
+
+    expect(panel().getByRole("button", { name: "Preview PDF" })).toBeInTheDocument();
+    expect(panel().queryByText(/Couldn't load the order form/)).toBeNull();
+    expect(panel().getByRole("checkbox", { name: "Security Overview" })).toBeChecked();
+    expect(panel().getByRole("checkbox", { name: "Support Policy" })).toBeChecked();
+  });
+
+  it("shows only the error when there are no supporting documents", () => {
+    Object.assign(documents, { data: undefined, error: new Error("down"), refetch: vi.fn() });
+    supporting.has = false;
+    show(quoteOf(submitted), submitted);
+    expect(screen.getByText(/Couldn't load the order form\./)).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Supporting Documents" })).toBeNull();
+  });
+
+  // A version that never shows a preview doesn't load the order form, so a failed load shows no error.
+  it.each([
+    ["a draft short of Review", { ...ready, version: { ...ready.version, netTermsDays: null } } as unknown as DraftResponse],
+    ["a recalled version", recalledV1],
+  ])("shows no order form error on %s, only its supporting documents", (_, r) => {
+    Object.assign(documents, { data: undefined, error: new Error("down"), refetch: vi.fn() });
+    supporting.has = true;
+    show(quoteOf(r), r);
+    expect(screen.queryByText(/Couldn't load the order form/)).toBeNull();
+    expect(screen.getByRole("region", { name: "Supporting Documents" })).toBeInTheDocument();
+  });
+
+  it("shows an approver who doesn't work on quotes nothing on a recalled version, even when the load fails", () => {
+    me.data.approverRoles = ["CFO"];
+    Object.assign(documents, { data: undefined, error: new Error("down"), refetch: vi.fn() });
+    show(quoteOf(recalledV1), recalledV1);
+    expect(screen.queryByText(/Couldn't load the order form/)).toBeNull();
     expect(screen.queryByRole("region", { name: "Order Form" })).toBeNull();
   });
 
-  // 2026-11-07: before approval there is no order form, only the attachments.
-  it("calls the card Supporting Documents before approval", () => {
+  // The supporting documents move into the preview card: nothing shows until it's known which card it is,
+  // so an edit begun in one card isn't lost when the other replaces it.
+  it("waits for the order form before showing the supporting documents", () => {
+    Object.assign(documents, { data: undefined, error: null });
+    supporting.has = true;
+    show(quoteOf(submitted), submitted);
+    expect(screen.queryByRole("region", { name: "Supporting Documents" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Order Form" })).toBeNull();
+  });
+
+  // 2026-11-07: a version that can't be previewed shows only the attachments.
+  it("calls the card Supporting Documents when the version can't be previewed", () => {
+    Object.assign(documents, { data: { canPreview: false, canIssue: false, issueDate: "2026-10-12", expiryDate: "2026-11-11", documents: [] } });
     supporting.has = true;
     show(quoteOf(submitted), submitted);
     expect(screen.queryByRole("region", { name: "Order Form" })).toBeNull();
@@ -845,11 +979,31 @@ describe("QuoteDetailPage — order form", () => {
     expect(files.download).toHaveBeenCalledWith(approved.quote.id, 9);
   });
 
-  it("shows such an approver nothing before the order form is issued", () => {
+  // D190: until it is issued, such an approver previews it, in approval too.
+  it.each([
+    ["in approval", submitted],
+    ["approved", approved],
+  ])("lets such an approver preview the order form %s, before it is issued", (_, r) => {
+    me.data.approverRoles = ["CFO"];
+    Object.assign(documents, { data: { canPreview: true, canIssue: false, issueDate: "2026-10-12", expiryDate: "2026-11-11", documents: [] } });
+    show(quoteOf(r), r);
+    expect(panel().getByRole("button", { name: "Preview PDF" })).toBeInTheDocument();
+    expect(panel().queryByRole("button", { name: "Issue order form" })).toBeNull();
+  });
+
+  it("shows such an approver nothing when the version can't be previewed", () => {
     me.data.approverRoles = ["CFO"];
     Object.assign(documents, { data: { canPreview: false, canIssue: false, issueDate: "2026-10-12", expiryDate: "2026-11-11", documents: [] } });
     show(quoteOf(approved), approved);
     expect(screen.queryByRole("region", { name: "Order Form" })).toBeNull();
+  });
+
+  // D190: an approved quote someone else owns: previewed, issued by its owner.
+  it("lets someone who can't issue preview an approved order form", () => {
+    Object.assign(documents, { data: { canPreview: true, canIssue: false, issueDate: "2026-10-12", expiryDate: "2026-11-11", documents: [] } });
+    show(quoteOf(approved), approved);
+    expect(panel().getByText(/Preview of the approved version\. For internal review only/)).toBeInTheDocument();
+    expect(panel().getByRole("button", { name: "Preview PDF" })).toBeInTheDocument();
   });
 });
 

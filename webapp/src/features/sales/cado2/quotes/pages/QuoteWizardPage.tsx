@@ -80,6 +80,7 @@ import QuoteActionsMenu from "@features/sales/cado2/quotes/components/detail/Quo
 import { useCado2Toast } from "@features/sales/cado2/components/toast/toastContext";
 import CommercialStep from "@features/sales/cado2/quotes/components/steps/CommercialStep";
 import ReviewStep from "@features/sales/cado2/quotes/components/steps/ReviewStep";
+import OrderFormPreview from "@features/sales/cado2/quotes/components/detail/OrderFormPreview";
 import LegalStep from "@features/sales/cado2/quotes/components/steps/LegalStep";
 import SmallDealBanner from "@features/sales/cado2/quotes/components/SmallDealBanner";
 import ApprovalPreviewPanel from "@features/sales/cado2/approvals/components/ApprovalPreviewPanel";
@@ -88,7 +89,7 @@ import DiscountMatrixDialog from "@features/sales/cado2/approvals/components/Dis
 import { useApprovalPreview } from "@features/sales/cado2/approvals/api/useApprovalApi";
 import WizardStepper from "@features/sales/cado2/quotes/components/wizard/WizardStepper";
 import StepIntro from "@features/sales/cado2/quotes/components/wizard/StepIntro";
-import { nextHint, reachableStep, stepChecks } from "@features/sales/cado2/quotes/form/stepRules";
+import { nextHint, reachableStep, REVIEW_STEP, stepChecks } from "@features/sales/cado2/quotes/form/stepRules";
 import PageHeader from "@features/sales/cado2/components/page-header/PageHeader";
 import ActingAsChip from "@features/sales/cado2/quotes/components/detail/ActingAsChip";
 import StatusChip from "@features/sales/cado2/components/status-chip/StatusChip";
@@ -106,7 +107,6 @@ const { LocalizationProvider } = DatePickers;
 /** Live totals refresh this long after the rep stops typing. */
 const PREVIEW_DEBOUNCE_MS = 500;
 
-const REVIEW_STEP = 4;
 // Products & Pricing: Sync to SF shows from here on, not on Overview (2026-11-08).
 const PRODUCTS_STEP = 1;
 
@@ -803,7 +803,26 @@ export default function QuoteWizardPage(): JSX.Element {
                   ) : null}
                 </Paper>
               </Box>
-              <Box sx={{ order: { xs: 1, lg: 2 } }}>
+              {/* The side column, pinned as one. On Review the order form preview
+                  comes first, as on the quote page's side column (D190). */}
+              <Stack spacing={3} sx={{ order: { xs: 1, lg: 2 }, position: { lg: "sticky" }, top: { lg: 16 } }}>
+                {step === REVIEW_STEP && editable ? (
+                  <OrderFormPreview
+                    disabled={busy}
+                    target={async () => {
+                      // A save already running would conflict with a second one.
+                      if (save.isPending || submit.isPending) return null;
+                      const res = await savedForDialog();
+                      return res ? { quoteId: res.quote.id, version: res.version.versionNumber } : null;
+                    }}
+                    note={
+                      <>
+                        Preview of your draft. For internal review only.{" "}
+                        <strong>Unsaved changes are saved before the preview opens.</strong>
+                      </>
+                    }
+                  />
+                ) : null}
                 <SummaryPanel
                   values={values}
                   legalEntityName={chosenLegalEntity}
@@ -822,7 +841,7 @@ export default function QuoteWizardPage(): JSX.Element {
                     ) : null
                   }
                 />
-              </Box>
+              </Stack>
             </Box>
           </Stack>
 
