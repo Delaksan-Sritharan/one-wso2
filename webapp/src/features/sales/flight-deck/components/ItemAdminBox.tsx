@@ -15,8 +15,11 @@
 
 import { useState, type ReactNode } from "react";
 import { Alert, Box, Button, Chip, Skeleton, Stack, Typography } from "@wso2/oxygen-ui";
-import { ArchiveIcon, ArchiveRestoreIcon, CheckIcon, ChartColumnIcon, PencilIcon, Trash2Icon } from "@wso2/oxygen-ui-icons-react";
-import { useAdminContentRow, useDeleteContent, useUpdateContent } from "../admin/useAdminContent";
+import { ArchiveIcon, ArchiveRestoreIcon, CheckIcon, ChartColumnIcon, MousePointerClickIcon, PencilIcon, StarIcon, Trash2Icon } from "@wso2/oxygen-ui-icons-react";
+import { useAdminContentRow, useDeleteContent, useSetMustRead, useUpdateContent } from "../admin/useAdminContent";
+import { HomeUsageNote } from "../admin/HomeUsage";
+import { useHomeUsage } from "../admin/useHomeUsage";
+import ButtonsDialog from "../admin/ButtonsDialog";
 import ContentEditorDialog from "../admin/ContentEditorDialog";
 import { serverReason } from "../admin/serverReason";
 import { verificationOf } from "../admin/verification";
@@ -40,15 +43,18 @@ export default function ItemAdminBox({ item, onDeleted }: { item: FlightDeckCont
   const perf = useContentPerformance(item.contentId, true);
   const update = useUpdateContent();
   const remove = useDeleteContent();
+  const setMustRead = useSetMustRead();
   const [now] = useState(() => Date.now());
-  const [dialog, setDialog] = useState<"edit" | "performance" | null>(null);
+  const [dialog, setDialog] = useState<"edit" | "buttons" | "performance" | null>(null);
   const [confirm, setConfirm] = useState<"retire" | "delete" | null>(null);
+  const homeUsage = useHomeUsage(confirm === "delete" ? { kind: "contentId", id: item.contentId } : null);
   const [notice, setNotice] = useState<{ text: string; severity: "success" | "error" } | null>(null);
   const [gone, setGone] = useState(false);
 
   const retired = row.data ? !row.data.isVisible : item.isVisible === false;
   const verification = verificationOf(row.data ? row.data.lastVerifiedOn : item.lastVerifiedOn, now);
-  const busy = update.isPending || remove.isPending;
+  const busy = update.isPending || remove.isPending || setMustRead.isPending;
+  const mustRead = Boolean(row.data?.mustReadSince);
   const title = item.description?.trim() || "(No title)";
 
   const change = async (payload: Record<string, unknown>, success: string, failure: string) => {
@@ -59,6 +65,16 @@ export default function ItemAdminBox({ item, onDeleted }: { item: FlightDeckCont
       setNotice({ text: serverReason(error, failure), severity: "error" });
     } finally {
       setConfirm(null);
+    }
+  };
+
+  const toggleMustRead = async () => {
+    const mark = !mustRead;
+    try {
+      await setMustRead.mutateAsync({ contentId: item.contentId, mark });
+      setNotice({ text: mark ? "Marked as a must-read. It shows on Home." : "Taken off the must-reads.", severity: "success" });
+    } catch (error) {
+      setNotice({ text: serverReason(error, mark ? "Couldn't mark it as a must-read. Try again." : "Couldn't take it off the must-reads. Try again."), severity: "error" });
     }
   };
 
@@ -105,8 +121,15 @@ export default function ItemAdminBox({ item, onDeleted }: { item: FlightDeckCont
             </>
           )}
           {row.isError && <Typography variant="caption" color="error" component="div" sx={{ mt: 0.75 }}>Couldn&apos;t load its admin details, so Edit isn&apos;t available. <Button size="small" onClick={() => void row.refetch()} sx={{ minWidth: 0, p: 0, textTransform: "none", verticalAlign: "baseline" }}>Try again</Button></Typography>}
+          {confirm === "delete" && <HomeUsageNote usage={homeUsage} />}
           <Stack direction="row" spacing={1} useFlexGap sx={{ mt: 1.5, flexWrap: "wrap" }}>
             <Button size="small" variant="outlined" startIcon={<PencilIcon size={14} aria-hidden />} disabled={!row.data || busy} onClick={() => setDialog("edit")} aria-label={`Edit ${title}`}>Edit</Button>
+            {item.contentType !== "route_content" && (!retired || mustRead) && (
+              <Button size="small" startIcon={<StarIcon size={14} aria-hidden fill={mustRead ? "currentColor" : "none"} />} disabled={busy || !row.data} onClick={() => void toggleMustRead()} aria-label={mustRead ? `Take ${title} off the must-reads` : `Mark ${title} as a must-read`}>{mustRead ? "Not a must-read" : "Must-read"}</Button>
+            )}
+            {item.contentType !== "route_content" && (
+              <Button size="small" variant="outlined" startIcon={<MousePointerClickIcon size={14} aria-hidden />} disabled={busy} onClick={() => setDialog("buttons")} aria-label={`Buttons of ${title}`}>Buttons</Button>
+            )}
             {verification.kind !== "fresh" && !retired && (
               <Button size="small" variant="outlined" startIcon={<CheckIcon size={14} aria-hidden />} disabled={busy} onClick={() => void change({ verifyContent: true }, "Marked as verified.", "Couldn't mark it as verified. Try again.")} aria-label={`Mark ${title} as verified`}>Verify</Button>
             )}
@@ -119,7 +142,7 @@ export default function ItemAdminBox({ item, onDeleted }: { item: FlightDeckCont
               <Button size="small" color="error" startIcon={<ArchiveIcon size={14} aria-hidden />} disabled={busy} onClick={() => setConfirm("retire")} aria-label={`Retire ${title}`}>Retire</Button>
             )}
             {confirm === "delete" ? (
-              <Button size="small" color="error" variant="contained" disabled={busy} onClick={() => void del()}>{remove.isPending ? "Deleting…" : "Delete it"}</Button>
+              <Button size="small" color="error" variant="contained" disabled={busy || homeUsage.isPending} onClick={() => void del()}>{remove.isPending ? "Deleting…" : "Delete it"}</Button>
             ) : (
               <Button size="small" color="error" startIcon={<Trash2Icon size={14} aria-hidden />} disabled={busy} onClick={() => setConfirm("delete")} aria-label={`Delete ${title}`}>Delete</Button>
             )}
@@ -133,6 +156,7 @@ export default function ItemAdminBox({ item, onDeleted }: { item: FlightDeckCont
         </>
       )}
       {dialog === "edit" && row.data && <ContentEditorDialog key={row.data.contentId} row={row.data} open onClose={() => setDialog(null)} onDone={(text) => { setNotice({ text, severity: "success" }); }} />}
+      {dialog === "buttons" && <ButtonsDialog key={item.contentId} contentId={item.contentId} title={title} onClose={() => setDialog(null)} onDone={(text) => setNotice({ text, severity: "success" })} />}
       {dialog === "performance" && <ContentPerformanceDialog title={title} perf={perf} retired={retired} onClose={() => setDialog(null)} />}
     </Box>
   );

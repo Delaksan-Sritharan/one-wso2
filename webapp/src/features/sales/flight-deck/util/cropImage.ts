@@ -52,6 +52,29 @@ export function clampView(f: Frame, v: View): View {
   return { zoom, dx: within(v.dx, maxX), dy: within(v.dy, maxY) };
 }
 
+/** The thinnest strip a banner can be cropped to, as wide as it is tall times this. */
+export const MIN_FRAME_ASPECT = 6;
+
+/** The frame is as wide as the box; its height runs from a thin strip (fraction 0) to the whole picture (fraction 1, the start). */
+export function frameHeightOf(boxWidth: number, imageWidth: number, imageHeight: number, fraction: number): number {
+  const whole = (boxWidth * imageHeight) / imageWidth;
+  const thin = Math.min(whole, boxWidth / MIN_FRAME_ASPECT);
+  const f = Math.min(1, Math.max(0, Number.isFinite(fraction) ? fraction : 1));
+  return thin + f * (whole - thin);
+}
+
+/** Where on that run a saved crop's shape lies, so the editor opens with the frame as it was left; 1 (the whole picture) when there is no crop. */
+export function fractionOfCrop(crop: CropSizing | null | undefined, boxWidth: number, imageWidth: number, imageHeight: number): number {
+  if (!positive(boxWidth) || !positive(imageWidth) || !positive(imageHeight) || !validCrop(crop, imageWidth, imageHeight)) return 1;
+  const whole = (boxWidth * imageHeight) / imageWidth;
+  const thin = Math.min(whole, boxWidth / MIN_FRAME_ASPECT);
+  if (whole <= thin) return 1;
+  return Math.min(1, Math.max(0, ((boxWidth * crop.height) / crop.width - thin) / (whole - thin)));
+}
+
+/** A crop that keeps everything is no crop: the page then shows the picture as it is. */
+export const isWholePicture = (crop: CropSizing, imageWidth: number, imageHeight: number): boolean => crop.width >= imageWidth - 1 && crop.height >= imageHeight - 1;
+
 export function cropOf(f: Frame, view: View): CropSizing {
   const v = clampView(f, view);
   const s = scaleOf(f, v.zoom);
@@ -78,33 +101,4 @@ export function viewOf(f: Frame, crop: CropSizing | null | undefined): View {
   const s = f.boxWidth / crop.width;
   const zoom = s / baseScale(f);
   return clampView(f, { zoom, dx: (f.imageWidth / 2 - (crop.x + crop.width / 2)) * s, dy: (f.imageHeight / 2 - (crop.y + crop.height / 2)) * s });
-}
-
-/** The same picture cut to a crop, as an image address, or null when it can't be (the picture's site may not allow it). */
-export async function croppedImageUrl(src: string, crop: CropSizing): Promise<string | null> {
-  let image: HTMLImageElement;
-  try {
-    image = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const img = new Image();
-      img.crossOrigin = "anonymous";
-      img.referrerPolicy = "no-referrer";
-      img.onload = () => resolve(img);
-      img.onerror = () => reject(new Error("The picture could not be loaded."));
-      img.src = src;
-    });
-  } catch {
-    return null;
-  }
-  if (!validCrop(crop, image.naturalWidth, image.naturalHeight)) return null;
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.round(crop.width);
-  canvas.height = Math.round(crop.height);
-  const context = canvas.getContext("2d");
-  if (!context) return null;
-  context.drawImage(image, crop.x, crop.y, crop.width, crop.height, 0, 0, canvas.width, canvas.height);
-  try {
-    return canvas.toDataURL("image/jpeg", 0.92);
-  } catch {
-    return null;
-  }
 }

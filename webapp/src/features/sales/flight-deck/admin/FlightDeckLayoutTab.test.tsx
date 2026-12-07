@@ -33,6 +33,7 @@ const mocks = vi.hoisted(() => ({
   recent: {} as Record<string, unknown>,
   must: {} as Record<string, unknown>,
   publish: vi.fn(),
+  basedOn: undefined as unknown,
   refetch: vi.fn(),
   list: vi.fn(),
   hasNext: false,
@@ -43,7 +44,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("../api/useContentButtons", () => ({ useContentButtons: () => ({ data: [] }) }));
 vi.mock("../api/useLinkCheck", () => ({ useBlockedFrames: () => ({ data: [] }), useLinkCheck: () => ({ isPending: false, data: undefined }) }));
 
-vi.mock("../api/useHomeLayout", () => ({ useHomeLayout: () => mocks.published, usePublishHomeLayout: () => ({ mutateAsync: mocks.publish, isPending: false }) }));
+vi.mock("../api/useHomeLayout", () => ({ useHomeLayout: () => mocks.published, usePublishHomeLayout: (basedOn: string | null) => { mocks.basedOn = basedOn; return { mutateAsync: mocks.publish, isPending: false }; } }));
 vi.mock("../api/useFlightDeckPages", () => ({ useRoutes: () => mocks.routes }));
 vi.mock("../api/useFlightDeckHome", () => ({ useRecentlyViewed: () => mocks.recent, useMustReadsCard: () => mocks.must, useTrackView: () => vi.fn() }));
 vi.mock("./useAdminContent", () => ({
@@ -661,6 +662,26 @@ describe("publishing", () => {
     await user.click(publishButton());
     expect(onMessage).toHaveBeenCalledWith("At most four quick links can be added.", "error");
     expect(publishButton()).toBeEnabled();
+  });
+
+  it("publishes on top of the layout it started from, so a newer one made by someone else isn't overwritten", () => {
+    renderTab();
+    expect(mocks.basedOn).toBe("2026-11-20 10:00:00.000000");
+  });
+
+  it("says it started from nothing when no layout was published yet", () => {
+    mocks.published = published(SIX_CARD_LAYOUT, null);
+    renderTab();
+    expect(mocks.basedOn).toBeNull();
+  });
+
+  it("explains a refused publish: someone else published first", async () => {
+    const user = userEvent.setup();
+    mocks.publish.mockRejectedValueOnce(new HttpError("u", 409, JSON.stringify({ message: "Someone else published a newer Home layout. Load it again, then make your changes again." })));
+    renderTab();
+    await user.click(screen.getByLabelText("Show Content feed"));
+    await user.click(publishButton());
+    expect(onMessage).toHaveBeenCalledWith("Someone else published a newer Home layout. It is loaded now, so make your changes again.", "error");
   });
 
   it("falls back to plain words when the failure has no message", async () => {

@@ -30,7 +30,6 @@ import { markerNumbers, ViewReportContext, type ExportView } from "../insights/e
 import { saveInsightsPdf } from "../insights/exportPdf";
 import FilterFields from "../insights/FilterFields";
 import { DEFAULT_FILTERS, describePeriod, isNarrowed, type InsightsFilters } from "../insights/insightsFilters";
-import HeatmapCard from "../insights/HeatmapCard";
 import { routeOptions } from "../insights/insightsParse";
 import KpiRow from "../insights/KpiRow";
 import { Footnote } from "../insights/kit";
@@ -187,7 +186,7 @@ export default function InsightsPage() {
 
         <Box>
           <KpiRow filters={filters} showTime={showTime} />
-          <Footnote>Every number counts the activity of admins and the analytics viewer group too, except the most active people list. Nothing is counted before 21 Aug 2026.</Footnote>
+          <Footnote>What admins and the analytics viewer group do is not counted in any number here. Nothing is counted before 21 Aug 2026.</Footnote>
         </Box>
 
         <Grid container spacing={2}>
@@ -195,7 +194,6 @@ export default function InsightsPage() {
           <Grid size={{ xs: 12, lg: 7 }}><TopContentCard scope={scopeFor("content")} /></Grid>
           <Grid size={{ xs: 12, lg: 5 }}><LeaderboardCard scope={scopeFor("leaders")} /></Grid>
           <Grid size={12}><RegionalCard scope={scopeFor("regions")} /></Grid>
-          <Grid size={12}><HeatmapCard scope={scopeFor("heatmap")} /></Grid>
           <Grid size={{ xs: 12, lg: 6 }}><PeakCard scope={scopeFor("peak")} /></Grid>
           <Grid size={{ xs: 12, lg: 6 }}><SearchesCard scope={scopeFor("searches")} /></Grid>
         </Grid>

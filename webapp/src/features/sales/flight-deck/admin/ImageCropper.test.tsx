@@ -26,11 +26,11 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
-const loaded = () => {
+const loaded = (width = 1200, height = 800) => {
   const view = render(<ImageCropper src="https://img.example.com/a.png" value={null} onChange={onChange} />);
   const img = view.container.querySelector("img") as HTMLImageElement;
-  Object.defineProperty(img, "naturalWidth", { value: 1200, configurable: true });
-  Object.defineProperty(img, "naturalHeight", { value: 800, configurable: true });
+  Object.defineProperty(img, "naturalWidth", { value: width, configurable: true });
+  Object.defineProperty(img, "naturalHeight", { value: height, configurable: true });
   fireEvent.load(img);
   return screen.getByRole("group", { name: /arrow keys/ });
 };
@@ -64,3 +64,60 @@ describe("positioning the crop by keyboard", () => {
     expect(event.defaultPrevented).toBe(true);
   });
 });
+
+describe("the height of the frame", () => {
+  it("starts on the whole picture: nothing is cropped until the height or the zoom is changed", () => {
+    loaded();
+    expect(screen.getByRole("slider", { name: "Height of the banner" })).toHaveValue("1");
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("makes a thin strip of the full width when the height is lowered, and the whole picture again when it is put back", () => {
+    loaded();
+    const height = screen.getByRole("slider", { name: "Height of the banner" });
+    fireEvent.change(height, { target: { value: "0" } });
+    expect(onChange).toHaveBeenLastCalledWith({ x: 0, y: 300, width: 1200, height: 200 });
+    fireEvent.change(height, { target: { value: "1" } });
+    expect(onChange).toHaveBeenLastCalledWith(null);
+  });
+
+  it("keeps the frame's shape when it is zoomed, and calls zooming all the way out no crop", () => {
+    loaded();
+    fireEvent.change(screen.getByRole("slider", { name: "Height of the banner" }), { target: { value: "0" } });
+    fireEvent.change(screen.getByRole("slider", { name: "Zoom the picture" }), { target: { value: "2" } });
+    const zoomed = onChange.mock.calls[onChange.mock.calls.length - 1][0];
+    expect(zoomed.width / zoomed.height).toBeCloseTo(6, 1);
+    expect(zoomed.width).toBe(600);
+  });
+
+  it("starts a reset at the whole picture", () => {
+    loaded();
+    fireEvent.change(screen.getByRole("slider", { name: "Height of the banner" }), { target: { value: "0" } });
+    onChange.mockClear();
+    fireEvent.change(screen.getByRole("slider", { name: "Height of the banner" }), { target: { value: "1" } });
+    expect(onChange).toHaveBeenLastCalledWith(null);
+  });
+});
+
+describe("a very tall picture", () => {
+  it("can still be the whole picture: the frame is narrower, so the whole of it fits, and putting the height back is no crop", () => {
+    loaded(1000, 3000);
+    const height = screen.getByRole("slider", { name: "Height of the banner" });
+    fireEvent.change(height, { target: { value: "0" } });
+    const strip = onChange.mock.calls[onChange.mock.calls.length - 1][0];
+    expect(strip.width).toBe(1000);
+    expect(strip.width / strip.height).toBeCloseTo(6, 1);
+    fireEvent.change(height, { target: { value: "1" } });
+    expect(onChange).toHaveBeenLastCalledWith(null);
+  });
+
+  it("has no dead zone: just under the top of the slider already crops a little", () => {
+    loaded(1000, 3000);
+    fireEvent.change(screen.getByRole("slider", { name: "Height of the banner" }), { target: { value: "0.95" } });
+    const crop = onChange.mock.calls[onChange.mock.calls.length - 1][0];
+    expect(crop).not.toBeNull();
+    expect(crop.height).toBeLessThan(3000);
+    expect(crop.height).toBeGreaterThan(2000);
+  });
+});
+

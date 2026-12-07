@@ -15,13 +15,17 @@
 
 import { usePageTimeTracker } from "../api/usePageTimeTracker";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { useSyncExternalStore } from "react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, useNavigate } from "react-router";
+import { MemoryRouter, useLocation, useNavigate } from "react-router";
 import type { FlightDeckContent, FlightDeckPageDetails, FlightDeckRoute, FlightDeckSection } from "../api/flightDeckTypes";
 
 // Stand-ins for the data hooks: they pull Asgardeo in, which does not resolve under vitest's ESM loader.
 vi.setConfig({ testTimeout: 20_000 });
+
+// The page tree can change while a page is open, as it does when React Query refetches; a component only sees that through a subscription.
+const tree = vi.hoisted(() => ({ version: 0, listeners: new Set<() => void>() }));
 
 const mocks = vi.hoisted(() => ({
   admin: false,
@@ -40,6 +44,9 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("../api/usePageTimeTracker", () => ({ usePageTimeTracker: vi.fn() }));
 vi.mock("../admin/useFlightDeckAdminGate", () => ({ useFlightDeckAdminGate: () => ({ isAdmin: mocks.admin }) }));
+vi.mock("../admin/PageAdminBar", () => ({ default: ({ route: r }: { route: { menuItem: string } }) => <div>{`Page admin bar for ${r.menuItem}`}</div> }));
+vi.mock("../admin/SectionAdminRow", () => ({ default: ({ section: sec }: { section: { title: string } }) => <div>{`Section admin for ${sec.title}`}</div> }));
+vi.mock("../components/TileAdminButton", () => ({ default: ({ item }: { item: { description: string } }) => <button type="button">{`Manage tile ${item.description}`}</button> }));
 vi.mock("../api/useContentButtons", () => ({ useContentButtons: () => ({ data: [] }) }));
 vi.mock("../api/useLinkCheck", () => ({ useBlockedFrames: () => ({ data: [] }), useLinkCheck: () => ({ isPending: false, data: undefined }) }));
 
@@ -53,7 +60,10 @@ vi.mock("../api/useFlightDeckHome", () => ({
   useRelatedContents: () => ({ data: undefined, isPending: false, fetchStatus: "idle" }),
 }));
 vi.mock("../api/useFlightDeckPages", () => ({
-  useRoutes: () => mocks.routes,
+  useRoutes: () => {
+    useSyncExternalStore((listener) => { tree.listeners.add(listener); return () => { tree.listeners.delete(listener); }; }, () => tree.version);
+    return mocks.routes;
+  },
   usePageDetails: () => mocks.details,
   usePageSections: () => mocks.sections,
   useSectionContents: (id: number) => mocks.contents[id],
@@ -513,5 +523,85 @@ describe("a link to one item", () => {
     renderPage();
     expect(screen.queryByText(/isn't on this page any more/)).not.toBeInTheDocument();
     expect(mocks.linkedCall).toHaveBeenLastCalledWith(null, null, false);
+  });
+});
+
+describe("an admin on a page", () => {
+  beforeEach(() => {
+    mocks.routes = ready([route(3, "/products", { menuItem: "Products" })]);
+    mocks.details = ready(details({ routeContents: [content(50, { description: "Price list", contentType: "external" })] }));
+  });
+
+  it("sees the page's admin bar, a row on each section and a button on each link tile", () => {
+    mocks.admin = true;
+    renderPage();
+    expect(screen.getByText("Page admin bar for Products")).toBeInTheDocument();
+    expect(screen.getByText("Section admin for Section 1")).toBeInTheDocument();
+    expect(screen.getByText("Section admin for Section 2")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Manage tile Price list" })).toBeInTheDocument();
+  });
+
+  it("shows none of it to anyone else", () => {
+    renderPage();
+    expect(screen.queryByText(/Page admin bar/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Section admin for/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Manage tile/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("sections on a page", () => {
+  it("are told apart by a line between them, none before the first or after the last", () => {
+    mocks.sections = ready([section(1), section(2), section(3)]);
+    mocks.contents = { 1: pages([content(11)]), 2: pages([]), 3: pages([]) };
+    const { container } = renderPage();
+    expect(container.querySelectorAll("hr")).toHaveLength(2);
+  });
+
+  it("have no line when there is only one", () => {
+    mocks.sections = ready([section(1)]);
+    mocks.contents = { 1: pages([content(11)]) };
+    const { container } = renderPage();
+    expect(container.querySelectorAll("hr")).toHaveLength(0);
+  });
+});
+
+describe("a page that is renamed or moved while it is open", () => {
+  const Where = () => <span data-testid="where">{decodeURIComponent(useLocation().search)}</span>;
+  const open = () => (
+    <MemoryRouter initialEntries={["/sales/flight-deck/library/page?path=%2Fproducts"]}>
+      <FlightDeckPagePage />
+      <Where />
+    </MemoryRouter>
+  );
+  const changeTree = (next: Record<string, unknown>) => {
+    act(() => {
+      mocks.routes = next;
+      tree.version += 1;
+      tree.listeners.forEach((listener) => listener());
+    });
+  };
+
+  it("is followed to its new address, found again by its id", async () => {
+    mocks.routes = ready([route(3, "/products", { menuItem: "Products" })]);
+    render(open());
+    expect(screen.getByTestId("where")).toHaveTextContent("?path=/products");
+    changeTree(ready([route(3, "/solutions/products", { menuItem: "Products" })]));
+    await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent("?path=/solutions/products"));
+    expect(screen.queryByText("Page not available")).not.toBeInTheDocument();
+  });
+
+  it("is not followed when it is gone: it says so and stays where it is", () => {
+    mocks.routes = ready([route(3, "/products", { menuItem: "Products" })]);
+    render(open());
+    changeTree(ready([route(9, "/other")]));
+    expect(screen.getByText("Page not available")).toBeInTheDocument();
+    expect(screen.getByTestId("where")).toHaveTextContent("?path=/products");
+  });
+
+  it("is not looked for under another address when it never existed", () => {
+    mocks.routes = ready([route(9, "/other")]);
+    render(open());
+    expect(screen.getByText("Page not available")).toBeInTheDocument();
+    expect(screen.getByTestId("where")).toHaveTextContent("?path=/products");
   });
 });

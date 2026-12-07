@@ -22,11 +22,14 @@ import type { ContentRow } from "../insights/insightsTypes";
 vi.setConfig({ testTimeout: 30_000 });
 
 const ok = <T,>(data: T) => ({ data, isPending: false, isError: false, isFetching: false, error: null, refetch: vi.fn() });
+const usage = vi.hoisted(() => ({ now: { isPending: false, isError: false, data: [] as string[] } }));
+vi.mock("../admin/useHomeUsage", () => ({ useHomeUsage: () => usage.now }));
 const mocks = vi.hoisted(() => ({
   row: {} as Record<string, unknown>,
   perf: {} as Record<string, unknown>,
   update: vi.fn(),
   remove: vi.fn(),
+  mustRead: vi.fn(),
   updating: false,
   removing: false,
 }));
@@ -35,6 +38,7 @@ vi.mock("../admin/useAdminContent", () => ({
   useAdminContentRow: () => mocks.row,
   useUpdateContent: () => ({ mutateAsync: mocks.update, isPending: mocks.updating }),
   useDeleteContent: () => ({ mutateAsync: mocks.remove, isPending: mocks.removing }),
+  useSetMustRead: () => ({ mutateAsync: mocks.mustRead, isPending: false }),
 }));
 vi.mock("../insights/useInsights", () => ({ useContentPerformance: () => mocks.perf }));
 vi.mock("../admin/ContentEditorDialog", () => ({
@@ -43,6 +47,16 @@ vi.mock("../admin/ContentEditorDialog", () => ({
       <span>Editing {row.description}</span>
       <button onClick={() => onDone("Saved your changes.")}>Save it</button>
       <button onClick={onClose}>Close editor</button>
+    </div>
+  ),
+}));
+
+vi.mock("../admin/ButtonsDialog", () => ({
+  default: ({ contentId, title, onClose, onDone }: { contentId: number; title: string; onClose: () => void; onDone: (m: string) => void }) => (
+    <div role="dialog" aria-label="Buttons editor">
+      <span>{`Buttons of ${title} (${contentId})`}</span>
+      <button onClick={() => onDone("Buttons saved.")}>Save buttons</button>
+      <button onClick={onClose}>Close buttons</button>
     </div>
   ),
 }));
@@ -58,6 +72,7 @@ const adminRow = (over: Partial<AdminContentRow> = {}): AdminContentRow => ({
 const content = (over: Partial<ContentRow> = {}): ContentRow => ({ contentId: 7, title: "Product deck", previewClicks: 5, outlinkClicks: 2, totalViews: 1234, uniqueViews: 3, visitors: [{ email: "cy@x.com", name: "Cy Dee" }], ...over });
 
 beforeEach(() => {
+  usage.now = { isPending: false, isError: false, data: [] as string[] };
   // Only the date is pinned: the clicks below still run in real time.
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-11-26T12:00:00Z"));
@@ -65,6 +80,7 @@ beforeEach(() => {
   mocks.perf = ok(content());
   mocks.update.mockReset().mockResolvedValue(undefined);
   mocks.remove.mockReset().mockResolvedValue(undefined);
+  mocks.mustRead.mockReset().mockResolvedValue(undefined);
   mocks.updating = false;
   mocks.removing = false;
 });
@@ -211,6 +227,25 @@ describe("Delete", () => {
     expect(screen.getByRole("button", { name: "Delete Product deck" })).toBeInTheDocument();
   });
 
+  it("keeps Delete it off while it checks what Home shows from it", async () => {
+    const user = userEvent.setup();
+    usage.now = { isPending: true, isError: false, data: [] };
+    renderBox();
+    await user.click(screen.getByRole("button", { name: "Delete Product deck" }));
+    expect(screen.getByRole("button", { name: "Delete it" })).toBeDisabled();
+  });
+
+  it("lists the Home cards that go with it", async () => {
+    const user = userEvent.setup();
+    usage.now = { isPending: false, isError: false, data: ["Card: Product deck"] };
+    renderBox();
+    expect(screen.queryByText("These will also be removed from Home:")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Delete Product deck" }));
+    expect(screen.getByText("These will also be removed from Home:")).toBeInTheDocument();
+    expect(screen.getByText("Card: Product deck")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Delete it" })).toBeEnabled();
+  });
+
   it("deletes it, says so, and takes the tools away", async () => {
     const user = userEvent.setup();
     renderBox();
@@ -328,3 +363,70 @@ describe("Performance", () => {
     expect(screen.getByText(/aren't counted for retired content/)).toBeInTheDocument();
   });
 });
+
+describe("the buttons of a content", () => {
+  it("are edited from the box: it opens the buttons editor of this content, says so when saved, and closes", async () => {
+    const user = userEvent.setup();
+    render(<ItemAdminBox item={item()} />);
+    await user.click(screen.getByRole("button", { name: "Buttons of Product deck" }));
+    expect(screen.getByText("Buttons of Product deck (7)")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save buttons" }));
+    expect(screen.getByText("Buttons saved.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Close buttons" }));
+    expect(screen.queryByRole("dialog", { name: "Buttons editor" })).not.toBeInTheDocument();
+  });
+
+  it("are not offered for a link tile of a page, which has no buttons", () => {
+    render(<ItemAdminBox item={item({ contentType: "route_content" })} />);
+    expect(screen.queryByRole("button", { name: /Buttons of/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Edit Product deck" })).toBeInTheDocument();
+  });
+});
+
+describe("the must-read mark of a content", () => {
+  it("is put on from the box, and says so", async () => {
+    const user = userEvent.setup();
+    render(<ItemAdminBox item={item()} />);
+    await user.click(screen.getByRole("button", { name: "Mark Product deck as a must-read" }));
+    expect(mocks.mustRead).toHaveBeenCalledWith({ contentId: 7, mark: true });
+    expect(await screen.findByText("Marked as a must-read. It shows on Home.")).toBeInTheDocument();
+  });
+
+  it("is taken off from the box when it is on, and says so", async () => {
+    const user = userEvent.setup();
+    mocks.row = ok(adminRow({ mustReadSince: "2026-11-20 09:00:00.000000" }));
+    render(<ItemAdminBox item={item()} />);
+    await user.click(screen.getByRole("button", { name: "Take Product deck off the must-reads" }));
+    expect(mocks.mustRead).toHaveBeenCalledWith({ contentId: 7, mark: false });
+    expect(await screen.findByText("Taken off the must-reads.")).toBeInTheDocument();
+  });
+
+  it("says why when it can't be changed", async () => {
+    const user = userEvent.setup();
+    mocks.mustRead.mockRejectedValueOnce(new Error("nope"));
+    render(<ItemAdminBox item={item()} />);
+    await user.click(screen.getByRole("button", { name: "Mark Product deck as a must-read" }));
+    expect(await screen.findByText("Couldn't mark it as a must-read. Try again.")).toBeInTheDocument();
+  });
+
+  it("is not offered for a retired content, unless it is a must-read and can be taken off, nor for a link tile", () => {
+    mocks.row = ok(adminRow({ isVisible: false }));
+    const { unmount } = render(<ItemAdminBox item={item({ isVisible: false })} />);
+    expect(screen.queryByRole("button", { name: /must-read/i })).not.toBeInTheDocument();
+    unmount();
+    mocks.row = ok(adminRow({ isVisible: false, mustReadSince: "2026-11-20 09:00:00.000000" }));
+    const second = render(<ItemAdminBox item={item({ isVisible: false })} />);
+    expect(screen.getByRole("button", { name: "Take Product deck off the must-reads" })).toBeInTheDocument();
+    second.unmount();
+    mocks.row = ok(adminRow());
+    render(<ItemAdminBox item={item({ contentType: "route_content" })} />);
+    expect(screen.queryByRole("button", { name: /must-read/i })).not.toBeInTheDocument();
+  });
+
+  it("waits until the content's own details are known, since they say whether it is on", () => {
+    mocks.row = { data: undefined, isPending: true, isError: false, isFetching: true, error: null, refetch: vi.fn() };
+    render(<ItemAdminBox item={item()} />);
+    expect(screen.getByRole("button", { name: "Mark Product deck as a must-read" })).toBeDisabled();
+  });
+});
+

@@ -26,6 +26,7 @@ import {
   canAddCard,
   CARD_LABEL,
   cardLive,
+  materialHidden,
   freshCardId,
   layoutsEqual,
   moved,
@@ -101,7 +102,9 @@ function LayoutEditor({ published, onMessage }: { published: PublishedHomeLayout
   const [menu, setMenu] = useState<HTMLElement | null>(null);
   const today = useLocalToday();
   const routes = useRoutes();
-  const publish = usePublishHomeLayout();
+  // The layout this editor started from: a publish is refused if someone else has published since.
+  const [basedOn] = useState(published.publishedAt);
+  const publish = usePublishHomeLayout(basedOn);
   const tree = routes.data;
   const dirty = !layoutsEqual(draft, published.layout);
 
@@ -129,7 +132,7 @@ function LayoutEditor({ published, onMessage }: { published: PublishedHomeLayout
       await publish.mutateAsync(draft);
       onMessage("Published. Everyone sees the new Home now.", "success");
     } catch (error) {
-      onMessage(serverReason(error, "Couldn't publish. Try again."), "error");
+      onMessage(serverReason(error, "Couldn't publish. Try again.", { 409: "Someone else published a newer Home layout. It is loaded now, so make your changes again." }), "error");
     }
   };
 
@@ -189,7 +192,8 @@ function LayoutEditor({ published, onMessage }: { published: PublishedHomeLayout
                       {!CARD_LABEL[c.type].once && <Chip size="small" variant="outlined" label={c.size} />}
                       {!isSetUp(c) && <Chip size="small" color="warning" variant="outlined" label="Not set up: shows Coming soon" />}
                       {scheduleLabel(c) && <Chip size="small" variant="outlined" label={scheduleLabel(c)} />}
-                      {c.visible && !cardLive(c, today) && <Chip size="small" color="warning" variant="outlined" label="Not showing today" />}
+                      {c.visible && materialHidden(c) && <Chip size="small" color="warning" variant="outlined" label="Its material is hidden, so Home leaves it out" />}
+                      {c.visible && !materialHidden(c) && !cardLive(c, today) && <Chip size="small" color="warning" variant="outlined" label="Not showing today" />}
                       {!c.visible && <Chip size="small" label="Hidden" />}
                     </Stack>
                   </Box>

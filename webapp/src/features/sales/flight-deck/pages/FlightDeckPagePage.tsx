@@ -13,10 +13,11 @@
 // KIND, either express or implied.  See the License for the
 // specific language governing permissions and limitations
 
-import { useState } from "react";
-import { Link, useSearchParams } from "react-router";
-import { Alert, Box, Button, Skeleton, Snackbar, Typography } from "@wso2/oxygen-ui";
+import { Fragment, useEffect, useRef, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router";
+import { Alert, Box, Button, Divider, Skeleton, Snackbar, Typography } from "@wso2/oxygen-ui";
 import { ArrowLeftIcon, FolderIcon, LinkIcon } from "@wso2/oxygen-ui-icons-react";
+import PageAdminBar from "../admin/PageAdminBar";
 import { useFlightDeckAdminGate } from "../admin/useFlightDeckAdminGate";
 import { useOpenContent } from "../api/useContentActions";
 import { useFlightDeckBasis } from "../api/useFlightDeckHome";
@@ -25,6 +26,7 @@ import { useLinkedContent, usePageDetails, usePageSections, useRoutes } from "..
 import type { FlightDeckContent } from "../api/flightDeckTypes";
 import ItemPanel from "../components/ItemPanel";
 import PageSection from "../components/PageSection";
+import TileAdminButton from "../components/TileAdminButton";
 import { sceneFor } from "../flight/art";
 import ScrollToTop from "../components/ScrollToTop";
 import { HudBoot, NIGHT_CANVAS_SX } from "../flight/bold";
@@ -33,7 +35,7 @@ import { pagePathFrom, flightDeckPagePath, SALES_FLIGHT_DECK_LIBRARY_PATH } from
 import { openTargetOf } from "../util/contentLook";
 import { deepLinkFrom } from "../util/deepLink";
 import { cssOf, hasStyle } from "../util/pageStyle";
-import { findRoute, visibleChildren } from "../util/routeTree";
+import { findRoute, flattenRoutes, visibleChildren } from "../util/routeTree";
 
 function Unavailable({ text }: { text: string }) {
   return (
@@ -62,8 +64,23 @@ function PageScreen() {
   const openLink = useOpenContent("page");
   const [chosen, setSelected] = useState<FlightDeckContent | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const admin = gate.isAdmin ? { onNotice: (message: string, severity: "success" | "error") => (severity === "success" ? setNotice(message) : setProblem(message)) } : null;
 
   const route = path ? findRoute(routes.data, path) : undefined;
+  // Renaming or moving a page changes its address, so the page this screen was showing may no longer be at the address in the browser:
+  // it is looked up again by its id, and the screen follows it. A page that is really gone (deleted) is not followed.
+  const navigate = useNavigate();
+  const seenRouteId = useRef<number | null>(null);
+  useEffect(() => {
+    if (route) seenRouteId.current = route.routeId;
+  }, [route]);
+  useEffect(() => {
+    const id = seenRouteId.current;
+    if (route || !routes.data || id === null || path === null) return;
+    const moved = flattenRoutes(routes.data).find((o) => o.routeId === id);
+    if (moved && moved.path !== path) void navigate(flightDeckPagePath(moved.path), { replace: true });
+  }, [route, routes.data, path, navigate]);
   // Whether a page is hidden is read from the page tree, so nothing of a page is shown until the tree has loaded.
   const routesFailed = routes.isError && !routes.data;
   const routesLoading = !routes.data && !routesFailed;
@@ -132,6 +149,7 @@ function PageScreen() {
             {lookup.isError ? "Couldn't open the item from the link. Try the link again." : "The item in that link isn't on this page any more. It may have been moved, retired or deleted."}
           </Alert>
         )}
+        {admin && route && <PageAdminBar route={route} onNotice={admin.onNotice} />}
         {(children.length > 0 || links.length > 0) && (
           <Box component="section" aria-label="In this page" sx={{ mb: 5 }}>
             <Box role="list" sx={{ display: "grid", gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", md: "repeat(3, minmax(0, 1fr))", lg: "repeat(4, minmax(0, 1fr))" }, gap: 2 }}>
@@ -139,7 +157,10 @@ function PageScreen() {
                 <Box key={`route-${c.routeId}`} role="listitem"><QuickTile row index={n} label={c.menuItem} icon={FolderIcon} tint="#FF7300" to={flightDeckPagePath(c.path)} /></Box>
               ))}
               {links.map((c, n) => (
-                <Box key={`link-${c.contentId}`} role="listitem"><QuickTile row index={children.length + n} label={c.description} icon={LinkIcon} tint="#0284C7" onClick={() => openLink(c)} /></Box>
+                <Box key={`link-${c.contentId}`} role="listitem" sx={{ position: "relative" }}>
+                  <QuickTile row index={children.length + n} label={c.description} icon={LinkIcon} tint="#0284C7" onClick={() => openLink(c)} />
+                  {admin && <TileAdminButton item={c} />}
+                </Box>
               ))}
             </Box>
           </Box>
@@ -149,7 +170,13 @@ function PageScreen() {
         ) : sections.isPending ? (
           <Box aria-busy="true" aria-label="Loading sections"><SectionTitle title="Loading…" /><Skeleton variant="rectangular" height={200} sx={{ borderRadius: "20px" }} /></Box>
         ) : (
-          (sections.data ?? []).map((s) => <PageSection key={s.sectionId} section={s} onOpen={setSelected} onProblem={setProblem} />)
+          (sections.data ?? []).map((s, i) => (
+            <Fragment key={s.sectionId}>
+              {/* A line between sections, so a banner after a list of contents is plainly a section of its own. */}
+              {i > 0 && <Divider aria-hidden sx={{ mb: 5, borderColor: "rgba(148, 163, 184, 0.55)" }} />}
+              <PageSection section={s} onOpen={setSelected} onProblem={setProblem} admin={admin && route ? { routeId: route.routeId, pageName: route.menuItem, onNotice: admin.onNotice } : undefined} />
+            </Fragment>
+          ))
         )}
         {!sections.isPending && !sections.isError && (sections.data ?? []).length === 0 && children.length === 0 && links.length === 0 && (
           <Typography color="text.secondary">Nothing on this page yet.</Typography>
@@ -172,6 +199,9 @@ function PageScreen() {
       )}
       {body}
       <ItemPanel surface="page" item={selected} onClose={() => { setSelected(null); setLinkClosed(true); }} onSelect={setSelected} onProblem={setProblem} />
+      <Snackbar open={notice !== null} autoHideDuration={5000} onClose={() => setNotice(null)} anchorOrigin={{ vertical: "bottom", horizontal: "center" }}>
+        <Alert severity="success" variant="filled" onClose={() => setNotice(null)}>{notice}</Alert>
+      </Snackbar>
       <Snackbar open={problem !== null} autoHideDuration={5000} onClose={() => setProblem(null)} anchorOrigin={{ vertical: "bottom", horizontal: "center" }}>
         <Alert severity="error" variant="filled" onClose={() => setProblem(null)}>{problem}</Alert>
       </Snackbar>

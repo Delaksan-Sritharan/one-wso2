@@ -144,7 +144,7 @@ export function useSectionContents(sectionId: number) {
       const token = await getAccessToken();
       // One more than a page, to know whether there is another.
       const raw = listOf<FlightDeckContent>(await authedGet<FlightDeckContent[]>(flightDeckServiceUrls.sectionPage(sectionId, SECTION_PAGE_SIZE + 1, pageParam), token));
-      return { items: usableContents(raw.slice(0, SECTION_PAGE_SIZE)), hasMore: raw.length > SECTION_PAGE_SIZE };
+      return { items: usableContents(raw.slice(0, SECTION_PAGE_SIZE), true), hasMore: raw.length > SECTION_PAGE_SIZE };
     },
     getNextPageParam: (last, _all, lastParam) => (last.hasMore ? lastParam + SECTION_PAGE_SIZE : undefined),
     staleTime: 30 * 1000,

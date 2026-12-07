@@ -3017,7 +3017,10 @@ export const flightDeckServiceUrls = {
   content: (contentId: number): string => `${smartSearchBackendUrl}/contents/${contentId}`,
   transcriptLink: (contentId: number): string => `${smartSearchBackendUrl}/contents/${contentId}/transcript-link`,
   homeLayout: (): string => `${smartSearchBackendUrl}/home-layout`,
-  publishHomeLayout: (): string => `${smartSearchBackendUrl}/admin/home-layout`,
+  // basedOn: when the layout the admin started from was published ("none" when nothing was); the backend refuses a publish if a newer one exists.
+  publishHomeLayout: (basedOn: string): string => `${smartSearchBackendUrl}/admin/home-layout?basedOn=${encodeURIComponent(basedOn)}`,
+  // The Home quick links and cards that go when that page, section or content is deleted.
+  homeUsage: (kind: "routeId" | "sectionId" | "contentId", id: number): string => `${smartSearchBackendUrl}/admin/home-usage?${kind}=${id}`,
   pin: (): string => `${smartSearchBackendUrl}/users/me/pinned-contents`,
   unpin: (contentId: number): string => `${smartSearchBackendUrl}/users/me/pinned-contents/${contentId}`,
   // The backend flips the caller's like each time this is called.
