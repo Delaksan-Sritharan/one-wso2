@@ -213,6 +213,20 @@ describe("Lead import", { timeout: 20000 }, () => {
     expect(screen.getByRole("status").textContent).toBe("To go on, add each Lead Owner only once.");
   });
 
+  it("asks for the list's opt-in status, and warns that Pending can't go to Salesforce", () => {
+    render(
+      <MemoryRouter>
+        <LeadImport />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("status").textContent).toContain("the opt-in status");
+    chooseOptIn("Pending");
+    expect(
+      screen.getByText("Only Confirmed leads can go to Salesforce: review will stop this list until they are."),
+    ).toBeTruthy();
+    expect(screen.getByRole("status").textContent).not.toContain("the opt-in status");
+  });
+
   it("won't go on without the event date", () => {
     const view = render(
       <MemoryRouter>

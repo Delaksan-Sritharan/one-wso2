@@ -54,6 +54,26 @@ describe("the list's opt-in status", () => {
     expect(changesOf(m)).toEqual([]);
   });
 
+  it("a sheet with no opt-in column, set to Confirmed, has nothing to fix", () => {
+    const m = fromPayload(
+      { tabs: { Booth: [{ email: "a@x.io" }, { email: "b@x.io" }] }, list_opt_in: "Confirmed" },
+      event, ref, config,
+    );
+    expect(optIns(m)).toEqual(["Confirmed", "Confirmed"]);
+    expect(m.tabs.Booth.every((r) => r.issues.length === 0)).toBe(true);
+  });
+
+  it("set to Pending, every row is the uploader's to settle and blocks the list", () => {
+    const m = fromPayload(
+      { tabs: { Booth: [{ email: "a@x.io" }, { email: "b@x.io" }] }, list_opt_in: "Pending" },
+      event, ref, config,
+    );
+    const issues = m.tabs.Booth.map((r) => r.issues.find((i) => i.field === "opt_in_status"));
+    expect(issues.map((i) => i?.bucket)).toEqual(["needs_you", "needs_you"]);
+    // No suggestion: asserting someone consented is a person's act.
+    expect(issues.map((i) => i?.suggestion)).toEqual([undefined, undefined]);
+  });
+
   it("without a choice, rows keep only what they have, as before", () => {
     const m = fromPayload({ tabs: { Booth: rows } }, event, ref, config);
     expect(optIns(m)).toEqual(["", "Pending", "Confirmed"]);
