@@ -32,7 +32,7 @@ vi.mock("@hooks/useAccessToken", () => ({ useAccessToken: () => async () => "acc
 vi.mock("@hooks/useAsgardeoSub", () => ({ useAsgardeoSub: () => ({ state: { status: "ready", sub: "u1" } }) }));
 vi.mock("@asgardeo/react", () => ({ useAsgardeo: () => ({ isSignedIn: true }) }));
 
-const { useSaveSubmission, resetSaveTracking } = await import("./useEvents");
+const { useSaveSubmission, resetSaveTracking, savesSettled } = await import("./useEvents");
 
 // The key useSubmission caches a submission under, signed-in user included.
 const KEY = ["marketing-ops", "events", "submission", "s1", "u1"];
@@ -113,3 +113,35 @@ describe("useSaveSubmission and the cached rows", () => {
     expect(cached()).toEqual({ name: "B1" });
   });
 });
+
+describe("savesSettled", () => {
+  it("waits for every save still in flight, whether it succeeds or fails", async () => {
+    const first = pending();
+    const second = pending();
+    authedPut.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    const hook = setup();
+    await act(async () => {
+      void save(hook, "B1");
+      void save(hook, "B2");
+    });
+    let settled = false;
+    const waiting = savesSettled("s1").then(() => {
+      settled = true;
+    });
+    await act(async () => {
+      first.resolve({ id: "s1" });
+      await Promise.resolve();
+    });
+    expect(settled).toBe(false);
+    await act(async () => {
+      second.reject(new Error("offline"));
+      await waiting;
+    });
+    expect(settled).toBe(true);
+  });
+
+  it("answers at once when nothing is in flight", async () => {
+    await expect(savesSettled("s1")).resolves.toBeUndefined();
+  });
+});
+

@@ -61,14 +61,24 @@ const storedList = () =>
   storedFill === undefined ? undefined : { payload: { tabs: {}, ...(storedFill ? { list_fill: storedFill } : {}) } };
 /** The fresh read of the stored list fails, though a cached copy is still there. */
 let refetchFails = false;
+/** What the page asked of the stored list, in order: which ids it watched, and when it
+ *  waited for saves and read the list fresh. */
+const listCalls: string[] = [];
 vi.mock("../../api/useEvents", () => ({
-  useSubmission: () => ({
-    data: storedList(),
-    refetch: async (opts?: { throwOnError?: boolean }) => {
-      if (refetchFails && opts?.throwOnError) throw new Error("Network down.");
-      return { data: storedList() };
-    },
-  }),
+  useSubmission: (id: string | null) => {
+    listCalls.push(`watch ${id}`);
+    return {
+      data: storedList(),
+      refetch: async (opts?: { throwOnError?: boolean }) => {
+        listCalls.push("read");
+        if (refetchFails && opts?.throwOnError) throw new Error("Network down.");
+        return { data: storedList() };
+      },
+    };
+  },
+  savesSettled: async () => {
+    listCalls.push("saves settled");
+  },
   useMemberStatuses: () => ({ data: statuses, isError: false }),
   useFieldDefs: () => ({ data: fields, isError: false }),
   useEventNames: () => ({ data: [] }),
@@ -432,6 +442,14 @@ describe("Lead import", { timeout: 20000 }, () => {
   });
 
   it("goes back and forth without losing the mapping, and only replaces the rows when asked", async () => {
+    listCalls.length = 0;
+    // A save that answers a moment later, as a real one does.
+    saveSubmission.mockImplementation(async () => {
+      listCalls.push("save");
+      await new Promise((r) => setTimeout(r, 20));
+      listCalls.push("saved");
+      return {};
+    });
     await openFile();
     await waitFor(() => expect(stat("Columns mapped")).toBe("3 of 4"));
     fireEvent.click(screen.getByRole("button", { name: "Create submission" }));
@@ -458,6 +476,15 @@ describe("Lead import", { timeout: 20000 }, () => {
     expect(createSubmission).toHaveBeenCalledTimes(1);
     expect(saveSubmission).toHaveBeenCalledTimes(2);
     expect(saveSubmission.mock.calls[1][0].id).toBe("sub-1");
+    // The list was watched only once its first write had landed, and replacing read it
+    // fresh only after the list's page's saves had answered.
+    expect(listCalls.indexOf("saved")).toBeGreaterThan(-1);
+    expect(listCalls.indexOf("watch sub-1")).toBeGreaterThan(listCalls.indexOf("saved"));
+    const steps = listCalls.filter((c) => !c.startsWith("watch"));
+    expect(steps.slice(steps.indexOf("saves settled"), steps.indexOf("saves settled") + 2)).toEqual([
+      "saves settled",
+      "read",
+    ]);
     // The first write took setup's choice; replacing the rows keeps the list's own.
     expect(saveSubmission.mock.calls[0][0].payload.list_fill).toEqual({ opt_in_status: "Confirmed" });
     expect(saveSubmission.mock.calls[1][0].payload.list_fill).toEqual({ opt_in_status: "Pending" });

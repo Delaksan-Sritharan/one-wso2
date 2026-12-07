@@ -365,9 +365,37 @@ function saveTrack(id: string) {
   return track;
 }
 
+/** Save requests still in flight, by submission. */
+const inFlight = new Map<string, Set<Promise<unknown>>>();
+
+function trackInFlight<T>(id: string, request: Promise<T>): Promise<T> {
+  let pending = inFlight.get(id);
+  if (!pending) {
+    pending = new Set();
+    inFlight.set(id, pending);
+  }
+  pending.add(request);
+  const done = () => pending!.delete(request);
+  request.then(done, done);
+  return request;
+}
+
+/** Resolves once every save of this submission sent so far has answered, either way: a
+ *  screen leaving with a save in flight doesn't wait for it, and a read of the list
+ *  made before it lands would miss it (Lead Import replacing rows reads the list's
+ *  defaults). */
+export async function savesSettled(id: string): Promise<void> {
+  for (;;) {
+    const pending = inFlight.get(id);
+    if (!pending?.size) return;
+    await Promise.allSettled([...pending]);
+  }
+}
+
 /** Test hook: forget every save, as a page reload would. */
 export function resetSaveTracking() {
   saves.clear();
+  inFlight.clear();
 }
 
 export function useSaveSubmission() {
@@ -390,12 +418,16 @@ export function useSaveSubmission() {
       sourceFilename?: string;
       templateVersion?: string;
     }) =>
-      authedPut<SubmissionSummary>(urls.eventsSubmissionPayload(id), await getAccessToken(), {
-        payload,
-        row_count: rowCount,
-        source_filename: sourceFilename,
-        template_version: templateVersion,
-      }),
+      trackInFlight(
+        id,
+        (async () =>
+          authedPut<SubmissionSummary>(urls.eventsSubmissionPayload(id), await getAccessToken(), {
+            payload,
+            row_count: rowCount,
+            source_filename: sourceFilename,
+            template_version: templateVersion,
+          }))(),
+      ),
     // Written into the cache as the save starts, not only when it lands: a screen that
     // leaves with a save in flight and is opened again at once (Lead Import's step 3)
     // would otherwise rebuild its rows from the copy before that save, and its next save

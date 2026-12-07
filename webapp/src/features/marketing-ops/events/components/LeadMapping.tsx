@@ -32,7 +32,13 @@ import {
 } from "@wso2/oxygen-ui";
 import { ArrowRight, Download, RefreshCw, RotateCcw } from "@wso2/oxygen-ui-icons-react";
 import { leadImportError, useSuggestLeadMapping } from "../../api/useLeadImport";
-import { type EventMeta, useCreateSubmission, useSaveSubmission, useSubmission } from "../../api/useEvents";
+import {
+  type EventMeta,
+  savesSettled,
+  useCreateSubmission,
+  useSaveSubmission,
+  useSubmission,
+} from "../../api/useEvents";
 import type { FieldDef } from "../eventsTypes";
 import type { ClaudeStep, MappingEntry } from "../leadImportTypes";
 import { saveBlob } from "../lib/download";
@@ -115,9 +121,6 @@ export default function LeadMapping({
   const { mutateAsync } = useSuggestLeadMapping();
   const createSubmission = useCreateSubmission();
   const saveSubmission = useSaveSubmission();
-  // The list as it stands, so replacing its rows keeps what the list's page has since
-  // changed its defaults to (opt-in status, areas), rather than setup's.
-  const stored = useSubmission(submissionId);
   const [sheetIndex, setSheetIndex] = useState(() => defaultSheet(sheets, status));
   const rows = sheets[sheetIndex].rows;
   const [headerRow, setHeaderRow] = useState(() => headerRowOf(rows));
@@ -136,6 +139,11 @@ export default function LeadMapping({
   /** The mapping the submission's rows were last written from, to tell whether they're
    *  out of date. */
   const [written, setWritten] = useState<string | null>(null);
+  // The list as it stands, so replacing its rows keeps what the list's page has since
+  // changed its defaults to (opt-in status, areas), rather than setup's. Read only once
+  // the first write has landed: a read sent before it could answer last, with the list
+  // still empty, and that copy would stay cached for step 3.
+  const stored = useSubmission(written !== null ? submissionId : null);
   const [confirmReplace, setConfirmReplace] = useState(false);
   /** The mapping on screen, for a download that finishes after the person changed it. */
   const current = useRef<MappingEntry[] | null>(null);
@@ -233,8 +241,11 @@ export default function LeadMapping({
       // and a list with none saved has none. Without the list, nothing is guessed.
       let listFill = fill;
       if (replacing) {
-        // throwOnError: a failed read would otherwise hand back the cached copy, stale
-        // defaults and all, as if it had succeeded.
+        // After every save the list's page sent has answered: leaving it doesn't wait for
+        // its last save, and a read before that save lands would bring back the defaults
+        // it replaced. throwOnError: a failed read would otherwise hand back the cached
+        // copy, stale defaults and all, as if it had succeeded.
+        await savesSettled(id);
         let latest;
         try {
           latest = (await stored.refetch({ throwOnError: true })).data;

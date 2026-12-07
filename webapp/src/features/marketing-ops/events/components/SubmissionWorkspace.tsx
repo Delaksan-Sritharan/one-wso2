@@ -311,6 +311,8 @@ function Workspace({
     () => listAreaOptions(areaTabs ? areaTabs.split("|") : [], config),
     [config, areaTabs],
   );
+  /** The areas the list gives rows now. */
+  const listAreas = splitMulti(model?.listFill?.[AREA_OF_INTEREST] ?? "");
   // The event date: required, so asked for here as soon as the list opens. Tracked
   // locally because fixing it here changes it without a refetch.
   const [eventDate, setEventDate] = useState(submission.event_date ?? "");
@@ -1286,14 +1288,16 @@ function Workspace({
               </MenuItem>
             ))}
           </Select>
-          {areaOptions.length > 0 && (
+          {(areaOptions.length > 0 || listAreas.length > 0) && (
             <>
               <Typography sx={{ fontSize: 12, color: "text.secondary", ml: 1 }}>area of interest</Typography>
               <AreaOfInterestPicker
                 size="compact"
                 label="Area of interest for rows without one"
-                options={areaOptions}
-                value={splitMulti(model.listFill?.[AREA_OF_INTEREST] ?? "")}
+                // What every lead type allows, plus whatever is chosen now, so a choice
+                // a lead type no longer allows can still be cleared.
+                options={[...areaOptions, ...listAreas.filter((a) => !areaOptions.includes(a))]}
+                value={listAreas}
                 disabled={uploading}
                 onChange={(picked) => changeListFill({ [AREA_OF_INTEREST]: picked.join(MULTI_SEPARATOR) || null })}
               />
