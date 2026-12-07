@@ -52,6 +52,15 @@ describe("FilterSelect", () => {
     expect(screen.getByRole("combobox", { name: "Allocation Type" })).toHaveValue("Retired Type");
   });
 
+  it("keeps partly typed text when the parent draws again with the same value", async () => {
+    const { rerender } = render(<FilterSelect label="Allocation Type" value="Retired Type" options={many} onChange={vi.fn()} />);
+    const box = screen.getByRole("combobox", { name: "Allocation Type" });
+    await userEvent.clear(box);
+    await userEvent.type(box, "Digi");
+    rerender(<FilterSelect label="Allocation Type" value="Retired Type" options={[...many]} onChange={vi.fn()} />);
+    expect(box).toHaveValue("Digi");
+  });
+
   it("clears a long list's choice back to empty", async () => {
     const onChange = vi.fn();
     render(<FilterSelect label="Allocation Type" value="Team 1 - Cloud" options={many} onChange={onChange} />);

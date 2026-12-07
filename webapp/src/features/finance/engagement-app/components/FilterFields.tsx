@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useState, type JSX, type ReactNode } from "react";
+import { useMemo, useState, type JSX, type ReactNode } from "react";
 import { Autocomplete, Box, Button, MenuItem, Stack, TextField, Typography, type AutocompleteRenderInputParams } from "@wso2/oxygen-ui";
 import { useDebouncedValue } from "@hooks/useDebouncedValue";
 import { ACCOUNT_SEARCH_LIMIT, useAccounts } from "../api/useEngagementApi";
@@ -24,6 +24,14 @@ import { SEARCHABLE_FROM } from "./SearchSelect";
 type Option = string | readonly [string, string];
 
 /** A filter select: floating label, "Any" when empty, same height as the date fields. Searchable (type to find) once the list is long. */
+/** The label of the option whose value is value, or value itself when no option has it. */
+function optionLabel(options: readonly Option[], value: string): string {
+  for (const o of options) {
+    if (typeof o === "string" ? o === value : o[0] === value) return typeof o === "string" ? o : o[1];
+  }
+  return value;
+}
+
 export function FilterSelect({
   label,
   value,
@@ -42,6 +50,12 @@ export function FilterSelect({
   disabled?: boolean;
 }): JSX.Element {
   const pairs = options.map((o) => (typeof o === "string" ? ([o, o] as const) : o));
+  // The chosen option keeps one reference while its value and label stay the same: Autocomplete resets the typed
+  // text whenever its value changes by reference, and the pairs above are rebuilt on every render. A value kept
+  // from the address that no option matches still shows, as the short select shows it, so the field never reads
+  // "Any" while Apply sends the value.
+  const chosenLabel = optionLabel(options, value);
+  const chosen = useMemo(() => (value ? ([value, chosenLabel] as const) : null), [value, chosenLabel]);
   if (pairs.length > SEARCHABLE_FROM) {
     return (
       <Autocomplete
@@ -51,9 +65,7 @@ export function FilterSelect({
         disabled={disabled}
         disableClearable={anyLabel === null}
         options={pairs}
-        // A value kept from the address that no option matches still shows, as the short select shows it,
-        // so the field never reads "Any" while Apply sends the value.
-        value={pairs.find((p) => p[0] === value) ?? (value ? ([value, value] as const) : null)}
+        value={chosen}
         getOptionLabel={(o) => o[1]}
         isOptionEqualToValue={(a, b) => a[0] === b[0]}
         onChange={(_, v) => onChange(v?.[0] ?? "")}
