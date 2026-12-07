@@ -32,13 +32,20 @@ import {
   initialClaimValues,
   isClaimOf,
   MAX_NOTE,
+  organizerOf,
   toRequest,
   validateClaim,
   type ClaimFormContext,
   type ClaimFormErrors,
   type ClaimFormValues,
 } from "../util/claimForm";
-import { earlierSendMessage, mayHaveBeenStored, sendFailureOf, type SendFailure } from "../util/claimSend";
+import {
+  earlierSendMessage,
+  mayHaveBeenStored,
+  sendFailureOf,
+  uncertainOrganizerMessage,
+  type SendFailure,
+} from "../util/claimSend";
 import { sentState } from "../util/claimView";
 import { messageFor, messageForCode } from "../util/rewardsError";
 import ClaimFormLoading from "./ClaimFormLoading";
@@ -124,12 +131,14 @@ export default function ClaimForm({ me, catalog, prefill }: ClaimFormProps): JSX
   // then the evidence field is still locked for the send and cannot take focus.
   const focusNext = useRef<ErrorField | null>(null);
 
-  // The id of the claim being sent, made once on mount, and the bodies sent with it. A clear answer replaces the id:
-  // a 2xx (the claim is stored) or a 4xx (a refusal stores nothing). A send that may have been stored (no answer, a
-  // 5xx) keeps it, edited or not, so the backend answers every later send with that claim if it has it.
+  // The id of the claim being sent, made once on mount, and the bodies sent with it, and the organizers of those
+  // bodies. A clear answer replaces the id: a 2xx (the claim is stored) or a 4xx (a refusal stores nothing). A send
+  // that may have been stored (no answer, a 5xx) keeps it, edited or not, so the backend answers every later send
+  // with that claim if it has it.
   const [firstRequestId] = useState(() => crypto.randomUUID());
   const requestId = useRef(firstRequestId);
   const sentBodies = useRef(new Set<string>());
+  const sentOrganizers = useRef(new Set<string>());
 
   const uploads = useEvidenceUpload();
   const wallets = useWallets();
@@ -261,16 +270,30 @@ export default function ClaimForm({ me, catalog, prefill }: ClaimFormProps): JSX
     }
     const request = toRequest(values, uploads.doneIds, requestId.current, activity);
     sentBodies.current.add(JSON.stringify({ ...request, clientRequestId: undefined }));
+    sentOrganizers.current.add(organizerOf(request));
     // One id carries two bodies only after a send that may have been stored, and then the answer is the claim of
     // whichever send the backend stored first: perhaps not this form.
     const mayBeEarlier = sentBodies.current.size > 1;
+    // A claim names its approver, never their email, so `isClaimOf` cannot tell whose claim it is by the organizer.
+    // When another send under this id named another organizer (or none), the answer may be that one's: unconfirmed.
+    const organizerDiffers = sentOrganizers.current.size > 1;
     // The claim may take the files from here on, so leaving the page must not delete them.
     uploads.keep(true);
     sendClaim.mutate(request, {
       onSuccess: (claim) => {
         nextRequestId();
-        if (mayBeEarlier && !isClaimOf(claim, request)) {
-          setNotice({ message: earlierSendMessage(claim.claimNo), retryable: false });
+        const matches = isClaimOf(claim, request);
+        if (mayBeEarlier && (organizerDiffers || !matches)) {
+          // The answer is not confirmed as this form's claim, so it is treated as an earlier one. It holds the files
+          // it took. Those are its own, so they leave the form without being deleted, and the next claim cannot send
+          // them (the backend refuses a file already sent). The files it did not take are the form's again: leaving
+          // deletes them.
+          uploads.release(claim.evidence.map((file) => file.id));
+          uploads.keep(false);
+          // A claim that matches the form in all but the organizer may be this form's own, stored by this send or
+          // by an earlier one: which of the two is not known, so the message does not say the changes were left out.
+          const message = matches ? uncertainOrganizerMessage(claim.claimNo) : earlierSendMessage(claim.claimNo);
+          setNotice({ message, retryable: false });
           return;
         }
         // The approver goes along in the router state, for the banner's "It is waiting for …".
@@ -288,6 +311,7 @@ export default function ClaimForm({ me, catalog, prefill }: ClaimFormProps): JSX
   function nextRequestId() {
     requestId.current = crypto.randomUUID();
     sentBodies.current = new Set();
+    sentOrganizers.current = new Set();
   }
 
   const onSubmit = (event: FormEvent) => {

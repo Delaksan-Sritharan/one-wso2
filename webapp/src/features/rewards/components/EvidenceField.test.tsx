@@ -53,8 +53,11 @@ function file(name: string, type: string, size = 1_024): File {
 }
 const pdf = (name = "certificate.pdf", size?: number) => file(name, "application/pdf", size);
 
-/** What the New Claim page does with the hook: it owns it, hands it to the field and reads the three counts. */
-function Harness({ error, disabled }: { error?: string; disabled?: boolean }) {
+/**
+ * What the New Claim page does with the hook: it owns it, hands it to the field and reads the three counts. `taken`
+ * is the ids of the files a claim answered with, which the Release button hands to the hook.
+ */
+function Harness({ error, disabled, taken = [] }: { error?: string; disabled?: boolean; taken?: string[] }) {
   const uploads = useEvidenceUpload();
   return (
     <>
@@ -63,6 +66,12 @@ function Harness({ error, disabled }: { error?: string; disabled?: boolean }) {
       <output data-testid="counts">{`${uploads.pending}/${uploads.failed}`}</output>
       <button type="button" onClick={() => uploads.keep(true)}>
         Keep the files
+      </button>
+      <button type="button" onClick={() => uploads.keep(false)}>
+        Stop keeping the files
+      </button>
+      <button type="button" onClick={() => uploads.release(taken)}>
+        Release the taken files
       </button>
     </>
   );
@@ -369,6 +378,75 @@ describe("EvidenceField", () => {
     await waitFor(() => expect(http.authedDelete).toHaveBeenCalled());
     expect(screen.queryByText("a.pdf")).not.toBeInTheDocument();
     expect(doneIds()).toEqual([]);
+  });
+
+  describe("releasing the files a claim took", () => {
+    /** A delete waits for the token first, so a request made on leaving lands a tick later. */
+    const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+    const release = () => user().click(screen.getByRole("button", { name: "Release the taken files" }));
+
+    it("takes a stored file out of the form and of doneIds without deleting it: a claim has it", async () => {
+      render(<Harness taken={["upload-1"]} />);
+      await user().upload(picker(), [pdf("a.pdf"), pdf("b.pdf")]);
+      await waitFor(() => expect(doneIds()).toEqual(["upload-1", "upload-2"]));
+      await release();
+      expect(screen.queryByText("a.pdf")).not.toBeInTheDocument();
+      expect(screen.getByText("b.pdf")).toBeInTheDocument();
+      expect(doneIds()).toEqual(["upload-2"]);
+      await tick();
+      expect(http.authedDelete).not.toHaveBeenCalled();
+    });
+
+    it("never deletes a released file on leaving, kept or not, and deletes the others once they are not kept", async () => {
+      const { unmount } = render(<Harness taken={["upload-1"]} />);
+      await user().upload(picker(), [pdf("a.pdf"), pdf("b.pdf")]);
+      await waitFor(() => expect(doneIds()).toEqual(["upload-1", "upload-2"]));
+      await user().click(screen.getByRole("button", { name: "Keep the files" }));
+      await release();
+      await user().click(screen.getByRole("button", { name: "Stop keeping the files" }));
+      unmount();
+      await tick();
+      expect(http.authedDelete).toHaveBeenCalledTimes(1);
+      expect(http.authedDelete).toHaveBeenCalledWith(rewardsServiceUrls.evidenceFile("upload-2"), "token");
+    });
+
+    it("leaves the others to the files kept, as before: nothing is deleted while they are kept", async () => {
+      const { unmount } = render(<Harness taken={["upload-1"]} />);
+      await user().upload(picker(), [pdf("a.pdf"), pdf("b.pdf")]);
+      await waitFor(() => expect(doneIds()).toEqual(["upload-1", "upload-2"]));
+      await user().click(screen.getByRole("button", { name: "Keep the files" }));
+      await release();
+      unmount();
+      await tick();
+      expect(http.authedDelete).not.toHaveBeenCalled();
+    });
+
+    it("changes nothing for an id the form does not hold, nor for a file still uploading or failed", async () => {
+      http.authedPostForm
+        .mockReset()
+        .mockRejectedValueOnce(storeDown())
+        .mockReturnValueOnce(new Promise(() => {}));
+      render(<Harness taken={["upload-1", "other"]} />);
+      await user().upload(picker(), [pdf("broken.pdf"), pdf("slow.pdf")]);
+      await waitFor(() => expect(counts()).toBe("1/1"));
+      await release();
+      expect(screen.getByText("broken.pdf")).toBeInTheDocument();
+      expect(screen.getByText("slow.pdf")).toBeInTheDocument();
+      expect(counts()).toBe("1/1");
+    });
+
+    it("frees the place of the released file and clears the refusal of the pick that found the form full", async () => {
+      render(<Harness taken={["upload-1"]} />);
+      await user().upload(picker(), [pdf("a.pdf"), pdf("b.pdf"), pdf("c.pdf")]);
+      await waitFor(() => expect(doneIds()).toHaveLength(3));
+      await user().upload(picker(), pdf("d.pdf"));
+      expect(await screen.findByText(/Remove a file you no longer need/)).toBeInTheDocument();
+      await release();
+      expect(screen.queryByText(/Remove a file you no longer need/)).not.toBeInTheDocument();
+      await user().upload(picker(), pdf("d.pdf"));
+      await waitFor(() => expect(doneIds()).toHaveLength(3));
+      expect(screen.getByText("d.pdf")).toBeInTheDocument();
+    });
   });
 
   describe("leaving the form", () => {

@@ -77,6 +77,12 @@ export interface EvidenceUploads {
    * after one was. Otherwise leaving deletes them, as nothing can send them any more.
    */
   keep(kept: boolean): void;
+  /**
+   * A claim took these stored files (the ids it answered with): drop them from the form without deleting them, as
+   * they are the claim's now. They are not in `doneIds` any more, so the next claim cannot send them, and leaving the
+   * form never deletes them, whatever `keep` says. An id the form does not hold as a stored file is ignored.
+   */
+  release(ids: readonly string[]): void;
   /** The backend ids of the finished uploads and nothing else: what the claim may send. */
   readonly doneIds: string[];
   /** Uploads still running. */
@@ -264,8 +270,20 @@ export function useEvidenceUpload(): EvidenceUploads {
     kept.current = next;
   }, []);
 
+  const release = useCallback(
+    (ids: readonly string[]) => {
+      const taken = new Set(ids);
+      const next = latest.current.filter((item) => !(item.status === "done" && item.id && taken.has(item.id)));
+      if (next.length === latest.current.length) return;
+      commit(next);
+      // A place has come free, so the refusal of a pick that found the form full no longer holds.
+      setRefusals([]);
+    },
+    [commit],
+  );
+
   const doneIds = items.flatMap((item) => (item.status === "done" && item.id ? [item.id] : []));
   const pending = items.filter((item) => item.status === "uploading").length;
   const failed = items.filter((item) => item.status === "failed").length;
-  return { items, refusals, add, remove, retry, keep, doneIds, pending, failed };
+  return { items, refusals, add, remove, retry, keep, release, doneIds, pending, failed };
 }
