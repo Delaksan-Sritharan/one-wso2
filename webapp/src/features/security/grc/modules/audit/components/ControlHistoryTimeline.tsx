@@ -30,6 +30,7 @@ import { useMemo, type JSX } from "react";
 import { useQueries } from "@tanstack/react-query";
 import { useAuthApiClient } from "@features/security/grc/shim/useAuthApiClient";
 import { BACKEND_BASE_URL } from "@features/security/grc/shim/apiConfig";
+import { trailActor } from "@features/security/grc/modules/audit/utils/auditor";
 import { useGetTrail, type TrailEntry, type TrailDetails } from "@features/security/grc/modules/audit/api/useGetTrail";
 import { useGetEvidence } from "@features/security/grc/modules/audit/api/useGetEvidence";
 import { useGetPopulation } from "@features/security/grc/modules/audit/api/useGetPopulation";
@@ -109,7 +110,7 @@ function trailToEvent(e: TrailEntry, fileNamesByEvidenceId: Map<number, string[]
   const from = asStatus(d.from);
   const to = asStatus(d.to);
   const viaNote = typeof d.via === "string" && VIA_LABELS[d.via] ? `via ${VIA_LABELS[d.via]}` : undefined;
-  const base = { id: `t-${e.id}`, at: e.createdAt, actor: e.createdByName || e.createdBy };
+  const base = { id: `t-${e.id}`, at: e.createdAt, actor: trailActor(e) };
 
   // New UPLOADED/RESUBMITTED entries carry file names directly (d.files);
   // older ones predate that and only have {via, issuer}, so fall back to
