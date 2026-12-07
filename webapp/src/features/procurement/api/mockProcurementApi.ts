@@ -582,19 +582,22 @@ function buildMockProcurementApi(user: Person): ProcurementApi {
       });
       syncAttachments(requestId, input.attachments);
     },
-    listApprovals: async (status = "submitted") =>
-      toApprove
-        .filter((r) => r.status === status)
-        .map(({ id, reference, title, category, status: stage, requester, submittedAt, updatedAt }) => ({
-          id,
-          reference,
-          title,
-          category,
-          status: stage,
-          requester,
-          submittedAt,
-          updatedAt,
-        })),
+    listApprovals: async (page, status = "submitted") =>
+      toPage(
+        toApprove
+          .filter((r) => r.status === status)
+          .map(({ id, reference, title, category, status: stage, requester, submittedAt, updatedAt }) => ({
+            id,
+            reference,
+            title,
+            category,
+            status: stage,
+            requester,
+            submittedAt,
+            updatedAt,
+          })),
+        page,
+      ),
     decideRequest: async (requestId, { decision, comment, disclaimerAccepted }) => {
       const found = toApprove.find((r) => r.id === requestId);
       if (!found || found.status !== "submitted") throw new Error("This request is not waiting for your decision.");

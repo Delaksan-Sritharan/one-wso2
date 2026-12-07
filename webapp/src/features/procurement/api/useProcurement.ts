@@ -250,13 +250,14 @@ export function useCancelRequest(requestId: string) {
   });
 }
 
-export function useApprovals(status?: RequestStatus) {
+export function useApprovals(page: PageRequest, status?: RequestStatus) {
   const { api, userId, enabled } = useProcurementContext();
   return useQuery({
-    queryKey: [...root(userId), "approvals", status ?? "waiting"],
+    queryKey: [...root(userId), "approvals", status ?? "waiting", page.limit, page.offset],
     enabled,
     retry: defaultQueryRetry,
-    queryFn: () => api!.listApprovals(status),
+    placeholderData: keepPreviousData,
+    queryFn: () => api!.listApprovals(page, status),
   });
 }
 

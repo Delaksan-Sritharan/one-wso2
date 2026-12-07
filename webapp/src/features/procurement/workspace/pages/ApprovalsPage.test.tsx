@@ -33,10 +33,17 @@ const item = (id: string): ApprovalItem => ({
 });
 
 const asked = vi.hoisted(() => vi.fn());
+const pages = vi.hoisted(() => ({ asked: vi.fn(), hasMore: false }));
 vi.mock("../../api/useProcurement", () => ({
-  useApprovals: (status?: string) => {
+  useApprovals: (page: unknown, status?: string) => {
     asked(status);
-    return { data: status === "rejected" ? [] : [item("1"), item("2")], isPending: false, isError: false };
+    pages.asked(page);
+    return {
+      data: { items: status === "rejected" ? [] : [item("1"), item("2")], hasMore: pages.hasMore },
+      isPending: false,
+      isError: false,
+      isPlaceholderData: false,
+    };
   },
 }));
 
@@ -64,6 +71,19 @@ describe("ApprovalsPage", () => {
     renderPage();
     await userEvent.setup().click(screen.getByText("Title 2"));
     expect(screen.getByRole("heading", { name: "Review page" })).toBeInTheDocument();
+  });
+
+  it("asks for 15 rows a page, moves between pages, and goes back to the first page when a chip is picked", async () => {
+    pages.hasMore = true;
+    pages.asked.mockClear();
+    const user = userEvent.setup();
+    renderPage();
+    expect(pages.asked).toHaveBeenLastCalledWith({ limit: 15, offset: 0 });
+    await user.click(screen.getByRole("button", { name: "Go to next page" }));
+    expect(pages.asked).toHaveBeenLastCalledWith({ limit: 15, offset: 15 });
+    await user.click(screen.getByRole("button", { name: "Approved" }));
+    expect(pages.asked).toHaveBeenLastCalledWith({ limit: 15, offset: 0 });
+    pages.hasMore = false;
   });
 
   it("asks for another status when a chip is picked, and says so when there are none", async () => {

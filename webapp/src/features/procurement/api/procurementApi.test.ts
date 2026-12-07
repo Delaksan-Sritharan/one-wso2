@@ -62,10 +62,10 @@ const answers: Record<string, unknown> = {
   "/procurement/team": [{ email: "sam.lee@example.com", name: "Sam Lee" }, { email: "robin.shaw@example.com", name: "Robin Shaw" }],
   "/directory/employees?query=dre": [{ email: "drew.parker@example.com", name: "Drew Parker" }, { email: "intern@example.com", name: "An Intern" }],
   "/directory/employees?query=dre&leadsOnly=true": [{ email: "drew.parker@example.com", name: "Drew Parker" }],
-  "/approvals?limit=100": [
+  "/approvals?limit=16": [
     { id: 4, referenceNo: "PR-2026-00004", title: "Desks", category: "NON_IT", status: "PENDING_APPROVAL", version: 1, submittedOn: null, updatedOn: "2026-11-01T00:00:00Z", requesterName: "Alex Morgan", requesterEmail: "alex@example.com" },
   ],
-  "/approvals?limit=100&status=REJECTED": [],
+  "/approvals?limit=16&status=REJECTED": [],
   "/procurement/requests?limit=100": [
     { id: 8, referenceNo: "PR-2026-00008", title: "Desks", category: "NON_IT", status: "APPROVED", version: 1, submittedOn: null, updatedOn: "2026-11-01T00:00:00Z", priority: null, assigneeEmail: null, requesterName: "Alex Morgan", requesterEmail: "alex@example.com" },
   ],
@@ -462,9 +462,9 @@ describe("the Procurement backend adapter", () => {
   });
 
   it("lists the requests waiting for the user's decision, or those of another status", async () => {
-    expect((await api().listApprovals()).map((a) => [a.id, a.requester.name])).toEqual([["4", "Alex Morgan"]]);
-    expect(await api().listApprovals("rejected")).toEqual([]);
-    expect(asked()).toEqual(["/approvals?limit=100", "/approvals?limit=100&status=REJECTED"]);
+    expect((await api().listApprovals(PAGE)).items.map((a) => [a.id, a.requester.name])).toEqual([["4", "Alex Morgan"]]);
+    expect((await api().listApprovals(PAGE, "rejected")).items).toEqual([]);
+    expect(asked()).toEqual(["/approvals?limit=16", "/approvals?limit=16&status=REJECTED"]);
   });
 
   it("sends a decision", async () => {

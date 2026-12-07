@@ -132,13 +132,13 @@ describe("the Procurement sample data", () => {
 
   it("lists what waits for the user's decision, and lets them approve or reject it", async () => {
     const api = createMockProcurementApi(user);
-    expect((await api.listApprovals()).map((a) => a.id)).toEqual(["approval-1"]);
-    expect((await api.listApprovals("approved")).map((a) => a.id)).toEqual(["approval-2"]);
+    expect((await api.listApprovals(ALL)).items.map((a) => a.id)).toEqual(["approval-1"]);
+    expect((await api.listApprovals(ALL, "approved")).items.map((a) => a.id)).toEqual(["approval-2"]);
     await expect(api.decideRequest("approval-1", { decision: "rejected", comment: " ", disclaimerAccepted: false })).rejects.toThrow(/why/);
     await expect(api.decideRequest("approval-1", { decision: "approved", comment: "", disclaimerAccepted: false })).rejects.toThrow(/reviewed/);
     await api.decideRequest("approval-1", { decision: "approved", comment: "", disclaimerAccepted: true });
     expect(await api.getRequest("approval-1")).toMatchObject({ status: "approved", teamLeadDecision: { decision: "approved", decidedBy: user.email } });
-    expect(await api.listApprovals()).toEqual([]);
+    expect((await api.listApprovals(ALL)).items).toEqual([]);
     await expect(api.decideRequest("approval-1", { decision: "approved", comment: "", disclaimerAccepted: true })).rejects.toThrow(/not waiting/);
   });
 

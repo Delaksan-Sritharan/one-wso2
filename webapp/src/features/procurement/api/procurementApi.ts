@@ -112,7 +112,7 @@ export interface ProcurementApi {
   /** Edit a rejected request and send it back to the approvers. */
   resubmitRequest: (requestId: string, input: PurchaseRequestInput) => Promise<void>;
   /** Requests that name the user as an approver; the ones waiting for a decision when no status is given. */
-  listApprovals: (status?: RequestStatus) => Promise<ApprovalItem[]>;
+  listApprovals: (page: PageRequest, status?: RequestStatus) => Promise<PageOf<ApprovalItem>>;
   /** Approve or reject a request that waits for the user's decision. */
   decideRequest: (requestId: string, decision: ApprovalDecisionInput) => Promise<void>;
   /** As a Procurement admin, confirm the approval of a request its team lead approved, or reject it. A rejection goes back to the requester. */
@@ -307,8 +307,12 @@ function createHttpProcurementApi(getAccessToken: () => Promise<string>, user: P
       await submitSaved(requestId, input.declarationAccepted);
       uploaded.delete(requestId);
     },
-    listApprovals: async (status) =>
-      (await get<BackendApprovalItem[]>(urls.approvals(REQUEST_PAGE_SIZE, status && toBackendStatus(status)))).map(toApprovalItem),
+    listApprovals: async (page, status) =>
+      toPage(
+        await get<BackendApprovalItem[]>(urls.approvals(page.limit + 1, status && toBackendStatus(status), page.offset)),
+        page,
+        toApprovalItem,
+      ),
     decideRequest: async (requestId, decision) => {
       await authedPost(urls.decideRequest(requestId), await getAccessToken(), toNewDecision(decision));
     },
