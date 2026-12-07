@@ -265,6 +265,18 @@ export interface TeamLeadDecision {
 /** How urgent a request is for Procurement; P1 is the most urgent. */
 export type Priority = "P1" | "P2" | "P3";
 
+/** The rows of a list that are wanted: how many, and how many to skip first. */
+export interface PageRequest {
+  limit: number;
+  offset: number;
+}
+
+/** One page of a list, and whether the list goes on after it. */
+export interface PageOf<T> {
+  items: T[];
+  hasMore: boolean;
+}
+
 /** What raising a request gives back: where to find it, and its reference once it has one. */
 export interface SubmittedRequest {
   id: string;
