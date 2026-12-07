@@ -25,7 +25,7 @@ interface ClaimSectionProps {
   readonly children: ReactNode;
 }
 
-/** One numbered section of the New claim form: a heading, and the fields under it in a bordered panel. */
+/** One numbered section of the New Claim form: a heading, and the fields under it in a bordered panel. */
 export default function ClaimSection({ title, hint, children }: ClaimSectionProps): JSX.Element {
   const headingId = useId();
   return (

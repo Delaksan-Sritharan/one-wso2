@@ -25,13 +25,13 @@ const CLAIM_NUMBER = /^RW-\d{4,}$/;
 
 /** The caller's claims and where each stands; a claim number in the URL opens its details. */
 export default function MyClaimsPage(): JSX.Element {
-  useDocumentTitle("My claims · Rewards");
+  useDocumentTitle("My Claims · Rewards");
   const [params] = useSearchParams();
   // `?sent=` is whatever the address says, so only a claim number is shown, and as text.
   const sent = params.get("sent");
   return (
     <Box>
-      <PageTitle label="My claims" />
+      <PageTitle label="My Claims" />
       {sent && CLAIM_NUMBER.test(sent) ? (
         <Alert severity="info" role="status" sx={{ mt: 1.5 }}>
           Claim {sent} sent.

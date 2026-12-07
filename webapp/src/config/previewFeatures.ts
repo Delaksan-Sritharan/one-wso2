@@ -125,7 +125,7 @@ export type PreviewFeature =
    * Rewards, where employees browse the activities that earn coins, send claims
    * with evidence and follow them: its launcher tile and rail, every route
    * under `/rewards`, and its backend calls. Held back until its first
-   * milestone, the employee side (Activities, New claim, My claims), is
+   * milestone, the employee side (Activities, New Claim, My Claims), is
    * complete.
    */
   | "rewards"

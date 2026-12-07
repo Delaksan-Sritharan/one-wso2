@@ -668,12 +668,12 @@ const SWAG_STORE_SHOP_SECTIONS: PerspectiveSection[] = [
 ];
 
 // Rewards' rows: flat leaves, open to every employee. The claim form sits under
-// My claims' path, and the rail marks the deepest row that owns the URL, so New
-// claim is selected on /rewards/claims/new and My claims on every other claim URL.
+// My Claims' path, and the rail marks the deepest row that owns the URL, so New
+// Claim is selected on /rewards/claims/new and My Claims on every other claim URL.
 const REWARDS_SECTIONS: PerspectiveSection[] = [
   { id: "rewards-activities", label: "Activities", icon: ListIcon, path: rewardsPaths.activities },
-  { id: "rewards-new-claim", label: "New claim", icon: CirclePlusIcon, path: rewardsPaths.newClaim() },
-  { id: "rewards-claims", label: "My claims", icon: ClipboardCheckIcon, path: rewardsPaths.claims() },
+  { id: "rewards-new-claim", label: "New Claim", icon: CirclePlusIcon, path: rewardsPaths.newClaim() },
+  { id: "rewards-claims", label: "My Claims", icon: ClipboardCheckIcon, path: rewardsPaths.claims() },
 ];
 
 // Knowledge's one item so far. Its own perspective (not nested under Me)

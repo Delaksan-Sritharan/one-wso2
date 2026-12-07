@@ -31,7 +31,7 @@ function withQuery(path: string, query: Readonly<Record<string, string | undefin
 export const rewardsPaths = {
   root: REWARDS_PATH,
   activities: `${REWARDS_PATH}/activities`,
-  /** The New claim form; `activity` prefills its pickers with that activity's id. */
+  /** The New Claim form; `activity` prefills its pickers with that activity's id. */
   newClaim: (activity?: string): string => withQuery(`${REWARDS_PATH}/claims/new`, { activity }),
   /**
    * The claims list. `status` filters it; `sent` is the number of a claim just sent, which the

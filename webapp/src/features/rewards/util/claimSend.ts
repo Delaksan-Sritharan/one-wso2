@@ -19,7 +19,7 @@ import { HttpError } from "@api/http";
 import { claimFieldOf, type ClaimFormErrors } from "./claimForm";
 import { errorCodeOf, messageFor, type RewardsMessageValues } from "./rewardsError";
 
-/** What the New claim form does about a claim that was not sent (frontend-spec 5.4). */
+/** What the New Claim form does about a claim that was not sent (frontend-spec 5.4). */
 export interface SendFailure {
   /** What to tell the claimant, in Rewards' words, else the server's own. Never a raw body. */
   readonly message: string;

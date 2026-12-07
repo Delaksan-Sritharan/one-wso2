@@ -53,7 +53,7 @@ function file(name: string, type: string, size = 1_024): File {
 }
 const pdf = (name = "certificate.pdf", size?: number) => file(name, "application/pdf", size);
 
-/** What the New claim page does with the hook: it owns it, hands it to the field and reads the three counts. */
+/** What the New Claim page does with the hook: it owns it, hands it to the field and reads the three counts. */
 function Harness({ error, disabled }: { error?: string; disabled?: boolean }) {
   const uploads = useEvidenceUpload();
   return (

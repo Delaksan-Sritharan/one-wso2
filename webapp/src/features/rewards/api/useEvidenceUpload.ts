@@ -104,7 +104,7 @@ function settled(item: UploadItem, outcome: Outcome): UploadItem {
 }
 
 /**
- * The files of the New claim form. A file is checked before anything is sent (type, 5 MB, three in all), then
+ * The files of the New Claim form. A file is checked before anything is sent (type, 5 MB, three in all), then
  * uploaded at once with its own request (POST /evidence), in parallel with the others. Each item has its own
  * status, so one failure leaves the rest alone and offers Retry. Only finished uploads are in `doneIds`.
  *

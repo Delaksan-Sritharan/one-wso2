@@ -23,7 +23,7 @@ describe("rewardsPaths", () => {
     expect(rewardsPaths.activities).toBe("/rewards/activities");
   });
 
-  it("opens the New claim form, prefilled when an activity is named", () => {
+  it("opens the New Claim form, prefilled when an activity is named", () => {
     expect(rewardsPaths.newClaim()).toBe("/rewards/claims/new");
     expect(rewardsPaths.newClaim("hackathon-win")).toBe("/rewards/claims/new?activity=hackathon-win");
   });
