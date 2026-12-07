@@ -624,3 +624,26 @@ describe("a page that is renamed or moved while it is open", () => {
     expect(screen.getByTestId("where")).toHaveTextContent("?path=/products");
   });
 });
+
+describe("a retired link tile on a page", () => {
+  const tileFor = (text: string) => screen.getByText(text).closest('[role="listitem"]')?.firstElementChild as HTMLElement;
+  beforeEach(() => {
+    mocks.routes = ready([route(3, "/products", { menuItem: "Products" })]);
+  });
+
+  it("is dimmed, while a normal tile is not", () => {
+    mocks.details = ready(details({ routeContents: [content(50, { description: "Price list", contentType: "external", isVisible: false }), content(51, { description: "Battlecard", contentType: "external" })] }));
+    renderPage();
+    expect(getComputedStyle(tileFor("Price list")).opacity).toBe("0.75");
+    expect(getComputedStyle(tileFor("Battlecard")).opacity).not.toBe("0.75");
+  });
+
+  it("keeps its admin button at full strength, outside the dimmed part", () => {
+    mocks.admin = true;
+    mocks.details = ready(details({ routeContents: [content(50, { description: "Price list", contentType: "external", isVisible: false })] }));
+    renderPage();
+    const button = screen.getByRole("button", { name: "Manage tile Price list" });
+    expect(tileFor("Price list").contains(button)).toBe(false);
+  });
+});
+

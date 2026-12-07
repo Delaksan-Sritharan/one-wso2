@@ -160,7 +160,10 @@ function PageScreen() {
               ))}
               {links.map((c, n) => (
                 <Box key={`link-${c.contentId}`} role="listitem" sx={{ position: "relative" }}>
-                  <QuickTile row index={children.length + n} label={c.description} icon={LinkIcon} tint="#0284C7" onClick={() => openLink(c)} />
+                  {/* A retired tile (only admins are sent one) is dimmed like a retired card; the admin button sits beside it, so it stays clear. */}
+                  <Box sx={c.isVisible === false ? { opacity: 0.75 } : undefined}>
+                    <QuickTile row index={children.length + n} label={c.description} icon={LinkIcon} tint="#0284C7" onClick={() => openLink(c)} />
+                  </Box>
                   {admin && <TileAdminButton item={c} onNotice={admin.onNotice} />}
                 </Box>
               ))}
