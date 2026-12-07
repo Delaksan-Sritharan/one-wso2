@@ -311,9 +311,15 @@ describe("NewClaimPage", () => {
       await formReady();
       await pick(user, "Category", "Culture");
       expect(combo("Activity")).toHaveTextContent("Onboarding buddy");
+      // The refetch brings changed data (Culture is renamed), so it shows that new data reached the form and that
+      // the form still did not apply ?activity= again.
+      const renamed = fullCatalog();
+      server.catalog = {
+        ...renamed,
+        categories: renamed.categories.map((c) => (c.id === "culture" ? { ...c, name: "Culture and Community" } : c)),
+      };
       await client.invalidateQueries({ queryKey: ["rewards", "sam", "catalog"] });
-      await waitFor(() => expect(calls(rewardsServiceUrls.catalog).length).toBeGreaterThan(1));
-      expect(combo("Category")).toHaveTextContent("Culture");
+      await waitFor(() => expect(combo("Category")).toHaveTextContent("Culture and Community"));
       expect(combo("Activity")).toHaveTextContent("Onboarding buddy");
     });
 
@@ -478,13 +484,38 @@ describe("NewClaimPage", () => {
       expect(screen.queryByText(/1 of 1 used in 2026/)).not.toBeInTheDocument();
     });
 
-    it("asks for no year the backend would refuse, while a date is half typed", async () => {
+    it("falls back to this year's limit when a picked date is cleared, as a half-typed date is", async () => {
+      server.limits = {
+        2026: [limit({ activityId: "house-role", maxPerYear: 1, used: 1 })],
+        2027: [limit({ activityId: "house-role", maxPerYear: 1, used: 0 })],
+      };
       renderPage();
       await formReady();
       await waitFor(() => expect(limitYears()).toEqual(["2027"]));
+      setDate("2026-12-31");
+      expect(await screen.findByText(/1 of 1 used in 2026/)).toBeInTheDocument();
+
+      // A date that is not whole reads as "", which has no year: the limit shown is the one of the browser's today.
       setDate("");
-      expect(limitYears()).toEqual(["2027"]);
+      expect(await screen.findByText(/0 of 1 used in 2027/)).toBeInTheDocument();
+      expect(screen.queryByText(/1 of 1 used in 2026/)).not.toBeInTheDocument();
+      expect(limitYears().every((year) => year === "2026" || year === "2027")).toBe(true);
     });
+
+    it.each(["2101-01-01", "1999-12-31"])(
+      "asks for no year the backend would refuse: %s is outside the years it answers for",
+      async (outside) => {
+        renderPage();
+        await formReady();
+        // The first ask is the positive control: this year's limits are asked for.
+        await waitFor(() => expect(limitYears()).toEqual(["2027"]));
+        // Typing can reach a year the picker's min and max would not offer.
+        setDate(outside);
+        await waitFor(() => expect(date()).toHaveValue(outside));
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        expect(limitYears()).toEqual(["2027"]);
+      },
+    );
 
     it("a date before launch blocks Send, with the Rewards copy under the date", async () => {
       const user = renderPage(CERT);
@@ -830,12 +861,15 @@ describe("NewClaimPage", () => {
       expect(await screen.findByRole("button", { name: "Sending…" })).toBeDisabled();
       expect(screen.getByRole("button", { name: "Browse for files" })).toBeDisabled();
       expect(screen.getByRole("button", { name: "Remove certificate.pdf" })).toBeDisabled();
-      // Enter in a field submits the form too; that must not send the claim a second time.
+      // Enter in a field submits the form too; that must not send the claim a second time. The first POST is still
+      // pending here, and a second send would wait for the token first, so the count is read after the first one
+      // settles and the page has moved on, with a moment for a second send to have reached the POST.
       fireEvent.submit(submit().closest("form") as HTMLFormElement);
-      expect(http.authedPost).toHaveBeenCalledTimes(1);
 
       sent.resolve(claim({ claimNo: "RW-0012" }));
       await waitFor(() => expect(where()).toBe("/rewards/claims?sent=RW-0012"));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(http.authedPost).toHaveBeenCalledTimes(1);
     });
 
     it("a network error then Retry sends the same clientRequestId, and is sent once it lands", async () => {
@@ -1015,6 +1049,64 @@ describe("NewClaimPage", () => {
         } finally {
           made.mockRestore();
         }
+      });
+    });
+
+    describe("the limit after a lost send", () => {
+      const EARLIER = /Your earlier send went through as RW-0012, so the changes you made since weren't sent\./;
+      const USED = /You have already claimed this for 2026 \(1 of 1\)\./;
+
+      /**
+       * The default activity has a limit of one. The first send is stored but its answer is lost, and the limits
+       * asked for after that count the claim it made.
+       */
+      async function afterLostSendThatWasStored() {
+        let stored = false;
+        server.limitsFor = (year) =>
+          year === 2026 ? [limit({ activityId: "house-role", maxPerYear: 1, used: stored ? 1 : 0 })] : [];
+        http.authedPost
+          .mockReset()
+          .mockImplementationOnce(async () => {
+            stored = true;
+            throw new TypeError("Failed to fetch");
+          })
+          .mockResolvedValue(claim());
+        const user = renderPage();
+        await formReady();
+        await fillValid(user);
+        expect(await screen.findByText(/0 of 1 used in 2026/)).toBeInTheDocument();
+        await user.click(submit());
+        await screen.findByText(/We couldn't reach Rewards\./);
+        // The limits are asked for again (a late answer, a change of year and back) and now count that claim.
+        await client.invalidateQueries({ queryKey: ["rewards", "sam", "limits"] });
+        expect(await screen.findByText(USED)).toBeInTheDocument();
+        return user;
+      }
+
+      it("does not hold back Retry, which the backend answers with the claim that was stored", async () => {
+        const user = await afterLostSendThatWasStored();
+        expect(submit()).toBeEnabled();
+        await user.click(screen.getByRole("button", { name: "Retry" }));
+        await waitFor(() => expect(where()).toBe("/rewards/claims?sent=RW-0012"));
+        const [first, second] = http.authedPost.mock.calls.map((c) => c[2]);
+        expect(second.clientRequestId).toBe(first.clientRequestId);
+      });
+
+      it("does not hold back Submit either, and the form says the earlier send went through", async () => {
+        const user = await afterLostSendThatWasStored();
+        await user.type(note(), " I use it every day.");
+        await user.click(submit());
+        expect(await screen.findByText(EARLIER)).toBeInTheDocument();
+        expect(where()).toBe(NEW);
+      });
+
+      it("holds back a new claim again once the earlier send is known to have gone through", async () => {
+        const user = await afterLostSendThatWasStored();
+        await user.type(note(), " I use it every day.");
+        await user.click(submit());
+        await screen.findByText(EARLIER);
+        await waitFor(() => expect(submit()).toBeDisabled());
+        expect(screen.getByText(USED)).toBeInTheDocument();
       });
     });
 

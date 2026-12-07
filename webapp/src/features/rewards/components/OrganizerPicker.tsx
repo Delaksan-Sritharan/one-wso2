@@ -16,6 +16,7 @@
 
 import { useState, type JSX, type ReactNode } from "react";
 import { Autocomplete, Box, TextField, Typography } from "@wso2/oxygen-ui";
+import { visuallyHidden } from "@utils/visuallyHidden";
 import { EMPLOYEE_SEARCH_MIN_LENGTH, isSearchable, useEmployeeSearch } from "../api/useEmployeeSearch";
 import type { RewardsEmployee } from "../api/rewardsTypes";
 import { messageFor, messageForCode } from "../util/rewardsError";
@@ -23,6 +24,7 @@ import FieldHelp from "./FieldHelp";
 
 const HELP =
   "Optional. They approve your claim. Not a WSO2 person? Leave it blank and People Operations will review it.";
+const LOADING = "Searching…";
 const TOO_SHORT = `Type at least ${EMPLOYEE_SEARCH_MIN_LENGTH} letters to search.`;
 const NOT_FOUND = messageForCode("organizer_not_found") ?? "We couldn't find that person.";
 
@@ -57,47 +59,55 @@ export default function OrganizerPicker({ value, onChange, onBlur, error }: Orga
   let noOptions = NOT_FOUND;
   if (!long) noOptions = TOO_SHORT;
   else if (search.isError) noOptions = messageFor(search.error);
+  // What a screen reader is told: the field's own loading and no-options texts are not live. The too-short hint is
+  // left out, as it is the field's help and not a result.
+  const status = searching ? LOADING : long && found.length === 0 ? noOptions : "";
 
   return (
-    <Autocomplete<RewardsEmployee>
-      options={options}
-      value={value}
-      onChange={(_event, person) => onChange(person)}
-      onInputChange={(_event, text, reason) => {
-        if (reason === "input" || text === "") setTyped(text);
-      }}
-      // The backend has already filtered by name or email; a second filter on the name would hide email matches.
-      filterOptions={(all) => all}
-      getOptionLabel={nameOf}
-      // Two people can share a name; by default the label keys the rows, so the email does.
-      getOptionKey={(person) => person.email}
-      isOptionEqualToValue={same}
-      loading={searching}
-      loadingText="Searching…"
-      noOptionsText={noOptions}
-      renderOption={(props, person) => {
-        const { key, ...rest } = props;
-        return (
-          <Box component="li" key={key} {...rest}>
-            <Box sx={{ minWidth: 0 }}>
-              <Typography variant="body2">{nameOf(person)}</Typography>
-              <Typography variant="caption" color="text.secondary">
-                {person.email}
-              </Typography>
+    <>
+      <Autocomplete<RewardsEmployee>
+        options={options}
+        value={value}
+        onChange={(_event, person) => onChange(person)}
+        onInputChange={(_event, text, reason) => {
+          if (reason === "input" || text === "") setTyped(text);
+        }}
+        // The backend has already filtered by name or email; a second filter on the name would hide email matches.
+        filterOptions={(all) => all}
+        getOptionLabel={nameOf}
+        // Two people can share a name; by default the label keys the rows, so the email does.
+        getOptionKey={(person) => person.email}
+        isOptionEqualToValue={same}
+        loading={searching}
+        loadingText={LOADING}
+        noOptionsText={noOptions}
+        renderOption={(props, person) => {
+          const { key, ...rest } = props;
+          return (
+            <Box component="li" key={key} {...rest}>
+              <Box sx={{ minWidth: 0 }}>
+                <Typography variant="body2">{nameOf(person)}</Typography>
+                <Typography variant="caption" color="text.secondary">
+                  {person.email}
+                </Typography>
+              </Box>
             </Box>
-          </Box>
-        );
-      }}
-      renderInput={(params) => (
-        <TextField
-          {...params}
-          label="Organizer"
-          placeholder="Search WSO2 people by name"
-          onBlur={onBlur}
-          error={Boolean(error)}
-          helperText={<FieldHelp help={HELP} error={error} />}
-        />
-      )}
-    />
+          );
+        }}
+        renderInput={(params) => (
+          <TextField
+            {...params}
+            label="Organizer"
+            placeholder="Search WSO2 people by name"
+            onBlur={onBlur}
+            error={Boolean(error)}
+            helperText={<FieldHelp help={HELP} error={error} />}
+          />
+        )}
+      />
+      <Box role="status" aria-live="polite" sx={visuallyHidden}>
+        {status}
+      </Box>
+    </>
   );
 }

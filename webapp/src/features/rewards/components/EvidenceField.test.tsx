@@ -294,6 +294,25 @@ describe("EvidenceField", () => {
     expect(await screen.findByText(/over 5 MB/)).toBeInTheDocument();
   });
 
+  it.each(["Failed to fetch", "Load failed", "NetworkError when attempting to fetch resource."])(
+    "explains a lost connection (%s) as one to retry, not in the browser's own words",
+    async (words) => {
+      http.authedPostForm
+        .mockReset()
+        .mockRejectedValueOnce(new TypeError(words))
+        .mockResolvedValueOnce(evidenceUpload({ id: "id-retried" }));
+      render(<Harness />);
+      await user().upload(picker(), pdf("a.pdf"));
+      const row = (await screen.findByText("a.pdf")).closest("li") as HTMLElement;
+      expect(await within(row).findByRole("alert")).toHaveTextContent(
+        "The upload could not connect. Check your connection, then use Retry.",
+      );
+      expect(screen.queryByText(words)).not.toBeInTheDocument();
+      await user().click(within(row).getByRole("button", { name: "Retry a.pdf" }));
+      await waitFor(() => expect(doneIds()).toEqual(["id-retried"]));
+    },
+  );
+
   it("explains the backend's own upload limit (10 unsent files), which files from other forms can reach", async () => {
     http.authedPostForm.mockReset().mockRejectedValue(failure(409, { message: "too many", errorCode: "upload_limit" }));
     render(<Harness />);
@@ -501,6 +520,77 @@ describe("EvidenceField", () => {
       await user().click(screen.getByRole("button", { name: "Remove only.pdf" }));
       expect(screen.queryByText("only.pdf")).not.toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Browse for files" })).toHaveFocus();
+    });
+  });
+
+  describe("focus after Retry", () => {
+    const retryButton = (name: string) => screen.getByRole("button", { name: `Retry ${name}` });
+    const removeButton = (name: string) => screen.getByRole("button", { name: `Remove ${name}` });
+
+    /** Two failed files, broken.pdf and also-broken.pdf, and a third that finished. */
+    async function withFailures() {
+      http.authedPostForm
+        .mockReset()
+        .mockResolvedValueOnce(evidenceUpload({ id: "id-ok" }))
+        .mockRejectedValueOnce(storeDown())
+        .mockRejectedValueOnce(storeDown());
+      render(<Harness />);
+      await user().upload(picker(), [pdf("ok.pdf"), pdf("broken.pdf"), pdf("also-broken.pdf")]);
+      await waitFor(() => expect(counts()).toBe("0/2"));
+    }
+
+    it("keeps focus in the row when Retry is pressed with the keyboard, and through a success", async () => {
+      await withFailures();
+      const again = deferred<ReturnType<typeof evidenceUpload>>();
+      http.authedPostForm.mockReset().mockReturnValueOnce(again.promise);
+      retryButton("broken.pdf").focus();
+      await user().keyboard("{Enter}");
+      // The Retry button has gone with the failure; focus is on the button that stays in the row.
+      await waitFor(() => expect(counts()).toBe("1/1"));
+      expect(screen.queryByRole("button", { name: "Retry broken.pdf" })).not.toBeInTheDocument();
+      expect(removeButton("broken.pdf")).toHaveFocus();
+
+      again.resolve(evidenceUpload({ id: "id-again" }));
+      await waitFor(() => expect(counts()).toBe("0/1"));
+      expect(removeButton("broken.pdf")).toHaveFocus();
+    });
+
+    it("keeps focus on Remove when the retry fails again, where Retry comes back", async () => {
+      await withFailures();
+      const again = deferred<ReturnType<typeof evidenceUpload>>();
+      http.authedPostForm.mockReset().mockReturnValueOnce(again.promise);
+      retryButton("broken.pdf").focus();
+      await user().keyboard("{Enter}");
+      await waitFor(() => expect(counts()).toBe("1/1"));
+      expect(removeButton("broken.pdf")).toHaveFocus();
+
+      again.reject(storeDown());
+      await waitFor(() => expect(counts()).toBe("0/2"));
+      expect(retryButton("broken.pdf")).toBeInTheDocument();
+      expect(removeButton("broken.pdf")).toHaveFocus();
+    });
+
+    it("moves focus to the Remove button of the row that was retried, not of another", async () => {
+      await withFailures();
+      http.authedPostForm.mockReset().mockReturnValueOnce(deferred<ReturnType<typeof evidenceUpload>>().promise);
+      retryButton("also-broken.pdf").focus();
+      await user().keyboard("{Enter}");
+      await waitFor(() => expect(counts()).toBe("1/1"));
+      expect(removeButton("also-broken.pdf")).toHaveFocus();
+    });
+
+    it("takes no focus for a file that lands later, when nothing was retried", async () => {
+      await withFailures();
+      const late = deferred<ReturnType<typeof evidenceUpload>>();
+      http.authedPostForm.mockReset().mockReturnValueOnce(late.promise);
+      // Four files would be too many, so make room: the finished one goes first.
+      await user().click(removeButton("ok.pdf"));
+      await user().upload(picker(), pdf("late.pdf"));
+      const browse = screen.getByRole("button", { name: "Browse for files" });
+      browse.focus();
+      late.resolve(evidenceUpload({ id: "id-late" }));
+      await waitFor(() => expect(counts()).toBe("0/2"));
+      expect(browse).toHaveFocus();
     });
   });
 

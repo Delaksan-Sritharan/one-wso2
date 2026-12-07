@@ -28,9 +28,10 @@ const LAST_YEAR = 2100;
 
 /**
  * The caller's yearly slots, one row per activity that has a limit (GET /users/me/limits?year=). The year is the
- * one of the claim's date, so changing the date across New Year asks for the new year. A limit must be live on
- * the form, so every mount asks again. A year the backend would refuse (a date typed as year 0002, say) asks
- * nothing.
+ * one of the claim's date, so changing the date across New Year asks for the new year. A limit is live, so every
+ * mount asks again; until that answer lands, the rows of an earlier visit may still be in the result, and the
+ * form does not wait for it: the backend refuses a send past a limit. A year the backend would refuse (a date
+ * typed as year 0002, say) asks nothing.
  *
  * @param year - The calendar year of the date completed
  */

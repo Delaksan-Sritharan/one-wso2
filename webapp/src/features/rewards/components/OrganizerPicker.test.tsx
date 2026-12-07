@@ -150,9 +150,10 @@ describe("OrganizerPicker", () => {
     http.authedGet.mockReset().mockResolvedValue([]);
     renderPicker();
     await userEvent.type(box(), "zzz");
+    // Said twice: in the field's list, and in the live region beside it.
     expect(
-      await screen.findByText("We couldn't find that person. Leave it blank and People Operations will review it."),
-    ).toBeInTheDocument();
+      await screen.findAllByText("We couldn't find that person. Leave it blank and People Operations will review it."),
+    ).toHaveLength(2);
   });
 
   it("says the search failed, with the server's words, not the raw body", async () => {
@@ -160,7 +161,7 @@ describe("OrganizerPicker", () => {
     http.authedGet.mockReset().mockRejectedValue(new HttpError(rewardsServiceUrls.employees, 503, body));
     renderPicker();
     await userEvent.type(box(), "kam");
-    expect(await screen.findByText("People service is down.")).toBeInTheDocument();
+    expect(await screen.findAllByText("People service is down.")).toHaveLength(2);
   });
 
   it("shows the form's message for the organizer", () => {
@@ -181,5 +182,55 @@ describe("OrganizerPicker", () => {
     finish([KAMALA]);
     await waitFor(() => expect(screen.queryByRole("option", { name: /Kamal Silva/ })).not.toBeInTheDocument());
     expect(screen.getByRole("option", { name: /Kamala Fonseka/ })).toBeInTheDocument();
+  });
+
+  describe("the search status for screen readers", () => {
+    // The Autocomplete's own loading and no-options texts are not live, so one region beside the field says them.
+    // The harness's own <output> is a status too, so the region is the one that says it is polite.
+    const status = () =>
+      screen.getAllByRole("status").find((el) => el.getAttribute("aria-live") === "polite") as HTMLElement;
+    const NOT_FOUND = "We couldn't find that person. Leave it blank and People Operations will review it.";
+
+    it("is in the page before anything is typed: polite, and empty", () => {
+      renderPicker();
+      expect(status()).toBeEmptyDOMElement();
+      expect(status()).toHaveAttribute("aria-live", "polite");
+    });
+
+    it("says Searching… while a search runs, then nothing once people are listed, in the same node", async () => {
+      let finish!: (people: RewardsEmployee[]) => void;
+      http.authedGet.mockReset().mockReturnValue(new Promise<RewardsEmployee[]>((resolve) => (finish = resolve)));
+      renderPicker();
+      const region = status();
+      await userEvent.type(box(), "kam");
+      await waitFor(() => expect(region).toHaveTextContent("Searching…"));
+      finish([KAMAL]);
+      await screen.findByRole("option", { name: /Kamal Silva/ });
+      await waitFor(() => expect(region).toBeEmptyDOMElement());
+      // A live region is announced when its text changes, not when it is inserted: the node must not be replaced.
+      expect(status()).toBe(region);
+    });
+
+    it("says nobody was found, in the words of the organizer_not_found copy", async () => {
+      http.authedGet.mockReset().mockResolvedValue([]);
+      renderPicker();
+      await userEvent.type(box(), "zzz");
+      await waitFor(() => expect(status()).toHaveTextContent(NOT_FOUND));
+    });
+
+    it("says the search failed, with the server's words", async () => {
+      const body = JSON.stringify({ message: "People service is down." });
+      http.authedGet.mockReset().mockRejectedValue(new HttpError(rewardsServiceUrls.employees, 503, body));
+      renderPicker();
+      await userEvent.type(box(), "kam");
+      await waitFor(() => expect(status()).toHaveTextContent("People service is down."));
+    });
+
+    it("leaves the three-letter hint to the field, which is not a result", async () => {
+      renderPicker();
+      await userEvent.type(box(), "ka");
+      expect(await screen.findByText("Type at least 3 letters to search.")).toBeInTheDocument();
+      expect(status()).toBeEmptyDOMElement();
+    });
   });
 });

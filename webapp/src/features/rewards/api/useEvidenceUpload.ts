@@ -15,6 +15,7 @@
 // under the License.
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { isNetworkFailure } from "@api/errors";
 import { authedDelete, authedPostForm, HttpError } from "@api/http";
 import { rewardsServiceUrls } from "@config/apiConfig";
 import { messageFor, messageForCode } from "../util/rewardsError";
@@ -39,6 +40,8 @@ const TOO_BIG = `That file is over ${LIMIT_MB}. Use a smaller one.`;
 // The form's own three-file limit. The backend's `upload_limit` is another one: ten unsent files across forms.
 const FOURTH = "Remove a file you no longer need, then try again.";
 const NO_ID = "The upload did not finish. Try again.";
+// The browser's own words for a lost connection ("Failed to fetch") are nothing a person can use.
+const NO_CONNECTION = "The upload could not connect. Check your connection, then use Retry.";
 
 /** One file of the form. `id` is the backend's, present once `status` is "done". */
 export interface UploadItem {
@@ -98,8 +101,9 @@ function refusalOf(file: File, taken: number): string | null {
   return null;
 }
 
-/** A 413 has no error code to map, so it is read by its status. */
+/** A lost connection and a 413 have no error code to map: the first is read by its words, the second by its status. */
 function uploadError(err: unknown): string {
+  if (isNetworkFailure(err)) return NO_CONNECTION;
   return err instanceof HttpError && err.status === 413 ? TOO_BIG : messageFor(err);
 }
 
