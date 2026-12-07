@@ -63,13 +63,13 @@ const TABLE_MIN_WIDTH = 820;
 /**
  * `/rewards/claims`: the caller's claims and where each stands, filtered by state (`?status=waiting`). A claim
  * number in the address (`/rewards/claims/RW-0012`) opens that claim over the list through the outlet, so the
- * list stays where it is. `?sent=RW-0012` is what the New claim page leaves behind: it is announced once, with
+ * list stays where it is. `?sent=RW-0012` is what the New Claim page leaves behind: it is announced once, with
  * who the claim waits for when that is known.
  */
 export default function MyClaimsPage(): JSX.Element {
   // While a claim is open its drawer names the tab. Naming it here too would leave the tab unnamed once the drawer
   // closes: the drawer gives the base title back as it goes, and this effect would not run again to restore it.
-  useDocumentTitle(useOutlet() ? undefined : "My claims · Rewards");
+  useDocumentTitle(useOutlet() ? undefined : "My Claims · Rewards");
   const sent = useSentBanner();
   const { view, setView } = useUrlViewState(claimsViewCodec);
   const claims = useClaims(view.status);
@@ -137,7 +137,7 @@ export default function MyClaimsPage(): JSX.Element {
       <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 2 }}>
         <Box sx={{ flex: "1 1 360px", minWidth: 0 }}>
           <Typography component="h1" variant="h5" sx={{ mb: 0.5, mt: 0 }}>
-            My claims
+            My Claims
           </Typography>
           <Typography variant="body2" color="text.secondary" sx={{ maxWidth: "64ch", mb: 0 }}>
             Where each claim stands. Approved coins go to the wallet you picked.
@@ -149,7 +149,7 @@ export default function MyClaimsPage(): JSX.Element {
           variant="contained"
           startIcon={<PlusIcon size={16} aria-hidden="true" />}
         >
-          New claim
+          New Claim
         </Button>
       </Box>
       {body}
@@ -174,7 +174,7 @@ function approverOfListed(
 }
 
 /**
- * The claim number `?sent=` announces, shown once, and the approver the New claim page handed over in the router
+ * The claim number `?sent=` announces, shown once, and the approver the New Claim page handed over in the router
  * state for it (null when it did not: a reload, a shared link). Both are read into state and the claim number is
  * taken out of the address with a replace, which drops the router state with it, so a reload or a step back does
  * not announce it again. Only a claim number is shown, and as text: the address is whatever someone typed.

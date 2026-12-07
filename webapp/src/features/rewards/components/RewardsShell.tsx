@@ -57,9 +57,9 @@ function NotConnected(): JSX.Element {
 function RewardsAccessGate(): JSX.Element {
   const me = useRewardsUserInfo();
 
-  // isPending as well as isLoading: while the caller's identity is still
-  // resolving the query is disabled, which React Query reports as pending only.
-  if (me.isPending || me.isLoading) {
+  // isPending covers a disabled query too: while the caller's identity is still
+  // resolving the query is disabled, so it is pending without ever loading.
+  if (me.isPending) {
     return (
       <Box>
         <PageTitle label={NAME} />

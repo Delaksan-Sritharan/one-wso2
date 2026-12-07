@@ -32,7 +32,7 @@ import { messageFor } from "../util/rewardsError";
  * the activity to start on. The form waits for the catalog, so a link to an activity never opens on the first one.
  */
 export default function NewClaimPage(): JSX.Element {
-  useDocumentTitle("New claim · Rewards");
+  useDocumentTitle("New Claim · Rewards");
   const me = useRewardsUserInfo();
   const catalog = useCatalog();
   const [params] = useSearchParams();
@@ -76,7 +76,7 @@ export default function NewClaimPage(): JSX.Element {
           Activities
         </Button>
         <Typography component="h1" variant="h5" sx={{ mb: 0.5, mt: 0 }}>
-          New claim
+          New Claim
         </Typography>
         <Typography variant="body2" color="text.secondary" sx={{ maxWidth: "64ch", mb: 0 }}>
           Tell us what you did and show the evidence. Your claim goes to the approver shown below.

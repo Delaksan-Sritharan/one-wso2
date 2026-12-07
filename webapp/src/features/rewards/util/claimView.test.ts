@@ -269,7 +269,7 @@ describe("approverLabel", () => {
 describe("sentState and sentApproverFrom", () => {
   const lead: RewardsClaimApprover = { kind: "LEAD", name: "Nimal Perera", house: null };
 
-  it("hands the approver of the claim just sent to My claims, and reads it back for that claim", () => {
+  it("hands the approver of the claim just sent to My Claims, and reads it back for that claim", () => {
     const state = sentState({ claimNo: "RW-0012", approver: lead });
     expect(state).toEqual({ sentClaim: { claimNo: "RW-0012", approver: lead } });
     expect(sentApproverFrom(state, "RW-0012")).toEqual(lead);

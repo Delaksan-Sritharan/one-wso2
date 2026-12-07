@@ -532,13 +532,13 @@ describe("the Rewards perspective", () => {
     expect(perspectives.reachablePerspectives().map((p) => p.key)).toContain("rewards");
   });
 
-  it("lists Activities, New claim and My claims as flat rows", async () => {
+  it("lists Activities, New Claim and My Claims as flat rows", async () => {
     const perspectives = await loadWithRewards(true);
     const rows = perspectives.findPerspectiveByKey("rewards")?.sections ?? [];
     expect(rows.map((r) => [r.id, r.label, r.path])).toEqual([
       ["rewards-activities", "Activities", "/rewards/activities"],
-      ["rewards-new-claim", "New claim", "/rewards/claims/new"],
-      ["rewards-claims", "My claims", "/rewards/claims"],
+      ["rewards-new-claim", "New Claim", "/rewards/claims/new"],
+      ["rewards-claims", "My Claims", "/rewards/claims"],
     ]);
     expect(rows.every((r) => !r.children)).toBe(true);
   });

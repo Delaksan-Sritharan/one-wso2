@@ -19,7 +19,7 @@ import { claimableCategories, findActivity } from "./catalogView";
 import { dateBounds, formatDate, yearOf } from "./civilDate";
 import { messageForCode, type RewardsMessageValues } from "./rewardsError";
 
-/** What the New claim form holds. The three pickers steer the form; the request carries the picked activity's id. */
+/** What the New Claim form holds. The three pickers steer the form; the request carries the picked activity's id. */
 export interface ClaimFormValues {
   categoryId: string;
   subcategoryId: string;

@@ -24,7 +24,7 @@ const mounts = vi.hoisted(() => ({ claims: 0 }));
 // The shell resolves access with the backend; here it only has to hand over to the page.
 vi.mock("./components/RewardsShell", () => ({ default: () => <Outlet /> }));
 vi.mock("./pages/ActivitiesPage", () => ({ default: () => <h1>Activities page</h1> }));
-vi.mock("./pages/NewClaimPage", () => ({ default: () => <h1>New claim page</h1> }));
+vi.mock("./pages/NewClaimPage", () => ({ default: () => <h1>New Claim page</h1> }));
 vi.mock("./components/ClaimDrawerRoute", () => ({ default: () => <aside aria-label="Claim drawer" /> }));
 vi.mock("./pages/MyClaimsPage", async () => {
   const { useEffect } = await import("react");
@@ -35,8 +35,8 @@ vi.mock("./pages/MyClaimsPage", async () => {
         mounts.claims += 1;
       }, []);
       return (
-        <section aria-label="My claims page" data-child-route={child === null ? "none" : "open"}>
-          <h1>My claims page</h1>
+        <section aria-label="My Claims page" data-child-route={child === null ? "none" : "open"}>
+          <h1>My Claims page</h1>
           <Link to="/rewards/claims/RW-0012">Open RW-0012</Link>
           <Link to="/rewards/claims/RW-0010?status=waiting">Open RW-0010</Link>
           <Link to="/rewards/claims">Close</Link>
@@ -81,31 +81,31 @@ describe("rewardsRoutes", () => {
     expect(await screen.findByRole("heading", { name: "Activities page" })).toBeInTheDocument();
   });
 
-  it("renders My claims at /rewards/claims", async () => {
+  it("renders My Claims at /rewards/claims", async () => {
     renderAt("/rewards/claims");
-    expect(await screen.findByRole("heading", { name: "My claims page" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "My Claims page" })).toBeInTheDocument();
   });
 
-  it("renders My claims at /rewards/claims/:claimNo, as the same page", async () => {
+  it("renders My Claims at /rewards/claims/:claimNo, as the same page", async () => {
     renderAt("/rewards/claims/RW-0012");
-    expect(await screen.findByRole("heading", { name: "My claims page" })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "New claim page" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "My Claims page" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "New Claim page" })).not.toBeInTheDocument();
   });
 
-  it("matches /rewards/claims/new before :claimNo, so New claim is its own page", async () => {
+  it("matches /rewards/claims/new before :claimNo, so New Claim is its own page", async () => {
     renderAt("/rewards/claims/new");
-    expect(await screen.findByRole("heading", { name: "New claim page" })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "My claims page" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "New Claim page" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "My Claims page" })).not.toBeInTheDocument();
   });
 
   it("matches /rewards/claims/new?activity=… the same way", async () => {
     renderAt("/rewards/claims/new?activity=hackathon-win");
-    expect(await screen.findByRole("heading", { name: "New claim page" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "New Claim page" })).toBeInTheDocument();
   });
 
   it("does not remount the list when a claim opens or closes", async () => {
     const user = renderAt("/rewards/claims");
-    await screen.findByRole("heading", { name: "My claims page" });
+    await screen.findByRole("heading", { name: "My Claims page" });
     expect(mounts.claims).toBe(1);
 
     await user.click(screen.getByRole("link", { name: "Open RW-0012" }));
@@ -120,7 +120,7 @@ describe("rewardsRoutes", () => {
 
   it("gives the page a child route for the open claim, where the drawer plugs in, and none for the list", async () => {
     const user = renderAt("/rewards/claims");
-    const page = await screen.findByRole("region", { name: "My claims page" });
+    const page = await screen.findByRole("region", { name: "My Claims page" });
     expect(page).toHaveAttribute("data-child-route", "none");
 
     await user.click(screen.getByRole("link", { name: "Open RW-0012" }));
@@ -132,18 +132,18 @@ describe("rewardsRoutes", () => {
 
   it("opens the claim drawer in the page's outlet at /rewards/claims/:claimNo, and only there", async () => {
     renderAt("/rewards/claims/RW-0012");
-    const page = await screen.findByRole("region", { name: "My claims page" });
+    const page = await screen.findByRole("region", { name: "My Claims page" });
     expect(await within(page).findByLabelText("Claim drawer")).toBeInTheDocument();
 
     cleanup();
     renderAt("/rewards/claims");
-    const list = await screen.findByRole("region", { name: "My claims page" });
+    const list = await screen.findByRole("region", { name: "My Claims page" });
     expect(within(list).queryByLabelText("Claim drawer")).not.toBeInTheDocument();
   });
 
   it("gives /rewards/claims/new no child route, because it is not a claim", async () => {
     renderAt("/rewards/claims/new");
-    await screen.findByRole("heading", { name: "New claim page" });
-    expect(screen.queryByRole("region", { name: "My claims page" })).not.toBeInTheDocument();
+    await screen.findByRole("heading", { name: "New Claim page" });
+    expect(screen.queryByRole("region", { name: "My Claims page" })).not.toBeInTheDocument();
   });
 });

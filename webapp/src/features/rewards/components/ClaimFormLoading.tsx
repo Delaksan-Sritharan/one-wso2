@@ -17,7 +17,7 @@
 import type { JSX } from "react";
 import { Box, Skeleton } from "@wso2/oxygen-ui";
 
-/** Placeholders shaped like the first two sections of the New claim form, announced as loading. */
+/** Placeholders shaped like the first two sections of the New Claim form, announced as loading. */
 export default function ClaimFormLoading(): JSX.Element {
   return (
     <Box

@@ -50,7 +50,7 @@ export const STATUS_FILTERS: readonly {
   { status: "WITHDRAWN", label: STATUS_LABELS.WITHDRAWN },
 ];
 
-/** What My claims shows, as its address holds it: the state to list, or undefined for All. */
+/** What My Claims shows, as its address holds it: the state to list, or undefined for All. */
 export interface ClaimsView {
   readonly status: RewardsClaimStatus | undefined;
 }
@@ -60,7 +60,7 @@ const STATUS_BY_PARAM: ReadonlyMap<string, RewardsClaimStatus> = new Map(
 );
 
 /**
- * The My claims address: `?status=waiting`, in lower case. A status it does not know reads as All, so a stale or
+ * The My Claims address: `?status=waiting`, in lower case. A status it does not know reads as All, so a stale or
  * mistyped link shows the list rather than an error. The backend takes the upper-case form.
  */
 export const claimsViewCodec: UrlViewCodec<ClaimsView> = {
@@ -94,7 +94,7 @@ export function waitingFor(approver: RewardsClaimApprover): string {
   }
 }
 
-/** The router state a claim's link in My claims carries, so the drawer knows Back leads to the list. */
+/** The router state a claim's link in My Claims carries, so the drawer knows Back leads to the list. */
 export const FROM_LIST_STATE = { fromList: true } as const;
 
 /** Whether the claim was opened from the list (its link carried {@link FROM_LIST_STATE}) rather than by its address. */
@@ -115,7 +115,7 @@ export function isWebUrl(url: string): boolean {
   }
 }
 
-/** What the New claim page hands My claims with `?sent=`, in the router state: who the claim just sent waits for. */
+/** What the New Claim page hands My Claims with `?sent=`, in the router state: who the claim just sent waits for. */
 export interface SentState {
   readonly sentClaim: { readonly claimNo: string; readonly approver: RewardsClaimApprover };
 }

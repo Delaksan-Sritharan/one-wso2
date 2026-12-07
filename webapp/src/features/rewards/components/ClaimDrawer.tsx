@@ -50,7 +50,7 @@ interface ClaimDrawerProps {
 }
 
 /**
- * One claim over My claims, in a right-hand drawer (frontend-spec 6.4): where it stands, its details, its
+ * One claim over My Claims, in a right-hand drawer (frontend-spec 6.4): where it stands, its details, its
  * evidence, the note and the history. A waiting claim can be withdrawn, after a question. The drawer is a labelled
  * dialog named by the activity; the page's own state (its filter, its scroll) stays under it. Everything in it is
  * text from the backend, shown as text.

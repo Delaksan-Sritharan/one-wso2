@@ -41,7 +41,7 @@ export const CLAIMS_PAGE_SIZE = 50;
 /**
  * Decisions arrive from elsewhere, so a list or a claim is asked again once it is 30 seconds old, and at once when
  * a send or a withdrawal has marked it stale. The app's QueryClient asks nothing again on mount, so both hooks
- * say `refetchOnMount: true` themselves: without it, My claims would show the list as it was before the send.
+ * say `refetchOnMount: true` themselves: without it, My Claims would show the list as it was before the send.
  */
 const CLAIMS_STALE_MS = 30_000;
 

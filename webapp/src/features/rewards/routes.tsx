@@ -23,7 +23,7 @@ import RewardsShell from "./components/RewardsShell";
 const ActivitiesPage = lazy(() => import("./pages/ActivitiesPage"));
 const NewClaimPage = lazy(() => import("./pages/NewClaimPage"));
 const MyClaimsPage = lazy(() => import("./pages/MyClaimsPage"));
-// The claim drawer is not a page: it opens over My claims, so it has no skeleton of its own while it loads.
+// The claim drawer is not a page: it opens over My Claims, so it has no skeleton of its own while it loads.
 const ClaimDrawerRoute = lazy(() => import("./components/ClaimDrawerRoute"));
 
 const deferred = (page: ReactNode) => (
@@ -36,7 +36,7 @@ const deferred = (page: ReactNode) => (
  * mounts this only while the `rewards` preview flag is on.
  *
  * `claims/new` is a static segment, so it wins over `claims/:claimNo`. A claim
- * number opens that claim over My claims through the page's outlet: the list is
+ * number opens that claim over My Claims through the page's outlet: the list is
  * one route, so it stays mounted (and keeps its filter and scroll) while claims
  * open and close. The `:claimNo` route is the claim drawer.
  */

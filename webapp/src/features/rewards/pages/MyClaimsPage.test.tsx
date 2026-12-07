@@ -169,7 +169,7 @@ function renderPage(path: string | { pathname: string; search: string; state: un
           <Route path="/rewards/claims" element={<MyClaimsPage />}>
             <Route path=":claimNo" element={<p>The drawer would open here.</p>} />
           </Route>
-          <Route path="/rewards/claims/new" element={<h1>New claim form</h1>} />
+          <Route path="/rewards/claims/new" element={<h1>New Claim form</h1>} />
           <Route path="/rewards/activities" element={<h1>Activities</h1>} />
         </Routes>
       </MemoryRouter>
@@ -203,14 +203,14 @@ afterEach(() => {
 });
 
 describe("MyClaimsPage", () => {
-  it("has one h1, a help line, a New claim button and names the browser tab", async () => {
+  it("has one h1, a help line, a New Claim button and names the browser tab", async () => {
     renderPage();
     await rows();
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
-    expect(screen.getByRole("heading", { level: 1, name: "My claims" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "My Claims" })).toBeInTheDocument();
     expect(screen.getByText(/Where each claim stands\./)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "New claim" })).toHaveAttribute("href", "/rewards/claims/new");
-    expect(document.title).toMatch(/^My claims · Rewards/);
+    expect(screen.getByRole("link", { name: "New Claim" })).toHaveAttribute("href", "/rewards/claims/new");
+    expect(document.title).toMatch(/^My Claims · Rewards/);
   });
 
   it("holds the page with a loading state until the claims arrive", async () => {
@@ -767,12 +767,12 @@ describe("MyClaimsPage", () => {
       expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     });
 
-    it("still shows the heading and the New claim button", async () => {
+    it("still shows the heading and the New Claim button", async () => {
       server.fail = new HttpError(rewardsServiceUrls.claims, 403, "{}");
       renderPage();
       await screen.findByRole("alert");
-      expect(screen.getByRole("heading", { level: 1, name: "My claims" })).toBeInTheDocument();
-      expect(screen.getByRole("link", { name: "New claim" })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { level: 1, name: "My Claims" })).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "New Claim" })).toBeInTheDocument();
     });
   });
 });

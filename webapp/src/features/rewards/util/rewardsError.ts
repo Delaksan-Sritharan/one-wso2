@@ -72,6 +72,8 @@ const MESSAGES: Readonly<Record<string, (values: RewardsMessageValues) => string
   evidence_not_configured: () => "File uploads aren't working right now. You can add a link instead.",
   evidence_unavailable: () => "File uploads aren't working right now. You can add a link instead.",
   state_conflict: () => "This claim has already been decided.",
+  coins_unavailable: () => "We can't check your wallets right now. Try again in a minute.",
+  rate_limited: () => "Too many requests. Wait a minute, then try again.",
 };
 
 /** The `errorCode` of a failed Rewards request, or undefined when the body carries none. */

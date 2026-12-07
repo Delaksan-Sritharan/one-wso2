@@ -115,7 +115,7 @@ function renderPage(path = NEW) {
         <Where />
         <Routes>
           <Route path={NEW} element={<NewClaimPage />} />
-          <Route path="/rewards/claims" element={<h1>My claims</h1>} />
+          <Route path="/rewards/claims" element={<h1>My Claims</h1>} />
           <Route path="/rewards/claims/:claimNo" element={<h1>One claim</h1>} />
           <Route path="/rewards/activities" element={<h1>Activities</h1>} />
         </Routes>
@@ -197,8 +197,8 @@ describe("NewClaimPage", () => {
       renderPage(CERT);
       await formReady();
       expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
-      expect(screen.getByRole("heading", { level: 1, name: "New claim" })).toBeInTheDocument();
-      expect(document.title).toMatch(/^New claim · Rewards/);
+      expect(screen.getByRole("heading", { level: 1, name: "New Claim" })).toBeInTheDocument();
+      expect(document.title).toMatch(/^New Claim · Rewards/);
       expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
         "1. What did you do?",
         "2. When did you complete it?",
@@ -764,7 +764,7 @@ describe("NewClaimPage", () => {
   });
 
   describe("sending", () => {
-    it("201 navigates to My claims with the claim number, and sends the body the backend takes", async () => {
+    it("201 navigates to My Claims with the claim number, and sends the body the backend takes", async () => {
       const user = renderPage(CERT);
       await formReady();
       await fillValid(user);
@@ -785,7 +785,7 @@ describe("NewClaimPage", () => {
       });
     });
 
-    it("hands My claims the claim's approver, so its banner can say who the claim waits for", async () => {
+    it("hands My Claims the claim's approver, so its banner can say who the claim waits for", async () => {
       http.authedPost.mockResolvedValue(
         claim({ claimNo: "RW-0012", approver: { kind: "HOUSE_OR_PEOPLE_OPS", name: null, house: "Phoenix" } }),
       );

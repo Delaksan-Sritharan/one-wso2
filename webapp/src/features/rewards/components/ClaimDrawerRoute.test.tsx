@@ -168,7 +168,7 @@ describe("ClaimDrawerRoute", () => {
   it("opens straight from an address with a claim number, with the list under it", async () => {
     renderAt("/rewards/claims/RW-0012");
     expect(await drawer()).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 1, name: "My claims", hidden: true })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "My Claims", hidden: true })).toBeInTheDocument();
     expect(screen.getByRole("table", { name: "Your claims", hidden: true })).toBeInTheDocument();
   });
 
@@ -185,13 +185,13 @@ describe("ClaimDrawerRoute", () => {
     // The list never went away, so it was not asked for again.
     expect(listCalls()).toHaveLength(1);
 
-    // History is [start, list]: one Back from here leaves My claims, rather than landing on the list again.
+    // History is [start, list]: one Back from here leaves My Claims, rather than landing on the list again.
     await back(user);
     expect(where()).toBe("/start");
     expect(await screen.findByRole("heading", { name: "Where they came from" })).toBeInTheDocument();
   });
 
-  it("closes a claim opened by its address by replacing the entry, so Back leaves My claims", async () => {
+  it("closes a claim opened by its address by replacing the entry, so Back leaves My Claims", async () => {
     const user = renderAt("/rewards/claims/RW-0007?status=rejected", ["/start"]);
     await drawer();
     await user.click(screen.getByRole("button", { name: "Close" }));
@@ -267,7 +267,7 @@ describe("ClaimDrawerRoute", () => {
     expect(document.title).toBe("RW-0012 · Rewards · One App");
 
     await user.click(screen.getByRole("button", { name: "Close" }));
-    expect(document.title).toBe("My claims · Rewards · One App");
+    expect(document.title).toBe("My Claims · Rewards · One App");
   });
 
   it("says a claim number that is not one isn't, over the list, and asks for no claim", async () => {

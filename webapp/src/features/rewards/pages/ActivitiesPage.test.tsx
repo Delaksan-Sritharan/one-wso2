@@ -65,7 +65,7 @@ function renderPage(path = "/rewards/activities") {
         <Where />
         <Routes>
           <Route path="/rewards/activities" element={<ActivitiesPage />} />
-          <Route path="/rewards/claims/new" element={<h1>New claim form</h1>} />
+          <Route path="/rewards/claims/new" element={<h1>New Claim form</h1>} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -90,12 +90,12 @@ afterEach(() => {
 });
 
 describe("the Activities page", () => {
-  it("has one h1, names the browser tab, and offers a New claim button", async () => {
+  it("has one h1, names the browser tab, and offers a New Claim button", async () => {
     renderPage();
     expect(screen.getByRole("heading", { level: 1, name: "Activities" })).toBeInTheDocument();
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(document.title).toMatch(/^Activities · Rewards/);
-    expect(screen.getByRole("link", { name: "New claim" })).toHaveAttribute("href", "/rewards/claims/new");
+    expect(screen.getByRole("link", { name: "New Claim" })).toHaveAttribute("href", "/rewards/claims/new");
     await screen.findByRole("heading", { level: 2 });
   });
 
@@ -168,11 +168,11 @@ describe("the Activities page", () => {
     expect(links[1]).toHaveAccessibleDescription("Take part in a hackathon");
   });
 
-  it("goes to the New claim form with the activity when Claim this is followed", async () => {
+  it("goes to the New Claim form with the activity when Claim this is followed", async () => {
     const user = userEvent.setup();
     renderPage("/rewards/activities?category=learning&sub=certifications");
     await user.click(await screen.findByRole("link", { name: "Claim this" }));
-    expect(screen.getByRole("heading", { level: 1, name: "New claim form" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "New Claim form" })).toBeInTheDocument();
     expect(where()).toBe("/rewards/claims/new?activity=external-certification");
   });
 
@@ -244,8 +244,8 @@ describe("the Activities page", () => {
     renderPage("/rewards/activities?category=tenure");
     expect(await screen.findByRole("heading", { level: 2, name: "Tenure: all activities" })).toBeInTheDocument();
 
-    const note = screen.getAllByRole("note").find((n) => /tenure coins/.test(n.textContent ?? ""))!;
-    expect(note).toHaveTextContent("Added automatically. You don't claim tenure coins.");
+    const note = screen.getAllByRole("note").find((n) => /Tenure coins/.test(n.textContent ?? ""))!;
+    expect(note).toHaveTextContent("Added automatically. You don't claim Tenure coins.");
     expect(note).toHaveTextContent("They are listed so you know what to expect.");
 
     expect(cards()).toHaveLength(2);
@@ -264,7 +264,78 @@ describe("the Activities page", () => {
   it("shows the information note only for a category that is added automatically", async () => {
     renderPage("/rewards/activities?category=learning");
     await screen.findByRole("heading", { level: 2 });
-    expect(screen.queryByText(/You don't claim tenure coins/)).toBeNull();
+    expect(screen.queryByText(/You don't claim .* coins/)).toBeNull();
+  });
+
+  it("names the category in the information note, whatever it is called", async () => {
+    http.authedGet.mockResolvedValue(
+      catalog({
+        categories: [
+          {
+            id: "service",
+            name: "Service awards",
+            caption: "Added by the system",
+            subcategories: [
+              { id: "years", name: "Years", activities: [activity({ id: "five", name: "Five years", automatic: true })] },
+            ],
+          },
+        ],
+      }),
+    );
+    renderPage();
+    const note = await screen.findByText(/You don't claim/);
+    expect(note).toHaveTextContent(
+      "Added automatically. You don't claim Service awards coins. They are listed so you know what to expect.",
+    );
+    expect(screen.queryByText(/tenure/i)).toBeNull();
+  });
+
+  it("says so under the heading when a sub-category has no activities, and keeps the count", async () => {
+    http.authedGet.mockResolvedValue(
+      catalog({
+        categories: [
+          {
+            id: "culture",
+            name: "Culture",
+            caption: "Onboarding, safety",
+            subcategories: [
+              { id: "safety", name: "Safety", activities: [] },
+              { id: "onboarding", name: "Onboarding", activities: [activity({ id: "buddy", name: "Onboarding buddy" })] },
+            ],
+          },
+        ],
+      }),
+    );
+    renderPage("/rewards/activities?category=culture&sub=safety");
+    expect(await screen.findByRole("heading", { level: 2, name: "Culture › Safety" })).toBeInTheDocument();
+    expect(screen.getByText("Nothing in this category yet.")).toBeInTheDocument();
+    expect(screen.getByText("0 activities")).toHaveAttribute("role", "status");
+    expect(screen.queryAllByRole("article")).toHaveLength(0);
+  });
+
+  it("says so under the heading when a category has no sub-categories, and drops it once there are activities", async () => {
+    http.authedGet.mockResolvedValue(
+      catalog({
+        categories: [
+          { id: "culture", name: "Culture", caption: "Onboarding, safety", subcategories: [] },
+          {
+            id: "learning",
+            name: "Learning",
+            caption: "Certifications",
+            subcategories: [{ id: "certs", name: "Certifications", activities: [activity()] }],
+          },
+        ],
+      }),
+    );
+    renderPage("/rewards/activities?category=culture");
+    expect(await screen.findByRole("heading", { level: 2, name: "Culture: all activities" })).toBeInTheDocument();
+    expect(screen.getByText("Nothing in this category yet.")).toBeInTheDocument();
+    expect(screen.getByText("0 activities")).toBeInTheDocument();
+
+    await userEvent.setup().click(screen.getByRole("button", { name: /^Learning/ }));
+    expect(await screen.findByRole("heading", { level: 2, name: "Learning: all activities" })).toBeInTheDocument();
+    expect(screen.queryByText("Nothing in this category yet.")).toBeNull();
+    expect(screen.getAllByRole("article")).toHaveLength(1);
   });
 
   it("words yearly limits and says 1 coin in the singular", async () => {
@@ -371,7 +442,7 @@ describe("the Activities page while the catalog loads, fails or is empty", () =>
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Couldn't load the activities.");
     expect(alert).toHaveTextContent("database is down");
-    expect(screen.getByRole("link", { name: "New claim" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "New Claim" })).toBeInTheDocument();
 
     http.authedGet.mockResolvedValue(fullCatalog());
     await user.click(within(alert).getByRole("button", { name: "Retry" }));

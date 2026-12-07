@@ -65,7 +65,7 @@ export function approverLabel(a: RewardsCatalogActivity): string {
 const PEOPLE_OPS = "People Operations";
 
 /**
- * Who will approve a claim for the activity, as the New claim form shows it: what the backend will resolve
+ * Who will approve a claim for the activity, as the New Claim form shows it: what the backend will resolve
  * (backend-spec 8.1 step 7) from what HR says about the caller (`/users/me`, frontend-spec 6.2). When HR could
  * not be read the line says who it asks for without naming anyone. A House or an organizer that HR or the form
  * lacks leaves People Operations. A lead HR does not name gives only "Your lead": the backend refuses such a

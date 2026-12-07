@@ -67,6 +67,9 @@ describe("messageFor: every code in the error copy table", () => {
     ["evidence_not_configured", "File uploads aren't working right now. You can add a link instead."],
     ["evidence_unavailable", "File uploads aren't working right now. You can add a link instead."],
     ["state_conflict", "This claim has already been decided."],
+    // Added after the spec, worded like hr_unavailable.
+    ["coins_unavailable", "We can't check your wallets right now. Try again in a minute."],
+    ["rate_limited", "Too many requests. Wait a minute, then try again."],
   ];
 
   it.each(fixed)("%s", (code, copy) => {

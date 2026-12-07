@@ -21,9 +21,9 @@ import { claimsViewCodec, openedFromList } from "../util/claimView";
 import ClaimDrawer from "./ClaimDrawer";
 
 /**
- * The `:claimNo` route under My claims: the claim drawer, opened by the address and closed back to the list.
+ * The `:claimNo` route under My Claims: the claim drawer, opened by the address and closed back to the list.
  *
- * Closing must leave Back going out of My claims, not to the claim again and not to a second copy of the list. A
+ * Closing must leave Back going out of My Claims, not to the claim again and not to a second copy of the list. A
  * claim opened from the list (its link carries `fromList` in the router state) was pushed on top of the list's
  * own entry, so closing steps back onto that entry, which already holds the list's filter. A claim opened by its
  * address (a deep link, a link pasted into a new tab) has no list entry under it, and neither has one whose

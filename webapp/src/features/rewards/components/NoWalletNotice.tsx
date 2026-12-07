@@ -28,7 +28,7 @@ interface NoWalletNoticeProps {
 }
 
 /**
- * Takes the place of the New claim form for someone with no wallet: coins are paid into a wallet, and a wallet
+ * Takes the place of the New Claim form for someone with no wallet: coins are paid into a wallet, and a wallet
  * is made in the WSO2 Wallet app on a phone. It links nowhere for that, because the wallet has no web address.
  * It is a status, not an alert: it describes how things stand rather than something that just went wrong.
  */
