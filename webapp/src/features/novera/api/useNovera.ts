@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { authedPost } from "@api/http";
 import { isNoveraConfigured, noveraUrls } from "@config/apiConfig";
 import { useAccessToken } from "@hooks/useAccessToken";
@@ -90,23 +90,11 @@ export function useNoveraChat() {
   });
 }
 
-// Whether Novera is configured and up (GET /health), so the chat can say so
-// instead of failing on the first question.
-export function useNoveraAvailability(enabled: boolean) {
-  const configured = isNoveraConfigured();
-  const health = useQuery({
-    queryKey: ["novera", "health"],
-    enabled: enabled && configured,
-    queryFn: async () => {
-      const res = await fetch(noveraUrls.health);
-      if (!res.ok) throw new Error(`Novera health check failed (${res.status})`);
-      return true;
-    },
-    staleTime: 60_000,
-    retry: 1,
-  });
-  return {
-    available: configured && health.data === true,
-    checking: configured && health.isLoading,
-  };
+// Whether Novera is configured (ONE_WSO2_NOVERA_URL is set). No health check
+// before a question: the platform's readiness probe (Kubernetes, GET /health on
+// the orchestrator) keeps an instance that isn't up out of service, and a
+// question that fails anyway shows its error in the chat. Checking first only
+// delayed every question by a round trip to the gateway.
+export function useNoveraAvailability(): { available: boolean } {
+  return { available: isNoveraConfigured() };
 }

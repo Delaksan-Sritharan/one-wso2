@@ -30,21 +30,19 @@ interface ComposerProps {
   onDraftChange: (text: string) => void;
   /** Sends the draft. */
   onSend: () => void;
-  /** Novera is configured and up. */
+  /** Novera is configured. */
   available: boolean;
   /** A question is on its way; another can't be sent yet. */
   busy: boolean;
-  /** Still finding out whether Novera is up: the composer says it is connecting. */
-  checking?: boolean;
   /** The chat has no messages yet: the placeholder asks rather than replies. */
   newChat?: boolean;
 }
 
 /**
  * Where the user types: Enter sends, Shift+Enter adds a line (on a touch screen
- * Enter adds a line and Send sends). Disabled while Novera isn't available, and
- * says "Connecting…" while that is being checked; nothing is sent while the
- * draft is empty or over MAX_QUESTION_LENGTH, or a question is on its way.
+ * Enter adds a line and Send sends). Disabled while Novera isn't available;
+ * nothing is sent while the draft is empty or over MAX_QUESTION_LENGTH, or a
+ * question is on its way.
  */
 export default function Composer({
   inputRef,
@@ -53,7 +51,6 @@ export default function Composer({
   onSend,
   available,
   busy,
-  checking = false,
   newChat = false,
 }: ComposerProps): JSX.Element {
   // One rule for every way of sending (the Send button, Enter, the form): never
@@ -109,7 +106,7 @@ export default function Composer({
             maxRows={8}
             variant="standard"
             placeholder={
-              available ? (newChat ? "Ask Novera…" : "Reply to Novera…") : checking ? "Connecting to Novera…" : "Novera is not available"
+              available ? (newChat ? "Ask Novera…" : "Reply to Novera…") : "Novera is not available"
             }
             disabled={!available}
             value={draft}

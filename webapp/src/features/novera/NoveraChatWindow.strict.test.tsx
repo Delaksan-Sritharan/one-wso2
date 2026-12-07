@@ -34,7 +34,7 @@ vi.mock("@hooks/useAsgardeoSub", () => ({
 }));
 vi.mock("./api/useNovera", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./api/useNovera")>()),
-  useNoveraAvailability: () => ({ available: true, checking: false }),
+  useNoveraAvailability: () => ({ available: true }),
 }));
 
 describe("NoveraChatWindow in StrictMode (as the app runs in development)", () => {
@@ -58,9 +58,8 @@ describe("NoveraChatWindow in StrictMode (as the app runs in development)", () =
   });
 
   it("keeps the chat the search's question started, on screen and in storage", async () => {
-    // Novera is known to be up as the window opens (the health check is cached
-    // from an earlier visit), so the question is sent in the window's first
-    // effects. StrictMode then runs every effect again, and the history's
+    // The question is sent in the window's first effects (there is no check to
+    // wait for). StrictMode then runs every effect again, and the history's
     // save-when-the-account-is-known effect must not save its empty list over it.
     localStorage.clear();
     render(

@@ -69,7 +69,7 @@ const CLOSE_HINT_MS = 4000;
  */
 export default function NoveraChatWindow({ open, onClose, initial, chatId, onChatChange }: NoveraChatWindowProps): JSX.Element {
   const navigate = useNavigate();
-  const { available, checking } = useNoveraAvailability(open);
+  const { available } = useNoveraAvailability();
   const ask = useNoveraChat();
   const { chats, addChat, updateChat, removeChat } = useNoveraHistory();
 
@@ -208,11 +208,10 @@ export default function NoveraChatWindow({ open, onClose, initial, chatId, onCha
       .finally(() => setPendingChatId(null));
   };
 
-  // A question from the search starts a new chat, once the backend says Novera
-  // is on. Until then it waits in the composer.
+  // A question from the search starts a new chat as the window opens. When
+  // Novera isn't configured, it waits in the composer.
   useEffect(() => {
     if (!open || !initial || handledNonce.current === initial.nonce) return;
-    if (checking) return;
     handledNonce.current = initial.nonce;
     setCurrentId(null);
     // A question over the limit waits in the composer, where its counter says why.
@@ -222,7 +221,7 @@ export default function NoveraChatWindow({ open, onClose, initial, chatId, onCha
       setDraft(initial.question);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs per new question
-  }, [open, initial, checking, available]);
+  }, [open, initial, available]);
 
   useEffect(() => {
     if (open) requestAnimationFrame(() => inputRef.current?.focus());
@@ -340,7 +339,6 @@ export default function NoveraChatWindow({ open, onClose, initial, chatId, onCha
           <ChatMessages
             messages={current?.messages ?? []}
             available={available}
-            checking={checking}
             busy={busy}
             pending={busy && pendingChatId === current?.id}
             onAsk={(text) => send(text, null)}
@@ -361,7 +359,6 @@ export default function NoveraChatWindow({ open, onClose, initial, chatId, onCha
           onSend={() => send(draft)}
           available={available}
           busy={busy}
-          checking={checking}
           newChat={!current || current.messages.length === 0}
         />
       </Box>

@@ -21,7 +21,7 @@ import { MemoryRouter } from "react-router";
 import NoveraChatWindow from "./NoveraChatWindow";
 
 vi.mock("./api/useNovera", () => ({
-  useNoveraAvailability: () => ({ available: true, checking: false }),
+  useNoveraAvailability: () => ({ available: true }),
   useNoveraChat: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(() => new Promise(() => {})), isPending: false }),
 }));
 

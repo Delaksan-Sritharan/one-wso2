@@ -23,7 +23,7 @@ import { __resetForTests } from "./noveraHistory";
 // Novera's answers, released by the test when it wants them to arrive.
 const novera = vi.hoisted(() => ({ pending: [] as Array<(answer: string) => void> }));
 vi.mock("./api/useNovera", () => ({
-  useNoveraAvailability: () => ({ available: true, checking: false }),
+  useNoveraAvailability: () => ({ available: true }),
   useNoveraChat: () => ({
     mutateAsync: () =>
       new Promise((resolve) => novera.pending.push((answer) => resolve({ answer, sessionId: "s1", outOfScope: false }))),

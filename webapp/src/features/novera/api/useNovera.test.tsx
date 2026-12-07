@@ -16,7 +16,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
-import { renderHook, waitFor } from "@testing-library/react";
+import { renderHook } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 const post = vi.fn();
@@ -25,7 +25,7 @@ vi.mock("@api/http", () => ({ authedPost: (...args: unknown[]) => post(...args) 
 vi.mock("@hooks/useAccessToken", () => ({ useAccessToken: () => async () => "the-token" }));
 vi.mock("@config/apiConfig", () => ({
   isNoveraConfigured: () => configured,
-  noveraUrls: { chat: "https://novera.example/chat", health: "https://novera.example/health" },
+  noveraUrls: { chat: "https://novera.example/chat" },
 }));
 
 import { CHAT_TIMEOUT_MS, NOVERA_CHANNEL, useNoveraAvailability, useNoveraChat } from "./useNovera";
@@ -88,26 +88,17 @@ describe("useNoveraChat", () => {
 });
 
 describe("useNoveraAvailability", () => {
-  it("is available when configured and /health answers", async () => {
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("ok"));
-    const { result } = renderHook(() => useNoveraAvailability(true), { wrapper });
-    expect(result.current.checking).toBe(true);
-    await waitFor(() => expect(result.current.available).toBe(true));
-    expect(fetchMock).toHaveBeenCalledWith("https://novera.example/health");
-  });
-
-  it("is not available when /health fails", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("down", { status: 503 }));
-    const { result } = renderHook(() => useNoveraAvailability(true), { wrapper });
-    await waitFor(() => expect(result.current.checking).toBe(false), { timeout: 4000 });
-    expect(result.current.available).toBe(false);
-  });
-
-  it("asks nothing when Novera is not configured", () => {
-    configured = false;
+  it("is available when Novera is configured, without asking the server first", () => {
+    // No /health check before a question: the platform's readiness probe covers it.
     const fetchMock = vi.spyOn(globalThis, "fetch");
-    const { result } = renderHook(() => useNoveraAvailability(true), { wrapper });
-    expect(result.current).toEqual({ available: false, checking: false });
+    const { result } = renderHook(() => useNoveraAvailability(), { wrapper });
+    expect(result.current).toEqual({ available: true });
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("is not available when Novera is not configured", () => {
+    configured = false;
+    const { result } = renderHook(() => useNoveraAvailability(), { wrapper });
+    expect(result.current).toEqual({ available: false });
   });
 });

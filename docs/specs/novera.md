@@ -39,8 +39,8 @@ its answers; it knows nothing about the domains behind it.
 - **Composer:** Enter sends, Shift+Enter adds a line (on a touch screen, Enter adds a line and Send
   sends); an Enter that accepts an IME conversion never sends. At most 2,000 characters, with a counter
   near the limit; a longer question (e.g. handed over from the search) waits in the composer and can't
-  be sent. Nothing is sent while the text is blank or a question is on its way. Says "Connecting to
-  Novera…" while availability is checked, then "Novera is not available" if it isn't; the placeholder
+  be sent. Nothing is sent while the text is blank or a question is on its way. Says "Novera is not
+  available" when `ONE_WSO2_NOVERA_URL` isn't set; the placeholder
   is "Ask Novera…" on a new chat and "Reply to Novera…" after.
 - **Answers** render as text: paragraphs (line breaks kept), bullet and numbered lists (numbering
   carries on across a sub-bullet or paragraph; indented bullets nest under their step), headings,
@@ -54,8 +54,10 @@ its answers; it knows nothing about the domains behind it.
   (`role="status"`), so reopening a chat does not announce old errors again.
 - **Thinking…** shows while an answer is on its way, in a live region that is always on the page, so
   screen readers announce it.
-- **Not available:** when `ONE_WSO2_NOVERA_URL` is unset or `/health` fails, the page says
-  "Novera isn't available to you yet." and the composer is disabled.
+- **Not available:** when `ONE_WSO2_NOVERA_URL` is unset, the page says "Novera isn't available to
+  you yet." and the composer is disabled. There is no health check before a question: the platform's
+  readiness probe (Kubernetes, `GET /health` on the orchestrator) keeps an instance that isn't up out of
+  service, and a question that fails anyway shows its error in the chat.
 
 ## 3. Ways in from the search
 
@@ -109,8 +111,8 @@ asked once, then removed from the history entry, so a reload or Back does not as
 ## 5. Auth
 
 - **Calls:** `POST {ONE_WSO2_NOVERA_URL}/chat` with `{ message, session_id?, context: { channel:
-  "onewso2_web", timezone } }`, and `GET {ONE_WSO2_NOVERA_URL}/health`. A chat request is not retried:
-  each attempt is a full model call.
+  "onewso2_web", timezone } }`, with the token below. That is the only call; a chat request is not
+  retried: each attempt is a full model call.
 - **Token:** the user's One WSO2 Asgardeo access token, the same one every One WSO2 backend receives.
   Audience: the One WSO2 client ID; scopes `openid email groups profile`.
 - **The orchestrator** verifies it (signature via the Asgardeo JWKS; `exp`, `iss`, `aud`), does not
@@ -144,7 +146,7 @@ In development, Vite proxies `/novera-api` to an orchestrator on `localhost:8000
 
 ## 8. Tests
 
-- `features/novera/api/useNovera.test.tsx`: the request, sessions, refusals, empty answers, availability.
+- `features/novera/api/useNovera.test.tsx`: the request, sessions, refusals, empty answers, availability (configured, with no request).
 - `features/novera/noveraHistory.test.ts`: per account, sign-out, validation, the age and size limits.
 - `features/novera/RichAnswer.test.tsx`: blocks, bold, no HTML, in-app links only.
 - `features/novera/NoveraChatWindow*.test.tsx`, `components/*.test.tsx`: the chat, history at every
