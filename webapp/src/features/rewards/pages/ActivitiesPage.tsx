@@ -68,7 +68,7 @@ export default function ActivitiesPage(): JSX.Element {
           variant="contained"
           startIcon={<PlusIcon size={16} aria-hidden="true" />}
         >
-          New claim
+          New Claim
         </Button>
       </Box>
       {catalog.isPending ? (
@@ -142,8 +142,8 @@ function Shelf({ catalog }: { catalog: RewardsCatalog }): JSX.Element {
       />
       {isAutomatic(category) ? (
         <Alert severity="info" role="note">
-          <strong>Added automatically.</strong> You don&apos;t claim tenure coins. They are listed so you know what
-          to expect.
+          <strong>Added automatically.</strong> You don&apos;t claim {category.name} coins. They are listed so you
+          know what to expect.
         </Alert>
       ) : null}
       <Box
@@ -161,9 +161,13 @@ function Shelf({ catalog }: { catalog: RewardsCatalog }): JSX.Element {
             {activities.length === 1 ? "1 activity" : `${activities.length} activities`}
           </Typography>
         </Box>
-        {activities.map(({ activity, path }) => (
-          <ActivityCard key={activity.id} activity={activity} path={path} />
-        ))}
+        {activities.length === 0 ? (
+          <Typography variant="body2" color="text.secondary">
+            Nothing in this category yet.
+          </Typography>
+        ) : (
+          activities.map(({ activity, path }) => <ActivityCard key={activity.id} activity={activity} path={path} />)
+        )}
       </Box>
       <Box
         role="note"

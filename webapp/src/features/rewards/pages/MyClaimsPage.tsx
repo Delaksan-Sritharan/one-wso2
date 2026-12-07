@@ -21,10 +21,10 @@ import { useDocumentTitle } from "@hooks/useDocumentTitle";
 
 /** The caller's claims and where each stands; a claim number in the URL opens its details. */
 export default function MyClaimsPage(): JSX.Element {
-  useDocumentTitle("My claims · Rewards");
+  useDocumentTitle("My Claims · Rewards");
   return (
     <Box>
-      <PageTitle label="My claims" />
+      <PageTitle label="My Claims" />
       <Alert severity="info" sx={{ mt: 1.5 }}>
         This page is coming in the next update.
       </Alert>

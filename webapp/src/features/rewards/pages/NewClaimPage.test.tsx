@@ -35,8 +35,8 @@ describe("NewClaimPage", () => {
   it("keeps its h1, says the page is coming, and names the browser tab", () => {
     render(<NewClaimPage />);
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
-    expect(screen.getByRole("heading", { level: 1, name: "New claim" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "New Claim" })).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("This page is coming in the next update.");
-    expect(document.title).toMatch(/^New claim · Rewards/);
+    expect(document.title).toMatch(/^New Claim · Rewards/);
   });
 });

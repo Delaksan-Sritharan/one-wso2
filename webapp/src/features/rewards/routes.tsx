@@ -34,7 +34,7 @@ const deferred = (page: ReactNode) => (
  * mounts this only while the `rewards` preview flag is on.
  *
  * `claims/new` is a static segment, so it wins over `claims/:claimNo`. A claim
- * number opens My claims with that claim's details over the list.
+ * number opens My Claims with that claim's details over the list.
  */
 export const rewardsRoutes = (
   <Route path="rewards" element={<RewardsShell />}>

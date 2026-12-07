@@ -21,10 +21,10 @@ import { useDocumentTitle } from "@hooks/useDocumentTitle";
 
 /** The form that sends a claim for an activity. */
 export default function NewClaimPage(): JSX.Element {
-  useDocumentTitle("New claim · Rewards");
+  useDocumentTitle("New Claim · Rewards");
   return (
     <Box>
-      <PageTitle label="New claim" />
+      <PageTitle label="New Claim" />
       <Alert severity="info" sx={{ mt: 1.5 }}>
         This page is coming in the next update.
       </Alert>
