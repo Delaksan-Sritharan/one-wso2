@@ -22,6 +22,9 @@ vi.mock("@hooks/useAsgardeoUser", () => ({
   useAsgardeoUser: () => ({ ready: user.ready, givenName: user.givenName, initials: "A" }),
 }));
 
+vi.mock("../components/MyDealsSection", () => ({ default: () => <div>my deals</div> }));
+vi.mock("../components/MyCallsSection", () => ({ default: () => <div>my calls</div> }));
+
 import SalesOverviewPage from "./SalesOverviewPage";
 
 afterEach(() => {
@@ -82,5 +85,11 @@ describe("SalesOverviewPage", () => {
       document.dispatchEvent(new Event("visibilitychange"));
     });
     expect(screen.getByText("Good evening, Alex")).toBeInTheDocument();
+  });
+
+  it("shows the person's deals and calls under the greeting", () => {
+    render(<SalesOverviewPage />);
+    expect(screen.getByText("my deals")).toBeInTheDocument();
+    expect(screen.getByText("my calls")).toBeInTheDocument();
   });
 });
