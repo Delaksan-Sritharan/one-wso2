@@ -163,6 +163,47 @@ describe("Lead import", { timeout: 20000 }, () => {
     expect(next.disabled).toBe(false);
   });
 
+  it("shares the new leads between several owners, by shares that add up to 100%", () => {
+    const view = render(
+      <MemoryRouter>
+        <LeadImport />
+      </MemoryRouter>,
+    );
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "Lead type" }));
+    fireEvent.click(screen.getByRole("option", { name: "Booth" }));
+    fireEvent.change(screen.getByPlaceholderText(/Exito BFSI Summit/), { target: { value: "Apidays Paris" } });
+    fireEvent.change(screen.getByLabelText("Event date"), { target: { value: "2026-10-22" } });
+    chooseFile(view.container, "Apidays.xlsx");
+    fireEvent.change(screen.getByLabelText("Lead Owner (SDR owner) email"), { target: { value: "a.owner@wso2.com" } });
+    // One owner has no share to set.
+    expect(screen.queryByLabelText("Lead Owner 1 share")).toBeNull();
+
+    // A second and third owner split evenly; a share is then the uploader's to change.
+    fireEvent.click(screen.getByRole("button", { name: "Add another owner" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add another owner" }));
+    const share = (n: number) => (screen.getByLabelText(`Lead Owner ${n} share`) as HTMLInputElement).value;
+    expect([share(1), share(2), share(3)]).toEqual(["34", "33", "33"]);
+    fireEvent.change(screen.getByLabelText("Lead Owner 2 email"), { target: { value: "b.owner@wso2.com" } });
+    fireEvent.change(screen.getByLabelText("Lead Owner 3 email"), { target: { value: "c.owner@wso2.com" } });
+    expect(screen.getByText("Total 100%.")).toBeTruthy();
+    const next = screen.getByRole("button", { name: "Next: map columns" }) as HTMLButtonElement;
+    expect(next.disabled).toBe(false);
+
+    fireEvent.change(screen.getByLabelText("Lead Owner 1 share"), { target: { value: "50" } });
+    expect(screen.getByText("The Lead Owners’ shares add up to 116%, not 100%.")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe("To go on, add Lead Owner shares that add up to 100%.");
+    expect(next.disabled).toBe(true);
+
+    // Removing one splits the rest evenly again.
+    fireEvent.click(screen.getByRole("button", { name: "Remove Lead Owner 3" }));
+    expect([share(1), share(2)]).toEqual(["50", "50"]);
+    expect(next.disabled).toBe(false);
+
+    fireEvent.change(screen.getByLabelText("Lead Owner 2 email"), { target: { value: "A.Owner@wso2.com" } });
+    expect(screen.getByText("“a.owner@wso2.com” is already listed.")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe("To go on, add each Lead Owner only once.");
+  });
+
   it("won't go on without the event date", () => {
     const view = render(
       <MemoryRouter>
@@ -303,7 +344,7 @@ describe("Lead import", { timeout: 20000 }, () => {
       expect.objectContaining({
         event_name: "Apidays Paris",
         event_date: "2026-10-22",
-        lead_owner_email: "nadia.owner@wso2.com",
+        lead_owners: [{ email: "nadia.owner@wso2.com", percent: 100 }],
       }),
     );
     // There is no separate SDR owner: the Lead Owner is the one uploaders know as SDR owner.

@@ -24,15 +24,25 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  IconButton,
   TextField,
   Tooltip,
   Typography,
 } from "@wso2/oxygen-ui";
-import { ArrowLeft } from "@wso2/oxygen-ui-icons-react";
+import { ArrowLeft, Plus, X } from "@wso2/oxygen-ui-icons-react";
 import { STATUS_LABEL, type Status } from "../eventsTypes";
 import { useCampaignCheck } from "../../api/useEvents";
 import { campaignLeadTypes, campaignUrlHint, type LeadTypeFit } from "../lib/campaignUrl";
-import { leadOwnerHint, type OwnerHint } from "../lib/owners";
+import {
+  evenSplit,
+  leadOwnerHint,
+  leadOwnerProblem,
+  leadOwnersProblems,
+  MAX_LEAD_OWNERS,
+  normaliseOwner,
+  type LeadOwnerShare,
+  type OwnerHint,
+} from "../lib/owners";
 import { eventDateProblem, localToday } from "../lib/eventDate";
 import { campaignIdFrom } from "../rules/validate";
 import { fieldHint, fieldInput, primaryBtn, quietBtn, STATUS_STYLE } from "./eventsStyles";
@@ -228,58 +238,144 @@ export function Required() {
   );
 }
 
-type OwnerFieldProps = {
-  value: string;
-  onChange: (value: string) => void;
-  disabled?: boolean;
-  autoFocus?: boolean;
-  /** Announced as required to assistive technology; the asterisk beside the label is
-   *  hidden from it. */
-  required?: boolean;
-};
-
-/** The Lead Owner's email, with the rule shown as it is typed. Uploaders know this
- *  person as the SDR owner, so the label says both. */
-export function LeadOwnerField(props: OwnerFieldProps) {
-  return <OwnerEmailField {...props} hint={leadOwnerHint(props.value)} label="Lead Owner (SDR owner) email" />;
-}
-
-function OwnerEmailField({
+/** The list's Lead Owners (uploaders know them as SDR owners): one to five WSO2
+ *  addresses, each with a share of the new leads in percent. With one owner there is no
+ *  share to set. Adding or removing an owner splits the shares evenly again; they can be
+ *  changed after. Each address says what is wrong with it as it is typed, and the total
+ *  says when the shares don't add up to 100%. */
+export function LeadOwnersField({
   value,
   onChange,
   disabled,
   autoFocus,
   required,
-  hint,
-  label,
-}: OwnerFieldProps & { hint: OwnerHint; label: string }) {
-  // The hint is read with the field, so its rule or problem is heard on focus.
+}: {
+  value: LeadOwnerShare[];
+  onChange: (value: LeadOwnerShare[]) => void;
+  disabled?: boolean;
+  autoFocus?: boolean;
+  /** Announced as required to assistive technology; the asterisk beside the label is
+   *  hidden from it. */
+  required?: boolean;
+}) {
   const hintId = useId();
+  const owners = value.length ? value : [{ email: "", percent: 100 }];
+  const several = owners.length > 1;
+  const total = owners.reduce((sum, o) => sum + (Number(o.percent) || 0), 0);
+  const shareProblem = several
+    ? (leadOwnersProblems(owners).find((p) => p.includes("%")) ?? null)
+    : null;
+
+  const resplit = (next: { email: string }[]) => {
+    const shares = evenSplit(next.length);
+    onChange(next.map((o, i) => ({ email: o.email, percent: shares[i] })));
+  };
+  const update = (i: number, patch: Partial<LeadOwnerShare>) =>
+    onChange(owners.map((o, n) => (n === i ? { ...o, ...patch } : o)));
+
+  // One owner: the rule and its problem under the field, as before. Several: each
+  // address's own problem under it, and the general hint once, below them all.
+  const single: OwnerHint = leadOwnerHint(owners[0].email);
+  const tone = (t: OwnerHint["tone"]) =>
+    t === "error" ? { color: "error.main" } : t === "ok" ? { color: "success.main" } : {};
+
   return (
-    <>
-      <TextField
-        size="small"
-        fullWidth
-        sx={fieldInput}
-        type="email"
-        placeholder="name@wso2.com"
-        disabled={disabled}
-        autoFocus={autoFocus}
-        value={value}
-        error={hint.tone === "error"}
-        onChange={(e) => onChange(e.target.value)}
-        inputProps={{ "aria-label": label, "aria-describedby": hintId, "aria-required": required || undefined }}
-      />
-      <Typography
-        id={hintId}
-        sx={{
-          ...fieldHint,
-          ...(hint.tone === "error" ? { color: "error.main" } : hint.tone === "ok" ? { color: "success.main" } : {}),
-        }}
-      >
-        {hint.text}
+    <Box>
+      {owners.map((o, i) => {
+        const problem = several && o.email.trim() ? leadOwnerProblem(o.email) : null;
+        const duplicate =
+          several &&
+          normaliseOwner(o.email) !== "" &&
+          owners.findIndex((x) => normaliseOwner(x.email) === normaliseOwner(o.email)) < i;
+        const label = i === 0 ? "Lead Owner (SDR owner) email" : `Lead Owner ${i + 1} email`;
+        return (
+          <Box key={i} sx={{ mb: several ? 1 : 0 }}>
+            <Box sx={{ display: "flex", gap: 1, alignItems: "center" }}>
+              <TextField
+                size="small"
+                fullWidth
+                sx={fieldInput}
+                type="email"
+                placeholder="name@wso2.com"
+                disabled={disabled}
+                autoFocus={autoFocus && i === 0}
+                value={o.email}
+                error={several ? Boolean(problem || duplicate) : single.tone === "error"}
+                onChange={(e) => update(i, { email: e.target.value })}
+                inputProps={{
+                  "aria-label": label,
+                  "aria-describedby": hintId,
+                  "aria-required": (required && i === 0) || undefined,
+                }}
+              />
+              {several && (
+                <>
+                  <TextField
+                    size="small"
+                    type="number"
+                    sx={{ ...fieldInput, width: 92, flexShrink: 0 }}
+                    disabled={disabled}
+                    value={Number.isFinite(o.percent) ? o.percent : ""}
+                    // An emptied box stays empty while a new share is typed, rather than
+                    // snapping to 0; it counts as 0 until then.
+                    onChange={(e) =>
+                      update(i, { percent: e.target.value === "" ? NaN : Math.round(Number(e.target.value)) || 0 })
+                    }
+                    inputProps={{ "aria-label": `Lead Owner ${i + 1} share`, min: 1, max: 100, step: 1 }}
+                    InputProps={{ endAdornment: <Box component="span" sx={{ fontSize: 13, color: "text.secondary" }}>%</Box> }}
+                  />
+                  <Tooltip title="Remove this owner" arrow>
+                    <span>
+                      <IconButton
+                        size="small"
+                        aria-label={`Remove Lead Owner ${i + 1}`}
+                        disabled={disabled}
+                        onClick={() => resplit(owners.filter((_, n) => n !== i))}
+                      >
+                        <X size={15} />
+                      </IconButton>
+                    </span>
+                  </Tooltip>
+                </>
+              )}
+            </Box>
+            {(problem || duplicate) && (
+              <Typography sx={{ ...fieldHint, color: "error.main" }}>
+                {problem ?? `“${normaliseOwner(o.email)}” is already listed.`}
+              </Typography>
+            )}
+          </Box>
+        );
+      })}
+      <Typography id={hintId} sx={{ ...fieldHint, ...(several ? {} : tone(single.tone)) }}>
+        {several
+          ? "New leads are shared between these owners by %. People already in Salesforce keep their owner."
+          : single.text}
       </Typography>
-    </>
+      {several && (
+        <Typography sx={{ ...fieldHint, ...(shareProblem ? { color: "error.main" } : { color: "success.main" }) }}>
+          {shareProblem ?? `Total ${total}%.`}
+        </Typography>
+      )}
+      <Box sx={{ display: "flex", gap: 1, mt: 0.75, flexWrap: "wrap" }}>
+        {owners.length < MAX_LEAD_OWNERS && (
+          <Button
+            size="small"
+            disabled={disabled}
+            startIcon={<Plus size={14} />}
+            sx={{ ...quietBtn, fontSize: 12 }}
+            onClick={() => resplit([...owners, { email: "" }])}
+          >
+            Add another owner
+          </Button>
+        )}
+        {several && total !== 100 && (
+          <Button size="small" disabled={disabled} sx={{ ...quietBtn, fontSize: 12 }} onClick={() => resplit(owners)}>
+            Split evenly
+          </Button>
+        )}
+      </Box>
+    </Box>
   );
 }
 

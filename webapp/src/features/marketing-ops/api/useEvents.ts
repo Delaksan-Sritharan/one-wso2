@@ -297,7 +297,8 @@ export interface EventMeta {
   event_date: string | null;
   sf_campaign_url: string | null;
   /** Left out, the server keeps the one it has. */
-  lead_owner_email?: string | null;
+  /** One to five owners and their shares; the server checks them at review. */
+  lead_owners?: { email: string; percent: number }[];
 }
 
 export function useCreateSubmission() {

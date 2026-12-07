@@ -14,13 +14,13 @@
 // specific language governing permissions and limitations
 // under the License.
 
-// Who a list's leads belong to: the Lead Owner, a WSO2 email address. The push makes them
-// Lead Owner of the new leads in Salesforce. Required — automatic review refuses a list
-// without one.
+// Who a list's leads belong to: one to five Lead Owners, each a WSO2 email address with a
+// share of the new leads in whole percent, adding up to 100. The push hands the leads it
+// creates out in turn by share; people already in Salesforce keep their owner. Required —
+// automatic review refuses a list without one.
 //
-// Regional marketing managers know this person as the SDR owner, so the screens say
-// "Lead Owner (SDR owner)". There is one field: the list no longer asks for a separate
-// SDR owner.
+// Regional marketing managers know these people as SDR owners, so the screens say
+// "Lead Owner (SDR owner)". There is no separate SDR owner field.
 //
 // The server is the authority (invariants.lead_owner_problems, whose domains come from
 // EVENTS_SDR_EMAIL_DOMAINS). This mirrors it so the field can say so as it is typed;
@@ -67,4 +67,58 @@ export function leadOwnerHint(value: string): OwnerHint {
   return problem
     ? { tone: "error", text: problem }
     : { tone: "ok", text: "They’ll be Lead Owner of the new leads in Salesforce." };
+}
+
+/** One Lead Owner and their share of the new leads, in whole percent. */
+export interface LeadOwnerShare {
+  email: string;
+  percent: number;
+}
+
+export const MAX_LEAD_OWNERS = 5;
+
+/** n shares of 100 as even as whole numbers allow, the first ones taking the remainder:
+ *  3 → 34, 33, 33. */
+export function evenSplit(n: number): number[] {
+  if (n <= 0) return [];
+  const base = Math.floor(100 / n);
+  return Array.from({ length: n }, (_, i) => base + (i < 100 - base * n ? 1 : 0));
+}
+
+/** The owners as they will be sent: addresses as stored, rows without one left out. */
+export function normaliseOwners(owners: LeadOwnerShare[]): LeadOwnerShare[] {
+  return owners
+    .map((o) => ({ email: normaliseOwner(o.email), percent: Math.round(Number(o.percent) || 0) }))
+    .filter((o) => o.email);
+}
+
+/** Why these can't be the Lead Owners, worded as the server words it, most basic first;
+ *  empty when they can. */
+export function leadOwnersProblems(owners: LeadOwnerShare[]): string[] {
+  const list = normaliseOwners(owners);
+  if (!list.length) return ["Add the Lead Owner — who owns these leads in Salesforce."];
+  if (list.length > MAX_LEAD_OWNERS) return [`At most ${MAX_LEAD_OWNERS} Lead Owners.`];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const o of list) {
+    const bad = wso2AddressProblem(o.email, "Lead Owner’s");
+    if (bad) out.push(bad);
+    if (seen.has(o.email)) out.push(`“${o.email}” is listed twice as a Lead Owner.`);
+    seen.add(o.email);
+  }
+  if (list.some((o) => o.percent <= 0)) out.push("Every Lead Owner needs a share above 0%.");
+  const total = list.reduce((sum, o) => sum + o.percent, 0);
+  if (total !== 100) out.push(`The Lead Owners’ shares add up to ${total}%, not 100%.`);
+  return out;
+}
+
+/** What a form's Next is still waiting for about the owners, said briefly; null when
+ *  nothing. */
+export function leadOwnersMissing(owners: LeadOwnerShare[]): string | null {
+  const list = normaliseOwners(owners);
+  if (!list.length) return "the Lead Owner (SDR owner)";
+  if (list.some((o) => wso2AddressProblem(o.email, ""))) return "a WSO2 Lead Owner address";
+  if (new Set(list.map((o) => o.email)).size < list.length) return "each Lead Owner only once";
+  if (leadOwnersProblems(owners).length) return "Lead Owner shares that add up to 100%";
+  return null;
 }
