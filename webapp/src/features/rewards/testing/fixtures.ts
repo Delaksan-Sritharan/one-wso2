@@ -18,6 +18,9 @@
 // test overrides only where it matters. The names, dates and amounts are made up.
 
 import type {
+  RewardsApprovalClaim,
+  RewardsApprovalItem,
+  RewardsApprovalList,
   RewardsApprover,
   RewardsCatalog,
   RewardsCatalogActivity,
@@ -33,7 +36,7 @@ import type {
   RewardsWallet,
 } from "../api/rewardsTypes";
 
-/** An active employee whose HR record was read: a lead, a House, and permission to claim. */
+/** An active employee whose HR record was read: a lead, a House, and permission to claim. Holds no Rewards role. */
 export function me(overrides: Partial<RewardsMe> = {}): RewardsMe {
   return {
     email: "sam.shopper@example.com",
@@ -44,6 +47,9 @@ export function me(overrides: Partial<RewardsMe> = {}): RewardsMe {
     canClaim: true,
     leadName: "Nimal Perera",
     house: { id: 3, name: "Phoenix" },
+    roles: [],
+    organizedHouseIds: [],
+    namedApprover: false,
     ...overrides,
   };
 }
@@ -388,6 +394,46 @@ export function evidenceUpload(overrides: Partial<RewardsEvidenceUpload> = {}): 
     fileName: "certificate.pdf",
     sizeBytes: 182_400,
     contentType: "application/pdf",
+    ...overrides,
+  };
+}
+
+/** A claim waiting for its lead, as an approver's list shows it. The claimant is a made-up address. */
+export function approvalItem(overrides: Partial<RewardsApprovalItem> = {}): RewardsApprovalItem {
+  const { claimNo, status, activity, coins, dateCompleted, eventName, approver, decision } = claimSummary();
+  return {
+    claimNo,
+    status,
+    employee: { name: "Sam Shopper", email: "sam.shopper@example.com" },
+    activity,
+    coins,
+    dateCompleted,
+    eventName,
+    approver,
+    decision,
+    sentAt: "2026-12-03T09:30:00Z",
+    version: 1,
+    ...overrides,
+  };
+}
+
+/** A page of approver claims, counted to match unless a test says otherwise. */
+export function approvalList(
+  items: readonly RewardsApprovalItem[] = [approvalItem()],
+  overrides: Partial<RewardsApprovalList> = {},
+): RewardsApprovalList {
+  return { items, total: items.length, ...overrides };
+}
+
+/** A whole claim as its approver opens it: still waiting, so they may decide it. */
+export function approvalClaim(overrides: Partial<RewardsApprovalClaim> = {}): RewardsApprovalClaim {
+  const item = approvalItem();
+  return {
+    ...claim(),
+    employee: item.employee,
+    version: item.version,
+    canDecide: true,
+    history: [{ type: "SUBMITTED", at: item.sentAt, by: "Sam Shopper" }],
     ...overrides,
   };
 }

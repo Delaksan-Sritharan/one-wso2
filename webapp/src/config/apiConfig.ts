@@ -3322,6 +3322,20 @@ export const rewardsServiceUrls = {
   /** POST withdraws a waiting claim. */
   claimWithdrawal: (claimNo: string): string =>
     `${rewardsBackendUrl}/claims/${encodeURIComponent(claimNo)}/withdrawal`,
+  /** The waiting claims routed to the caller; any signed-in WSO2 employee may ask, and it may be empty. */
+  approvalsQueue: `${rewardsBackendUrl}/approvals/queue`,
+  /** Every waiting claim but the caller's own. People Operations only: 403 for anyone else. */
+  approvalsWaiting: `${rewardsBackendUrl}/approvals/waiting`,
+  /** The claims the caller approved or rejected, newest decision first; any signed-in WSO2 employee may ask. */
+  approvalsDecided: `${rewardsBackendUrl}/approvals/decided`,
+  /**
+   * One claim as its approver sees it, with the claimant. Any signed-in WSO2 employee may ask, but the backend
+   * answers 404 for a claim the caller may not decide or has not decided, and 403 `own_claim` for their own.
+   */
+  approvalClaim: (claimNo: string): string => `${rewardsBackendUrl}/approvals/claims/${encodeURIComponent(claimNo)}`,
+  /** POST rejects a waiting claim the caller may decide, with the version they saw and a reason. */
+  approvalRejection: (claimNo: string): string =>
+    `${rewardsBackendUrl}/approvals/claims/${encodeURIComponent(claimNo)}/rejection`,
 };
 
 // Novera, WSO2's digital assistant: the agent orchestrator, called directly

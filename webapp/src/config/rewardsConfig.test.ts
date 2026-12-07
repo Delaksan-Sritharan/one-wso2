@@ -50,6 +50,9 @@ describe("the Rewards backend", () => {
     expect(c.rewardsServiceUrls.employees).toBe(`${BASE}/employees`);
     expect(c.rewardsServiceUrls.evidence).toBe(`${BASE}/evidence`);
     expect(c.rewardsServiceUrls.claims).toBe(`${BASE}/claims`);
+    expect(c.rewardsServiceUrls.approvalsQueue).toBe(`${BASE}/approvals/queue`);
+    expect(c.rewardsServiceUrls.approvalsWaiting).toBe(`${BASE}/approvals/waiting`);
+    expect(c.rewardsServiceUrls.approvalsDecided).toBe(`${BASE}/approvals/decided`);
   });
 
   it("encodes every path segment it is given", async () => {
@@ -58,6 +61,10 @@ describe("the Rewards backend", () => {
     expect(c.rewardsServiceUrls.claim("RW-0012")).toBe(`${BASE}/claims/RW-0012`);
     expect(c.rewardsServiceUrls.claim("RW 1/2")).toBe(`${BASE}/claims/RW%201%2F2`);
     expect(c.rewardsServiceUrls.claimWithdrawal("RW-0012")).toBe(`${BASE}/claims/RW-0012/withdrawal`);
+    expect(c.rewardsServiceUrls.approvalClaim("RW-0012")).toBe(`${BASE}/approvals/claims/RW-0012`);
+    expect(c.rewardsServiceUrls.approvalClaim("RW 1/2")).toBe(`${BASE}/approvals/claims/RW%201%2F2`);
+    expect(c.rewardsServiceUrls.approvalRejection("RW-0012")).toBe(`${BASE}/approvals/claims/RW-0012/rejection`);
+    expect(c.rewardsServiceUrls.approvalRejection("RW 1/2")).toBe(`${BASE}/approvals/claims/RW%201%2F2/rejection`);
   });
 
   it("works against the local dev proxy, which has no host", async () => {

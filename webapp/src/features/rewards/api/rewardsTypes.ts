@@ -17,8 +17,9 @@
 // Wire types of the ONE_WSO2_REWARDS_BACKEND_URL backend, as its OpenAPI document
 // describes them. Dates are "YYYY-MM-DD" strings and timestamps are ISO-8601
 // strings. Coin amounts are whole coins, except wallet balances, which arrive as
-// decimal strings so no precision is lost. The backend never returns an email
-// address of anyone but the caller and the people an organizer search finds.
+// decimal strings so no precision is lost. The backend returns an email address
+// of no one but the caller, the people an organizer search finds and, on the
+// approver routes only, the claimant of a claim.
 
 /** The body of every error response. Clients branch on `errorCode`, never on `message`. */
 export interface RewardsErrorBody {
@@ -33,11 +34,15 @@ export interface RewardsHouse {
   readonly name: string;
 }
 
+/** A role the backend reads from the caller's token groups. Exact lower-case names. */
+export type RewardsRole = "people_ops" | "catalog_manager" | "house_organizer";
+
 /**
  * GET /users/me: the caller and what HR says about them, for the claim form's
- * approver line. When HR could not be read, `hrAvailable` is false and the four
- * HR fields are null. When HR answers but has no record of the caller,
- * `hrAvailable` is true, `canClaim` is false and the other three are null.
+ * approver line, and the approver roles the caller holds. When HR could not be
+ * read, `hrAvailable` is false and the four HR fields are null. When HR answers
+ * but has no record of the caller, `hrAvailable` is true, `canClaim` is false
+ * and the other three are null. The roles are filled even then.
  */
 export interface RewardsMe {
   readonly email: string;
@@ -53,6 +58,12 @@ export interface RewardsMe {
   readonly leadName: string | null;
   /** The caller's House, or null when HR has none for them. */
   readonly house: RewardsHouse | null;
+  /** The roles the caller holds, from their token groups. Empty for most people, never null. */
+  readonly roles: readonly RewardsRole[];
+  /** The ids of the Houses whose organizer group the caller is in, ascending. Empty when none, never null. */
+  readonly organizedHouseIds: readonly number[];
+  /** True when any claim names the caller as its lead or organizer. False too when the backend could not read it. */
+  readonly namedApprover: boolean;
 }
 
 /**
@@ -258,4 +269,60 @@ export interface RewardsEvidenceUpload {
   readonly fileName: string;
   readonly sizeBytes: number;
   readonly contentType: RewardsEvidenceContentType;
+}
+
+/** The claimant, as an approver sees them. The email is the claimant's and reaches approver routes only. */
+export interface RewardsApprovalEmployee {
+  /** The name the claimant's token gave when the claim was sent; null when it gave none. */
+  readonly name: string | null;
+  /** The claimant's work email. Approver routes only: no other route returns it. */
+  readonly email: string;
+}
+
+/**
+ * A claim as an approver's list shows it (GET /approvals/queue, /waiting and /decided): the claimant, no note,
+ * evidence, links or history, and no wallet address. `version` is what a decision is checked against.
+ */
+export interface RewardsApprovalItem {
+  /** "RW-" and at least four digits. */
+  readonly claimNo: string;
+  readonly status: RewardsClaimStatus;
+  readonly employee: RewardsApprovalEmployee;
+  readonly activity: RewardsClaimActivity;
+  /** Fixed when the claim was sent. */
+  readonly coins: number;
+  readonly dateCompleted: string;
+  /** The hackathon name as typed; null for other activities. */
+  readonly eventName: string | null;
+  readonly approver: RewardsClaimApprover;
+  /** Null until the claim is approved or rejected. */
+  readonly decision: RewardsClaimDecision | null;
+  /** When the claim was sent to its approver. */
+  readonly sentAt: string;
+  /** Send it back with a decision; a changed claim is refused with 409 `state_conflict`. */
+  readonly version: number;
+}
+
+/** GET /approvals/queue, /waiting and /decided: a page of claims. */
+export interface RewardsApprovalList {
+  readonly items: readonly RewardsApprovalItem[];
+  /** Claims in the list before paging. */
+  readonly total: number;
+}
+
+/** A whole claim as its approver sees it (GET /approvals/claims/{claimNo} and the decision responses). */
+export interface RewardsApprovalClaim extends RewardsClaim {
+  readonly employee: RewardsApprovalEmployee;
+  /** The version a decision is checked against. */
+  readonly version: number;
+  /** True while the claim is waiting and the caller may decide it. */
+  readonly canDecide: boolean;
+}
+
+/** POST /approvals/claims/{claimNo}/rejection. */
+export interface RewardsRejectBody {
+  /** The claim's `version` as the approver opened it. */
+  readonly version: number;
+  /** One to 500 characters after trimming. */
+  readonly reason: string;
 }

@@ -85,6 +85,14 @@ describe("useRewardsUserInfo", () => {
     expect(authedGet).not.toHaveBeenCalled();
   });
 
+  it("asks nothing while disabled", async () => {
+    const { result } = renderHook(() => useRewardsUserInfo(false), { wrapper });
+    await settle();
+    expect(result.current.fetchStatus).toBe("idle");
+    expect(result.current.isPending).toBe(true);
+    expect(authedGet).not.toHaveBeenCalled();
+  });
+
   it("asks nothing while the backend isn't configured", async () => {
     env.configured = false;
     const { result } = renderHook(() => useRewardsUserInfo(), { wrapper });

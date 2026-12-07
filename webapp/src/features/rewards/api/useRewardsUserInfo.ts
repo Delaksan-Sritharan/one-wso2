@@ -23,16 +23,18 @@ import { useRewardsBasis } from "./rewardsBasis";
 import type { RewardsMe } from "./rewardsTypes";
 
 /**
- * The caller as Rewards' backend sees them (GET /users/me): who they are and what HR says, for the
- * approver line on the claim form. Decides whether Rewards opens at all; the backend re-checks every call
- * on its own.
+ * The caller as Rewards' backend sees them (GET /users/me): who they are, what HR says (for the approver
+ * line on the claim form) and their Rewards roles. Decides whether Rewards opens at all; the backend
+ * re-checks every call on its own.
+ *
+ * @param enabled - Off where nothing needs the answer, such as the rail outside People Ops
  */
-export function useRewardsUserInfo(): UseQueryResult<RewardsMe, Error> {
+export function useRewardsUserInfo(enabled = true): UseQueryResult<RewardsMe, Error> {
   const { getToken, ready, key, subState, retryIdentity } = useRewardsBasis();
   const query = useQuery<RewardsMe, Error>({
     queryKey: key("me"),
     queryFn: async () => authedGet<RewardsMe>(rewardsServiceUrls.me, await getToken()),
-    enabled: ready,
+    enabled: ready && enabled,
     staleTime: 5 * 60 * 1000,
     retry: rewardsRetry,
   });
