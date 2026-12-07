@@ -324,11 +324,10 @@ describe("Risk Registers — Report Download", () => {
     expect(await screen.findByText("too many risks")).toBeInTheDocument();
     expect(downloads.blobs).toHaveLength(0);
   });
-  // Report Download is for Compliance Admin and Compliance Team only; they hold
-  // RISK_VIEW_ALL_RISKS and nobody else does.
+  // Report Download is for Compliance Admin, Compliance Team (RISK_VIEW_ALL_RISKS)
+  // and Risk Assigners (RISK_CREATE) only.
   it.each([
     ["a risk owner", ["RISK_VIEW_RISKS", "RISK_OWNER_APPROVE"]],
-    ["a risk assigner", ["RISK_VIEW_RISKS", "RISK_CREATE", "RISK_UPDATE"]],
     ["someone with no risk role", []],
   ])("hides Report Download from %s", async (_who, granted) => {
     privileges = granted;
@@ -342,6 +341,12 @@ describe("Risk Registers — Report Download", () => {
     });
 
     expect(screen.queryByRole("button", { name: "Report Download" })).not.toBeInTheDocument();
+  });
+
+  it("shows Report Download to a risk assigner", async () => {
+    privileges = ["RISK_VIEW_RISKS", "RISK_CREATE", "RISK_UPDATE"];
+    renderAt("");
+    expect(await screen.findByRole("button", { name: "Report Download" })).toBeEnabled();
   });
 
   it("shows Report Download to Compliance", async () => {

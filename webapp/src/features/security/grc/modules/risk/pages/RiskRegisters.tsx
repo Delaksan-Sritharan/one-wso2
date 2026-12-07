@@ -420,12 +420,13 @@ export default function RiskRegisters(): JSX.Element {
   // The Registers list needs no privilege: the server returns exactly the rows
   // this caller may see, so there is nothing to hide client-side (the detail
   // drawer gates on the risk's own effective_privileges). The one exception is
-  // Report Download, which is for Compliance Admin and Compliance Team only —
-  // RISK_VIEW_ALL_RISKS, held only by those two among the seeded roles, and the
-  // privilege the export endpoint itself checks, so the button never shows for
-  // a caller it would refuse.
+  // Report Download, which is for Compliance Admin, Compliance Team
+  // (RISK_VIEW_ALL_RISKS) and Risk Assigners (RISK_CREATE) — the same two
+  // privileges the export endpoint itself accepts, so the button never shows
+  // for a caller it would refuse. The export is scoped to the rows the caller
+  // can see in the list.
   const { can } = useRiskPrivileges();
-  const canExport = can(RiskPrivilege.ViewAllRisks);
+  const canExport = can(RiskPrivilege.ViewAllRisks) || can(RiskPrivilege.CreateRisk);
   // Import risks is for the Compliance Admin alone (RISK_BULK_UPLOAD). The
   // backend refuses everyone else, and refuses a register-scoped holder too, so
   // this only keeps the button from showing to people it would never work for.
