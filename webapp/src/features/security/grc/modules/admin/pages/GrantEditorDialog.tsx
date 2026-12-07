@@ -35,9 +35,21 @@ import { X } from "@wso2/oxygen-ui-icons-react";
 import { type JSX, useEffect, useState } from "react";
 import { useAuthApiClient } from "@features/security/grc/shim/useAuthApiClient";
 import { useIdTokenClaims } from "@features/security/grc/hooks/useIdTokenClaims";
-import { createGrant, revokeGrant, type AdminUser, type Grant, type Role } from "../api/adminApi";
+import {
+  auditorCandidates,
+  createGrant,
+  EXTERNAL_AUDITOR_ADMIN_ROLE,
+  fetchAdminUsers,
+  fetchManagedAuditors,
+  revokeGrant,
+  setManagedAuditors,
+  type AdminUser,
+  type Grant,
+  type Role,
+} from "../api/adminApi";
 import { dialogPaperSx } from "../cardStyles";
 import GrantPicker, { type PendingGrant } from "../components/GrantPicker";
+import ManagedAuditorsPicker from "../components/ManagedAuditorsPicker";
 
 interface GrantEditorDialogProps {
   open: boolean;
@@ -64,6 +76,61 @@ export default function GrantEditorDialog({ open, user, roles, onClose, onChange
   const [pendingRevoke, setPendingRevoke] = useState<Grant | null>(null);
   const [revoking, setRevoking] = useState(false);
   const [revokeError, setRevokeError] = useState<string | null>(null);
+
+  // External Auditor Admin: the managed-auditor set of a user who already
+  // holds the admin role, edited in place and saved with a PUT that replaces
+  // the whole set.
+  const isAuditorAdmin = !!user?.grants.some((g) => g.roleName === EXTERNAL_AUDITOR_ADMIN_ROLE);
+  const [managedIds, setManagedIds] = useState<number[]>([]);
+  const [savedManagedIds, setSavedManagedIds] = useState<number[]>([]);
+  const [candidates, setCandidates] = useState<AdminUser[]>([]);
+  const [managedLoading, setManagedLoading] = useState(false);
+  const [managedSaving, setManagedSaving] = useState(false);
+  const [managedError, setManagedError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open || !user || !isAuditorAdmin) return;
+    let cancelled = false;
+    setManagedLoading(true);
+    setManagedError(null);
+    Promise.all([fetchManagedAuditors(authFetch, user.id), fetchAdminUsers(authFetch)])
+      .then(([current, users]) => {
+        if (cancelled) return;
+        const ids = current.map((a) => a.id);
+        setManagedIds(ids);
+        setSavedManagedIds(ids);
+        setCandidates(auditorCandidates(users, user.id));
+      })
+      .catch((e) => {
+        if (!cancelled) setManagedError(e instanceof Error ? e.message : "Failed to load managed auditors");
+      })
+      .finally(() => {
+        if (!cancelled) setManagedLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, user?.id, isAuditorAdmin]);
+
+  const managedDirty =
+    managedIds.length !== savedManagedIds.length || managedIds.some((id) => !savedManagedIds.includes(id));
+
+  const saveManaged = async () => {
+    if (!user) return;
+    setManagedSaving(true);
+    setManagedError(null);
+    try {
+      const saved = await setManagedAuditors(authFetch, user.id, managedIds);
+      const ids = saved.map((a) => a.id);
+      setManagedIds(ids);
+      setSavedManagedIds(ids);
+    } catch (e) {
+      setManagedError(e instanceof Error ? e.message : "Failed to save managed auditors");
+    } finally {
+      setManagedSaving(false);
+    }
+  };
 
   // Dialog stays mounted while closed; drop any pending revoke so reopening
   // doesn't flash a stale confirmation.
@@ -193,6 +260,37 @@ export default function GrantEditorDialog({ open, user, roles, onClose, onChange
               );
             })}
           </Stack>
+        )}
+
+        {isAuditorAdmin && (
+          <>
+            <Divider sx={{ mt: 2.5, mb: 1.5 }} />
+            <Typography variant="body2" fontWeight={700}>
+              Managed auditors
+            </Typography>
+            {managedError && (
+              <Alert severity="error" sx={{ mt: 1 }} onClose={() => setManagedError(null)}>
+                {managedError}
+              </Alert>
+            )}
+            <ManagedAuditorsPicker
+              candidates={candidates}
+              loading={managedLoading}
+              value={managedIds}
+              onChange={setManagedIds}
+              disabled={managedLoading || managedSaving}
+            />
+            <Box sx={{ display: "flex", justifyContent: "flex-end", mt: 1 }}>
+              <Button
+                variant="contained"
+                size="small"
+                onClick={saveManaged}
+                disabled={!managedDirty || managedLoading || managedSaving}
+              >
+                {managedSaving ? "Saving…" : "Save managed auditors"}
+              </Button>
+            </Box>
+          </>
         )}
 
         <Divider sx={{ mt: 2.5, mb: 1.5 }} />
