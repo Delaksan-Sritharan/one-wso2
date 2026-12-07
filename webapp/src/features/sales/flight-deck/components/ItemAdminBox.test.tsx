@@ -468,6 +468,23 @@ describe("the must-read mark of a content", () => {
     expect(screen.getByRole("button", { name: "Take Product deck off the must-reads" })).toBeInTheDocument();
   });
 
+  it("uses what the row says when a request finishes, not what it said at the click: the first refresh may arrive during the second request", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<ItemAdminBox item={item()} />);
+    await user.click(screen.getByRole("button", { name: "Mark Product deck as a must-read" }));
+    await screen.findByRole("button", { name: "Take Product deck off the must-reads" });
+    // The removal is on its way; before it finishes, the refresh of the first change arrives and says marked.
+    let finish: () => void = () => undefined;
+    mocks.mustRead.mockReturnValueOnce(new Promise<void>((resolve) => { finish = resolve; }));
+    await user.click(screen.getByRole("button", { name: "Take Product deck off the must-reads" }));
+    mocks.row = ok(adminRow({ mustReadSince: "2026-11-26 12:00:00.000000" }));
+    rerender(<ItemAdminBox item={item()} />);
+    finish();
+    // The removal went through: the box shows it as not a must-read, and does not flip back to marked.
+    expect(await screen.findByRole("button", { name: "Mark Product deck as a must-read" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Take Product deck off the must-reads" })).not.toBeInTheDocument();
+  });
+
   it("waits until the content's own details are known, since they say whether it is on", () => {
     mocks.row = { data: undefined, isPending: true, isError: false, isFetching: true, error: null, refetch: vi.fn() };
     render(<ItemAdminBox item={item()} />);

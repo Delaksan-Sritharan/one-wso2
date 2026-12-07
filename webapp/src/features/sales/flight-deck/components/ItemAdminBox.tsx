@@ -69,6 +69,11 @@ export default function ItemAdminBox({ item, onDeleted, onLateNotice }: { item: 
   // What the row says is the date it was marked, not only yes or no: a mark put on again by someone else has a new date, and is not the one removed.
   const rowSaid = row.data?.mustReadSince ?? null;
   const rowSaysMustRead = Boolean(rowSaid);
+  // What the row says now, for a request that finishes later: the value at the click may be out of date by then.
+  const latestRowSaid = useRef<string | null>(rowSaid);
+  useEffect(() => {
+    latestRowSaid.current = rowSaid;
+  }, [rowSaid]);
   const [accepted, setAccepted] = useState<{ mark: boolean; rowSaid: string | null } | null>(null);
   if (accepted !== null && accepted.rowSaid !== rowSaid) setAccepted(null);
   const mustRead = accepted !== null ? accepted.mark : rowSaysMustRead;
@@ -89,7 +94,7 @@ export default function ItemAdminBox({ item, onDeleted, onLateNotice }: { item: 
     const mark = !mustRead;
     try {
       await setMustRead.mutateAsync({ contentId: item.contentId, mark });
-      setAccepted({ mark, rowSaid });
+      setAccepted({ mark, rowSaid: latestRowSaid.current });
       tell(mark ? "Marked as a must-read. It shows on Home." : "Taken off the must-reads.", "success");
     } catch (error) {
       tell(serverReason(error, mark ? "Couldn't mark it as a must-read. Try again." : "Couldn't take it off the must-reads. Try again."), "error");
