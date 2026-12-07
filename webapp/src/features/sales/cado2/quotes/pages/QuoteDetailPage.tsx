@@ -359,8 +359,9 @@ export default function QuoteDetailPage(): JSX.Element {
   // Once approved, the order form leads the side column and the notes fold (2026-11-07).
   const approvedView = v.status === "APPROVED";
   const worksOnQuotes = cado2Access(me.data).canWorkOnQuotes;
-  // A draft is previewed once it has reached Review, every step before it
-  // filled in, as in the wizard; not halfway through (D190).
+  // A draft is previewed once every step's checks pass, as the wizard's do
+  // before Review; not halfway through (D190). Lines the live pricing refuses
+  // aren't known here: the preview then says why it can't be printed.
   const previewReady = v.status !== "DRAFT" || reachableStep(stepChecks(fromVersion(shown.data))) === REVIEW_STEP;
   const documentsPanel = (
     <DocumentsPanel

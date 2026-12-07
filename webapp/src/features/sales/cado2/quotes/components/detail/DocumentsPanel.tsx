@@ -105,6 +105,16 @@ export default function DocumentsPanel({
   return <ApprovedOrderForm quoteId={quoteId} version={version} olderVersion={olderVersion} />;
 }
 
+/** The statuses with an order form to preview or download (the backend's `previewable`, D190). */
+const WITH_ORDER_FORM = ["DRAFT", "SUBMITTED", "APPROVED"];
+
+/**
+ * Whether this version can have an order form card at all: a draft only once
+ * it has reached Review. Nothing is loaded otherwise, so a failed load never
+ * shows an error for a version that would show nothing.
+ */
+const hasOrderForm = (status: string, previewReady: boolean) => previewReady && WITH_ORDER_FORM.includes(status);
+
 /**
  * Before approval: the order form preview (D190) with the supporting
  * documents under it; on a version that can't be previewed (recalled,
@@ -124,9 +134,13 @@ function BeforeApproval({
   previewReady: boolean;
 }): JSX.Element | null {
   const visible = useHasSupportingDocuments(quoteId);
-  const docs = useDocuments(quoteId, version, true);
-  if (docs.error) return <DocumentsLoadError docs={docs} />;
-  if (docs.data?.canPreview && previewReady) {
+  const mayPreview = hasOrderForm(status, previewReady);
+  const docs = useDocuments(quoteId, version, mayPreview);
+  if (mayPreview && docs.error) return <DocumentsLoadError docs={docs} />;
+  // Nothing until it's known which card this is: the supporting documents
+  // move into the preview card, and an edit begun in the other would be lost.
+  if (mayPreview && !docs.data) return null;
+  if (mayPreview && docs.data?.canPreview) {
     return (
       <OrderFormPreview target={async () => ({ quoteId, version })} note={previewNote(status)}>
         {visible ? (
@@ -161,14 +175,16 @@ function IssuedDownload({
   status: string;
   previewReady: boolean;
 }): JSX.Element | null {
-  const docs = useDocuments(quoteId, version, true);
+  const mayPreview = hasOrderForm(status, previewReady);
+  const docs = useDocuments(quoteId, version, mayPreview);
   const files = useDocumentFiles();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  if (!mayPreview) return null;
   if (docs.error) return <DocumentsLoadError docs={docs} />;
   const active = docs.data?.documents.find((x) => x.status === "ACTIVE");
   if (!active) {
-    return docs.data?.canPreview && previewReady ? (
+    return docs.data?.canPreview ? (
       <OrderFormPreview target={async () => ({ quoteId, version })} note={previewNote(status)} />
     ) : null;
   }

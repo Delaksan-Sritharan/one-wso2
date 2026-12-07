@@ -867,6 +867,36 @@ describe("QuoteDetailPage — order form", () => {
     expect(refetch).toHaveBeenCalled();
   });
 
+  // A version that never shows a preview doesn't load the order form, so a failed load shows no error.
+  it.each([
+    ["a draft short of Review", { ...ready, version: { ...ready.version, netTermsDays: null } } as unknown as DraftResponse],
+    ["a recalled version", recalledV1],
+  ])("shows no order form error on %s, only its supporting documents", (_, r) => {
+    Object.assign(documents, { data: undefined, error: new Error("down"), refetch: vi.fn() });
+    supporting.has = true;
+    show(quoteOf(r), r);
+    expect(screen.queryByText(/Couldn't load the order form/)).toBeNull();
+    expect(screen.getByRole("region", { name: "Supporting Documents" })).toBeInTheDocument();
+  });
+
+  it("shows an approver who doesn't work on quotes nothing on a recalled version, even when the load fails", () => {
+    me.data.approverRoles = ["CFO"];
+    Object.assign(documents, { data: undefined, error: new Error("down"), refetch: vi.fn() });
+    show(quoteOf(recalledV1), recalledV1);
+    expect(screen.queryByText(/Couldn't load the order form/)).toBeNull();
+    expect(screen.queryByRole("region", { name: "Order Form" })).toBeNull();
+  });
+
+  // The supporting documents move into the preview card: nothing shows until it's known which card it is,
+  // so an edit begun in one card isn't lost when the other replaces it.
+  it("waits for the order form before showing the supporting documents", () => {
+    Object.assign(documents, { data: undefined, error: null });
+    supporting.has = true;
+    show(quoteOf(submitted), submitted);
+    expect(screen.queryByRole("region", { name: "Supporting Documents" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Order Form" })).toBeNull();
+  });
+
   // 2026-11-07: a version that can't be previewed shows only the attachments.
   it("calls the card Supporting Documents when the version can't be previewed", () => {
     Object.assign(documents, { data: { canPreview: false, canIssue: false, issueDate: "2026-10-12", expiryDate: "2026-11-11", documents: [] } });

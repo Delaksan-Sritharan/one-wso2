@@ -51,6 +51,8 @@ export default function OrderFormPreview({
   const open = async () => {
     // Opened now, filled once the PDF arrives, so a pop-up blocker doesn't stop it.
     const tab = window.open("", "_blank");
+    // No way back to the app from the tab ("noopener" would return no tab to fill).
+    if (tab) tab.opener = null;
     setBusy(true);
     setError(null);
     try {
