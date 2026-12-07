@@ -66,6 +66,8 @@ let refetchFails = false;
 /** What the page asked of the stored list, in order: which ids it watched, and when it
  *  waited for saves and read the list fresh. */
 const listCalls: string[] = [];
+/** The list page's saves still answering: savesSettled waits on this. */
+let savesHeld: Promise<void> = Promise.resolve();
 vi.mock("../../api/useEvents", () => ({
   useSubmission: (id: string | null) => {
     listCalls.push(`watch ${id}`);
@@ -79,6 +81,8 @@ vi.mock("../../api/useEvents", () => ({
     };
   },
   savesSettled: async () => {
+    listCalls.push("waiting for saves");
+    await savesHeld;
     listCalls.push("saves settled");
   },
   unsavedSave: () => unsaved,
@@ -474,7 +478,18 @@ describe("Lead import", { timeout: 20000 }, () => {
     fireEvent.click(screen.getByRole("option", { name: /^C · Badge/ }));
     fireEvent.click(await screen.findByRole("button", { name: "Replace the rows" }));
     expect(screen.getByText(/including any fixes made in step 3/)).toBeTruthy();
+    // The list's page still has a save answering: nothing is read or replaced until it has.
+    let releaseSaves!: () => void;
+    savesHeld = new Promise((r) => {
+      releaseSaves = r;
+    });
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Replace the rows" }));
+    await waitFor(() => expect(listCalls).toContain("waiting for saves"));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(listCalls).not.toContain("read");
+    expect(saveSubmission).toHaveBeenCalledTimes(1);
+    releaseSaves();
+    savesHeld = Promise.resolve();
     await screen.findByText("Workspace for sub-1");
     expect(createSubmission).toHaveBeenCalledTimes(1);
     expect(saveSubmission).toHaveBeenCalledTimes(2);
@@ -530,7 +545,7 @@ describe("Lead import", { timeout: 20000 }, () => {
     await screen.findByText("Workspace for sub-1");
     expect(saveSubmission.mock.calls[4][0]).toBe(unsaved);
     expect(listCalls.filter((c) => !c.startsWith("watch"))).toEqual([
-      "saves settled", "save", "saved", "read", "save", "saved",
+      "waiting for saves", "saves settled", "save", "saved", "read", "save", "saved",
     ]);
     unsaved = undefined;
     storedFill = undefined;

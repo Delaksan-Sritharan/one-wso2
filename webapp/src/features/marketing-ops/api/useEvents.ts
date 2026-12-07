@@ -362,8 +362,9 @@ interface SaveTrack {
   confirmed: number;
   payload?: Payload;
   failed: boolean;
-  /** The newest save, when it failed: what the server never got. */
-  unsaved?: SaveVars;
+  /** The newest save, when it failed: what the server never got. Kept until a later
+   *  save goes through, since each save carries the whole list. */
+  unsaved?: { seq: number; vars: SaveVars };
 }
 const saves = new Map<string, SaveTrack>();
 
@@ -376,19 +377,28 @@ function saveTrack(id: string) {
   return track;
 }
 
-/** Save requests still in flight, by submission. */
-const inFlight = new Map<string, Set<Promise<unknown>>>();
+/** Saves not yet settled, by submission. A save counts from the moment it starts, even
+ *  while it waits for the network to come back, until its success or failure has been
+ *  recorded, so unsavedSave already holds a failed one when savesSettled returns. */
+const inFlight = new Map<string, Set<Promise<void>>>();
 
-function trackInFlight<T>(id: string, request: Promise<T>): Promise<T> {
+/** Counts a save as pending; call the returned function once it has been recorded. */
+function startPending(id: string): () => void {
   let pending = inFlight.get(id);
   if (!pending) {
     pending = new Set();
     inFlight.set(id, pending);
   }
-  pending.add(request);
-  const done = () => pending!.delete(request);
-  request.then(done, done);
-  return request;
+  let settle!: () => void;
+  const done = new Promise<void>((resolve) => {
+    settle = resolve;
+  });
+  pending.add(done);
+  const set = pending;
+  return () => {
+    set.delete(done);
+    settle();
+  };
 }
 
 /** Resolves once every save of this submission sent so far has answered, either way: a
@@ -408,7 +418,7 @@ export async function savesSettled(id: string): Promise<void> {
  *  save, so a failure there goes unseen; Lead Import sends it again before it replaces
  *  the rows from the list's stored defaults. */
 export function unsavedSave(id: string): SaveVars | undefined {
-  return saves.get(id)?.unsaved;
+  return saves.get(id)?.unsaved?.vars;
 }
 
 /** Test hook: forget every save, as a page reload would. */
@@ -425,16 +435,12 @@ export function useSaveSubmission() {
   const key = (id: string) => KEY.submission(id, sub);
   return useMutation({
     mutationFn: async ({ id, payload, rowCount, sourceFilename = "", templateVersion = "" }: SaveVars) =>
-      trackInFlight(
-        id,
-        (async () =>
-          authedPut<SubmissionSummary>(urls.eventsSubmissionPayload(id), await getAccessToken(), {
-            payload,
-            row_count: rowCount,
-            source_filename: sourceFilename,
-            template_version: templateVersion,
-          }))(),
-      ),
+      authedPut<SubmissionSummary>(urls.eventsSubmissionPayload(id), await getAccessToken(), {
+        payload,
+        row_count: rowCount,
+        source_filename: sourceFilename,
+        template_version: templateVersion,
+      }),
     // Written into the cache as the save starts, not only when it lands: a screen that
     // leaves with a save in flight and is opened again at once (Lead Import's step 3)
     // would otherwise rebuild its rows from the copy before that save, and its next save
@@ -447,9 +453,8 @@ export function useSaveSubmission() {
       }
       const seq = ++track.started;
       track.failed = false;
-      track.unsaved = undefined;
       qc.setQueriesData<SubmissionFull>({ queryKey: key(id) }, (old) => (old ? { ...old, payload } : old));
-      return { seq };
+      return { seq, settle: startPending(id) };
     },
     onSuccess: (saved, { id, payload }, context) => {
       const track = saveTrack(id);
@@ -458,6 +463,7 @@ export function useSaveSubmission() {
       if (seq > track.confirmed) {
         track.confirmed = seq;
         track.payload = payload;
+        if (track.unsaved && track.unsaved.seq < seq) track.unsaved = undefined;
         // Only the newest save started owns the cached rows. While a newer one is in
         // flight, the cache already holds its payload; once it has failed, this is the
         // newest the server has.
@@ -479,11 +485,13 @@ export function useSaveSubmission() {
       if (context?.seq !== track.started) return;
       track.failed = true;
       // Kept, so a screen that reads the list later can send it again first (unsavedSave).
-      track.unsaved = vars;
+      track.unsaved = { seq: context.seq, vars };
       if (track.payload === undefined) return;
       const payload = track.payload;
       qc.setQueriesData<SubmissionFull>({ queryKey: key(id) }, (old) => (old ? { ...old, payload } : old));
     },
+    // After onSuccess or onError has run, so a failure is already in unsavedSave.
+    onSettled: (_d, _e, _vars, context) => context?.settle(),
   });
 }
 

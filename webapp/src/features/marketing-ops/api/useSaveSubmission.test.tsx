@@ -19,7 +19,7 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { Payload, SubmissionFull } from "../events/eventsTypes";
 
@@ -140,6 +140,54 @@ describe("savesSettled", () => {
     expect(settled).toBe(true);
   });
 
+  it("returns only once a failed save can be read back from unsavedSave", async () => {
+    const request = pending();
+    authedPut.mockReturnValueOnce(request.promise);
+    const hook = setup();
+    await act(async () => {
+      void save(hook, "B");
+    });
+    let seen: unknown = "not yet";
+    const waiting = savesSettled("s1").then(() => {
+      seen = unsavedSave("s1")?.payload;
+    });
+    await act(async () => {
+      request.reject(new Error("offline"));
+      await waiting;
+    });
+    expect(seen).toEqual(rows("B"));
+  });
+
+  it("waits for a save held back while the browser is offline", async () => {
+    authedPut.mockResolvedValueOnce({ id: "s1" });
+    const hook = setup();
+    onlineManager.setOnline(false);
+    try {
+      let a!: Promise<unknown>;
+      await act(async () => {
+        a = save(hook, "B");
+      });
+      expect(authedPut).not.toHaveBeenCalled();
+      let settled = false;
+      const waiting = savesSettled("s1").then(() => {
+        settled = true;
+      });
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 10));
+      });
+      expect(settled).toBe(false);
+      await act(async () => {
+        onlineManager.setOnline(true);
+        await a;
+        await waiting;
+      });
+      expect(authedPut).toHaveBeenCalledTimes(1);
+      expect(settled).toBe(true);
+    } finally {
+      onlineManager.setOnline(true);
+    }
+  });
+
   it("answers at once when nothing is in flight", async () => {
     await expect(savesSettled("s1")).resolves.toBeUndefined();
   });
@@ -157,6 +205,25 @@ describe("unsavedSave", () => {
       await hook.current.mutateAsync(unsavedSave("s1")!);
     });
     expect(unsavedSave("s1")).toBeUndefined();
+  });
+
+  it("keeps a failed save while a later one is still being sent", async () => {
+    const later = pending();
+    authedPut.mockRejectedValueOnce(new Error("offline")).mockReturnValueOnce(later.promise);
+    const hook = setup();
+    await act(async () => {
+      await save(hook, "B1");
+    });
+    let b!: Promise<unknown>;
+    await act(async () => {
+      b = save(hook, "B2");
+    });
+    expect(unsavedSave("s1")?.payload).toEqual(rows("B1"));
+    await act(async () => {
+      later.reject(new Error("offline"));
+      await b;
+    });
+    expect(unsavedSave("s1")?.payload).toEqual(rows("B2"));
   });
 
   it("doesn't keep an older save that fails after a newer one was sent", async () => {
