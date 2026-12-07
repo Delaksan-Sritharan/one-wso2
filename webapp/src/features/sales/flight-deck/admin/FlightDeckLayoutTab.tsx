@@ -46,6 +46,7 @@ import { formatFlightDeckDate } from "../util/contentLook";
 import { findRoute, flattenRoutes } from "../util/routeTree";
 import CardEditorDialog from "./CardEditorDialog";
 import { matchLabels, pageChoices } from "./pageAdmin";
+import { HttpError } from "@api/http";
 import { serverReason } from "./serverReason";
 
 type Notify = (message: string, severity: "success" | "error") => void;
@@ -96,7 +97,8 @@ function Preview({ layout, today }: { layout: HomeLayout; today: string }) {
   );
 }
 
-function LayoutEditor({ published, onMessage }: { published: PublishedHomeLayout; onMessage: Notify }) {
+/** `reload` reads the published layout again and says whether that worked. */
+function LayoutEditor({ published, onMessage, reload }: { published: PublishedHomeLayout; onMessage: Notify; reload: () => Promise<boolean> }) {
   const [draft, setDraft] = useState<HomeLayout>(published.layout);
   const [editing, setEditing] = useState<{ card: HomeCard; isNew: boolean } | null>(null);
   const [menu, setMenu] = useState<HTMLElement | null>(null);
@@ -132,7 +134,13 @@ function LayoutEditor({ published, onMessage }: { published: PublishedHomeLayout
       await publish.mutateAsync(draft);
       onMessage("Published. Everyone sees the new Home now.", "success");
     } catch (error) {
-      onMessage(serverReason(error, "Couldn't publish. Try again.", { 409: "Someone else published a newer Home layout. It is loaded now, so make your changes again." }), "error");
+      if (error instanceof HttpError && error.status === 409) {
+        // The newer layout is only called loaded once it has been: if the reload fails the editor still holds the old one.
+        const loaded = await reload();
+        onMessage(loaded ? "Someone else published a newer Home layout. It is loaded now, so make your changes again." : "Someone else published a newer Home layout, but it couldn't be loaded. Use Reload above, then make your changes again.", "error");
+        return;
+      }
+      onMessage(serverReason(error, "Couldn't publish. Try again."), "error");
     }
   };
 
@@ -279,5 +287,11 @@ export default function FlightDeckLayoutTab({ onMessage }: { onMessage: Notify }
   if (!published.data) {
     return <Box aria-busy="true" aria-label="Loading the layout"><Skeleton variant="rectangular" height={120} sx={{ borderRadius: 1.5, mb: 2 }} /><Skeleton variant="rectangular" height={300} sx={{ borderRadius: 1.5 }} /></Box>;
   }
-  return <LayoutEditor key={`${published.data.publishedAt ?? "default"}-${JSON.stringify(readLayout(published.data.layout)).length}`} published={published.data} onMessage={onMessage} />;
+  const reload = async () => !(await published.refetch()).isError;
+  return (
+    <>
+      {published.isError && <Alert severity="warning" sx={{ mb: 2 }} action={<Button color="inherit" size="small" onClick={() => void published.refetch()}>Reload</Button>}>Couldn&apos;t load the newest Home layout, so what you see may be out of date.</Alert>}
+      <LayoutEditor key={`${published.data.publishedAt ?? "default"}-${JSON.stringify(readLayout(published.data.layout)).length}`} published={published.data} onMessage={onMessage} reload={reload} />
+    </>
+  );
 }

@@ -108,6 +108,7 @@ beforeEach(() => {
   [mocks.publish, mocks.refetch, mocks.list, mocks.fetchNext, onMessage].forEach((m) => m.mockReset());
   mocks.hasNext = false;
   mocks.publish.mockResolvedValue(undefined);
+  mocks.refetch.mockResolvedValue({ isError: false });
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -681,7 +682,33 @@ describe("publishing", () => {
     renderTab();
     await user.click(screen.getByLabelText("Show Content feed"));
     await user.click(publishButton());
+    expect(mocks.refetch).toHaveBeenCalledTimes(1);
     expect(onMessage).toHaveBeenCalledWith("Someone else published a newer Home layout. It is loaded now, so make your changes again.", "error");
+  });
+
+  it("does not say the newer layout is loaded when reading it again failed", async () => {
+    const user = userEvent.setup();
+    mocks.publish.mockRejectedValueOnce(new HttpError("u", 409, ""));
+    mocks.refetch.mockResolvedValue({ isError: true });
+    renderTab();
+    await user.click(screen.getByLabelText("Show Content feed"));
+    await user.click(publishButton());
+    expect(onMessage).toHaveBeenCalledWith("Someone else published a newer Home layout, but it couldn't be loaded. Use Reload above, then make your changes again.", "error");
+    expect(onMessage).not.toHaveBeenCalledWith(expect.stringContaining("It is loaded now"), "error");
+  });
+
+  it("offers a Reload above the editor while the newest layout could not be read, and reads it again from there", async () => {
+    const user = userEvent.setup();
+    mocks.published = { ...published(SIX_CARD_LAYOUT), isError: true };
+    renderTab();
+    expect(screen.getByText(/Couldn't load the newest Home layout, so what you see may be out of date/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Reload" }));
+    expect(mocks.refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows no such notice when the layout was read fine", () => {
+    renderTab();
+    expect(screen.queryByText(/Couldn't load the newest Home layout/)).not.toBeInTheDocument();
   });
 
   it("falls back to plain words when the failure has no message", async () => {
