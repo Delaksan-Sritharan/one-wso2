@@ -31,6 +31,8 @@ import {
 } from "@wso2/oxygen-ui";
 import { describeError } from "@api/errors";
 import FilterChips from "../../components/FilterChips";
+import ListPager from "../../components/ListPager";
+import { usePaging } from "../../components/usePaging";
 import { RequestStatusChip } from "../../components/ProcurementChips";
 import { useApprovals } from "../../api/useProcurement";
 import { formatDate } from "../../procurementFormat";
@@ -49,12 +51,21 @@ const FILTERS: { value: RequestStatus | typeof WAITING; label: string }[] = [
 
 export default function ApprovalsPage() {
   const [filter, setFilter] = useState<RequestStatus | typeof WAITING>(WAITING);
-  const approvals = useApprovals(filter === WAITING ? undefined : filter);
+  const paging = usePaging();
+  const approvals = useApprovals(paging.request, filter === WAITING ? undefined : filter);
   const navigate = useNavigate();
 
   return (
     <>
-      <FilterChips label="Show" options={FILTERS} value={filter} onChange={setFilter} />
+      <FilterChips
+        label="Show"
+        options={FILTERS}
+        value={filter}
+        onChange={(next) => {
+          setFilter(next);
+          paging.reset();
+        }}
+      />
       {approvals.isError && (
         <Alert
           severity="error"
@@ -68,13 +79,17 @@ export default function ApprovalsPage() {
         </Alert>
       )}
       {approvals.isPending && !approvals.isError && <Skeleton variant="rounded" height={200} />}
-      {approvals.data && approvals.data.length === 0 && (
+      {approvals.data && approvals.data.items.length === 0 && (
         <Typography color="text.secondary">
-          {filter === WAITING ? "Nothing is waiting for your decision" : "No requests with this status"}
+          {paging.page > 0
+            ? "No requests on this page"
+            : filter === WAITING
+              ? "Nothing is waiting for your decision"
+              : "No requests with this status"}
         </Typography>
       )}
-      {approvals.data && approvals.data.length > 0 && (
-        <TableContainer>
+      {approvals.data && approvals.data.items.length > 0 && (
+        <TableContainer sx={{ opacity: approvals.isPlaceholderData ? 0.6 : 1 }}>
           <Table size="small">
             <TableHead>
               <TableRow>
@@ -87,7 +102,7 @@ export default function ApprovalsPage() {
               </TableRow>
             </TableHead>
             <TableBody>
-              {approvals.data.map((r) => (
+              {approvals.data.items.map((r) => (
                 <TableRow
                   key={r.id}
                   hover
@@ -113,6 +128,17 @@ export default function ApprovalsPage() {
             </TableBody>
           </Table>
         </TableContainer>
+      )}
+      {(paging.page > 0 || (approvals.data?.items.length ?? 0) > 0) && (
+        <ListPager
+          page={paging.page}
+          pageSize={paging.pageSize}
+          itemCount={approvals.data?.items.length ?? 0}
+          hasMore={approvals.data?.hasMore ?? false}
+          busy={approvals.isPlaceholderData}
+          onPageChange={paging.goTo}
+          onPageSizeChange={paging.resize}
+        />
       )}
     </>
   );

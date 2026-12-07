@@ -41,6 +41,9 @@ import { resetMockProcurementApis } from "./mockProcurementApi";
 const user: Person = { id: "me@example.com", name: "Me Myself", email: "me@example.com" };
 const getToken = async () => "token";
 
+/** The first page of 15 rows, which the adapter asks for as 16 to learn whether the list goes on. */
+const PAGE = { limit: 15, offset: 0 };
+
 /** What the backend answers, by the end of the path it is asked. */
 const answers: Record<string, unknown> = {
   "/me": { email: "me@example.com", roles: ["procurement_user"], isApprover: true },
@@ -59,15 +62,15 @@ const answers: Record<string, unknown> = {
   "/procurement/team": [{ email: "sam.lee@example.com", name: "Sam Lee" }, { email: "robin.shaw@example.com", name: "Robin Shaw" }],
   "/directory/employees?query=dre": [{ email: "drew.parker@example.com", name: "Drew Parker" }, { email: "intern@example.com", name: "An Intern" }],
   "/directory/employees?query=dre&leadsOnly=true": [{ email: "drew.parker@example.com", name: "Drew Parker" }],
-  "/approvals?limit=100": [
+  "/approvals?limit=16": [
     { id: 4, referenceNo: "PR-2026-00004", title: "Desks", category: "NON_IT", status: "PENDING_APPROVAL", version: 1, submittedOn: null, updatedOn: "2026-11-01T00:00:00Z", requesterName: "Alex Morgan", requesterEmail: "alex@example.com" },
   ],
-  "/approvals?limit=100&status=REJECTED": [],
-  "/procurement/requests?limit=100": [
+  "/approvals?limit=16&status=REJECTED": [],
+  "/procurement/requests?limit=16": [
     { id: 8, referenceNo: "PR-2026-00008", title: "Desks", category: "NON_IT", status: "APPROVED", version: 1, submittedOn: null, updatedOn: "2026-11-01T00:00:00Z", priority: null, assigneeEmail: null, requesterName: "Alex Morgan", requesterEmail: "alex@example.com" },
   ],
-  "/procurement/requests?limit=100&status=ASSIGNED&priority=P1": [],
-  "/requests?limit=100": [
+  "/procurement/requests?limit=16&status=ASSIGNED&priority=P1": [],
+  "/requests?limit=16": [
     { id: 3, referenceNo: "PR-2026-00003", title: "ZoomInfo", category: "IT", status: "PENDING_APPROVAL", version: 1, submittedOn: "2026-11-01T00:00:00Z", updatedOn: "2026-11-01T00:00:00Z" },
   ],
 };
@@ -247,15 +250,29 @@ describe("the Procurement backend adapter", () => {
     expect(asked()).toEqual(["/directory/employees?query=dre&leadsOnly=true"]);
   });
 
-  it("lists the user's requests as rows, one page of 100", async () => {
-    expect(await api().listMyRequests()).toEqual([
-      { id: "3", reference: "PR-2026-00003", title: "ZoomInfo", category: "IT", status: "submitted", submittedAt: "2026-11-01T00:00:00Z", updatedAt: "2026-11-01T00:00:00Z" },
-    ]);
+  it("lists the user's requests as rows, one page", async () => {
+    expect(await api().listMyRequests(PAGE)).toEqual({
+      items: [
+        { id: "3", reference: "PR-2026-00003", title: "ZoomInfo", category: "IT", status: "submitted", submittedAt: "2026-11-01T00:00:00Z", updatedAt: "2026-11-01T00:00:00Z" },
+      ],
+      hasMore: false,
+    });
+  });
+
+  it("asks for one row more than the page, and says the list goes on only when that row is there", async () => {
+    const row = (id: number) => ({ id, referenceNo: `PR-2026-${id}`, title: `Request ${id}`, category: "NON_IT", status: "PENDING_APPROVAL", version: 1, submittedOn: null, updatedOn: "2026-11-01T00:00:00Z" });
+    answers["/requests?limit=3&offset=3"] = [row(4), row(5), row(6)];
+    const full = await api().listMyRequests({ limit: 2, offset: 3 });
+    expect(full.items.map((r) => r.id)).toEqual(["4", "5"]);
+    expect(full.hasMore).toBe(true);
+    answers["/requests?limit=3&offset=6"] = [row(7)];
+    expect((await api().listMyRequests({ limit: 2, offset: 6 })).hasMore).toBe(false);
+    expect(asked()).toEqual(["/requests?limit=3&offset=3", "/requests?limit=3&offset=6"]);
   });
 
   it("surfaces a failed read rather than an empty answer", async () => {
     authedGet.mockRejectedValue(new Error("boom"));
-    await expect(api().listMyRequests()).rejects.toThrow("boom");
+    await expect(api().listMyRequests(PAGE)).rejects.toThrow("boom");
   });
 
   it("saves the request as a draft, then submits it with the declaration, and answers with the reference the backend gave", async () => {
@@ -445,9 +462,9 @@ describe("the Procurement backend adapter", () => {
   });
 
   it("lists the requests waiting for the user's decision, or those of another status", async () => {
-    expect((await api().listApprovals()).map((a) => [a.id, a.requester.name])).toEqual([["4", "Alex Morgan"]]);
-    expect(await api().listApprovals("rejected")).toEqual([]);
-    expect(asked()).toEqual(["/approvals?limit=100", "/approvals?limit=100&status=REJECTED"]);
+    expect((await api().listApprovals(PAGE)).items.map((a) => [a.id, a.requester.name])).toEqual([["4", "Alex Morgan"]]);
+    expect((await api().listApprovals(PAGE, "rejected")).items).toEqual([]);
+    expect(asked()).toEqual(["/approvals?limit=16", "/approvals?limit=16&status=REJECTED"]);
   });
 
   it("sends a decision", async () => {
@@ -462,39 +479,21 @@ describe("the Procurement backend adapter", () => {
     expect(authedPost).toHaveBeenCalledWith("/requests/7/override", "token", { decision: "REJECTED", justification: "Over budget", comment: null });
   });
 
-  it("finds the requests assigned to one person on every page of the queue, since the backend cannot filter by assignee", async () => {
-    const row = (id: number, assignee: string | null) => ({
-      id, referenceNo: `PR-2026-${id}`, title: `Request ${id}`, category: "NON_IT", status: "ASSIGNED", version: 1, submittedOn: null,
-      updatedOn: "2026-11-01T00:00:00Z", priority: null, assigneeEmail: assignee, requesterName: "Alex Morgan", requesterEmail: "alex@example.com",
-    });
-    answers["/procurement/requests?limit=100&status=ASSIGNED"] = Array.from({ length: 100 }, (_, i) => row(i + 1, i === 3 ? "pat@example.com" : "sam@example.com"));
-    answers["/procurement/requests?limit=100&status=ASSIGNED&offset=100"] = [row(101, "PAT@example.com"), row(102, "sam@example.com")];
-    const mine = await api().listTeamQueue({ status: "assigned", assignee: "Pat@example.com" });
-    expect(mine.map((r) => r.id)).toEqual(["4", "101"]);
-    expect(asked()).toEqual(["/procurement/requests?limit=100&status=ASSIGNED", "/procurement/requests?limit=100&status=ASSIGNED&offset=100"]);
+  it("asks the backend for the requests assigned to one person, and for a later page of the queue", async () => {
+    answers["/procurement/requests?limit=16&status=ASSIGNED&assignee=pat%40example.com&offset=15"] = [];
+    expect((await api().listTeamQueue({ limit: 15, offset: 15 }, { status: "assigned", assignee: "pat@example.com" })).items).toEqual([]);
+    expect(asked()).toEqual(["/procurement/requests?limit=16&status=ASSIGNED&assignee=pat%40example.com&offset=15"]);
   });
 
-  it("says the search is incomplete when every permitted page was full, instead of returning what it found as the whole answer", async () => {
-    const row = (id: number) => ({
-      id, referenceNo: `PR-2026-${id}`, title: `Request ${id}`, category: "NON_IT", status: "ASSIGNED", version: 1, submittedOn: null,
-      updatedOn: "2026-11-01T00:00:00Z", priority: null, assigneeEmail: "sam@example.com", requesterName: "Alex Morgan", requesterEmail: "alex@example.com",
-    });
-    for (let page = 0; page < 50; page += 1) {
-      answers[`/procurement/requests?limit=100&status=ASSIGNED${page > 0 ? `&offset=${page * 100}` : ""}`] = Array.from({ length: 100 }, (_, i) => row(page * 100 + i + 1));
-    }
-    await expect(api().listTeamQueue({ status: "assigned", assignee: "pat@example.com" })).rejects.toThrow(/too many requests/);
-    expect(asked()).toHaveLength(50);
-  });
-
-  it("stops reading the queue at the first page that is not full, and reads only one page when no assignee is asked for", async () => {
-    await api().listTeamQueue({ status: "assigned", priority: "P1" });
-    expect(asked()).toEqual(["/procurement/requests?limit=100&status=ASSIGNED&priority=P1"]);
+  it("reads one page of the queue, narrowed by priority", async () => {
+    await api().listTeamQueue(PAGE, { status: "assigned", priority: "P1" });
+    expect(asked()).toEqual(["/procurement/requests?limit=16&status=ASSIGNED&priority=P1"]);
   });
 
   it("lists the Procurement queue, narrowed by stage and priority when asked", async () => {
-    expect((await api().listTeamQueue()).map((r) => [r.id, r.requester.name])).toEqual([["8", "Alex Morgan"]]);
-    expect(await api().listTeamQueue({ status: "assigned", priority: "P1" })).toEqual([]);
-    expect(asked()).toEqual(["/procurement/requests?limit=100", "/procurement/requests?limit=100&status=ASSIGNED&priority=P1"]);
+    expect((await api().listTeamQueue(PAGE)).items.map((r) => [r.id, r.requester.name])).toEqual([["8", "Alex Morgan"]]);
+    expect((await api().listTeamQueue(PAGE, { status: "assigned", priority: "P1" })).items).toEqual([]);
+    expect(asked()).toEqual(["/procurement/requests?limit=16", "/procurement/requests?limit=16&status=ASSIGNED&priority=P1"]);
   });
 
   it("assigns to the user or to another person, unassigns and sets the priority", async () => {
