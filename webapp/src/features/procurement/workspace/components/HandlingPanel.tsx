@@ -28,7 +28,7 @@ import {
 } from "../../api/useProcurement";
 import { OptionField, SelectField } from "../../request-form/formFields";
 import { MAX_COLLABORATORS, type Person, type Priority, type PurchaseRequest } from "../../types";
-import { raisedOrApproves, refusedEmails } from "../handlingAccess";
+import { refusedEmails } from "../handlingAccess";
 
 const PRIORITIES: Priority[] = ["P1", "P2", "P3"];
 const PRIORITY_LABELS: Record<Priority, string> = { P1: "P1 — High", P2: "P2 — Medium", P3: "P3 — Normal" };
@@ -51,9 +51,6 @@ export default function HandlingPanel({ request, me }: { request: PurchaseReques
   const failure = mutations.find((m) => m.isError);
   const saving = mutations.some((m) => m.isPending);
   const assignedToMe = request.assignee.toLowerCase() === me.toLowerCase();
-  // The backend does not let the requester or an approver of a request handle it.
-  const raisedOrApprovesIt = raisedOrApproves(request, me);
-  const busy = saving || raisedOrApprovesIt;
   // The backend does not give a request to the people who raised or approve it.
   const refused = refusedEmails(request);
   const candidates = (team.data ?? [])
@@ -110,7 +107,6 @@ export default function HandlingPanel({ request, me }: { request: PurchaseReques
         </Typography>
         <Chip size="small" variant="outlined" color={request.status === "assigned" ? "success" : "warning"} label={request.status === "assigned" ? "Assigned" : "Unassigned"} />
       </Stack>
-      {raisedOrApprovesIt && <Alert severity="info">You raised or approve this request, so you can't handle it.</Alert>}
       <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", sm: "minmax(0, 1fr) minmax(0, 2fr) auto" } }}>
         <SelectField
           label="Priority"
@@ -118,7 +114,7 @@ export default function HandlingPanel({ request, me }: { request: PurchaseReques
           options={PRIORITIES}
           labels={PRIORITY_LABELS}
           value={request.priority ?? ""}
-          disabled={busy}
+          disabled={saving}
           onChange={(priority) => changePriority(priority as Priority)}
         />
         <OptionField
@@ -127,10 +123,10 @@ export default function HandlingPanel({ request, me }: { request: PurchaseReques
           emptyText="No Procurement team members"
           choices={candidates}
           value={chosen || request.assignee}
-          disabled={busy || team.isError}
+          disabled={saving || team.isError}
           onChange={setChosen}
         />
-        <Button variant="contained" disabled={busy || !hasUnassignedPick} onClick={assignChosen} sx={{ alignSelf: "end", height: 40 }}>
+        <Button variant="contained" disabled={saving || !hasUnassignedPick} onClick={assignChosen} sx={{ alignSelf: "end", height: 40 }}>
           Assign
         </Button>
       </Box>
@@ -152,13 +148,13 @@ export default function HandlingPanel({ request, me }: { request: PurchaseReques
         </Alert>
       )}
       <Stack direction="row" spacing={2} useFlexGap flexWrap="wrap">
-        {!assignedToMe && !raisedOrApprovesIt && (
-          <Button variant="contained" disabled={busy} onClick={assignToMe}>
+        {!assignedToMe && (
+          <Button variant="contained" disabled={saving} onClick={assignToMe}>
             {request.assignee ? "Take over" : "Assign to me"}
           </Button>
         )}
         {request.status === "assigned" && (
-          <Button color="inherit" variant="outlined" disabled={busy} onClick={unassignRequest}>
+          <Button color="inherit" variant="outlined" disabled={saving} onClick={unassignRequest}>
             Unassign
           </Button>
         )}
@@ -173,7 +169,7 @@ export default function HandlingPanel({ request, me }: { request: PurchaseReques
           size="small"
           options={options}
           value={collaborators}
-          disabled={busy}
+          disabled={saving}
           loading={team.isLoading}
           getOptionLabel={(person) => person.email}
           renderOption={(props, person) => (

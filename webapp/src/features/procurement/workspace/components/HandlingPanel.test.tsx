@@ -154,20 +154,6 @@ describe("HandlingPanel", () => {
     expect(mutations.assign).toHaveBeenCalledWith(undefined, expect.anything());
   });
 
-  it.each([["the requester", "alex@example.com"], ["the team lead", "lead@example.com"], ["an additional approver", "Second@example.com"]])(
-    "offers no handling to %s, and says why",
-    async (_who, me) => {
-      render(<HandlingPanel request={request({ status: "assigned", assignee: "sam@example.com", collaborators: ["kim@example.com"] })} me={me} />);
-      expect(screen.getByText(/you can't handle it/)).toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: /Take over|Assign to me/ })).toBeNull();
-      expect(screen.getByRole("button", { name: "Unassign" })).toBeDisabled();
-      expect(screen.getByRole("button", { name: "Assign" })).toBeDisabled();
-      expect(screen.getByRole("combobox", { name: "Assignee" })).toBeDisabled();
-      expect(screen.getByRole("combobox", { name: "Priority" })).toHaveAttribute("aria-disabled", "true");
-      expect(screen.getByRole("combobox", { name: "Collaborators" })).toBeDisabled();
-    },
-  );
-
   it("clears the other actions' messages when an action starts, so an old failure cannot hide a new one", async () => {
     const user = userEvent.setup();
     render(<HandlingPanel request={request({})} me="pat@example.com" />);
