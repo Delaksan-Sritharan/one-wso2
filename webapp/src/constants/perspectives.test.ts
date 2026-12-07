@@ -695,4 +695,18 @@ describe("the Rewards perspective", () => {
     const perspectives = await loadWithRewards(true);
     expect(perspectives.findPerspectiveByPath("/rewards/claims/RW-0012")?.key).toBe("rewards");
   });
+
+  it("puts the Rewards admin group in People Ops only while the flag is on", async () => {
+    const off = await loadWithRewards(false);
+    expect(off.findPerspectiveByKey("people")?.sections?.some((s) => s.id === "rewards-admin")).toBe(false);
+
+    const on = await loadWithRewards(true);
+    const people = on.findPerspectiveByKey("people");
+    const group = people?.sections?.find((s) => s.id === "rewards-admin");
+    expect(group).toMatchObject({ label: "Rewards", alwaysGroup: true });
+    expect(group?.children?.map((c) => [c.id, c.label, c.path])).toEqual([
+      ["rewards-admin-approvals", "Approvals", "/people-ops/rewards/approvals"],
+    ]);
+    expect(on.findPerspectiveByPath("/people-ops/rewards/approvals/RW-0012")?.key).toBe("people");
+  });
 });

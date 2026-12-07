@@ -18,6 +18,10 @@ import { lazy, Suspense, type ReactNode } from "react";
 import { Navigate, Route } from "react-router";
 import { Skeleton } from "@wso2/oxygen-ui";
 import RewardsShell from "./components/RewardsShell";
+import RewardsAdminLanding from "./admin/components/RewardsAdminLanding";
+import RewardsAdminRequires from "./admin/components/RewardsAdminRequires";
+import RewardsAdminShell from "./admin/components/RewardsAdminShell";
+import { APPROVALS_TABS, REWARDS_ADMIN_PATH, rewardsAdminPaths } from "./admin/rewardsAdminItems";
 
 // Every page loads on first use, so none of Rewards is downloaded until it is opened.
 const ActivitiesPage = lazy(() => import("./pages/ActivitiesPage"));
@@ -25,6 +29,7 @@ const NewClaimPage = lazy(() => import("./pages/NewClaimPage"));
 const MyClaimsPage = lazy(() => import("./pages/MyClaimsPage"));
 // The claim drawer is not a page: it opens over My Claims, so it has no skeleton of its own while it loads.
 const ClaimDrawerRoute = lazy(() => import("./components/ClaimDrawerRoute"));
+const ApprovalsPage = lazy(() => import("./admin/pages/ApprovalsPage"));
 
 const deferred = (page: ReactNode) => (
   <Suspense fallback={<Skeleton variant="rectangular" height={260} sx={{ borderRadius: 1.5 }} />}>{page}</Suspense>
@@ -54,6 +59,33 @@ export const rewardsRoutes = (
           </Suspense>
         }
       />
+    </Route>
+  </Route>
+);
+
+/** An admin address as the route beneath `people-ops/rewards` spells it: `approvals/waiting`, not the full path. */
+const withinAdmin = (path: string): string => path.slice(`${REWARDS_ADMIN_PATH}/`.length);
+
+/**
+ * The approvers' screens under People Ops, as one fragment for App.tsx.
+ * RewardsShell resolves access first, as it does for the employee screens;
+ * inside it RewardsAdminShell turns away anyone with no admin screen, and each
+ * leaf checks its own need (RewardsAdminRequires). App.tsx mounts this only
+ * while the `rewards` preview flag is on.
+ *
+ * Each Approvals tab is a route. My Approvals is the Approvals address itself.
+ */
+export const rewardsAdminRoutes = (
+  <Route element={<RewardsShell />}>
+    <Route path="people-ops/rewards" element={<RewardsAdminShell />}>
+      <Route index element={<RewardsAdminLanding />} />
+      {APPROVALS_TABS.map((t) => (
+        <Route
+          key={t.tab}
+          path={withinAdmin(rewardsAdminPaths.approvalsTab(t.tab))}
+          element={<RewardsAdminRequires need={t.need}>{deferred(<ApprovalsPage tab={t.tab} />)}</RewardsAdminRequires>}
+        />
+      ))}
     </Route>
   </Route>
 );

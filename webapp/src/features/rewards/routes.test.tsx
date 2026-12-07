@@ -17,12 +17,19 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ReactNode } from "react";
 import { Link, MemoryRouter, Outlet, Routes, useLocation, useOutlet } from "react-router";
 
 const mounts = vi.hoisted(() => ({ claims: 0 }));
 
 // The shell resolves access with the backend; here it only has to hand over to the page.
 vi.mock("./components/RewardsShell", () => ({ default: () => <Outlet /> }));
+// The admin shell, landing and guard pull the rail into the graph; the admin routes have their own test.
+vi.mock("./admin/components/RewardsAdminShell", () => ({ default: () => <Outlet /> }));
+vi.mock("./admin/components/RewardsAdminLanding", () => ({ default: () => null }));
+vi.mock("./admin/components/RewardsAdminRequires", () => ({
+  default: ({ children }: { children: ReactNode }) => <>{children}</>,
+}));
 vi.mock("./pages/ActivitiesPage", () => ({ default: () => <h1>Activities page</h1> }));
 vi.mock("./pages/NewClaimPage", () => ({ default: () => <h1>New Claim page</h1> }));
 vi.mock("./components/ClaimDrawerRoute", () => ({ default: () => <aside aria-label="Claim drawer" /> }));

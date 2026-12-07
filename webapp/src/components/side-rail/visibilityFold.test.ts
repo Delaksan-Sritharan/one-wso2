@@ -346,6 +346,24 @@ describe("claimsForPerspective", () => {
     }
   });
 
+  it("asks the Rewards admin gate on People Ops only while Rewards is switched on", () => {
+    const previous = window.config;
+    window.config = { ...(previous ?? {}), ONE_WSO2_PREVIEW_FEATURES: { rewards: true } } as Window["config"];
+    expect(claimsForPerspective("people")).toContain("rewards-admin");
+    expect(claimsForPerspective("me")).not.toContain("rewards-admin");
+    window.config = { ...(previous ?? {}), ONE_WSO2_PREVIEW_FEATURES: {} } as Window["config"];
+    expect(claimsForPerspective("people")).not.toContain("rewards-admin");
+    window.config = previous;
+  });
+
+  it("claims the Rewards admin group and every one of its rows", () => {
+    const claim = claimOf("rewards-admin");
+    expect(claim.kind).toBe("sections");
+    if (claim.kind === "sections") {
+      expect([...claim.ids]).toEqual(expect.arrayContaining(["rewards-admin", "rewards-admin-approvals"]));
+    }
+  });
+
   it("includes promotion on People Ops and Me", () => {
     expect(claimsForPerspective("people")).toContain("promotion");
     expect(claimsForPerspective("me")).toContain("promotion");
@@ -369,6 +387,7 @@ describe("claimsForPerspective", () => {
       "umt",
       "subscriptions",
       "swag-store-admin",
+      "rewards-admin",
     ] as const;
     for (const perspective of PERSPECTIVES) {
       const sectionIds = sectionIdsIn(perspective.sections ?? []);
