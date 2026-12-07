@@ -23,7 +23,7 @@ import type { FieldDef } from "../eventsTypes";
 import { attentionOf, buildPayload } from "../lib/leadMapping";
 import type { Reference } from "./reference";
 import { columnsFor } from "./columns";
-import { OPT_IN_FROM_LIST, fromListKey, type EventsConfig } from "./schema";
+import { OPT_IN_FROM_LIST, fromListKey, listAreaOptions, type EventsConfig } from "./schema";
 import { changesOf, edit, fromPayload, rederive, toPayload, type Model } from "./model";
 
 function def(field_name: string, extra: Partial<FieldDef> = {}): FieldDef {
@@ -191,6 +191,34 @@ describe("the list's marks", () => {
     // Set again, the cleared cell is filled again.
     const again = rederive(cleared, { ...event, fill: { opt_in_status: "Confirmed" } }, ref, config);
     expect(optIns(again)).toEqual(["Confirmed", "Confirmed"]);
+  });
+});
+
+describe("which areas a list can give", () => {
+  const two: EventsConfig = {
+    statuses: [{ name: "Booth", score: 5, enabled: true }, { name: "Session", score: 10, enabled: true },
+               { name: "Webinar", score: 2, enabled: true }],
+    fields: {
+      Booth: [def("Email"), OPT_IN, AREA],
+      Session: [def("Email"), OPT_IN, def("Lead Area of Interest", { data_type: "multipicklist", picklist: ["IAM", "AI", "APIM"] })],
+      Webinar: [def("Email"), OPT_IN],
+    },
+  };
+
+  it("are the values every lead type in the list allows", () => {
+    expect(listAreaOptions(["Booth", "Session"], two)).toEqual(["APIM", "IAM", "AI"]);
+    expect(listAreaOptions(["Booth", "Webinar"], two)).toEqual(AREA.picklist);
+    expect(listAreaOptions(["Webinar"], two)).toEqual([]);
+    expect(listAreaOptions([], two)).toEqual(AREA.picklist);
+  });
+
+  it("aren't given to a lead type without the column", () => {
+    const m = fromPayload(
+      { tabs: { Webinar: [{ email: "a@x.io" }] }, list_fill: { opt_in_status: "Confirmed", lead_area_of_interest: "IAM" } },
+      event, ref, two,
+    );
+    expect(m.tabs.Webinar[0].data).not.toHaveProperty("lead_area_of_interest");
+    expect(m.tabs.Webinar[0].data.opt_in_status).toBe("Confirmed");
   });
 });
 

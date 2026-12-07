@@ -228,16 +228,18 @@ export default function LeadMapping({
         // submission instead of creating another.
         onCreated(id);
       }
+      // The first write takes setup's defaults (and so do its retries). Replacing the rows
+      // keeps the list's own, read fresh: its page may have changed or cleared them since,
+      // and a list with none saved has none. Without the list, nothing is guessed.
+      let listFill = fill;
+      if (replacing) {
+        const latest = (await stored.refetch()).data;
+        if (!latest) throw new Error("The list couldn't be loaded to keep its settings. Try again.");
+        listFill = latest.payload?.list_fill ?? {};
+      }
       await saveSubmission.mutateAsync({
         id,
-        // The first write takes setup's defaults (and so do its retries); replacing the rows
-        // keeps the list's own, which its page may have changed since.
-        payload: buildPayload(
-          defs,
-          output,
-          status,
-          replacing ? (stored.data?.payload?.list_fill ?? fill) : fill,
-        ),
+        payload: buildPayload(defs, output, status, listFill),
         rowCount: output.rows.length,
         sourceFilename: fileName,
       });

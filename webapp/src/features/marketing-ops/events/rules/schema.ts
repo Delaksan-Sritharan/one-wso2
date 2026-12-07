@@ -269,3 +269,19 @@ export function isMultiPicklist(config: EventsConfig, tab: Tab, field: Field): b
   const def = defOf(config, tab, field)
   return Boolean(def && !def.computed && def.data_type === 'multipicklist')
 }
+
+/** The Area of Interest values a list can give its rows: those every lead type it holds
+ *  allows, among the ones that have the column. A list holding none yet takes the first
+ *  lead type with the column; one whose lead types have no such column gets none. */
+export function listAreaOptions(tabs: Tab[], config: EventsConfig): string[] {
+  if (tabs.length) {
+    const lists = tabs.map(t => picklistOf(config, t, AREA_OF_INTEREST) ?? []).filter(l => l.length)
+    if (!lists.length) return []
+    return lists[0].filter(v => lists.every(l => l.includes(v)))
+  }
+  for (const tab of Object.keys(config.fields)) {
+    const values = picklistOf(config, tab, AREA_OF_INTEREST)
+    if (values?.length) return values
+  }
+  return []
+}

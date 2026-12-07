@@ -33,6 +33,7 @@ vi.mock("../../api/useLeadImport", () => ({
 
 const statuses: MemberStatus[] = [
   { name: "Booth", score: 5, enabled: true },
+  { name: "Session", score: 10, enabled: true },
   { name: "Retired", score: 0, enabled: false },
 ];
 function def(field_name: string, header_label = field_name, extra: Partial<FieldDef> = {}): FieldDef {
@@ -46,13 +47,20 @@ const fields: Record<string, FieldDef[]> = {
     def("Company", "Company", { mandatory: true }),
     def("score", "Add to Score (Hasina will fill this)", { computed: true }),
   ],
+  // A lead type with an Area of Interest column; Booth has none.
+  Session: [
+    def("Email", "Email Address"),
+    def("Lead Area of Interest", "Area of interest", { data_type: "multipicklist", picklist: ["APIM", "IAM"] }),
+  ],
 };
 const createSubmission = vi.fn();
 const saveSubmission = vi.fn();
-/** What the stored list holds now, as the list's page may have changed it. */
-let storedFill: Record<string, string> | undefined;
+/** The stored list's own defaults, as its page may have changed them; null: it has none. */
+let storedFill: Record<string, string> | null | undefined;
+const storedList = () =>
+  storedFill === undefined ? undefined : { payload: { tabs: {}, ...(storedFill ? { list_fill: storedFill } : {}) } };
 vi.mock("../../api/useEvents", () => ({
-  useSubmission: () => ({ data: storedFill ? { payload: { tabs: {}, list_fill: storedFill } } : undefined }),
+  useSubmission: () => ({ data: storedList(), refetch: async () => ({ data: storedList() }) }),
   useMemberStatuses: () => ({ data: statuses, isError: false }),
   useFieldDefs: () => ({ data: fields, isError: false }),
   useEventNames: () => ({ data: [] }),
@@ -228,6 +236,28 @@ describe("Lead import", { timeout: 20000 }, () => {
       screen.getByText("Only Confirmed leads can go to Salesforce: review will stop this list until they are."),
     ).toBeTruthy();
     expect(screen.getByRole("status").textContent).not.toContain("the opt-in status");
+  });
+
+  it("drops areas a newly chosen lead type doesn't allow, and doesn't bring them back", () => {
+    render(
+      <MemoryRouter>
+        <LeadImport />
+      </MemoryRouter>,
+    );
+    const chooseType = (name: string) => {
+      fireEvent.mouseDown(screen.getByRole("combobox", { name: "Lead type" }));
+      fireEvent.click(screen.getByRole("option", { name }));
+    };
+    chooseType("Session");
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "Area of interest" }));
+    fireEvent.click(screen.getByRole("option", { name: "APIM" }));
+    // A multi-select stays open for more picks; Escape closes it.
+    fireEvent.keyDown(screen.getByRole("listbox"), { key: "Escape" });
+    expect(screen.getByRole("combobox", { name: "Area of interest" }).textContent).toBe("APIM");
+    chooseType("Booth");
+    expect(screen.queryByRole("combobox", { name: "Area of interest" })).toBeNull();
+    chooseType("Session");
+    expect(screen.getByRole("combobox", { name: "Area of interest" }).textContent).toBe("None");
   });
 
   it("won't go on without the event date", () => {
@@ -423,6 +453,17 @@ describe("Lead import", { timeout: 20000 }, () => {
     // The first write took setup's choice; replacing the rows keeps the list's own.
     expect(saveSubmission.mock.calls[0][0].payload.list_fill).toEqual({ opt_in_status: "Confirmed" });
     expect(saveSubmission.mock.calls[1][0].payload.list_fill).toEqual({ opt_in_status: "Pending" });
+
+    // With every default cleared on the list's page, replacing doesn't bring setup's back.
+    storedFill = null;
+    fireEvent.click(screen.getByRole("button", { name: /Map columns/ }));
+    fireEvent.mouseDown(within(mappingRow("Company")).getByRole("combobox"));
+    fireEvent.click(screen.getByRole("option", { name: "Not mapped" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Replace the rows" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Replace the rows" }));
+    await screen.findByText("Workspace for sub-1");
+    expect(saveSubmission).toHaveBeenCalledTimes(3);
+    expect(saveSubmission.mock.calls[2][0].payload).not.toHaveProperty("list_fill");
     storedFill = undefined;
 
     // Step 1 is read-only once the submission exists.

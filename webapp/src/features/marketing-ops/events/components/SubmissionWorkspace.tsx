@@ -100,6 +100,7 @@ import {
   isMultiPicklist,
   keyOf,
   labelOf,
+  listAreaOptions,
   liveStatuses,
   OPT_IN_STATUS_VALUES,
   picklistOf,
@@ -304,17 +305,12 @@ function Workspace({
   );
   const [editingOwner, setEditingOwner] = useState(false);
   const ownerProblem = leadOwnersProblems(leadOwners)[0] ?? null;
-  /** The Area of Interest values Settings keeps, for the lead types this list holds
-   *  (any lead type's only while it holds none). */
+  /** The Area of Interest values valid for every lead type this list holds (listAreaOptions). */
   const areaTabs = Object.keys(model?.tabs ?? {}).filter((t) => model?.tabs[t]?.length).join("|");
-  const areaOptions = useMemo(() => {
-    const listed = areaTabs ? areaTabs.split("|") : [];
-    for (const tab of [...listed, ...Object.keys(config.fields)]) {
-      const values = picklistOf(config, tab, AREA_OF_INTEREST);
-      if (values?.length) return values;
-    }
-    return [];
-  }, [config, areaTabs]);
+  const areaOptions = useMemo(
+    () => listAreaOptions(areaTabs ? areaTabs.split("|") : [], config),
+    [config, areaTabs],
+  );
   // The event date: required, so asked for here as soon as the list opens. Tracked
   // locally because fixing it here changes it without a refetch.
   const [eventDate, setEventDate] = useState(submission.event_date ?? "");
@@ -674,23 +670,25 @@ function Workspace({
     apply(rederive(model, { name: submission.event_name, date: eventDate, campaignUrl, fill }, ref, config));
   }
 
+  // Neither runs while a workbook is read: the upload builds the new list from the
+  // defaults as they were when it started, and would overwrite what undo or redo set.
   const undo = useCallback(() => {
-    if (!past.length || !model) return;
+    if (uploading || !past.length || !model) return;
     const previous = past[past.length - 1];
     setPast((p) => p.slice(0, -1));
     setFuture((f) => [model, ...f]);
     setModel(previous);
     scheduleSave(previous);
-  }, [past, model, scheduleSave]);
+  }, [uploading, past, model, scheduleSave]);
 
   const redo = useCallback(() => {
-    if (!future.length || !model) return;
+    if (uploading || !future.length || !model) return;
     const next = future[0];
     setFuture((f) => f.slice(1));
     setPast((p) => [...p, model]);
     setModel(next);
     scheduleSave(next);
-  }, [future, model, scheduleSave]);
+  }, [uploading, future, model, scheduleSave]);
 
   // Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z. Skipped while a field has focus so the browser's own
   // text undo still works inside a cell being typed into — that's what the user means by

@@ -140,11 +140,13 @@ export default function LeadImport() {
   // The Area of Interest values Settings keeps: the chosen lead type's, or, before one is
   // chosen, those of the first lead type that has the column.
   const isArea = (d: FieldDef) => !d.computed && slug(d.field_name) === AREA_OF_INTEREST;
-  const areaDef = (
-    (status ? fields.data?.[status] : undefined) ??
-    Object.values(fields.data ?? {}).find((defs) => defs.some(isArea)) ??
-    []
-  ).find(isArea);
+  const areaDefFor = (type: string) =>
+    (
+      (type ? fields.data?.[type] : undefined) ??
+      Object.values(fields.data ?? {}).find((defs) => defs.some(isArea)) ??
+      []
+    ).find(isArea);
+  const areaDef = areaDefFor(status);
   const areaOptions = areaDef?.picklist ?? [];
   // Only the areas the chosen lead type allows: changing it drops the others.
   const pickedAreas = areas.filter((a) => areaOptions.includes(a));
@@ -375,7 +377,14 @@ export default function LeadImport() {
             displayEmpty
             value={status}
             disabled={locked}
-            onChange={(e) => setStatus(e.target.value as string)}
+            onChange={(e) => {
+              const next = e.target.value as string;
+              setStatus(next);
+              // The areas the new lead type doesn't allow are dropped, not kept aside: going
+              // back to the first type doesn't bring them back unasked.
+              const allowed = areaDefFor(next)?.picklist ?? [];
+              setAreas((picked) => picked.filter((a) => allowed.includes(a)));
+            }}
             inputProps={{ "aria-label": "Lead type" }}
             sx={{ minWidth: 280, fontSize: 13 }}
           >

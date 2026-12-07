@@ -229,8 +229,11 @@ export function derive(row: Row, tab: Tab, event: EventContext, config: EventsCo
   next.campaign_id = campaignIdFrom(event.campaignUrl)
   // The list's own values fill an empty cell, and follow the list's choice in a cell they
   // filled before. A value from the file or a person is theirs and stays.
-  // A cell a person emptied stays empty. See fromListKey for the marks.
+  // A cell a person emptied stays empty. See fromListKey for the marks. Only a column this
+  // lead type has is filled: the list's areas don't add a column to one without it.
+  const own = new Set(defsOf(config, tab).filter(d => !d.computed).map(d => slug(d.field_name)))
   for (const f of LIST_FILLED_FIELDS) {
+    if (!own.has(f)) continue
     const marker = fromListKey(f)
     const mark = next[marker]
     const value = (event.fill?.[f] ?? '').trim()
