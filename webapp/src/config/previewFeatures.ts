@@ -138,7 +138,7 @@ export type PreviewFeature =
    */
   | "flightDeck"
   /**
-   * Sales → Dashboard, the landing page of Sales, and the Operations group of the Sales rail
+   * Sales → Overview, the landing page of Sales, and the Operations group of the Sales rail
    * (Opportunities, Calls and Echo stats) that comes with it. With the flag off the Sales rail
    * keeps Opportunities and the Echo group as they are, and no dashboard route exists. Held back
    * while the dashboard is being built.

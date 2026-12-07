@@ -300,7 +300,8 @@ describe("The Sales rail across the `flightDeck` and `salesDashboard` flags", ()
     for (const preview of [{}, { salesDashboard: false }, { flightDeck: false, salesDashboard: false }]) {
       const perspectives = await load(preview);
       expect(idsOf(perspectives)).toEqual(["sales-deals", "sales-echo", "sales-pitstop"]);
-      expect(perspectives.findPerspectiveByPath("/sales/dashboard")?.key).toBe("sales");
+      const paths = sectionsOf(perspectives).flatMap((section) => [section.path, ...(section.children ?? []).map((c) => c.path)]);
+      expect(paths).not.toContain("/sales/dashboard");
       expect([...perspectives.SALES_ITEM_IDS]).toEqual(["sales-deals", "sales-echo", "sales-meetings", "sales-echo-stats"]);
     }
   });
@@ -314,15 +315,17 @@ describe("The Sales rail across the `flightDeck` and `salesDashboard` flags", ()
     ]);
   });
 
-  it("with only `salesDashboard` on opens on the Dashboard, then Operations, then the Sales Pitstop group", async () => {
+  it("with only `salesDashboard` on opens on the Overview, then Operations, then the Sales Pitstop group", async () => {
     const perspectives = await load({ salesDashboard: true });
     expect(idsOf(perspectives)).toEqual(["sales-dashboard", "sales-operations", "sales-pitstop"]);
     const dashboard = sectionsOf(perspectives)[0];
-    expect([dashboard.label, dashboard.path]).toEqual(["Dashboard", "/sales/dashboard"]);
+    expect([dashboard.label, dashboard.path]).toEqual(["Overview", "/sales/dashboard"]);
     expect(dashboard.children).toBeUndefined();
+    // Sales forwards to its first visible row, so with the flag on that is the Overview.
+    expect(perspectives.findPerspectiveByKey("sales")?.forwardsToFirstItem).toBe(true);
   });
 
-  it("with both on has Dashboard, Operations, Flight Deck and Admin Panel, in that order", async () => {
+  it("with both on has Overview, Operations, Flight Deck and Admin Panel, in that order", async () => {
     expect(idsOf(await load({ flightDeck: true, salesDashboard: true }))).toEqual([
       "sales-dashboard",
       "sales-operations",
@@ -342,14 +345,14 @@ describe("The Sales rail across the `flightDeck` and `salesDashboard` flags", ()
     ]);
   });
 
-  it("gates Operations and its rows through the Sales gate, and leaves the Dashboard to nobody's gate", async () => {
+  it("gates Operations and its rows through the Sales gate, and leaves the Overview to nobody's gate", async () => {
     const { SALES_ITEM_IDS } = await load({ salesDashboard: true, flightDeck: true, quickquote: true });
     expect([...SALES_ITEM_IDS]).toEqual(["sales-operations", "sales-deals", "sales-meetings", "sales-echo-stats"]);
     expect(SALES_ITEM_IDS.has("sales-dashboard")).toBe(false);
     expect(SALES_ITEM_IDS.has("sales-flight-deck")).toBe(false);
   });
 
-  it("lights the Dashboard on its own address and Opportunities on a deal, not the other way round", async () => {
+  it("lights the Overview on its own address and Opportunities on a deal, not the other way round", async () => {
     const sections = sectionsOf(await load({ salesDashboard: true }));
     const lit = (pathname: string) => activeItemId({ sections, pathname, overviewPath: "/sales", overviewId: "overview" });
     expect(lit("/sales/dashboard")).toBe("sales-dashboard");

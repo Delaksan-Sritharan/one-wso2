@@ -32,7 +32,7 @@ export function salesGreeting(now: Date, givenName?: string): string {
   return name ? `Good ${part}, ${name}` : `Good ${part}`;
 }
 
-/** A date as the dashboard shows it under the greeting, for example "Monday, 7 December 2026". */
+/** A date as the dashboard shows it under the greeting, for example "Monday 7 December 2026". */
 export function salesDashboardDate(now: Date): string {
   return new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" })
     .format(now)

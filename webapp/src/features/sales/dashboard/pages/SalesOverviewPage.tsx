@@ -14,25 +14,46 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useMemo } from "react";
+import { useEffect, useState } from "react";
 import { Typography } from "@wso2/oxygen-ui";
 import PerspectiveHeader from "@components/perspective-header/PerspectiveHeader";
 import { useAsgardeoUser } from "@hooks/useAsgardeoUser";
 import { salesDashboardDate, salesGreeting } from "../util/salesGreeting";
 
+/** How often the greeting and date are checked against the clock. */
+const CLOCK_TICK_MS = 60_000;
+
+/** The current time, refreshed every minute and when the tab becomes visible again. */
+function useNow(): Date {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const refresh = () => setNow(new Date());
+    const timer = window.setInterval(refresh, CLOCK_TICK_MS);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") refresh();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, []);
+  return now;
+}
+
 /**
- * Sales → Dashboard: where Sales opens while the `salesDashboard` flag is on.
+ * Sales → Overview: where Sales opens while the `salesDashboard` flag is on.
  *
  * It is deliberately not inside SalesShell. The shell turns the Echo backend's refusal into a
- * no-access screen for the whole page, and the dashboard has sections that do not depend on Echo.
+ * no-access screen for the whole page, and the overview has sections that do not depend on Echo.
  * Each section asks its own backend and handles its own states.
  */
-export default function SalesDashboardPage() {
-  const { givenName } = useAsgardeoUser();
-  const now = useMemo(() => new Date(), []);
+export default function SalesOverviewPage() {
+  const { ready, givenName } = useAsgardeoUser();
+  const now = useNow();
   return (
     <>
-      <PerspectiveHeader title={salesGreeting(now, givenName)} subtitle={salesDashboardDate(now)} />
+      <PerspectiveHeader title={salesGreeting(now, ready ? givenName : undefined)} subtitle={salesDashboardDate(now)} />
       <Typography color="text.secondary" sx={{ mt: 2 }}>
         Your deals, calls and Flight Deck will be here.
       </Typography>

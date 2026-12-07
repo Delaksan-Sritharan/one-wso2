@@ -788,11 +788,11 @@ const SALES_ECHO_SECTION: PerspectiveSection = {
 };
 
 // Where Sales opens while the `salesDashboard` flag is on. No `requires` and not in
-// SALES_ITEM_IDS: the dashboard is for everyone who can open Sales, and each of its sections
+// SALES_ITEM_IDS: the overview is for everyone who can open Sales, and each of its sections
 // asks its own backend what the caller may see.
 const SALES_DASHBOARD_ROW: PerspectiveSection = {
   id: "sales-dashboard",
-  label: "Dashboard",
+  label: "Overview",
   icon: LayoutDashboardIcon,
   path: SALES_DASHBOARD_PATH,
 };
