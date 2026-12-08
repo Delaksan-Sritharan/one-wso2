@@ -16,12 +16,13 @@
 
 import type { JSX } from "react";
 import { Link as RouterLink } from "react-router";
-import { Box, Button, Link, Skeleton, TableBody, TableCell, TableHead, TableRow, Typography } from "@wso2/oxygen-ui";
+import { Box, Button, Link, TableBody, TableCell, TableHead, TableRow, Typography } from "@wso2/oxygen-ui";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { useDocumentTitle } from "@hooks/useDocumentTitle";
 import { useUrlViewState } from "@hooks/useUrlViewState";
 import type { RewardsAuditEntry } from "@features/rewards/api/rewardsTypes";
 import ClaimsTableCard from "@features/rewards/components/ClaimsTableCard";
+import ListLoading from "@features/rewards/components/ListLoading";
 import { formatInstant } from "@features/rewards/util/civilDate";
 import { messageFor } from "@features/rewards/util/rewardsError";
 import { useAdminCatalog, useCatalogAudit } from "../api/useAdminCatalog";
@@ -92,7 +93,7 @@ export default function CatalogHistoryPage(): JSX.Element {
 
   let body: JSX.Element;
   if (audit.isPending) {
-    body = <Loading />;
+    body = <ListLoading label="Loading the history" />;
   } else if (!data) {
     body = (
       <ErrorNotice onRetry={() => void audit.refetch()} retrying={audit.isFetching}>
@@ -170,22 +171,6 @@ export default function CatalogHistoryPage(): JSX.Element {
         </Box>
       ) : null}
       {body}
-    </Box>
-  );
-}
-
-/** Placeholders shaped like a few rows. */
-function Loading(): JSX.Element {
-  return (
-    <Box
-      role="status"
-      aria-busy="true"
-      aria-label="Loading the history"
-      sx={{ display: "flex", flexDirection: "column", gap: 2 }}
-    >
-      {Array.from({ length: 3 }, (_, i) => (
-        <Skeleton key={i} variant="rounded" height={64} />
-      ))}
     </Box>
   );
 }

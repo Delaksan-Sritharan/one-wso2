@@ -16,12 +16,13 @@
 
 import type { JSX } from "react";
 import { Link as RouterLink, Outlet, useOutlet } from "react-router";
-import { Box, Button, Skeleton, Tab, Tabs, Typography } from "@wso2/oxygen-ui";
+import { Box, Button, Tab, Tabs, Typography } from "@wso2/oxygen-ui";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { useDocumentTitle } from "@hooks/useDocumentTitle";
 import { useUrlViewState } from "@hooks/useUrlViewState";
 import { useCatalog } from "@features/rewards/api/useCatalog";
 import { useRewardsUserInfo } from "@features/rewards/api/useRewardsUserInfo";
+import ListLoading from "@features/rewards/components/ListLoading";
 import { messageFor } from "@features/rewards/util/rewardsError";
 import { rewardsAdminAccess } from "../api/rewardsAdminAccess";
 import { useApprovals } from "../api/useApprovals";
@@ -84,7 +85,7 @@ export default function ApprovalsPage({ tab }: ApprovalsPageProps): JSX.Element 
   let body: JSX.Element;
   // Another filter's claims are on their way over an empty list: it says nothing of the new filter yet.
   if (approvals.isPending || (approvals.isPlaceholderData && data?.items.length === 0)) {
-    body = <Loading />;
+    body = <ListLoading label="Loading the claims" />;
   } else if (!data) {
     body = (
       <ErrorNotice onRetry={() => void approvals.refetch()} retrying={approvals.isFetching}>
@@ -161,22 +162,6 @@ export default function ApprovalsPage({ tab }: ApprovalsPageProps): JSX.Element 
       ) : null}
       {body}
       <Outlet />
-    </Box>
-  );
-}
-
-/** Placeholders shaped like a few rows. */
-function Loading(): JSX.Element {
-  return (
-    <Box
-      role="status"
-      aria-busy="true"
-      aria-label="Loading the claims"
-      sx={{ display: "flex", flexDirection: "column", gap: 2 }}
-    >
-      {Array.from({ length: 3 }, (_, i) => (
-        <Skeleton key={i} variant="rounded" height={64} />
-      ))}
     </Box>
   );
 }

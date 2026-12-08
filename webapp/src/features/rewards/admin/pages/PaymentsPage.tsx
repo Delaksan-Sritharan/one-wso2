@@ -16,30 +16,15 @@
 
 import { useEffect, useRef, useState, type JSX } from "react";
 import { Link as RouterLink } from "react-router";
-import {
-  alpha,
-  Alert,
-  Box,
-  Button,
-  Chip,
-  Link,
-  Skeleton,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableRow,
-  Typography,
-} from "@wso2/oxygen-ui";
+import { Alert, Box, Button, Link, TableBody, TableCell, TableHead, TableRow, Typography } from "@wso2/oxygen-ui";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { useDocumentTitle } from "@hooks/useDocumentTitle";
 import { useUrlViewState } from "@hooks/useUrlViewState";
 import { visuallyHidden } from "@utils/visuallyHidden";
-import type {
-  RewardsAdminPayment,
-  RewardsPaymentCounts,
-  RewardsPaymentStatus,
-} from "@features/rewards/api/rewardsTypes";
+import type { RewardsAdminPayment, RewardsPaymentStatus } from "@features/rewards/api/rewardsTypes";
 import ClaimsTableCard from "@features/rewards/components/ClaimsTableCard";
+import FilterChips from "@features/rewards/components/FilterChips";
+import ListLoading from "@features/rewards/components/ListLoading";
 import { formatInstant } from "@features/rewards/util/civilDate";
 import { dayOf, FROM_LIST_STATE } from "@features/rewards/util/claimView";
 import { messageFor } from "@features/rewards/util/rewardsError";
@@ -87,7 +72,7 @@ export default function PaymentsPage(): JSX.Element {
   let body: JSX.Element;
   // Another list's payments are on their way over an empty one: it says nothing of the new list yet.
   if (payments.isPending || (payments.isPlaceholderData && data?.items.length === 0)) {
-    body = <Loading />;
+    body = <ListLoading label="Loading the payments" chips={PAYMENT_FILTERS.length} />;
   } else if (!data) {
     body = (
       <ErrorNotice onRetry={() => void payments.refetch()} retrying={payments.isFetching}>
@@ -99,7 +84,16 @@ export default function PaymentsPage(): JSX.Element {
     const retryLoadMore = payments.hasNextPage && payments.isFetchNextPageError;
     body = (
       <>
-        <PaymentFilters counts={data.counts} selected={view.status} onSelect={(status) => setView({ status })} />
+        <FilterChips
+          aria-label="Filter payments"
+          options={PAYMENT_FILTERS.map(({ status, label }) => ({
+            value: status,
+            label,
+            badge: status ? data.counts[status] : openCount(data.counts),
+          }))}
+          selected={view.status}
+          onSelect={(status) => setView({ status })}
+        />
         {payments.isError ? (
           <ErrorNotice
             onRetry={() => void (retryLoadMore ? payments.fetchNextPage() : payments.refetch())}
@@ -176,82 +170,6 @@ function OutcomeAlert({ outcome, onDismiss }: OutcomeAlertProps): JSX.Element {
     >
       {outcome.text}
     </Alert>
-  );
-}
-
-/** Placeholders shaped like the filter chips and a few rows. */
-function Loading(): JSX.Element {
-  return (
-    <Box
-      role="status"
-      aria-busy="true"
-      aria-label="Loading the payments"
-      sx={{ display: "flex", flexDirection: "column", gap: 2 }}
-    >
-      <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
-        {Array.from({ length: 4 }, (_, i) => (
-          <Skeleton key={i} variant="rounded" width={110} height={32} />
-        ))}
-      </Box>
-      {Array.from({ length: 3 }, (_, i) => (
-        <Skeleton key={i} variant="rounded" height={64} />
-      ))}
-    </Box>
-  );
-}
-
-interface PaymentFiltersProps {
-  readonly counts: RewardsPaymentCounts;
-  /** The status listed, or undefined for the open payments. */
-  readonly selected: RewardsPaymentStatus | undefined;
-  readonly onSelect: (status: RewardsPaymentStatus | undefined) => void;
-}
-
-/** Open and one chip per status, each with how many payments are in it. The one listed is pressed. */
-function PaymentFilters({ counts, selected, onSelect }: PaymentFiltersProps): JSX.Element {
-  return (
-    <Box role="group" aria-label="Filter payments" sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
-      {PAYMENT_FILTERS.map(({ status, label }) => {
-        const pressed = status === selected;
-        const count = status ? counts[status] : openCount(counts);
-        return (
-          <Chip
-            key={label}
-            variant="outlined"
-            color={pressed ? "primary" : "default"}
-            aria-pressed={pressed}
-            onClick={() => onSelect(status)}
-            label={
-              <>
-                {label}{" "}
-                <Box
-                  component="span"
-                  sx={(theme) => ({
-                    ml: 0.5,
-                    px: 0.75,
-                    py: 0.125,
-                    borderRadius: 1,
-                    border: 1,
-                    borderColor: "divider",
-                    bgcolor: alpha(theme.palette.primary.main, 0.1),
-                    fontSize: "0.75rem",
-                    fontWeight: 600,
-                  })}
-                >
-                  {count}
-                </Box>
-              </>
-            }
-            sx={(theme) => ({
-              bgcolor: pressed ? alpha(theme.palette.primary.main, 0.1) : "transparent",
-              // Primary on its own tint is too faint for text; the border carries the colour.
-              color: "text.primary",
-              fontWeight: pressed ? 600 : 400,
-            })}
-          />
-        );
-      })}
-    </Box>
   );
 }
 
