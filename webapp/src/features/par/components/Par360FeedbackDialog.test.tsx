@@ -37,7 +37,7 @@ const OWNERSHIP_HINT = "Follows through without being chased; owns outcomes, not
 
 function pending(answers: Review360Form["answers"] = {}, reviewStatus: Review360Form["reviewStatus"] = "PENDING") {
   return {
-    employeeEmail: "alex@wso2.com",
+    employeeEmail: "alex@example.com",
     answers,
     reviewStatus,
     template: {
@@ -82,7 +82,7 @@ function renderDialog() {
       open
       onClose={() => {}}
       parCycleId={2}
-      employeeEmail="alex@wso2.com"
+      employeeEmail="alex@example.com"
       employeeName="Alex Morgan"
       deadline="9999-12-31"
     />,
