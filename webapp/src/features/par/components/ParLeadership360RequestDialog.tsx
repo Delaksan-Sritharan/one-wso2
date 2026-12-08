@@ -123,6 +123,18 @@ function buildLeaderList(
   if (added.length > 0) {
     sections.push({ key: "added", title: "Added", people: added });
   }
+  // Everyone else already asked about the leader (someone added by hand and sent, say), unless listed above: someone
+  // the calendar suggests stays there, marked.
+  const shown = new Set(sections.flatMap((s) => s.people).map((p) => lower(p.workEmail)));
+  const othersAsked = (leader.othersAsked ?? []).filter((p) => !shown.has(lower(p.workEmail)));
+  if (othersAsked.length > 0) {
+    sections.push({
+      key: "asked",
+      title: "Already asked",
+      caption: `Asked about ${firstName} before, and not in the lists above`,
+      people: othersAsked,
+    });
+  }
   const everyone = sections.flatMap((s) => s.people);
   return {
     sections,

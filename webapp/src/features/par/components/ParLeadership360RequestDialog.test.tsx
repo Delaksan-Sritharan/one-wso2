@@ -66,8 +66,10 @@ const loaded = (people: Leadership360Candidate[]): CalendarState => ({
 });
 
 const mutate = vi.fn();
+// What the backend lists now: a test can change it, as a reload after a send would.
+let listed: Leadership360RequestLeader[] = leaders;
 vi.mock("../api/useParAdmin", () => ({
-  useLeadership360RequestList: () => ({ data: { leaders }, isLoading: false, isError: false, isSuccess: true }),
+  useLeadership360RequestList: () => ({ data: { leaders: listed }, isLoading: false, isError: false, isSuccess: true }),
   useLeadership360CalendarSuggestions: (_cycleId: number, emails: string[]) => emails.map((e) => calendarFor(e)),
 }));
 vi.mock("../api/useParMutations", () => ({
@@ -100,6 +102,7 @@ describe("ParLeadership360RequestDialog", () => {
   beforeEach(() => {
     mutate.mockReset();
     showSuccess.mockReset();
+    listed = leaders;
     calendarFor = (email) =>
       email === "amara@example.com"
         ? loaded([person("Aiden Clarke"), person("Bianca Moretti", true)])
@@ -262,6 +265,58 @@ describe("ParLeadership360RequestDialog", () => {
     const retried = mutate.mock.calls[1][0] as { leaderEmail: string; reviewerEmails: string[] }[];
     const amara = retried.find((l) => l.leaderEmail === "amara@example.com");
     expect(amara?.reviewerEmails ?? []).not.toContain("elena@example.com");
+  });
+
+  it("lists everyone else already asked about a leader under Already asked, and doesn't offer them again", async () => {
+    const user = userEvent.setup();
+    // Nora was added by hand and asked; Aiden was asked too, and the calendar still suggests him.
+    listed = [
+      { ...leaders[0], othersAsked: [person("Aiden Clarke", true), person("Nora Lindqvist", true)] },
+      ...leaders.slice(1),
+    ];
+    calendarFor = (email) =>
+      email === "amara@example.com" ? loaded([person("Aiden Clarke", true), person("Bianca Moretti", true)]) : loaded([]);
+    render(<ParLeadership360RequestDialog open cycle={cycle} onClose={() => {}} />);
+
+    const asked = section(/^Already asked/);
+    expect(within(asked).getByText("Nora Lindqvist")).toBeInTheDocument();
+    expect(within(asked).getByText("Already asked")).toBeInTheDocument();
+    expect(within(asked).getByText("Asked about Amara before, and not in the lists above")).toBeInTheDocument();
+    expect(within(asked).queryByText("Aiden Clarke")).not.toBeInTheDocument();
+    expect(within(section(/Calendar suggestions/)).getByText("Aiden Clarke")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Remove Nora Lindqvist" })).not.toBeInTheDocument();
+    // Amara: Elena and Grace; the nine others: one direct report each. Nobody already asked is asked again.
+    expect(screen.getByText("11 requests for 10 leaders")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("combobox", { name: "Search people" }));
+    expect(screen.queryByRole("option", { name: /Nora Lindqvist/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("option", { name: /Tara Quinn/ })).toBeInTheDocument();
+  });
+
+  it("has no Already asked section for a leader with nobody else asked, or from a backend that doesn't list them", () => {
+    listed = [{ ...leaders[0], othersAsked: [] }, ...leaders.slice(1)];
+    render(<ParLeadership360RequestDialog open cycle={cycle} onClose={() => {}} />);
+    expect(screen.queryByRole("region", { name: /^Already asked/ })).not.toBeInTheDocument();
+  });
+
+  it("shows someone added and asked under Already asked when the admin comes back to the leader", async () => {
+    const user = userEvent.setup();
+    mutate.mockImplementation(
+      (_leaders: unknown, options: { onSuccess: (data: Leadership360RequestResults) => void }) => {
+        // The send reloads the list before it reports back: Nora is now among the people asked about Amara.
+        listed = [{ ...leaders[0], othersAsked: [person("Nora Lindqvist", true)] }, ...leaders.slice(1)];
+        options.onSuccess({ results: [{ leaderEmail: "amara@example.com", requested: 4, alreadyAsked: [] }] });
+      },
+    );
+    render(<ParLeadership360RequestDialog open cycle={cycle} onClose={() => {}} />);
+    await user.type(screen.getByRole("combobox", { name: "Search people" }), "Nora");
+    await user.click(screen.getByRole("option", { name: /Nora Lindqvist/ }));
+    await user.click(screen.getByRole("button", { name: "Send Requests" }));
+    expect(screen.getByText("Leaders 11–12 of 12")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Previous 10 leaders" }));
+    expect(within(section(/^Already asked/)).getByText("Nora Lindqvist")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: /^Added/ })).not.toBeInTheDocument();
   });
 
   it("keeps someone added while a send is on its way, and drops the people it asked", async () => {
