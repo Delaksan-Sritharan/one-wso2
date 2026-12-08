@@ -14,12 +14,18 @@
 // specific language governing permissions and limitations
 // under the License.
 
-// The browser's copy of the owner rules — worded exactly as the server's
-// (invariants.lead_owner_problems and sdr_owner_problems), so nothing changes when
-// review runs.
+// The browser's copy of the Lead Owner rule — worded exactly as the server's
+// (invariants.lead_owner_problems), so nothing changes when review runs.
 
 import { describe, expect, it } from "vitest";
-import { leadOwnerHint, leadOwnerProblem, normaliseOwner, sdrOwnerHint, sdrOwnerProblem } from "./owners";
+import {
+  evenSplit,
+  leadOwnerHint,
+  leadOwnerProblem,
+  leadOwnersMissing,
+  leadOwnersProblems,
+  normaliseOwner,
+} from "./owners";
 
 const BAD = ["nadia@gmail.com", "nadia@wso2.com.evil.io", "nadia@mail.wso2.com", "nadia@wso2", "Nadia <nadia@wso2.com>"];
 
@@ -36,24 +42,47 @@ describe("Lead Owner", () => {
 
   it("is required", () => {
     expect(leadOwnerProblem("  ")).toBe("Add the Lead Owner — who owns these leads in Salesforce.");
-    expect(leadOwnerHint("").text).toMatch(/^Required\./);
+    expect(leadOwnerHint("").text).toMatch(/^Required\. The SDR who owns these leads/);
   });
 });
 
-describe("SDR owner", () => {
-  it("is optional", () => {
-    expect(sdrOwnerProblem("")).toBeNull();
-    expect(sdrOwnerProblem(null)).toBeNull();
-    expect(sdrOwnerHint("")).toEqual({ tone: "plain", text: expect.stringMatching(/^Optional\./) });
-  });
-
-  it.each(BAD)("refuses %s when given", (v) => {
-    expect(sdrOwnerProblem(v)).toBe(
-      `“${normaliseOwner(v)}” isn’t a WSO2 address. Use the SDR’s @wso2.com or @choreolabs.com email.`,
-    );
-  });
-});
 
 it("stores lower-case and trimmed", () => {
   expect(normaliseOwner(" Nadia@WSO2.com ")).toBe("nadia@wso2.com");
+});
+
+const shares = (...pairs: [string, number][]) => pairs.map(([email, percent]) => ({ email, percent }));
+
+describe("several Lead Owners", () => {
+  it("splits 100 as evenly as whole numbers allow", () => {
+    expect(evenSplit(1)).toEqual([100]);
+    expect(evenSplit(2)).toEqual([50, 50]);
+    expect(evenSplit(3)).toEqual([34, 33, 33]);
+    expect(evenSplit(5)).toEqual([20, 20, 20, 20, 20]);
+    expect(evenSplit(0)).toEqual([]);
+  });
+
+  it("accepts shares that add up to 100", () => {
+    expect(leadOwnersProblems(shares(["a@wso2.com", 50], ["b@wso2.com", 50]))).toEqual([]);
+    expect(leadOwnersMissing(shares(["a@wso2.com", 50], ["b@wso2.com", 50]))).toBeNull();
+  });
+
+  it("words each problem as the server does", () => {
+    expect(leadOwnersProblems(shares(["a@wso2.com", 50], ["b@wso2.com", 40]))).toEqual([
+      "The Lead Owners’ shares add up to 90%, not 100%.",
+    ]);
+    expect(leadOwnersProblems(shares(["a@wso2.com", 100], ["b@wso2.com", 0]))).toContain(
+      "Every Lead Owner needs a share above 0%.",
+    );
+    expect(leadOwnersProblems(shares(["a@wso2.com", 50], [" A@WSO2.com", 50]))).toContain(
+      "“a@wso2.com” is listed twice as a Lead Owner.",
+    );
+    const six = shares(...([0, 1, 2, 3, 4].map((i) => [`o${i}@wso2.com`, 10]) as [string, number][]), ["o5@wso2.com", 50]);
+    expect(leadOwnersProblems(six)).toEqual(["At most 5 Lead Owners."]);
+  });
+
+  it("leaves out rows without an address", () => {
+    expect(leadOwnersProblems(shares(["a@wso2.com", 100], ["  ", 0]))).toEqual([]);
+    expect(leadOwnersMissing(shares(["", 100]))).toBe("the Lead Owner (SDR owner)");
+  });
 });

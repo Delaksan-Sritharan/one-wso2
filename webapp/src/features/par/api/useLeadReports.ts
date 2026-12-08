@@ -21,6 +21,7 @@ import { useAccessToken } from "@hooks/useAccessToken";
 import { parBackendUrl, parServiceUrls } from "@config/apiConfig";
 import { digiopsHeaders } from "@features/my/util/digiopsHeaders";
 import type { ParAdditionalReport, ParChainReport } from "./types";
+import { REFETCH_WHEN_STALE } from "./refreshParViews";
 
 // GET the direct AND indirect reports of a lead — EmployeeReportView.tsx's
 // own fetchDirectAndIndirectReports. The Additional Reports tab filters this
@@ -31,6 +32,7 @@ export function useParAdditionalReports(parCycleId: number | undefined, leadEmai
   const backendConfigured = Boolean(parBackendUrl);
   return useQuery<ParAdditionalReport[]>({
     queryKey: ["par-additional-reports", parCycleId, leadEmail],
+    ...REFETCH_WHEN_STALE,
     enabled: isSignedIn && backendConfigured && Boolean(parCycleId) && Boolean(leadEmail),
     queryFn: async () => {
       const accessToken = await getAccessToken();
@@ -56,6 +58,7 @@ export function useParReportLevels(parCycleId: number | undefined, leadEmail: st
   const backendConfigured = Boolean(parBackendUrl);
   return useQuery<ParChainReport[]>({
     queryKey: ["par-report-levels", parCycleId, leadEmail],
+    ...REFETCH_WHEN_STALE,
     enabled: isSignedIn && backendConfigured && Boolean(parCycleId) && Boolean(leadEmail),
     queryFn: async () => {
       const accessToken = await getAccessToken();

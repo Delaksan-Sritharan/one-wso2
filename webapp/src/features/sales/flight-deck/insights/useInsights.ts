@@ -22,8 +22,8 @@ import { ROOT } from "../api/flightDeckClient";
 import { useFlightDeckBasis } from "../api/useFlightDeckHome";
 import { DEFAULT_FILTERS, insightsQuery, ymd, type InsightsFilters } from "./insightsFilters";
 import type { ExportCardId, ExportData, ExportSorts } from "./exportModel";
-import { parseContent, parseHeatmap, parseLeaders, parsePeaks, parseRegions, parseRoutes, parseSearches, parseTotals, parseTrends, UnexpectedAnswer } from "./insightsParse";
-import type { ContentRow, ContentSort, DailyTrend, HeatCell, LeaderRow, LeaderSort, PeakRow, RegionRow, RegionSort, RouteRow, SearchRow, Totals } from "./insightsTypes";
+import { parseContent, parseLeaders, parsePeaks, parseRegions, parseRoutes, parseSearches, parseTotals, parseTrends, UnexpectedAnswer } from "./insightsParse";
+import type { ContentRow, ContentSort, DailyTrend, LeaderRow, LeaderSort, PeakRow, RegionRow, RegionSort, RouteRow, SearchRow, Totals } from "./insightsTypes";
 
 /** Today as the viewer's own calendar says, read once a day so the period's dates and the query keys agree. */
 function useToday(): Date {
@@ -62,11 +62,9 @@ function useInsightsRead<T>(part: string, filters: InsightsFilters, sortBy: stri
   });
 }
 
-/** Whether a failed card should stop the export: the heatmap is optional, so a backend without it ("not found") is not a failure. */
-export function failedCardBlocksExport(query: { queryKey: readonly unknown[]; state: { status: string; error: unknown } }): boolean {
-  if (query.state.status !== "error") return false;
-  const missingHeatmap = query.queryKey[3] === "activity-heatmap" && query.state.error instanceof HttpError && query.state.error.status === 404;
-  return !missingHeatmap;
+/** Whether a failed card should stop the export: any card that failed does, so the file never carries a number the screen doesn't have. */
+export function failedCardBlocksExport(query: { state: { status: string } }): boolean {
+  return query.state.status === "error";
 }
 
 export const useTotals = (filters: InsightsFilters) => useInsightsRead<Totals>("totals", filters, undefined, parseTotals, "");
@@ -75,7 +73,6 @@ export const useTopContent = (filters: InsightsFilters, sort: ContentSort) => us
 export const useLeaderboard = (filters: InsightsFilters, sort: LeaderSort) => useInsightsRead<LeaderRow[]>("leaderboard", filters, sort, parseLeaders);
 export const useRegional = (filters: InsightsFilters, sort: RegionSort) => useInsightsRead<RegionRow[]>("regional-time", filters, sort, parseRegions);
 export const usePeakActivity = (filters: InsightsFilters) => useInsightsRead<PeakRow[]>("peak-activity", filters, undefined, parsePeaks);
-export const useActivityHeatmap = (filters: InsightsFilters) => useInsightsRead<HeatCell[]>("activity-heatmap", filters, undefined, parseHeatmap);
 export const useTopSearches = (filters: InsightsFilters) => useInsightsRead<SearchRow[]>("top-searches", filters, undefined, parseSearches);
 
 const LAST_30_DAYS: InsightsFilters = { ...DEFAULT_FILTERS, period: { kind: "30d", start: "", end: "" } };
@@ -127,21 +124,16 @@ export function useInsightsExport() {
       const token = await getAccessToken();
       const read = async <T,>(part: string, f: InsightsFilters, sortBy: string | undefined, parse: (raw: unknown) => T, fallback?: string): Promise<T> =>
         readPart(part, fallback, insightsQuery(f, today, sortBy), token, parse);
-      const [totals, trends, content, leaders, regions, peaks, heatmap, searches] = await Promise.all([
+      const [totals, trends, content, leaders, regions, peaks, searches] = await Promise.all([
         read("totals", page, undefined, parseTotals, ""),
         read("trends", filtersFor("trend"), undefined, parseTrends),
         read("top-content", filtersFor("content"), sorts.content ?? "totalViews", parseContent),
         read("leaderboard", filtersFor("leaders"), sorts.leaders ?? "actions", parseLeaders),
         read("regional-time", filtersFor("regions"), sorts.regions ?? "totalVisits", parseRegions),
         read("peak-activity", filtersFor("peak"), undefined, parsePeaks),
-        // The heat map is an addition: a backend that doesn't have it yet answers "not found", and the file then leaves it out.
-        read("activity-heatmap", filtersFor("heatmap"), undefined, parseHeatmap).catch((e: unknown) => {
-          if (e instanceof HttpError && e.status === 404) return null;
-          throw e;
-        }),
         read("top-searches", filtersFor("searches"), undefined, parseSearches),
       ]);
-      return { totals, trends, content, leaders, regions, peaks, heatmap, searches };
+      return { totals, trends, content, leaders, regions, peaks, searches };
     },
     [getAccessToken, today],
   );

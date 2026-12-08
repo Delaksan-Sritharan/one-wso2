@@ -15,7 +15,7 @@
 // under the License.
 
 import { describe, expect, it } from "vitest";
-import { canAddCard, CARD_LABEL, cardLive, CARDS_MAX, DEFAULT_HOME_LAYOUT, freshCardId, isCalendarDay, isPagePath, layoutPayload, layoutsEqual, localToday, moved, newCard, QUICK_EXTRA_MAX, readLayout, scheduleLabel, withCards, withQuickExtra, type HomeCard, type HomeLayout } from "./homeLayout";
+import { canAddCard, CARD_LABEL, cardLive, CARDS_MAX, DEFAULT_HOME_LAYOUT, freshCardId, isCalendarDay, isPagePath, layoutPayload, layoutsEqual, localToday, materialHidden, moved, newCard, QUICK_EXTRA_MAX, readLayout, scheduleLabel, withCards, withQuickExtra, type HomeCard, type HomeLayout } from "./homeLayout";
 
 const base = (over: Partial<HomeLayout> = {}): unknown => ({ ...DEFAULT_HOME_LAYOUT, ...over });
 const card = (over: Record<string, unknown> = {}) => ({ id: "c1", type: "featured", visible: true, size: "small", ...over });
@@ -70,6 +70,17 @@ describe("readLayout", () => {
     expect(layout.today[0]).not.toHaveProperty("pagePath");
     expect(layout.today[1]).not.toHaveProperty("material");
     expect(layout.today[2].material).toEqual({ contentId: 5, title: "Deck", link: "https://example.com/d", type: "slides" });
+  });
+
+  it("remembers that a material is hidden only when the backend says so", () => {
+    const mat = { contentId: 5, title: "Deck", link: "https://example.com/d", type: "slides" };
+    const layout = readLayout(base({ today: [card({ id: "a", type: "material", material: { ...mat, available: false } }), card({ id: "b", type: "material", material: { ...mat, available: true } }), card({ id: "c", type: "material", material: mat })] as never }));
+    expect(layout.today[0].material?.available).toBe(false);
+    expect(layout.today[1].material).not.toHaveProperty("available");
+    expect(layout.today[2].material).not.toHaveProperty("available");
+    expect(materialHidden(layout.today[0])).toBe(true);
+    expect(materialHidden(layout.today[1])).toBe(false);
+    expect(materialHidden({})).toBe(false);
   });
 
   it("treats only an explicit false as hidden", () => {
@@ -190,6 +201,12 @@ describe("cardLive", () => {
 
   it("is shown on any day when it has no dates", () => {
     expect(live({}, "2026-11-15")).toBe(true);
+  });
+
+  it("is not shown when its material is hidden, and still shown when only the material is known", () => {
+    const mat = { contentId: 5, title: "Deck", link: "https://example.com/d", type: "slides" };
+    expect(live({ type: "material", material: { ...mat, available: false } }, "2026-11-15")).toBe(false);
+    expect(live({ type: "material", material: mat }, "2026-11-15")).toBe(true);
   });
 
   it("is never shown when switched off", () => {

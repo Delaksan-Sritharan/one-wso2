@@ -26,7 +26,8 @@ import OverviewStep from "./OverviewStep";
 const renewal: Opportunity = {
   id: "006A", name: "API Platform 2027", stageName: "Negotiation", closeDate: "2026-11-30", createdDate: "2026-09-01",
   currencyIsoCode: "USD", isWon: false, isClosed: false, directChannel: "Partner", dealType: "PARTNER",
-  partner: { id: "001P", name: "Acme Reseller", role: "Reseller", recordType: null, billingAddress: null },
+  partner: { id: "001P", name: "Acme Reseller", legalName: "Acme Reseller Ltd", role: "Reseller", recordType: null, billingAddress: null },
+  customerLegalName: "Northwind Logistics, Inc.",
   recordTypeName: "Renewal", dealKind: "RENEWAL", arr: 34000,
   pricebook: { id: "01sUSD00000000001A", name: "USD Price Book (Current)" },
 };
@@ -36,6 +37,8 @@ let searchResults: unknown[] = [];
 let oppDates: Pick<Opportunity, "subsStartDate" | "subsEndDate"> = {};
 /** The opportunity's currency in Salesforce (changed by one test). */
 let oppCurrency = "USD";
+/** The opportunity's legal names in Salesforce (blanked by one test, D192). */
+let oppLegalNames: Partial<Opportunity> = {};
 /** The account's closed-won opportunities, for a renewal (2026-10-09). */
 const wonList = [
   { ...renewal, id: "006W", name: "APIM Subs 2026", stageName: "Closed Won", isWon: true, isClosed: true,
@@ -60,7 +63,7 @@ vi.mock("@features/sales/cado2/quotes/api/useQuoteApi", () => ({
   useAccountOpportunities: (id: string | null, status = "open") => {
     if (id) asked.push(status);
     if (salesforceDown.on) return { ...lookup(undefined), error: new Error("down"), refetch: () => undefined };
-    return lookup(status === "won" ? wonList : [{ ...renewal, currencyIsoCode: oppCurrency, ...oppDates }]);
+    return lookup(status === "won" ? wonList : [{ ...renewal, currencyIsoCode: oppCurrency, ...oppDates, ...oppLegalNames }]);
   },
   useOpportunityContacts: (id: string | null) =>
     lookup(id && !noContacts.on ? [{ id: "003A", name: "Marco Ruiz", roles: [] }, { id: "003B", name: "Ana", roles: [] }] : []),
@@ -101,6 +104,12 @@ function Previous() {
   return <p>previous: {ids.join(", ") || "none"}</p>;
 }
 
+/** The legal entities the form holds (D189). */
+function Parties() {
+  const [billTo, shipTo] = useWatch<DraftFormValues, ["billTo", "shipTo"]>({ name: ["billTo", "shipTo"] });
+  return <p>parties: {`${billTo.companyName || "none"} → ${shipTo.companyName || "none"}`}</p>;
+}
+
 function Harness({ values, locked = false }: { values: Partial<DraftFormValues>; locked?: boolean }) {
   const form = useForm<DraftFormValues>({ defaultValues: { ...emptyDraftForm(), ...values } });
   return (
@@ -112,6 +121,7 @@ function Harness({ values, locked = false }: { values: Partial<DraftFormValues>;
         <Term />
         <Lines />
         <Previous />
+        <Parties />
       </FormProvider>
     </DatePickers.LocalizationProvider>
   );
@@ -247,6 +257,76 @@ describe("OverviewStep — Salesforce first (2026-09-28)", () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole("option", { name: "API Platform 2027" }, { timeout: 3000 }));
     expect(screen.getByText("pricing: USD · USD Price Book (Current)")).toBeInTheDocument();
+  });
+
+  // D189: Salesforce's Invoiced to Legal Name, not the account name.
+  it("pre-fills the legal entities from Salesforce: the partner bills, the customer ships", async () => {
+    render(<Harness values={account} />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("option", { name: "API Platform 2027" }, { timeout: 3000 }));
+    expect(screen.getByText("parties: Acme Reseller Ltd → Northwind Logistics, Inc.")).toBeInTheDocument();
+  });
+
+  it("shows the legal entities in the deal's findings, and notes a missing one", async () => {
+    const parties = {
+      billTo: { ...emptyDraftForm().billTo, companyName: "Acme Reseller Ltd" },
+      shipTo: { ...emptyDraftForm().shipTo, companyName: "" },
+    };
+    render(<Harness values={{ ...deal, ...parties }} locked />);
+    const found = screen.getByLabelText("What Salesforce Says About This Deal");
+    expect(within(found).getByText("Acme Reseller Ltd")).toBeInTheDocument();
+    // Salesforce has it, the AM emptied it: typed on Commercials (D192).
+    expect(found).toHaveTextContent("Ship-to legal entityNot set. Enter it on the Commercials step.");
+  });
+
+  it("says when Salesforce has no legal entity", () => {
+    oppLegalNames = { customerLegalName: null };
+    try {
+      render(<Harness values={{ ...deal, shipTo: { ...emptyDraftForm().shipTo, companyName: "" } }} locked />);
+      const found = screen.getByLabelText("What Salesforce Says About This Deal");
+      expect(found).toHaveTextContent("Not set in Salesforce. Enter it on the Commercials step.");
+      // Plain information, not a warning (D192): the AM types it on Commercials.
+      const row = within(found).getByText("Ship-to legal entity").parentElement!;
+      expect(row.querySelector("svg[class*='circle-check']")).not.toBeNull();
+      expect(row.querySelector("svg[class*='circle-alert']")).toBeNull();
+    } finally {
+      oppLegalNames = {};
+    }
+  });
+
+  // D192: a direct deal shipped elsewhere has a ship-to legal entity of its own.
+  it("lists the ship-to legal entity of a direct deal shipped elsewhere", () => {
+    const direct = { ...deal, dealType: "DIRECT" as const, partner: null };
+    const { unmount } = render(
+      <Harness values={{ ...direct, shipToSameAsBillTo: true, billTo: { ...emptyDraftForm().billTo, companyName: "Northwind Logistics, Inc." } }} locked />,
+    );
+    let found = screen.getByLabelText("What Salesforce Says About This Deal");
+    expect(within(found).getByText("Legal entity")).toBeInTheDocument();
+    expect(within(found).queryByText("Ship-to legal entity")).toBeNull();
+    unmount();
+
+    render(
+      <Harness
+        values={{
+          ...direct,
+          shipToSameAsBillTo: false,
+          billTo: { ...emptyDraftForm().billTo, companyName: "Northwind Logistics, Inc." },
+          shipTo: { ...emptyDraftForm().shipTo, companyName: "" },
+        }}
+        locked
+      />,
+    );
+    found = screen.getByLabelText("What Salesforce Says About This Deal");
+    expect(found).toHaveTextContent("Bill-to legal entityNorthwind Logistics, Inc.");
+    expect(found).toHaveTextContent("Ship-to legal entityNot set. Enter it on the Commercials step.");
+  });
+
+  it("asks for no partner legal entity when the partner deal has no partner", async () => {
+    render(<Harness values={{ ...deal, partner: null }} locked />);
+    const found = screen.getByLabelText("What Salesforce Says About This Deal");
+    expect(found).toHaveTextContent("Partner deal, but no primary partner in Salesforce.");
+    expect(within(found).queryByText("Bill-to legal entity")).toBeNull();
+    expect(within(found).getByText("Ship-to legal entity")).toBeInTheDocument();
   });
 
   // D110: the tool is the source of truth for the opportunity's products, so

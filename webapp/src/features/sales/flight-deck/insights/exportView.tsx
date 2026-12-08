@@ -36,10 +36,10 @@ export function useReportView<K extends keyof ExportView>(key: K, value: ExportV
   }, [ref, key, signature]);
 }
 
-export type ExportCardKey = "views" | "visitors" | "time" | "actions" | "average" | "trend" | "content" | "leaders" | "regions" | "peak" | "heatmap" | "searches";
+export type ExportCardKey = "views" | "visitors" | "time" | "actions" | "average" | "trend" | "content" | "leaders" | "regions" | "peak" | "searches";
 
 export function markerNumbers(showTime: boolean): Record<ExportCardKey, number> {
-  const order: ExportCardKey[] = ["views", "visitors", ...(showTime ? (["time"] as const) : []), "actions", "average", "trend", "content", "leaders", "regions", "heatmap", "peak", "searches"];
+  const order: ExportCardKey[] = ["views", "visitors", ...(showTime ? (["time"] as const) : []), "actions", "average", "trend", "content", "leaders", "regions", "peak", "searches"];
   const numbers = {} as Record<ExportCardKey, number>;
   order.forEach((key, i) => { numbers[key] = i + 1; });
   return numbers;

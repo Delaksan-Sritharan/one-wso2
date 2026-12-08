@@ -91,12 +91,6 @@ export interface PeakRow {
   visitCount: number;
 }
 
-export interface HeatCell {
-  dayOfWeek: string;
-  hour: number;
-  count: number;
-}
-
 export interface RouteRow {
   routeId: number;
   parentId: number | null;

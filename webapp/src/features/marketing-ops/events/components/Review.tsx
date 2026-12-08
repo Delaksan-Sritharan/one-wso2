@@ -428,18 +428,16 @@ export function ReviewDetail({ id, onBack }: { id: string; onBack: () => void })
             Not provided — ask the submitter before importing.
           </Typography>
         )}
-        <Typography sx={{ ...ownerCaption, ml: { sm: 2 } }}>Lead Owner</Typography>
-        {sub.lead_owner_email ? (
-          <Typography sx={{ fontSize: 13, fontWeight: 600 }}>{sub.lead_owner_email}</Typography>
+        <Typography sx={{ ...ownerCaption, ml: { sm: 2 } }}>Lead Owner (SDR owner)</Typography>
+        {sub.lead_owners?.length || sub.lead_owner_email ? (
+          <Typography sx={{ fontSize: 13, fontWeight: 600 }}>
+            {sub.lead_owners?.length ? sub.lead_owners.map((o) => o.email).join(", ") : sub.lead_owner_email}
+          </Typography>
         ) : (
           <Typography sx={{ fontSize: 13, color: "warning.main", fontWeight: 600 }}>
             Not provided
           </Typography>
         )}
-        <Typography sx={{ ...ownerCaption, ml: { sm: 2 } }}>SDR owner</Typography>
-        <Typography sx={{ fontSize: 13, fontWeight: 600, color: sub.sdr_owner_email ? "text.primary" : "text.disabled" }}>
-          {sub.sdr_owner_email || "None"}
-        </Typography>
       </Panel>
 
       {/* Export is review-only BY DESIGN: submitters must never obtain the Pardot file. */}

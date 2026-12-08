@@ -31,6 +31,7 @@ import { cado2ServiceUrls } from "@config/apiConfig";
 import { useCado2Basis } from "@features/sales/cado2/api/cado2Basis";
 import { DEFAULT_SORT, type QuoteSort } from "@features/sales/cado2/quotes/list/quoteListModel";
 import type {
+  FeatureFlags,
   Account,
   LegalConfig,
   ActiveLegalEntity,
@@ -244,6 +245,15 @@ export function usePricebooks(currency: string) {
 /** The quote currencies: those Salesforce's price books price in (D143). Read when enabled. */
 export function useCurrencies(enabled = true) {
   return useAuthedQuery<string[]>(["currencies"], enabled ? cado2ServiceUrls.currencies : null);
+}
+
+/**
+ * Temporary switches set on the CPQ backend per environment, e.g. the
+ * multi-year notice (D193). Read again each time a page opens ("live"), so a
+ * switch turned on or off shows without reloading the app.
+ */
+export function useFeatureFlags() {
+  return useAuthedQuery<FeatureFlags>(["feature-flags"], cado2ServiceUrls.featureFlags, "live");
 }
 
 /** The quote rules shown ahead of time, e.g. the validity period. */

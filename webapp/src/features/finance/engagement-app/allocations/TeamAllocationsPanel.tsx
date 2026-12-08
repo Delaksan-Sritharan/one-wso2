@@ -179,7 +179,7 @@ export default function TeamAllocationsPanel(): JSX.Element {
       </Menu>
 
       {editing ? (
-        <TeamAllocationDialog who={editing.who} allocation={editing.allocation} types={teamTypes} today={today} onClose={() => setEditing(null)} />
+        <TeamAllocationDialog who={editing.who} allocation={editing.allocation} types={teamTypes} groupName={types.data?.find((t) => t.id === 1)?.name ?? "Internal"} today={today} onClose={() => setEditing(null)} />
       ) : null}
       {deleting ? (
         <ConfirmDialog
@@ -198,16 +198,20 @@ export default function TeamAllocationsPanel(): JSX.Element {
   );
 }
 
-function TeamAllocationDialog({
+export function TeamAllocationDialog({
   who,
   allocation,
   types,
+  groupName,
   today,
   onClose,
 }: {
   who: EmployeeOption;
   allocation?: TimelineItem;
+  /** The active allocation types offered, all of one engagement type. */
   types: readonly AllocationTypeDef[];
+  /** That engagement type's name, the heading the types are grouped under. */
+  groupName: string;
   today: string;
   onClose: () => void;
 }): JSX.Element {
@@ -266,24 +270,18 @@ function TeamAllocationDialog({
     >
       <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 2, pt: 1 }}>
         <TextField size="small" label="Email" value={who.email} slotProps={{ input: { readOnly: true } }} sx={{ gridColumn: "1 / -1" }} />
-        <TextField
-          select
+        <Autocomplete
           size="small"
-          required
-          label="Select Allocation Type"
-          value={f.allocationType}
+          autoHighlight
+          options={types}
+          groupBy={() => groupName}
+          getOptionLabel={(t) => t.name}
+          isOptionEqualToValue={(a, b) => a.name === b.name}
+          value={typeDef ?? null}
           disabled={Boolean(allocation)}
-          onChange={(ev) => {
-            const t = types.find((x) => x.name === ev.target.value);
-            setF((p) => ({ ...p, allocationType: ev.target.value, code: t?.code ? `${t.code}${t.suffix ? `-${t.suffix}` : ""}` : "" }));
-          }}
-        >
-          {types.map((t) => (
-            <MenuItem key={t.name} value={t.name}>
-              {t.name}
-            </MenuItem>
-          ))}
-        </TextField>
+          onChange={(_, t) => setF((p) => ({ ...p, allocationType: t?.name ?? "", code: t?.code ? `${t.code}${t.suffix ? `-${t.suffix}` : ""}` : "" }))}
+          renderInput={(params) => <TextField {...params} required label="Select Allocation Type" />}
+        />
         <TextField
           size="small"
           required

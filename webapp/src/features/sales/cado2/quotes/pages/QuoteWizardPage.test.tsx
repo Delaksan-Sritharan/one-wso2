@@ -81,6 +81,7 @@ vi.mock("@features/sales/cado2/quotes/api/useQuoteApi", () => {
       },
     }),
     useQuoteSettings: () => ({ ...idle(), data: { validityDays: 30 } }),
+    useFeatureFlags: () => ({ ...idle(), data: { multiYearNotice: featureFlags.on ? MULTI_YEAR_NOTICE : null } }),
     useProductsByIds: () => ({ ...idle(), data: [] }),
     usePricingFormulas: () => ({ ...idle(), data: [] }),
     usePricingPreview: () => pricing,
@@ -97,6 +98,9 @@ vi.mock("@features/sales/cado2/quotes/api/useQuoteApi", () => {
 });
 
 const files = { preview: vi.fn(), download: vi.fn() };
+/** GET /feature-flags (D193): the multi-year notice, off unless a test turns it on. */
+const featureFlags = { on: false };
+const MULTI_YEAR_NOTICE = { title: "Multi-year deal", message: "For now, please contact RevOps and Deal Desk before creating or submitting a multi-year deal, as additional coordination is required." };
 
 const approvals = { data: undefined as unknown, isFetching: false, error: null };
 vi.mock("@features/sales/cado2/utils/scroll", () => ({ scrollMainToTop: vi.fn() }));
@@ -378,6 +382,53 @@ describe("QuoteWizardPage — review and submit", () => {
     expect(submit.mutateAsync).toHaveBeenCalledWith({ quoteId: 5, version: 1, expectedUpdatedAt: "2026-09-25T10:00:00.123Z" });
     expect(await screen.findByText("quote page /sales/quickquote/quotes/5/quote")).toBeInTheDocument();
     expect(await screen.findByRole("status")).toHaveTextContent("Version 1 submitted for approval");
+  });
+
+  // 2026-12-08: a multi-year deal goes through RevOps and Deal Desk for now,
+  // while the CPQ backend has it on (D193).
+  describe("multi-year notice", () => {
+    const [line] = ready.version.lines;
+    const twoYears = {
+      ...ready,
+      version: {
+        ...ready.version,
+        yearCount: 2,
+        years: [
+          ...ready.version.years,
+          { yearNumber: 2, startDate: "2027-10-01", endDate: "2028-09-30", net: null, arr: null },
+        ],
+        lines: [line, { ...line, id: line.id + 1, yearNumber: 2, startDate: "2027-10-01", endDate: "2028-09-30" }],
+      },
+    };
+    const notice = /please contact RevOps and Deal Desk/;
+    const submitDialog = async () => {
+      renderAt();
+      const user = await openReview();
+      await user.click(screen.getByRole("button", { name: "Submit version 1" }));
+      return within(await screen.findByRole("dialog", { name: "Submit version 1?" }));
+    };
+    beforeEach(() => {
+      featureFlags.on = true;
+    });
+    afterEach(() => {
+      featureFlags.on = false;
+    });
+
+    it("asks to contact RevOps and Deal Desk when submitting a multi-year quote", async () => {
+      Object.assign(version, { data: twoYears });
+      expect((await submitDialog()).getByText(notice)).toBeInTheDocument();
+    });
+
+    it("says nothing when submitting a one-year quote", async () => {
+      Object.assign(version, { data: ready });
+      expect((await submitDialog()).queryByText(notice)).toBeNull();
+    });
+
+    it("says nothing while the backend has it off", async () => {
+      featureFlags.on = false;
+      Object.assign(version, { data: twoYears });
+      expect((await submitDialog()).queryByText(notice)).toBeNull();
+    });
   });
 
   // D190: the order form preview prints the saved draft, so Review saves first.

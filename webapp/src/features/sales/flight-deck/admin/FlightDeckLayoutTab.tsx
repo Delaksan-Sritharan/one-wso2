@@ -26,6 +26,7 @@ import {
   canAddCard,
   CARD_LABEL,
   cardLive,
+  materialHidden,
   freshCardId,
   layoutsEqual,
   moved,
@@ -45,6 +46,7 @@ import { formatFlightDeckDate } from "../util/contentLook";
 import { findRoute, flattenRoutes } from "../util/routeTree";
 import CardEditorDialog from "./CardEditorDialog";
 import { matchLabels, pageChoices } from "./pageAdmin";
+import { HttpError } from "@api/http";
 import { serverReason } from "./serverReason";
 
 type Notify = (message: string, severity: "success" | "error") => void;
@@ -95,13 +97,16 @@ function Preview({ layout, today }: { layout: HomeLayout; today: string }) {
   );
 }
 
-function LayoutEditor({ published, onMessage }: { published: PublishedHomeLayout; onMessage: Notify }) {
+/** `reload` reads the published layout again and gives back the latest one held, which is the last one read even when this read failed. */
+function LayoutEditor({ published, onMessage, reload }: { published: PublishedHomeLayout; onMessage: Notify; reload: () => Promise<PublishedHomeLayout | undefined> }) {
   const [draft, setDraft] = useState<HomeLayout>(published.layout);
   const [editing, setEditing] = useState<{ card: HomeCard; isNew: boolean } | null>(null);
   const [menu, setMenu] = useState<HTMLElement | null>(null);
   const today = useLocalToday();
   const routes = useRoutes();
-  const publish = usePublishHomeLayout();
+  // The layout this editor started from: a publish is refused if someone else has published since.
+  const [basedOn] = useState(published.publishedAt);
+  const publish = usePublishHomeLayout(basedOn);
   const tree = routes.data;
   const dirty = !layoutsEqual(draft, published.layout);
 
@@ -129,6 +134,14 @@ function LayoutEditor({ published, onMessage }: { published: PublishedHomeLayout
       await publish.mutateAsync(draft);
       onMessage("Published. Everyone sees the new Home now.", "success");
     } catch (error) {
+      if (error instanceof HttpError && error.status === 409) {
+        // The newer layout is only called loaded once the editor holds it. That is judged by the layout held, not by whether this one read worked:
+        // an earlier read may have brought it in even though this one failed.
+        const latest = await reload();
+        const loaded = latest !== undefined && latest.publishedAt !== basedOn;
+        onMessage(loaded ? "Someone else published a newer Home layout. It is loaded now, so make your changes again." : "Someone else published a newer Home layout, but it couldn't be loaded. Use Reload above, then make your changes again.", "error");
+        return;
+      }
       onMessage(serverReason(error, "Couldn't publish. Try again."), "error");
     }
   };
@@ -189,7 +202,8 @@ function LayoutEditor({ published, onMessage }: { published: PublishedHomeLayout
                       {!CARD_LABEL[c.type].once && <Chip size="small" variant="outlined" label={c.size} />}
                       {!isSetUp(c) && <Chip size="small" color="warning" variant="outlined" label="Not set up: shows Coming soon" />}
                       {scheduleLabel(c) && <Chip size="small" variant="outlined" label={scheduleLabel(c)} />}
-                      {c.visible && !cardLive(c, today) && <Chip size="small" color="warning" variant="outlined" label="Not showing today" />}
+                      {c.visible && materialHidden(c) && <Chip size="small" color="warning" variant="outlined" label="Its material is hidden, so Home leaves it out" />}
+                      {c.visible && !materialHidden(c) && !cardLive(c, today) && <Chip size="small" color="warning" variant="outlined" label="Not showing today" />}
                       {!c.visible && <Chip size="small" label="Hidden" />}
                     </Stack>
                   </Box>
@@ -275,5 +289,11 @@ export default function FlightDeckLayoutTab({ onMessage }: { onMessage: Notify }
   if (!published.data) {
     return <Box aria-busy="true" aria-label="Loading the layout"><Skeleton variant="rectangular" height={120} sx={{ borderRadius: 1.5, mb: 2 }} /><Skeleton variant="rectangular" height={300} sx={{ borderRadius: 1.5 }} /></Box>;
   }
-  return <LayoutEditor key={`${published.data.publishedAt ?? "default"}-${JSON.stringify(readLayout(published.data.layout)).length}`} published={published.data} onMessage={onMessage} />;
+  const reload = async () => (await published.refetch()).data;
+  return (
+    <>
+      {published.isError && <Alert severity="warning" sx={{ mb: 2 }} action={<Button color="inherit" size="small" onClick={() => void published.refetch()}>Reload</Button>}>Couldn&apos;t load the newest Home layout, so what you see may be out of date.</Alert>}
+      <LayoutEditor key={`${published.data.publishedAt ?? "default"}-${JSON.stringify(readLayout(published.data.layout)).length}`} published={published.data} onMessage={onMessage} reload={reload} />
+    </>
+  );
 }

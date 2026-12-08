@@ -46,6 +46,7 @@ import {
 } from "@constants/perspectives";
 import { PROCUREMENT_GATED_ITEM_IDS } from "@constants/procurementApps";
 import { SECURITY_ITEM_IDS } from "@constants/securityApps";
+import { OTHER_APP_RESTRICTED_ITEM_IDS, OTHER_APP_RESTRICTED_PERSPECTIVES } from "@constants/otherApps";
 import { CADO2_ITEM_IDS } from "@constants/cado2Apps";
 import { ENGAGEMENT_ITEM_IDS } from "@constants/engagementApps";
 import { REWARDS_ADMIN_ITEM_IDS } from "@features/rewards/admin/rewardsAdminItems";
@@ -109,7 +110,8 @@ export type AdapterName =
   | "amplify"
   | "swag-store-admin"
   | "rewards-admin"
-  | "procurement";
+  | "procurement"
+  | "other-apps";
 
 const ADAPTER_NAMES: readonly AdapterName[] = [
   "par",
@@ -134,6 +136,7 @@ const ADAPTER_NAMES: readonly AdapterName[] = [
   "swag-store-admin",
   "rewards-admin",
   "procurement",
+  "other-apps",
 ];
 
 /** Which sections this adapter answers. A perspective claim answers every section of that perspective. */
@@ -242,6 +245,10 @@ export function claimOf(name: AdapterName): SectionClaim {
       return { kind: "sections", ids: REWARDS_ADMIN_ITEM_IDS };
     case "procurement":
       return { kind: "sections", ids: PROCUREMENT_GATED_ITEM_IDS };
+    case "other-apps":
+      // Only the linked apps ONE_WSO2_OTHER_APP_GROUPS restricts. The others
+      // stay unclaimed, so they show as they did before groups existed.
+      return { kind: "sections", ids: OTHER_APP_RESTRICTED_ITEM_IDS };
     default: {
       const neverName: never = name;
       return neverName;
@@ -290,6 +297,9 @@ export function claimsForPerspective(perspectiveKey: string): AdapterName[] {
   // Likewise Rewards' admin group, which exists in People Ops only while its own flag is on.
   if (perspectiveKey === "people" && isPreviewEnabled("rewards")) names.push("rewards-admin");
   if (perspectiveKey === "procurement") names.push("procurement");
+  // The groups check is in play only on a perspective that links a restricted
+  // app. Anywhere else it has nothing to answer and could only hold a landing up.
+  if (OTHER_APP_RESTRICTED_PERSPECTIVES.has(perspectiveKey)) names.push("other-apps");
   names.push("subscriptions");
   return names;
 }

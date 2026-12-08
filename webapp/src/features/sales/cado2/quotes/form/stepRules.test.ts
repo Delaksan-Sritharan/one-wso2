@@ -82,6 +82,16 @@ describe("stepChecks", () => {
     expect(stepChecks({ ...complete(), shipTo: emptyDraftForm().shipTo })[2].map((c) => c.field)).toEqual(["shipTo"]);
   });
 
+  // D192: the legal entity is asked for like the address lines, Salesforce's or typed.
+  it("holds Commercials while a legal entity is empty", () => {
+    const v = complete();
+    expect(stepChecks(v)[2]).toEqual([]);
+    const noBillTo = { ...v, billTo: { ...v.billTo, companyName: " " } };
+    expect(stepChecks(noBillTo)[2].map((c) => c.message)).toContain("Complete the bill-to address (legal entity, street, city, country)");
+    const typed = { ...v, billTo: { ...v.billTo, companyName: "Typed Legal Name Ltd" } };
+    expect(stepChecks(typed)[2]).toEqual([]);
+  });
+
   // The Legal step wants the special terms' text when on,
   // and a partner deal's agreement, always the AM's choice, and its date.
   it("checks the special terms and the partner agreement on the Legal step", () => {

@@ -29,7 +29,7 @@ export default function PersonPicker({
   onChange,
   required,
   error,
-  placeholder = "Search by name or email",
+  placeholder = "Search by email",
   clearOnPick,
 }: {
   readonly label: string;

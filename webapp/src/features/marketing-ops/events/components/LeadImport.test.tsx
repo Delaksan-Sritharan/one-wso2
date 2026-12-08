@@ -33,6 +33,7 @@ vi.mock("../../api/useLeadImport", () => ({
 
 const statuses: MemberStatus[] = [
   { name: "Booth", score: 5, enabled: true },
+  { name: "Session", score: 10, enabled: true },
   { name: "Retired", score: 0, enabled: false },
 ];
 function def(field_name: string, header_label = field_name, extra: Partial<FieldDef> = {}): FieldDef {
@@ -46,10 +47,45 @@ const fields: Record<string, FieldDef[]> = {
     def("Company", "Company", { mandatory: true }),
     def("score", "Add to Score (Hasina will fill this)", { computed: true }),
   ],
+  // A lead type with an Area of Interest column; Booth has none.
+  Session: [
+    def("Email", "Email Address"),
+    def("Lead Area of Interest", "Area of interest", { data_type: "multipicklist", picklist: ["APIM", "IAM"] }),
+  ],
 };
 const createSubmission = vi.fn();
 const saveSubmission = vi.fn();
+/** The stored list's own defaults, as its page may have changed them; null: it has none. */
+let storedFill: Record<string, string> | null | undefined;
+const storedList = () =>
+  storedFill === undefined ? undefined : { payload: { tabs: {}, ...(storedFill ? { list_fill: storedFill } : {}) } };
+/** The list page's newest save, when it failed. */
+let unsaved: { id: string; payload: unknown; rowCount: number } | undefined;
+/** The fresh read of the stored list fails, though a cached copy is still there. */
+let refetchFails = false;
+/** What the page asked of the stored list, in order: which ids it watched, and when it
+ *  waited for saves and read the list fresh. */
+const listCalls: string[] = [];
+/** The list page's saves still answering: savesSettled waits on this. */
+let savesHeld: Promise<void> = Promise.resolve();
 vi.mock("../../api/useEvents", () => ({
+  useSubmission: (id: string | null) => {
+    listCalls.push(`watch ${id}`);
+    return {
+      data: storedList(),
+      refetch: async (opts?: { throwOnError?: boolean }) => {
+        listCalls.push("read");
+        if (refetchFails && opts?.throwOnError) throw new Error("Network down.");
+        return { data: storedList() };
+      },
+    };
+  },
+  savesSettled: async () => {
+    listCalls.push("waiting for saves");
+    await savesHeld;
+    listCalls.push("saves settled");
+  },
+  unsavedSave: () => unsaved,
   useMemberStatuses: () => ({ data: statuses, isError: false }),
   useFieldDefs: () => ({ data: fields, isError: false }),
   useEventNames: () => ({ data: [] }),
@@ -92,6 +128,12 @@ function chooseFile(container: HTMLElement, name: string) {
   fireEvent.change(input, { target: { files: [new File(["x"], name)] } });
 }
 
+/** The opt-in status the list gives rows without one: chosen in setup. */
+function chooseOptIn(value = "Confirmed") {
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "Opt-in status" }));
+  fireEvent.click(screen.getByRole("option", { name: value }));
+}
+
 async function openFile() {
   const view = render(
     <MemoryRouter>
@@ -101,10 +143,11 @@ async function openFile() {
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "Lead type" }));
   expect(screen.queryByRole("option", { name: "Retired" })).toBeNull();
   fireEvent.click(screen.getByRole("option", { name: "Booth" }));
+    chooseOptIn();
   expect(screen.getByText(/4 columns, 2 required: First Name, Last Name, Email, Company\./)).toBeTruthy();
   fireEvent.change(screen.getByPlaceholderText(/Exito BFSI Summit/), { target: { value: "Apidays Paris" } });
   fireEvent.change(screen.getByLabelText("Event date"), { target: { value: "2026-10-22" } });
-  fireEvent.change(screen.getByLabelText("Lead Owner email"), { target: { value: "nadia.owner@wso2.com" } });
+  fireEvent.change(screen.getByLabelText("Lead Owner (SDR owner) email"), { target: { value: "nadia.owner@wso2.com" } });
   chooseFile(view.container, "Apidays.xlsx");
   fireEvent.click(screen.getByRole("button", { name: "Next: map columns" }));
   await screen.findByRole("table", { name: "Column mapping" });
@@ -132,11 +175,11 @@ describe("Lead import", { timeout: 20000 }, () => {
       </MemoryRouter>,
     );
     expect(screen.getByRole("status").textContent).toBe(
-      "To go on, add the event name, the event date, the Lead Owner, the lead type and the raw lead file.",
+      "To go on, add the event name, the event date, the Lead Owner (SDR owner), the opt-in status, the lead type and the raw lead file.",
     );
   });
 
-  it("needs a WSO2 Lead Owner; the SDR owner is optional but must be WSO2 when given", () => {
+  it("needs a WSO2 Lead Owner, labelled with the SDR owner uploaders know, and no separate SDR field", () => {
     const view = render(
       <MemoryRouter>
         <LeadImport />
@@ -144,24 +187,102 @@ describe("Lead import", { timeout: 20000 }, () => {
     );
     fireEvent.mouseDown(screen.getByRole("combobox", { name: "Lead type" }));
     fireEvent.click(screen.getByRole("option", { name: "Booth" }));
+    chooseOptIn();
     fireEvent.change(screen.getByPlaceholderText(/Exito BFSI Summit/), { target: { value: "Apidays Paris" } });
     fireEvent.change(screen.getByLabelText("Event date"), { target: { value: "2026-10-22" } });
     chooseFile(view.container, "Apidays.xlsx");
     const next = screen.getByRole("button", { name: "Next: map columns" }) as HTMLButtonElement;
-    expect(screen.getByRole("status").textContent).toBe("To go on, add the Lead Owner.");
-    const owner = screen.getByLabelText("Lead Owner email");
+    expect(screen.getByRole("status").textContent).toBe("To go on, add the Lead Owner (SDR owner).");
+    expect(screen.getByText("Lead Owner (SDR owner)")).toBeTruthy();
+    expect(screen.queryByLabelText("SDR owner email")).toBeNull();
+    const owner = screen.getByLabelText("Lead Owner (SDR owner) email");
     expect(owner.getAttribute("aria-required")).toBe("true");
     // The rule under the field is read with it.
-    expect(document.getElementById(owner.getAttribute("aria-describedby") ?? "")?.textContent).toMatch(/^Required\./);
-    expect(screen.getByLabelText("SDR owner email").getAttribute("aria-required")).toBeNull();
-    fireEvent.change(screen.getByLabelText("Lead Owner email"), { target: { value: "nadia@gmail.com" } });
+    expect(document.getElementById(owner.getAttribute("aria-describedby") ?? "")?.textContent).toMatch(
+      /^Required\. The SDR who owns these leads; they become the Lead Owner in Salesforce\./,
+    );
+    fireEvent.change(screen.getByLabelText("Lead Owner (SDR owner) email"), { target: { value: "nadia@gmail.com" } });
     expect(screen.getByRole("status").textContent).toBe("To go on, add a WSO2 Lead Owner address.");
-    fireEvent.change(screen.getByLabelText("Lead Owner email"), { target: { value: "Nadia.Owner@wso2.com" } });
+    fireEvent.change(screen.getByLabelText("Lead Owner (SDR owner) email"), { target: { value: "Nadia.Owner@wso2.com" } });
     expect(next.disabled).toBe(false);
-    fireEvent.change(screen.getByLabelText("SDR owner email"), { target: { value: "sam@gmail.com" } });
-    expect(screen.getByRole("status").textContent).toBe("To go on, add a WSO2 SDR owner address, or none.");
-    fireEvent.change(screen.getByLabelText("SDR owner email"), { target: { value: "" } });
+  });
+
+  it("shares the new leads between several owners, by shares that add up to 100%", () => {
+    const view = render(
+      <MemoryRouter>
+        <LeadImport />
+      </MemoryRouter>,
+    );
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "Lead type" }));
+    fireEvent.click(screen.getByRole("option", { name: "Booth" }));
+    chooseOptIn();
+    fireEvent.change(screen.getByPlaceholderText(/Exito BFSI Summit/), { target: { value: "Apidays Paris" } });
+    fireEvent.change(screen.getByLabelText("Event date"), { target: { value: "2026-10-22" } });
+    chooseFile(view.container, "Apidays.xlsx");
+    fireEvent.change(screen.getByLabelText("Lead Owner (SDR owner) email"), { target: { value: "a.owner@wso2.com" } });
+    // One owner has no share to set.
+    expect(screen.queryByLabelText("Lead Owner 1 share")).toBeNull();
+
+    // A second and third owner split evenly; a share is then the uploader's to change.
+    fireEvent.click(screen.getByRole("button", { name: "Add another owner" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add another owner" }));
+    const share = (n: number) => (screen.getByLabelText(`Lead Owner ${n} share`) as HTMLInputElement).value;
+    expect([share(1), share(2), share(3)]).toEqual(["34", "33", "33"]);
+    fireEvent.change(screen.getByLabelText("Lead Owner 2 email"), { target: { value: "b.owner@wso2.com" } });
+    fireEvent.change(screen.getByLabelText("Lead Owner 3 email"), { target: { value: "c.owner@wso2.com" } });
+    expect(screen.getByText("Total 100%.")).toBeTruthy();
+    const next = screen.getByRole("button", { name: "Next: map columns" }) as HTMLButtonElement;
     expect(next.disabled).toBe(false);
+
+    fireEvent.change(screen.getByLabelText("Lead Owner 1 share"), { target: { value: "50" } });
+    expect(screen.getByText("The Lead Owners’ shares add up to 116%, not 100%.")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe("To go on, add Lead Owner shares that add up to 100%.");
+    expect(next.disabled).toBe(true);
+
+    // Removing one splits the rest evenly again.
+    fireEvent.click(screen.getByRole("button", { name: "Remove Lead Owner 3" }));
+    expect([share(1), share(2)]).toEqual(["50", "50"]);
+    expect(next.disabled).toBe(false);
+
+    fireEvent.change(screen.getByLabelText("Lead Owner 2 email"), { target: { value: "A.Owner@wso2.com" } });
+    expect(screen.getByText("“a.owner@wso2.com” is already listed.")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe("To go on, add each Lead Owner only once.");
+  });
+
+  it("asks for the list's opt-in status, and warns that Pending can't go to Salesforce", () => {
+    render(
+      <MemoryRouter>
+        <LeadImport />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("status").textContent).toContain("the opt-in status");
+    chooseOptIn("Pending");
+    expect(
+      screen.getByText("Only Confirmed leads can go to Salesforce: review will stop this list until they are."),
+    ).toBeTruthy();
+    expect(screen.getByRole("status").textContent).not.toContain("the opt-in status");
+  });
+
+  it("drops areas a newly chosen lead type doesn't allow, and doesn't bring them back", () => {
+    render(
+      <MemoryRouter>
+        <LeadImport />
+      </MemoryRouter>,
+    );
+    const chooseType = (name: string) => {
+      fireEvent.mouseDown(screen.getByRole("combobox", { name: "Lead type" }));
+      fireEvent.click(screen.getByRole("option", { name }));
+    };
+    chooseType("Session");
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "Area of interest" }));
+    fireEvent.click(screen.getByRole("option", { name: "APIM" }));
+    // A multi-select stays open for more picks; Escape closes it.
+    fireEvent.keyDown(screen.getByRole("listbox"), { key: "Escape" });
+    expect(screen.getByRole("combobox", { name: "Area of interest" }).textContent).toBe("APIM");
+    chooseType("Booth");
+    expect(screen.queryByRole("combobox", { name: "Area of interest" })).toBeNull();
+    chooseType("Session");
+    expect(screen.getByRole("combobox", { name: "Area of interest" }).textContent).toBe("None");
   });
 
   it("won't go on without the event date", () => {
@@ -172,8 +293,9 @@ describe("Lead import", { timeout: 20000 }, () => {
     );
     fireEvent.mouseDown(screen.getByRole("combobox", { name: "Lead type" }));
     fireEvent.click(screen.getByRole("option", { name: "Booth" }));
+    chooseOptIn();
     fireEvent.change(screen.getByPlaceholderText(/Exito BFSI Summit/), { target: { value: "Apidays Paris" } });
-    fireEvent.change(screen.getByLabelText("Lead Owner email"), { target: { value: "nadia.owner@wso2.com" } });
+    fireEvent.change(screen.getByLabelText("Lead Owner (SDR owner) email"), { target: { value: "nadia.owner@wso2.com" } });
     chooseFile(view.container, "Apidays.xlsx");
     const next = screen.getByRole("button", { name: "Next: map columns" }) as HTMLButtonElement;
     expect(next.disabled).toBe(true);
@@ -304,13 +426,15 @@ describe("Lead import", { timeout: 20000 }, () => {
       expect.objectContaining({
         event_name: "Apidays Paris",
         event_date: "2026-10-22",
-        lead_owner_email: "nadia.owner@wso2.com",
-        sdr_owner_email: null,
+        lead_owners: [{ email: "nadia.owner@wso2.com", percent: 100 }],
       }),
     );
+    // There is no separate SDR owner: the Lead Owner is the one uploaders know as SDR owner.
+    expect(createSubmission.mock.calls[0][0]).not.toHaveProperty("sdr_owner_email");
     expect(saveSubmission).toHaveBeenCalledWith({
       id: "sub-1",
       payload: {
+        list_fill: { opt_in_status: "Confirmed" },
         tabs: {
           Booth: [
             { first_name: "Ana", last_name: "Silva", email: "ana@acme.io", company: "" },
@@ -325,6 +449,14 @@ describe("Lead import", { timeout: 20000 }, () => {
   });
 
   it("goes back and forth without losing the mapping, and only replaces the rows when asked", async () => {
+    listCalls.length = 0;
+    // A save that answers a moment later, as a real one does.
+    saveSubmission.mockImplementation(async () => {
+      listCalls.push("save");
+      await new Promise((r) => setTimeout(r, 20));
+      listCalls.push("saved");
+      return {};
+    });
     await openFile();
     await waitFor(() => expect(stat("Columns mapped")).toBe("3 of 4"));
     fireEvent.click(screen.getByRole("button", { name: "Create submission" }));
@@ -337,17 +469,110 @@ describe("Lead import", { timeout: 20000 }, () => {
     await screen.findByText("Workspace for sub-1");
     expect(saveSubmission).toHaveBeenCalledTimes(1);
 
+    // Meanwhile the list's page changed its opt-in status for rows without one.
+    storedFill = { opt_in_status: "Pending" };
+
     // Changed, it offers to replace the rows — in the same submission, after a warning.
     fireEvent.click(screen.getByRole("button", { name: /Map columns/ }));
     fireEvent.mouseDown(within(mappingRow("Company")).getByRole("combobox"));
     fireEvent.click(screen.getByRole("option", { name: /^C · Badge/ }));
     fireEvent.click(await screen.findByRole("button", { name: "Replace the rows" }));
     expect(screen.getByText(/including any fixes made in step 3/)).toBeTruthy();
+    // The list's page still has a save answering: nothing is read or replaced until it has.
+    let releaseSaves!: () => void;
+    savesHeld = new Promise((r) => {
+      releaseSaves = r;
+    });
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Replace the rows" }));
+    await waitFor(() => expect(listCalls).toContain("waiting for saves"));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(listCalls).not.toContain("read");
+    expect(saveSubmission).toHaveBeenCalledTimes(1);
+    releaseSaves();
+    savesHeld = Promise.resolve();
     await screen.findByText("Workspace for sub-1");
     expect(createSubmission).toHaveBeenCalledTimes(1);
     expect(saveSubmission).toHaveBeenCalledTimes(2);
     expect(saveSubmission.mock.calls[1][0].id).toBe("sub-1");
+    // The list was watched only once its first write had landed, and replacing read it
+    // fresh only after the list's page's saves had answered.
+    expect(listCalls.indexOf("saved")).toBeGreaterThan(-1);
+    expect(listCalls.indexOf("watch sub-1")).toBeGreaterThan(listCalls.indexOf("saved"));
+    const steps = listCalls.filter((c) => !c.startsWith("watch"));
+    expect(steps.slice(steps.indexOf("saves settled"), steps.indexOf("saves settled") + 2)).toEqual([
+      "saves settled",
+      "read",
+    ]);
+    // The first write took setup's choice; replacing the rows keeps the list's own.
+    expect(saveSubmission.mock.calls[0][0].payload.list_fill).toEqual({ opt_in_status: "Confirmed" });
+    expect(saveSubmission.mock.calls[1][0].payload.list_fill).toEqual({ opt_in_status: "Pending" });
+
+    // If the list can't be read fresh, nothing is saved: its cached copy may be stale.
+    refetchFails = true;
+    fireEvent.click(await screen.findByRole("button", { name: /Map columns/ }));
+    fireEvent.mouseDown(within(mappingRow("Company")).getByRole("combobox"));
+    fireEvent.click(screen.getByRole("option", { name: "Not mapped" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Replace the rows" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Replace the rows" }));
+    expect(await screen.findByText(/couldn't be loaded to keep its settings/)).toBeTruthy();
+    expect(saveSubmission).toHaveBeenCalledTimes(2);
+    refetchFails = false;
+
+    // With every default cleared on the list's page, replacing doesn't bring setup's back.
+    storedFill = null;
+    fireEvent.click(screen.getByRole("button", { name: "Replace the rows" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Replace the rows" }));
+    await screen.findByText("Workspace for sub-1");
+    expect(saveSubmission).toHaveBeenCalledTimes(3);
+    expect(saveSubmission.mock.calls[2][0].payload).not.toHaveProperty("list_fill");
+
+    // The list page's last save failed: it is sent again before the list is read, and if
+    // that fails too, nothing is replaced.
+    unsaved = { id: "sub-1", payload: { tabs: {}, list_fill: { opt_in_status: "Pending" } }, rowCount: 2 };
+    saveSubmission.mockRejectedValueOnce(new Error("Still offline."));
+    fireEvent.click(await screen.findByRole("button", { name: /Map columns/ }));
+    fireEvent.mouseDown(within(mappingRow("Company")).getByRole("combobox"));
+    fireEvent.click(screen.getByRole("option", { name: /^C · Badge/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Replace the rows" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Replace the rows" }));
+    expect(await screen.findByText(/Still offline\./)).toBeTruthy();
+    expect(saveSubmission).toHaveBeenCalledTimes(4);
+    expect(saveSubmission.mock.calls[3][0]).toBe(unsaved);
+    // Sent again successfully, the list is read after it, then the rows are replaced.
+    listCalls.length = 0;
+    fireEvent.click(screen.getByRole("button", { name: "Replace the rows" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Replace the rows" }));
+    await screen.findByText("Workspace for sub-1");
+    expect(saveSubmission.mock.calls[4][0]).toBe(unsaved);
+    expect(listCalls.filter((c) => !c.startsWith("watch"))).toEqual([
+      "waiting for saves", "saves settled", "save", "saved", "read", "save", "saved",
+    ]);
+    unsaved = undefined;
+
+    // A save of the list's page fails while replacing waits for it: it is sent again
+    // before the list is read.
+    let failSave!: () => void;
+    savesHeld = new Promise((r) => {
+      failSave = r;
+    });
+    listCalls.length = 0;
+    fireEvent.click(await screen.findByRole("button", { name: /Map columns/ }));
+    fireEvent.mouseDown(within(mappingRow("Company")).getByRole("combobox"));
+    fireEvent.click(screen.getByRole("option", { name: "Not mapped" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Replace the rows" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Replace the rows" }));
+    await waitFor(() => expect(listCalls).toContain("waiting for saves"));
+    expect(saveSubmission).toHaveBeenCalledTimes(6);
+    unsaved = { id: "sub-1", payload: { tabs: {}, list_fill: { opt_in_status: "Pending" } }, rowCount: 2 };
+    failSave();
+    savesHeld = Promise.resolve();
+    await screen.findByText("Workspace for sub-1");
+    expect(saveSubmission.mock.calls[6][0]).toBe(unsaved);
+    expect(listCalls.filter((c) => !c.startsWith("watch"))).toEqual([
+      "waiting for saves", "saves settled", "save", "saved", "read", "save", "saved",
+    ]);
+    unsaved = undefined;
+    storedFill = undefined;
 
     // Step 1 is read-only once the submission exists.
     fireEvent.click(await screen.findByRole("button", { name: /Set up/ }));

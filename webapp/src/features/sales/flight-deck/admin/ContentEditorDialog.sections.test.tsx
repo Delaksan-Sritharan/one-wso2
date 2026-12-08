@@ -90,10 +90,10 @@ describe("choosing the section of a new content", () => {
     await user.click(screen.getByRole("combobox", { name: /^Page/ }));
     await user.click(screen.getByRole("option", { name: "Channel Sales" }));
     await user.click(screen.getByRole("combobox", { name: /^Section/ }));
-    await user.click(screen.getByRole("option", { name: "A tile on the page itself" }));
+    await user.click(screen.getByRole("option", { name: "Redirection link" }));
     await user.click(screen.getByRole("combobox", { name: /^Section/ }));
-    await user.click(screen.getByRole("option", { name: "Choose a section, or the page itself" }));
-    expect(screen.getByRole("combobox", { name: /^Section/ })).toHaveTextContent("Choose a section, or the page itself");
+    await user.click(screen.getByRole("option", { name: "Choose a section, or a redirection link" }));
+    expect(screen.getByRole("combobox", { name: /^Section/ })).toHaveTextContent("Choose a section, or a redirection link");
     expect(screen.getByRole("combobox", { name: /^Section/ })).toBeEnabled();
   });
 
@@ -101,7 +101,7 @@ describe("choosing the section of a new content", () => {
     mocks.sections = [section(321, "")];
     const list = await openSectionList();
     expect(list.getByRole("option", { name: "(No title)" })).toBeInTheDocument();
-    expect(list.getByRole("option", { name: "A tile on the page itself" })).toBeInTheDocument();
+    expect(list.getByRole("option", { name: "Redirection link" })).toBeInTheDocument();
     expect(list.getAllByRole("option")).toHaveLength(3);
   });
 
@@ -116,13 +116,13 @@ describe("choosing the section of a new content", () => {
   it("tells several sections apart by their place when their names are the same", async () => {
     mocks.sections = [section(1, "Decks"), section(2, ""), section(3, null), section(4, "Decks")];
     const list = await openSectionList();
-    expect(list.getAllByRole("option").map((o) => o.textContent)).toEqual(["Choose a section, or the page itself", "Decks #1", "(No title) #2", "(No title) #3", "Decks #4", "A tile on the page itself"]);
+    expect(list.getAllByRole("option").map((o) => o.textContent)).toEqual(["Choose a section, or a redirection link", "Decks #1", "(No title) #2", "(No title) #3", "Decks #4", "Redirection link"]);
   });
 
   it("leaves titled sections as they are, and leaves banners out, as before", async () => {
     mocks.sections = [section(1, "Decks"), section(2, "Launch banner", "image"), section(3, "Price lists")];
     const list = await openSectionList();
-    expect(list.getAllByRole("option").map((o) => o.textContent)).toEqual(["Choose a section, or the page itself", "Decks", "Price lists", "A tile on the page itself"]);
+    expect(list.getAllByRole("option").map((o) => o.textContent)).toEqual(["Choose a section, or a redirection link", "Decks", "Price lists", "Redirection link"]);
   });
 });
 
@@ -150,7 +150,7 @@ describe("a link that is already where it was meant to go", () => {
   it("says it is already a tile on the page, when it was meant to be one", async () => {
     mocks.sections = [section(321, "Decks")];
     mocks.create.mockRejectedValueOnce(new HttpError("u", 409, JSON.stringify("Content already exists in this section.")));
-    await add("A tile on the page itself");
+    await add("Redirection link");
     expect(await screen.findByText("That link is already a tile on this page.")).toBeInTheDocument();
   });
 

@@ -103,10 +103,12 @@ export interface SubmissionSummary {
   event_name: string;
   event_date?: string | null;
   sf_campaign_url?: string | null;
-  /** Who owns the new leads in Salesforce (Lead Owner); required to pass automatic review. */
+  /** Who owns the new leads in Salesforce (Lead Owner); required to pass automatic review.
+   *  Uploaders know them as the SDR owner. */
   lead_owner_email?: string | null;
-  /** The SDR who follows up these leads. Optional, kept on the list only. */
-  sdr_owner_email?: string | null;
+  /** Every Lead Owner and their share of the new leads in percent; lead_owner_email is the
+   *  first of them. */
+  lead_owners?: { email: string; percent: number }[];
   /** Read out of sf_campaign_url by the server; null when the URL holds none. */
   campaign_id?: string | null;
   owner_email?: string | null;

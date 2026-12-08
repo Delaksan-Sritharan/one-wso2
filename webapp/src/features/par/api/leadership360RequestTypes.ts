@@ -54,6 +54,9 @@ export interface Leadership360RequestLeader {
   directReports: Leadership360Candidate[];
   /** Some direct reports are in the group lists instead. */
   directReportsInGroups: boolean;
+  /** Everyone else already asked about them, or who gave them named feedback, by name: someone a PAR admin added by
+   * hand, for one. Missing from backends older than this list. */
+  othersAsked?: Leadership360Candidate[];
 }
 
 /** GET .../leadership-360-requests */

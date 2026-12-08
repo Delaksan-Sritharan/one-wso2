@@ -32,7 +32,7 @@
 //
 // So: one function, one order, and a test that counts duplicates.
 
-import { COMPUTED_FIELDS, defsOf, keyOf, type EventsConfig, type Field, type Tab } from './schema'
+import { COMPUTED_FIELDS, LIST_MARKS, defsOf, keyOf, type EventsConfig, type Field, type Tab } from './schema'
 
 // ONE WSO2 DIVERGENCE from the Marketing Ops original (the rest of rules/ is a
 // byte-identical port). The story above closed one source of duplicate keys — appending
@@ -77,7 +77,8 @@ export function columnsFor(rows: { data: Record<string, string> }[], tab: Tab,
   const extra: Field[] = []
   for (const r of rows) {
     for (const key of Object.keys(r.data ?? {})) {
-      if (!known.has(key) && !extra.includes(key)) extra.push(key)
+      // The list's marks (fromListKey) live in the row but are never a column.
+      if (!known.has(key) && !extra.includes(key) && !LIST_MARKS.has(key)) extra.push(key)
     }
   }
   extra.sort()
