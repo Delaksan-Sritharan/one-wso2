@@ -15,7 +15,13 @@
 // under the License.
 
 import type { UrlViewCodec } from "@hooks/useUrlViewState";
-import type { RewardsClaimApprover, RewardsClaimStatus, RewardsClaimSummary } from "../api/rewardsTypes";
+import type {
+  RewardsClaimApprover,
+  RewardsClaimDecision,
+  RewardsClaimEvent,
+  RewardsClaimStatus,
+  RewardsClaimSummary,
+} from "../api/rewardsTypes";
 import { formatDate, instantDate } from "./civilDate";
 
 /** "RW-" and at least four digits, and nothing else: the whole of a claim number. */
@@ -171,7 +177,32 @@ export function approverLabel(approver: RewardsClaimApprover): string {
 }
 
 /** A timestamp as the date it is written on screen: "14 Feb 2027". */
-const dayOf = (instant: string): string => formatDate(instantDate(instant));
+export const dayOf = (instant: string): string => formatDate(instantDate(instant));
+
+/** "Approved by Nimal Perera on 6 Mar 2027." A decision without a name or without a date still says the state. */
+export function decidedLine(verb: "Approved" | "Rejected", decision: RewardsClaimDecision | null): string {
+  if (!decision) return `${verb}.`;
+  return `${verb}${decision.byName ? ` by ${decision.byName}` : ""} on ${dayOf(decision.at)}.`;
+}
+
+/** What each kind of event says in a claim's history, as the verb that leads it. */
+const EVENT_VERBS: Readonly<Record<RewardsClaimEvent["type"], string>> = {
+  SUBMITTED: "Sent",
+  APPROVED: "Approved",
+  REJECTED: "Rejected",
+  WITHDRAWN: "Withdrawn",
+};
+
+/**
+ * What an event says in a claim's history: "Approved by Nimal Perera". The caller is "you" in the backend's words,
+ * so a claim they sent is plain "Sent"; an approver sees who sent it ("Sent by Sam Shopper"). A blank name (the
+ * token carried none) gives the bare verb, never "Sent by ".
+ */
+export function eventLabel({ type, by }: RewardsClaimEvent): string {
+  const verb = EVENT_VERBS[type];
+  if (!by.trim() || (type === "SUBMITTED" && by === "you")) return verb;
+  return `${verb} by ${by}`;
+}
 
 /**
  * Where a claim stands, in a line: who a waiting claim waits for, when it was approved or rejected (and by whom),

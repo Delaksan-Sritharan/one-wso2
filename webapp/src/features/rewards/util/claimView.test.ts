@@ -16,10 +16,13 @@
 
 import { describe, expect, it } from "vitest";
 import { claimSummary } from "../testing/fixtures";
-import type { RewardsClaimApprover } from "../api/rewardsTypes";
+import type { RewardsClaimApprover, RewardsClaimEvent } from "../api/rewardsTypes";
 import {
   approverLabel,
   claimsViewCodec,
+  dayOf,
+  decidedLine,
+  eventLabel,
   FROM_LIST_STATE,
   isClaimNumber,
   openedFromList,
@@ -310,4 +313,72 @@ describe("openedFromList", () => {
       expect(openedFromList(state)).toBe(false);
     },
   );
+});
+
+describe("dayOf", () => {
+  it("writes a timestamp as the day it falls on, the way the screen does", () => {
+    expect(dayOf(noon(2027, 3, 6))).toBe("6 Mar 2027");
+  });
+});
+
+describe("decidedLine", () => {
+  const decision = (byName: string | null) => ({
+    outcome: "APPROVED" as const,
+    reason: null,
+    byName,
+    at: noon(2027, 3, 6),
+  });
+
+  it("names who decided and when", () => {
+    expect(decidedLine("Approved", decision("Nimal Perera"))).toBe("Approved by Nimal Perera on 6 Mar 2027.");
+  });
+
+  it("says only the day when the decision carries no name", () => {
+    expect(decidedLine("Approved", decision(null))).toBe("Approved on 6 Mar 2027.");
+  });
+
+  it("says only the state when there is no decision", () => {
+    expect(decidedLine("Approved", null)).toBe("Approved.");
+    expect(decidedLine("Rejected", null)).toBe("Rejected.");
+  });
+});
+
+describe("eventLabel", () => {
+  const event = (type: RewardsClaimEvent["type"], by: string): RewardsClaimEvent => ({
+    type,
+    at: noon(2027, 3, 6),
+    by,
+  });
+
+  it("says a claim the caller sent as plain 'Sent'", () => {
+    expect(eventLabel(event("SUBMITTED", "you"))).toBe("Sent");
+  });
+
+  it("names the sender when it was somebody else, as an approver sees it", () => {
+    expect(eventLabel(event("SUBMITTED", "Sam Shopper"))).toBe("Sent by Sam Shopper");
+  });
+
+  it.each<[RewardsClaimEvent["type"], string]>([
+    ["APPROVED", "Approved by you"],
+    ["REJECTED", "Rejected by you"],
+    ["WITHDRAWN", "Withdrawn by you"],
+  ])("names who did it, even when that is the caller: %s", (type, expected) => {
+    expect(eventLabel(event(type, "you"))).toBe(expected);
+  });
+
+  it("names the person who decided", () => {
+    expect(eventLabel(event("APPROVED", "Nimal Perera"))).toBe("Approved by Nimal Perera");
+    expect(eventLabel(event("REJECTED", "Nimal Perera"))).toBe("Rejected by Nimal Perera");
+    expect(eventLabel(event("WITHDRAWN", "Sam Shopper"))).toBe("Withdrawn by Sam Shopper");
+  });
+
+  it.each<[RewardsClaimEvent["type"], string]>([
+    ["SUBMITTED", "Sent"],
+    ["APPROVED", "Approved"],
+    ["REJECTED", "Rejected"],
+    ["WITHDRAWN", "Withdrawn"],
+  ])("blank name gives the bare verb, never a dangling 'by': %s", (type, expected) => {
+    expect(eventLabel(event(type, ""))).toBe(expected);
+    expect(eventLabel(event(type, "   "))).toBe(expected);
+  });
 });

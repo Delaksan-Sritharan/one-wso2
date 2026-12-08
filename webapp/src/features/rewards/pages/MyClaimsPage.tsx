@@ -44,6 +44,7 @@ import type {
   RewardsClaimSummary,
 } from "../api/rewardsTypes";
 import ClaimStatusChip from "../components/ClaimStatusChip";
+import ReasonBox from "../components/ReasonBox";
 import { rewardsPaths } from "../rewardsPaths";
 import {
   claimsViewCodec,
@@ -374,23 +375,7 @@ function ClaimRow({ claim, search }: { readonly claim: RewardsClaimSummary; read
       </TableCell>
       <TableCell sx={{ maxWidth: 280 }}>
         <Typography variant="body2">{whereItStands(claim)}</Typography>
-        {reason ? (
-          <Box
-            sx={(theme) => ({
-              mt: 0.75,
-              px: 1.25,
-              py: 1,
-              borderRadius: 1,
-              border: 1,
-              borderColor: alpha(theme.palette.error.main, 0.4),
-              bgcolor: alpha(theme.palette.error.main, 0.08),
-            })}
-          >
-            <Typography variant="body2" component="div">
-              <strong>Reason:</strong> {reason}
-            </Typography>
-          </Box>
-        ) : null}
+        {reason ? <ReasonBox reason={reason} tinted /> : null}
       </TableCell>
     </TableRow>
   );
