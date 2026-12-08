@@ -228,6 +228,7 @@ const MyBoardPage = lazy(() => import("@features/sales/flight-deck/pages/MyBoard
 const MustReadsPage = lazy(() => import("@features/sales/flight-deck/pages/MustReadsPage"));
 const FlightDeckLibraryPage = lazy(() => import("@features/sales/flight-deck/pages/FlightDeckLibraryPage"));
 const FlightDeckPagePage = lazy(() => import("@features/sales/flight-deck/pages/FlightDeckPagePage"));
+import AdminLanding from "@features/sales/flight-deck/admin/AdminLanding";
 const FlightDeckAdminPage = lazy(() => import("@features/sales/flight-deck/pages/FlightDeckAdminPage"));
 const SmartSearchIndexPage = lazy(() => import("@features/sales/flight-deck/pages/SmartSearchIndexPage"));
 const InsightsPage = lazy(() => import("@features/sales/flight-deck/pages/InsightsPage"));
@@ -1317,7 +1318,8 @@ export default function App() {
                   </Suspense>
                 }
               />
-              {/* Admin Panel, for Flight Deck admins. */}
+              {/* Admin, for Flight Deck admins: the Admin row's address forwards to the editor. */}
+              <Route path="sales/admin-panel" element={<AdminLanding />} />
               <Route
                 path="sales/admin-panel/flight-deck-editor"
                 element={
