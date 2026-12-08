@@ -31,6 +31,7 @@ import type {
   DraftResponse,
   LineCategory,
   LineFormula,
+  Opportunity,
   Partner,
   PricingMethod,
   PricingPreview,
@@ -563,19 +564,19 @@ export function splitStreet(street: string | null | undefined): [string, string]
 }
 
 /**
- * Whose legal entity an address prints (D189), named so the AM knows which
- * account to fix in Salesforce: a partner deal's bill-to is the partner,
- * anything else the customer. E.g. "Northbridge Solutions, the partner,"
- * or, without a name, "the partner's account".
+ * Salesforce's legal name for an address's legal entity (D189): a partner
+ * deal's bill-to is the partner's, anything else the customer's. "" when
+ * Salesforce has none; undefined while the opportunity isn't known, so
+ * nothing is said about Salesforce then (D192).
  */
-export function legalEntityAccount(
-  v: Pick<DraftFormValues, "dealType" | "accountName" | "partner">,
+export function salesforceLegalName(
+  o: Opportunity | undefined,
+  dealType: DealType | null,
   address: "billTo" | "shipTo",
-): string {
-  const partner = address === "billTo" && v.dealType === "PARTNER";
-  const role = partner ? "the partner" : "the customer";
-  const name = (partner ? v.partner?.name : v.accountName)?.trim();
-  return name ? `${name}, ${role},` : `${role}'s account`;
+): string | undefined {
+  if (!o) return undefined;
+  const partner = address === "billTo" && dealType === "PARTNER";
+  return ((partner ? o.partner?.legalName : o.customerLegalName) ?? "").trim();
 }
 
 /** Pre-fills an address from a Salesforce account (the rep can edit it). */

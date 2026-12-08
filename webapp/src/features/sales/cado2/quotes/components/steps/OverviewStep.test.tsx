@@ -37,6 +37,8 @@ let searchResults: unknown[] = [];
 let oppDates: Pick<Opportunity, "subsStartDate" | "subsEndDate"> = {};
 /** The opportunity's currency in Salesforce (changed by one test). */
 let oppCurrency = "USD";
+/** The opportunity's legal names in Salesforce (blanked by one test, D192). */
+let oppLegalNames: Partial<Opportunity> = {};
 /** The account's closed-won opportunities, for a renewal (2026-10-09). */
 const wonList = [
   { ...renewal, id: "006W", name: "APIM Subs 2026", stageName: "Closed Won", isWon: true, isClosed: true,
@@ -61,7 +63,7 @@ vi.mock("@features/sales/cado2/quotes/api/useQuoteApi", () => ({
   useAccountOpportunities: (id: string | null, status = "open") => {
     if (id) asked.push(status);
     if (salesforceDown.on) return { ...lookup(undefined), error: new Error("down"), refetch: () => undefined };
-    return lookup(status === "won" ? wonList : [{ ...renewal, currencyIsoCode: oppCurrency, ...oppDates }]);
+    return lookup(status === "won" ? wonList : [{ ...renewal, currencyIsoCode: oppCurrency, ...oppDates, ...oppLegalNames }]);
   },
   useOpportunityContacts: (id: string | null) =>
     lookup(id && !noContacts.on ? [{ id: "003A", name: "Marco Ruiz", roles: [] }, { id: "003B", name: "Ana", roles: [] }] : []),
@@ -265,7 +267,7 @@ describe("OverviewStep — Salesforce first (2026-09-28)", () => {
     expect(screen.getByText("parties: Acme Reseller Ltd → Northwind Logistics, Inc.")).toBeInTheDocument();
   });
 
-  it("shows the legal entities in the deal's findings, and warns when Salesforce has none", async () => {
+  it("shows the legal entities in the deal's findings, and notes a missing one", async () => {
     const parties = {
       billTo: { ...emptyDraftForm().billTo, companyName: "Acme Reseller Ltd" },
       shipTo: { ...emptyDraftForm().shipTo, companyName: "" },
@@ -273,8 +275,23 @@ describe("OverviewStep — Salesforce first (2026-09-28)", () => {
     render(<Harness values={{ ...deal, ...parties }} locked />);
     const found = screen.getByLabelText("What Salesforce Says About This Deal");
     expect(within(found).getByText("Acme Reseller Ltd")).toBeInTheDocument();
-    // Named, so the AM knows which of the deal's two accounts to fix.
-    expect(found).toHaveTextContent('Not set. Set "Invoiced to Legal Name" on Northwind, the customer, in Salesforce before submitting.');
+    // Salesforce has it, the AM emptied it: typed on Commercials (D192).
+    expect(found).toHaveTextContent("Ship-to legal entityNot set. Enter it on the Commercials step.");
+  });
+
+  it("says when Salesforce has no legal entity", () => {
+    oppLegalNames = { customerLegalName: null };
+    try {
+      render(<Harness values={{ ...deal, shipTo: { ...emptyDraftForm().shipTo, companyName: "" } }} locked />);
+      const found = screen.getByLabelText("What Salesforce Says About This Deal");
+      expect(found).toHaveTextContent("Not set in Salesforce. Enter it on the Commercials step.");
+      // Plain information, not a warning (D192): the AM types it on Commercials.
+      const row = within(found).getByText("Ship-to legal entity").parentElement!;
+      expect(row.querySelector("svg[class*='circle-check']")).not.toBeNull();
+      expect(row.querySelector("svg[class*='circle-alert']")).toBeNull();
+    } finally {
+      oppLegalNames = {};
+    }
   });
 
   it("asks for no partner legal entity when the partner deal has no partner", async () => {

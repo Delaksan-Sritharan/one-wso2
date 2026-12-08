@@ -35,8 +35,8 @@ import {
   addressFrom,
   emptyAddress,
   emptyContact,
-  legalEntityAccount,
   parseDateString,
+  salesforceLegalName,
   type DraftFormValues,
 } from "@features/sales/cado2/quotes/form/draftForm";
 import SalesforceFindings, { type Finding } from "@features/sales/cado2/quotes/components/SalesforceFindings";
@@ -156,9 +156,10 @@ function dealFindings(v: DraftFormValues, o: Opportunity | undefined, contacts: 
       warning: true,
     });
   }
-  // The order form's legal entities, from Salesforce (D189). Missing ones
-  // are warnings: the draft saves, submit waits for Salesforce. Without a
-  // primary partner there's no partner account to name: Channel says so.
+  // The order form's legal entities, pre-filled from Salesforce (D189). Plain
+  // information, also when missing: not a problem only Salesforce can fix,
+  // the AM types it on Commercials (D192). Without a primary partner there's
+  // no partner bill-to: Channel says so.
   if (v.dealType) {
     const entities =
       v.dealType === "PARTNER"
@@ -170,16 +171,9 @@ function dealFindings(v: DraftFormValues, o: Opportunity | undefined, contacts: 
           ]
         : [{ key: "legalEntity", label: "Legal entity", name: v.billTo.companyName, address: "billTo" as const }];
     for (const e of entities) {
-      out.push(
-        e.name.trim()
-          ? { key: e.key, label: e.label, value: e.name }
-          : {
-              key: e.key,
-              label: e.label,
-              value: `Not set. Set "Invoiced to Legal Name" on ${legalEntityAccount(v, e.address)} in Salesforce before submitting.`,
-              warning: true,
-            },
-      );
+      // "In Salesforce" only when it has none; one the AM emptied is just missing.
+      const missing = `${salesforceLegalName(o, v.dealType, e.address) === "" ? "Not set in Salesforce" : "Not set"}. Enter it on the Commercials step.`;
+      out.push({ key: e.key, label: e.label, value: e.name.trim() ? e.name : missing });
     }
   }
   // The subscription it covers (2026-10-09), not its pipeline stage.
@@ -291,7 +285,7 @@ export default function OverviewStep({ locked, quoteId = null }: OverviewStepPro
     setValue("startDate", start, { shouldDirty: true });
     // Pre-fill addresses: partner deals bill the partner and ship
     // to the customer; direct deals bill and ship to the customer. The
-    // legal entities are Salesforce's Invoiced to Legal Name (D189), locked.
+    // legal entities from Salesforce's Invoiced to Legal Name (D189), editable (D192).
     const v = getValues();
     const customerLegalName = o.customerLegalName?.trim() ?? "";
     const customer = addressFrom(v.accountId, customerLegalName, v.accountAddress);

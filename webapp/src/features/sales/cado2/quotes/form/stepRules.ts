@@ -42,9 +42,10 @@ export interface StepCheck {
 // Only a contact from the opportunity counts (D124); one typed in before it doesn't.
 const hasContact = (c: ContactValue) => c.mode === "salesforce" && Boolean(c.sfContactId);
 
-// The legal entity isn't checked here: it is Salesforce's (D189), and a
-// missing one blocks only submit, not the wizard.
-const addressComplete = (a: AddressValue) => Boolean(a.addressLine1.trim() && a.city.trim() && a.country.trim());
+// The legal entity is asked for like the rest (D192): pre-filled from
+// Salesforce, typed when Salesforce has none.
+const addressComplete = (a: AddressValue) =>
+  Boolean(a.companyName.trim() && a.addressLine1.trim() && a.city.trim() && a.country.trim());
 
 /** Missing items per step: [Overview, Products & Pricing, Commercials, Legal]. Review has none of its own. */
 export function stepChecks(
@@ -118,9 +119,9 @@ export function stepChecks(
   // Commercials opens with billing and payment terms (D86), on every quote (D88).
   need(commercial, Boolean(v.billingFrequency), "billingFrequency", "Choose the billing frequency");
   need(commercial, Boolean(v.netTermsDays), "netTermsDays", "Choose the payment terms");
-  need(commercial, addressComplete(v.billTo), "billTo", "Complete the bill-to address (street, city, country)");
+  need(commercial, addressComplete(v.billTo), "billTo", "Complete the bill-to address (legal entity, street, city, country)");
   const shipNeeded = v.dealType === "PARTNER" || !v.shipToSameAsBillTo;
-  need(commercial, !shipNeeded || addressComplete(v.shipTo), "shipTo", "Complete the ship-to address (street, city, country)");
+  need(commercial, !shipNeeded || addressComplete(v.shipTo), "shipTo", "Complete the ship-to address (legal entity, street, city, country)");
   need(commercial, hasContact(v.billingContact), "contacts.billing", "Choose the billing contact");
 
   // Legal: the special terms (D86's "See Special Terms"

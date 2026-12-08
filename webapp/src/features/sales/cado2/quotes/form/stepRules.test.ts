@@ -15,7 +15,7 @@
 // under the License.
 
 import { describe, expect, it } from "vitest";
-import { emptyDraftForm, fromVersion, legalEntityAccount, type DraftFormValues } from "./draftForm";
+import { emptyDraftForm, fromVersion, type DraftFormValues } from "./draftForm";
 import { nextHint, reachableStep, stepChecks } from "./stepRules";
 import { fullPartnerQuote } from "@features/sales/cado2/quotes/testing/fixtures";
 
@@ -82,20 +82,14 @@ describe("stepChecks", () => {
     expect(stepChecks({ ...complete(), shipTo: emptyDraftForm().shipTo })[2].map((c) => c.field)).toEqual(["shipTo"]);
   });
 
-  // D189: the legal entity is Salesforce's; a missing one blocks only submit.
-  it("doesn't stop the wizard when Salesforce has no legal entity", () => {
+  // D192: the legal entity is asked for like the address lines, Salesforce's or typed.
+  it("holds Commercials while a legal entity is empty", () => {
     const v = complete();
-    const noName = { ...v, billTo: { ...v.billTo, companyName: "" }, shipTo: { ...v.shipTo, companyName: "" } };
-    expect(stepChecks(noName)[2]).toEqual([]);
-  });
-
-  // Lives in draftForm; tested here with the other D189 rule.
-  it("names whose legal entity an address prints (D189)", () => {
-    const v = { dealType: "PARTNER" as const, accountName: "Contoso", partner: { id: "001P", name: "Northbridge", role: null, billingAddress: null } };
-    expect(legalEntityAccount(v, "billTo")).toBe("Northbridge, the partner,");
-    expect(legalEntityAccount(v, "shipTo")).toBe("Contoso, the customer,");
-    expect(legalEntityAccount({ ...v, dealType: "DIRECT" }, "billTo")).toBe("Contoso, the customer,");
-    expect(legalEntityAccount({ ...v, partner: null }, "billTo")).toBe("the partner's account");
+    expect(stepChecks(v)[2]).toEqual([]);
+    const noBillTo = { ...v, billTo: { ...v.billTo, companyName: " " } };
+    expect(stepChecks(noBillTo)[2].map((c) => c.message)).toContain("Complete the bill-to address (legal entity, street, city, country)");
+    const typed = { ...v, billTo: { ...v.billTo, companyName: "Typed Legal Name Ltd" } };
+    expect(stepChecks(typed)[2]).toEqual([]);
   });
 
   // The Legal step wants the special terms' text when on,

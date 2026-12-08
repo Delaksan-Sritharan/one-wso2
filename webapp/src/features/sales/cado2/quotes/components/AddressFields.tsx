@@ -16,10 +16,10 @@
 
 import type { JSX } from "react";
 import { Controller, useFormContext, useWatch } from "react-hook-form";
-import { Box, InputAdornment, TextField } from "@wso2/oxygen-ui";
-import { LockIcon } from "@wso2/oxygen-ui-icons-react";
+import { Box, TextField } from "@wso2/oxygen-ui";
+import { useAccountOpportunities } from "@features/sales/cado2/quotes/api/useQuoteApi";
 import {
-  legalEntityAccount,
+  salesforceLegalName,
   type AddressValue,
   type DraftFormValues,
 } from "@features/sales/cado2/quotes/form/draftForm";
@@ -35,10 +35,10 @@ const FIELDS: readonly {
   label: string;
   wide?: boolean;
   required?: boolean;
-  /** From Salesforce, not editable (D189). */
-  locked?: boolean;
+  /** Pre-filled from Salesforce's Invoiced to Legal Name (D189), editable (D192). */
+  legalName?: boolean;
 }[] = [
-  { key: "companyName", label: "Legal entity", wide: true, required: true, locked: true },
+  { key: "companyName", label: "Legal entity", wide: true, required: true, legalName: true },
   { key: "addressLine1", label: "Address line 1", wide: true, required: true },
   { key: "addressLine2", label: "Address line 2", wide: true },
   { key: "city", label: "City", required: true },
@@ -48,82 +48,45 @@ const FIELDS: readonly {
   { key: "taxId", label: "Tax ID" },
 ];
 
-function AddressField({
-  name,
-  field,
-  disabled,
-}: {
+/** Under an empty legal entity that Salesforce has none for, until the AM types one (D192). */
+const NO_LEGAL_NAME = "Legal name isn't set in Salesforce.";
+
+interface FieldProps {
   name: "billTo" | "shipTo";
   field: (typeof FIELDS)[number];
   disabled?: boolean;
-}) {
+}
+
+function AddressField({ name, field, disabled }: FieldProps) {
+  if (field.legalName) return <LegalEntityField name={name} field={field} disabled={disabled} />;
+  return <TextAddressField name={name} field={field} disabled={disabled} />;
+}
+
+/** A plain address field; `hint` shows under it while it has no issue. */
+function TextAddressField({ name, field, disabled, hint }: FieldProps & { hint?: (value: string) => string | undefined }) {
   const { control } = useFormContext<DraftFormValues>();
   const issue = useFieldIssue(`${name}.${field.key}`);
-  if (field.locked) return <LockedField name={name} field={field} issue={issue} />;
   return (
     <Box sx={{ gridColumn: field.wide ? "1 / -1" : undefined }}>
       <Controller
         name={`${name}.${field.key}`}
         control={control}
-        render={({ field: input }) => (
-          <TextField
-            {...input}
-            label={field.label}
-            required={field.required}
-            disabled={disabled}
-            error={Boolean(issue)}
-            helperText={issue}
-            size="small"
-            fullWidth
-          />
-        )}
-      />
-    </Box>
-  );
-}
-
-/**
- * The legal entity: Salesforce's Invoiced to Legal Name (D189), shown
- * read-only. Without one, it says where to fix it; the draft still saves.
- */
-function LockedField({
-  name,
-  field,
-  issue,
-}: {
-  name: "billTo" | "shipTo";
-  field: (typeof FIELDS)[number];
-  issue: string | undefined;
-}) {
-  const value = useWatch<DraftFormValues>({ name: `${name}.${field.key}` }) as string;
-  const [dealType, accountName, partner] = useWatch<DraftFormValues, ["dealType", "accountName", "partner"]>({
-    name: ["dealType", "accountName", "partner"],
-  });
-  const missing = !value.trim();
-  return (
-    <Box sx={{ gridColumn: field.wide ? "1 / -1" : undefined }}>
-      <TextField
-        label={field.label}
-        value={missing ? "Not set in Salesforce" : value}
-        required={field.required}
-        error={Boolean(issue) || missing}
-        helperText={
-          issue ||
-          (missing
-            ? `Set "Invoiced to Legal Name" on ${legalEntityAccount({ dealType, accountName, partner }, name)} in Salesforce. Then save the draft and use Actions → Refresh from Salesforce`
-            : "From Salesforce (Invoiced to Legal Name)")
-        }
-        size="small"
-        fullWidth
-        slotProps={{
-          input: {
-            readOnly: true,
-            endAdornment: (
-              <InputAdornment position="end">
-                <LockIcon size={14} />
-              </InputAdornment>
-            ),
-          },
+        render={({ field: input }) => {
+          // An issue (Next, submit) wins over the hint.
+          const warn = issue ? undefined : hint?.(String(input.value ?? ""));
+          return (
+            <TextField
+              {...input}
+              label={field.label}
+              required={field.required}
+              disabled={disabled}
+              error={Boolean(issue)}
+              helperText={issue || warn}
+              size="small"
+              fullWidth
+              slotProps={warn ? { formHelperText: { sx: { color: "warning.main" } } } : undefined}
+            />
+          );
         }}
       />
     </Box>
@@ -131,9 +94,32 @@ function LockedField({
 }
 
 /**
- * An address, pre-filled from Salesforce where possible: its legal entity
- * is locked (D189), the rest editable. Salesforce holds no tax ID field, so
- * the tax ID is always typed in.
+ * The legal entity (D189, D192): editable, and while empty it says when
+ * Salesforce has none. That is read from the opportunity (the Overview
+ * step's cached list), so nothing is said until it's known; one the AM
+ * emptied is just required, like the other fields.
+ */
+function LegalEntityField({ name, field, disabled }: FieldProps) {
+  const [accountId, opportunityId, dealType] = useWatch<DraftFormValues, ["accountId", "opportunityId", "dealType"]>({
+    name: ["accountId", "opportunityId", "dealType"],
+  });
+  const opportunities = useAccountOpportunities(accountId || null);
+  const o = opportunities.data?.find((x) => x.id === opportunityId);
+  const noneInSalesforce = salesforceLegalName(o, dealType, name) === "";
+  return (
+    <TextAddressField
+      name={name}
+      field={field}
+      disabled={disabled}
+      hint={(value) => (noneInSalesforce && !value.trim() ? NO_LEGAL_NAME : undefined)}
+    />
+  );
+}
+
+/**
+ * An editable address, pre-filled from Salesforce where possible: its legal
+ * entity from the Invoiced to Legal Name (D189), which the AM can change
+ * (D192). Salesforce holds no tax ID field, so the tax ID is always typed in.
  */
 export default function AddressFields({ name, disabled }: AddressFieldsProps): JSX.Element {
   return (

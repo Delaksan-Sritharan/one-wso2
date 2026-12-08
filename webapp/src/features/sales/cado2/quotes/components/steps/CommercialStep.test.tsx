@@ -14,8 +14,9 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { FormProvider, useForm } from "react-hook-form";
 import {
   emptyDraftForm,
@@ -24,7 +25,11 @@ import {
 } from "@features/sales/cado2/quotes/form/draftForm";
 import CommercialStep from "./CommercialStep";
 
+// The opportunity as Salesforce has it: its legal names (D189, D192).
+const salesforce: { opportunities: unknown[] } = { opportunities: [] };
+
 vi.mock("@features/sales/cado2/quotes/api/useQuoteApi", () => ({
+  useAccountOpportunities: () => ({ data: salesforce.opportunities, isPending: false, error: null }),
   useOpportunityContacts: () => ({
     data: [],
     isPending: false,
@@ -106,29 +111,61 @@ describe("CommercialStep — Commercials", () => {
   });
 });
 
-// D189: the legal entity is Salesforce's Invoiced to Legal Name, locked.
+// D189, D192: the legal entity is pre-filled from Salesforce's Invoiced to
+// Legal Name, and the AM can change it.
 describe("CommercialStep — legal entity", () => {
-  it("shows the bill-to legal entity read-only, from Salesforce", () => {
-    const billTo = { ...emptyDraftForm().billTo, companyName: "Northwind Logistics, Inc." };
-    render(<Harness lines={[line("0")]} values={{ dealType: "DIRECT", billTo }} />);
-    const field = within(screen.getByRole("region", { name: "Bill To" })).getByRole("textbox", { name: /^Legal entity/ });
-    expect(field).toHaveValue("Northwind Logistics, Inc.");
-    expect(field).toHaveAttribute("readonly");
-    expect(screen.getByText("From Salesforce (Invoiced to Legal Name)")).toBeInTheDocument();
-    expect(screen.queryByRole("textbox", { name: /Company name/ })).toBeNull();
+  const NO_LEGAL_NAME = "Legal name isn't set in Salesforce.";
+  const partner = { id: "001P", name: "Northbridge Solutions", role: "Reseller", recordType: null, billingAddress: null };
+  const opportunity = (customerLegalName: string, partnerLegalName: string) => ({
+    id: "006A",
+    dealType: "PARTNER",
+    customerLegalName,
+    partner: { ...partner, legalName: partnerLegalName },
+  });
+  const deal = { accountId: "001A", opportunityId: "006A", dealType: "PARTNER" as const, partner };
+  const billToRegion = () => within(screen.getByRole("region", { name: "Bill To" }));
+  const shipToRegion = () => within(screen.getByRole("region", { name: "Ship To" }));
+  beforeEach(() => {
+    salesforce.opportunities = [opportunity("Contoso Pharmaceuticals Inc.", "Northbridge Solutions Ltd")];
   });
 
-  it("names the account to fix when Salesforce has no legal entity", () => {
-    const partner = { id: "001P", name: "Northbridge Solutions", role: "Reseller", billingAddress: null };
-    render(<Harness lines={[line("0")]} values={{ dealType: "PARTNER", accountName: "Contoso Pharmaceuticals", partner }} />);
-    const billTo = within(screen.getByRole("region", { name: "Bill To" }));
-    expect(billTo.getByRole("textbox", { name: /^Legal entity/ })).toHaveValue("Not set in Salesforce");
-    expect(
-      billTo.getByText(
-        'Set "Invoiced to Legal Name" on Northbridge Solutions, the partner, in Salesforce. Then save the draft and use Actions → Refresh from Salesforce',
-      ),
-    ).toBeInTheDocument();
-    const shipTo = within(screen.getByRole("region", { name: "Ship To" }));
-    expect(shipTo.getByText(/on Contoso Pharmaceuticals, the customer, in Salesforce/)).toBeInTheDocument();
+  it("pre-fills the legal entity from Salesforce, editable", async () => {
+    const billTo = { ...emptyDraftForm().billTo, companyName: "Northbridge Solutions Ltd" };
+    render(<Harness lines={[line("0")]} values={{ ...deal, billTo }} />);
+    const field = billToRegion().getByRole("textbox", { name: /^Legal entity/ });
+    expect(field).toHaveValue("Northbridge Solutions Ltd");
+    expect(field).not.toHaveAttribute("readonly");
+    expect(billToRegion().queryByText(NO_LEGAL_NAME)).toBeNull();
+
+    const user = userEvent.setup();
+    await user.clear(field);
+    await user.type(field, "Northbridge Solutions (EMEA) Ltd");
+    expect(field).toHaveValue("Northbridge Solutions (EMEA) Ltd");
+  });
+
+  it("warns while Salesforce has none, until the AM types it", async () => {
+    salesforce.opportunities = [opportunity("", "  ")];
+    render(<Harness lines={[line("0")]} values={deal} />);
+    const field = billToRegion().getByRole("textbox", { name: /^Legal entity/ });
+    expect(field).toHaveValue("");
+    expect(billToRegion().getByText(NO_LEGAL_NAME)).toBeInTheDocument();
+    expect(shipToRegion().getByText(NO_LEGAL_NAME)).toBeInTheDocument();
+
+    await userEvent.setup().type(field, "Northbridge Solutions Ltd");
+    expect(billToRegion().queryByText(NO_LEGAL_NAME)).toBeNull();
+  });
+
+  // One the AM emptied is just required, like the other fields.
+  it("says nothing about Salesforce when the AM empties one it has", async () => {
+    const billTo = { ...emptyDraftForm().billTo, companyName: "Northbridge Solutions Ltd" };
+    render(<Harness lines={[line("0")]} values={{ ...deal, billTo }} />);
+    await userEvent.setup().clear(billToRegion().getByRole("textbox", { name: /^Legal entity/ }));
+    expect(billToRegion().queryByText(NO_LEGAL_NAME)).toBeNull();
+  });
+
+  it("says nothing about Salesforce while the opportunity isn't known", () => {
+    salesforce.opportunities = [];
+    render(<Harness lines={[line("0")]} values={deal} />);
+    expect(screen.queryByText(NO_LEGAL_NAME)).toBeNull();
   });
 });
