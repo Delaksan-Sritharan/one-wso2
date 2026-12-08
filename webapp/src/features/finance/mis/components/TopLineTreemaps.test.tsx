@@ -107,5 +107,7 @@ describe("the Treemaps tab", () => {
     state.snapshots = LABELS.map((label) => book(label, []));
     render(<TopLineTreemaps />);
     expect(screen.getByText("No regional ARR to break down.")).toBeInTheDocument();
+    expect(screen.queryByTestId("treemap")).not.toBeInTheDocument();
+    expect(screen.queryByText("Nothing to break down for this period.")).not.toBeInTheDocument();
   });
 });
