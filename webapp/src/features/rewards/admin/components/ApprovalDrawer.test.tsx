@@ -470,6 +470,20 @@ describe("ApprovalDrawer", () => {
       expect(items[1]).toHaveTextContent("Approved by Nimal Perera");
       expect(items[1]).toHaveTextContent("6 Mar 2027, 11:20");
     });
+
+    it("shows an event whose name the token did not carry as the bare verb, and still draws the drawer", async () => {
+      server.claim = approvalClaim({
+        ...waiting,
+        history: [{ type: "SUBMITTED", at: at(2026, 12, 3, 9, 5), by: null }],
+      });
+      renderDrawer();
+      const dialog = await drawer();
+      const items = within(within(dialog).getByRole("region", { name: "History" })).getAllByRole("listitem");
+      expect(items).toHaveLength(1);
+      expect(items[0]).toHaveTextContent(/^Sent3 Dec 2026, 09:05$/);
+      expect(items[0]).not.toHaveTextContent("null");
+      expect(rejectButton()).toBeInTheDocument();
+    });
   });
 
   describe("a claim number that is not one", () => {
@@ -873,6 +887,21 @@ describe("ApprovalDrawer", () => {
       expect(screen.queryByRole("status", { name: "Where it stands" })).not.toBeInTheDocument();
       expect(gets()).toHaveLength(2);
       for (const key of LIST_KEYS) expect(isStale(client, key)).toBe(true);
+    });
+
+    it("puts focus on the not-found notice after a 404, as neither the dialog nor Reject is left to hold it", async () => {
+      const { user } = renderDrawer();
+      await drawer();
+      await askToReject(user);
+      server.fail = failure(404, "The requested resource was not found!");
+      http.authedPost.mockReset().mockRejectedValue(refusal(404, "The requested resource was not found!"));
+      await confirm(user);
+
+      const notice = (await screen.findByText(NOT_FOUND)).closest('[role="alert"]') as HTMLElement;
+      expect(await screen.findByText("The requested resource was not found!")).toBeInTheDocument();
+      await waitFor(() => expect(dialogNamed("Reject RW-0012?")).not.toBeInTheDocument());
+      await waitFor(() => expect(notice).toHaveFocus());
+      expect(document.body).not.toHaveFocus();
     });
   });
 

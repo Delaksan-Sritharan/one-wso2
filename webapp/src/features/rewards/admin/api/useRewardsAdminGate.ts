@@ -21,6 +21,7 @@ import type { VisibilityAnswer } from "@components/side-rail/visibilityFold";
 import { describeError } from "@api/errors";
 import { isRewardsBackendConfigured } from "@config/apiConfig";
 import { useRewardsUserInfo } from "@features/rewards/api/useRewardsUserInfo";
+import { isOutsideWso2 } from "@features/rewards/util/rewardsError";
 import {
   REWARDS_ADMIN_GROUP_ID,
   REWARDS_ADMIN_SCREENS,
@@ -78,8 +79,10 @@ export interface RewardsAdminRailGate {
 /**
  * Hidden while Rewards' /users/me is in flight, so rows never flash in for
  * someone without a role, and when the check failed (failing closed, reported
- * through isError). With no backend URL every row stays: there is nothing to
- * ask, and each page explains what is missing.
+ * through isError). A 403 `not_wso2` is no failure: it answers that the person
+ * has no Rewards rows, so the rows stay hidden and nothing is reported. With no
+ * backend URL every row stays: there is nothing to ask, and each page explains
+ * what is missing.
  *
  * @param enabled - Whether People Ops is the open perspective and Rewards is switched on
  */
@@ -88,12 +91,15 @@ export function useRewardsAdminRailGate(enabled: boolean): RewardsAdminRailGate 
   const configured = isRewardsBackendConfigured();
   const active = enabled && configured;
   const isResolving = active && (me.isPending || me.isLoading);
-  const failed = active && me.isError;
+  // Rewards' refusal of someone outside WSO2 is an answer, as RewardsShell takes it: no Rewards rows, and nothing
+  // to retry, so it is not a failed check.
+  const outside = active && me.isError && isOutsideWso2(me.error);
+  const failed = active && me.isError && !outside;
   const access = rewardsAdminAccess(me.data);
   return {
     canSee: (itemId) => {
       if (!configured) return true;
-      if (!active || isResolving || failed) return false;
+      if (!active || isResolving || failed || outside) return false;
       return rewardsAdminCanSee(itemId, access);
     },
     isResolving,

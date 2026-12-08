@@ -46,7 +46,9 @@ export function RewardsAdminNotice(): JSX.Element {
  *   some screen     -> the page. Each leaf checks its own need (RewardsAdminRequires).
  */
 export default function RewardsAdminShell(): JSX.Element {
-  const me = useRewardsUserInfo();
+  // Opening the section, and coming back to its window, ask again: someone a claim is routed to becomes a named
+  // approver in the middle of a session, and would keep this notice (and no rail row) until a reload otherwise.
+  const me = useRewardsUserInfo(true, { refresh: true });
 
   if (rewardsAdminScreensFor(rewardsAdminAccess(me.data)).length === 0) return <RewardsAdminNotice />;
 

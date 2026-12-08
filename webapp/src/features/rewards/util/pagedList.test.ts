@@ -15,7 +15,15 @@
 // under the License.
 
 import { describe, expect, it } from "vitest";
-import { isSkewed, joinPages, joinPagesBy, nextOffset, previousOfSubject } from "./pagedList";
+import {
+  hasGap,
+  isSkewed,
+  joinPages,
+  joinPagesBy,
+  nextOffset,
+  nextOffsetOverlapping,
+  previousOfSubject,
+} from "./pagedList";
 
 const page = (numbers: readonly string[], total = numbers.length) => ({
   items: numbers.map((claimNo) => ({ claimNo })),
@@ -146,6 +154,56 @@ describe("nextOffset", () => {
     const first = page(["RW-0001", "RW-0002"], 4);
     const second = page(["RW-0002", "RW-0003"], 4);
     expect(nextOffset(second, [first, second])).toBeUndefined();
+  });
+});
+
+describe("nextOffsetOverlapping", () => {
+  it("starts the next page at the last claim loaded, while more remain", () => {
+    const first = page(["RW-0001", "RW-0002"], 5);
+    expect(nextOffsetOverlapping(first, [first])).toBe(1);
+    // The second page repeats RW-0002, so three claims are loaded and the third page starts at the third.
+    const second = page(["RW-0002", "RW-0003"], 5);
+    expect(nextOffsetOverlapping(second, [first, second])).toBe(2);
+  });
+
+  it("is undefined once every claim is loaded, the repeated one counted once", () => {
+    const first = page(["RW-0001", "RW-0002"], 3);
+    expect(nextOffsetOverlapping(first, [first])).toBe(1);
+    const second = page(["RW-0002", "RW-0003"], 3);
+    expect(nextOffsetOverlapping(second, [first, second])).toBeUndefined();
+    const only = page(["RW-0001", "RW-0002"], 2);
+    expect(nextOffsetOverlapping(only, [only])).toBeUndefined();
+  });
+
+  it("is undefined after a page that brought nothing new, however large the total says the list is", () => {
+    const first = page(["RW-0001", "RW-0002"], 90);
+    expect(nextOffsetOverlapping(page([], 90), [page([], 90)])).toBeUndefined();
+    expect(nextOffsetOverlapping(page([], 90), [first, page([], 90)])).toBeUndefined();
+    const repeatOnly = page(["RW-0002"], 90);
+    expect(nextOffsetOverlapping(repeatOnly, [first, repeatOnly])).toBeUndefined();
+  });
+});
+
+describe("hasGap", () => {
+  it("is false for pages that each start where the one before ended", () => {
+    expect(hasGap([page(["RW-0001", "RW-0002"]), page(["RW-0002", "RW-0003"]), page(["RW-0003", "RW-0004"])])).toBe(
+      false,
+    );
+  });
+
+  it("is false for one page, and for none", () => {
+    expect(hasGap([page(["RW-0001"])])).toBe(false);
+    expect(hasGap([])).toBe(false);
+  });
+
+  it("is true when a page starts at another claim than the one before ended on", () => {
+    // RW-0002 left the list and RW-0004 came up behind it: the next page starts at RW-0004, and RW-0003 was never asked.
+    expect(hasGap([page(["RW-0001", "RW-0002"]), page(["RW-0004", "RW-0005"])])).toBe(true);
+    expect(hasGap([page(["RW-0001", "RW-0002"]), page(["RW-0002", "RW-0003"]), page(["RW-0005"])])).toBe(true);
+  });
+
+  it("is true when the next page is empty, as the claim it had to start with is no longer there", () => {
+    expect(hasGap([page(["RW-0001", "RW-0002"]), page([])])).toBe(true);
   });
 });
 
