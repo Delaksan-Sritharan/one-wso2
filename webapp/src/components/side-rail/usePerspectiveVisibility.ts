@@ -61,6 +61,7 @@ import {
   useAmplifyEditorAccess,
 } from "@features/amplify/api/useAmplifyEditorAccess";
 import { isSriLankaWorkLocation } from "@utils/locationGate";
+import { otherAppsVisibility, useOtherAppsGate } from "@hooks/useOtherAppsGate";
 import { firstVisibleLeaf as firstVisibleLeafOf, visibleLeavesOf, visibleOutboundRowsOf } from "./railActive";
 import {
   claimOf,
@@ -304,6 +305,8 @@ export function usePerspectiveVisibility(): PerspectiveVisibility {
   const amplifyDashboardGate = useAmplifyDashboardAccess(active.key === "amplify");
   // Past Leaderboards needs the CAN_ADMIN grant.
   const amplifyAdminGate = useAmplifyAdminAccess(active.key === "amplify");
+  // Linked apps restricted to some groups (ONE_WSO2_OTHER_APP_GROUPS).
+  const otherAppsGate = useOtherAppsGate();
 
   // Both services are a Colombo-office perk, so both screens are Sri-Lanka-only
   // — see isSriLankaWorkLocation. They now sit in different perspectives (self
@@ -383,6 +386,8 @@ export function usePerspectiveVisibility(): PerspectiveVisibility {
         });
       case "amplify":
         return amplifyVisibility(amplifyEditorGate, amplifyDashboardGate, amplifyAdminGate);
+      case "other-apps":
+        return otherAppsVisibility(otherAppsGate);
       default: {
         const neverName: never = name;
         return neverName;
