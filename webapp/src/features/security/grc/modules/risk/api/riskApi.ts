@@ -1434,6 +1434,88 @@ export async function createAssessment(
   return handleResponse<RiskAssessmentRecord>(res);
 }
 
+// ── Quarterly risk review ("Completed the Risk Review for Qx") ─────────────────
+
+export type ReviewQuarterLabel = "Q1" | "Q2" | "Q3" | "Q4";
+
+// AVAILABLE: window open, risks reassessed, not completed. BLOCKED: window open
+// but nothing reassessed. COMPLETED: already done (stays so after the window
+// closes). MISSED: the window closed without a completion.
+export type ReviewState = "AVAILABLE" | "BLOCKED" | "COMPLETED" | "MISSED";
+
+export interface QuarterlyReviewQuarter {
+  year: number;
+  quarter: ReviewQuarterLabel;
+  state: ReviewState;
+  reassessed_count: number;
+  // Last day the review can be completed (YYYY-MM-DD).
+  complete_by: string;
+  completed_by?: string;
+  completed_at?: string;
+}
+
+export interface QuarterlyReviewRegister {
+  register_id: number;
+  register_name: string;
+  // The previous quarter, then the current one.
+  quarters: QuarterlyReviewQuarter[];
+}
+
+export interface QuarterlyReviewPreview {
+  reassessed_count: number;
+  recipient_count: number;
+  // False when email notifications are switched off. The review is an email, so
+  // it cannot be completed then — the backend refuses with 503.
+  email_enabled: boolean;
+}
+
+export interface QuarterlyReviewCompleted {
+  register_id: number;
+  year: number;
+  quarter: ReviewQuarterLabel;
+  reassessed_count: number;
+  recipient_count: number;
+  completed_at: string;
+}
+
+// The registers the caller is a Risk Assigner of, with each one's review state.
+// A caller who assigns no register gets an empty list, and so does an
+// environment with the feature switched off (the backend answers 404 then) —
+// either way the button is simply not drawn, so neither is an error here.
+export async function fetchQuarterlyReviews(authFetch: AuthFetch): Promise<QuarterlyReviewRegister[]> {
+  const res = await authFetch(`${BACKEND_BASE_URL}/api/v1/risks/quarterly-reviews`);
+  if (res.status === 404) return [];
+  const body = await handleResponse<{ registers: QuarterlyReviewRegister[] }>(res);
+  return body.registers ?? [];
+}
+
+const reviewPath = (registerId: number, year: number, quarter: ReviewQuarterLabel): string =>
+  `${BACKEND_BASE_URL}/api/v1/risks/quarterly-reviews/${registerId}/${year}/${quarter}`;
+
+// What a click would do: how many risks the report holds and how many people it
+// goes to. Records and sends nothing.
+export async function previewQuarterlyReview(
+  authFetch: AuthFetch,
+  registerId: number,
+  year: number,
+  quarter: ReviewQuarterLabel,
+): Promise<QuarterlyReviewPreview> {
+  const res = await authFetch(`${reviewPath(registerId, year, quarter)}/preview`);
+  return handleResponse<QuarterlyReviewPreview>(res);
+}
+
+// Completes the quarter and emails the report. Final: a second call, by anyone,
+// is refused with 409. A 502 means the email failed and nothing was recorded.
+export async function completeQuarterlyReview(
+  authFetch: AuthFetch,
+  registerId: number,
+  year: number,
+  quarter: ReviewQuarterLabel,
+): Promise<QuarterlyReviewCompleted> {
+  const res = await authFetch(`${reviewPath(registerId, year, quarter)}/complete`, { method: "POST" });
+  return handleResponse<QuarterlyReviewCompleted>(res);
+}
+
 // ── Action plans (Overdue Risks / escalation feature) ──────────────────────────
 
 export async function fetchActionPlans(authFetch: AuthFetch, riskId: number): Promise<ActionPlan[]> {
