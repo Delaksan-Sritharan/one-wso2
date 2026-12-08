@@ -38,6 +38,12 @@ function numFmtFor(row: BucketRow, measure: "arr" | "count", valueMode: BucketVa
 const figures = (cells: readonly BucketCell[], numFmt: string) =>
   cells.map((cell) => ({ value: cell.value, numFmt }));
 
+/** What the figures are, said the way the screen says it: dollars and counts, or a share of the total. */
+const measureDescription = (category: string, valueMode: BucketValueMode, unit: string): string =>
+  valueMode === "percent"
+    ? `${category}: each band as a share of its period's total, by contract size. Average ARR per customer is in ${unit}`
+    : `${category}: ARR in ${unit} and customer counts, by contract size`;
+
 export function bucketsWorkbook(input: {
   table: BucketsTableModel;
   movement: NetMovementModel;
@@ -48,7 +54,7 @@ export function bucketsWorkbook(input: {
   const section = (title: string): MisWorkbookRow => ({ bold: true, cells: [{ value: title }] });
 
   const rows: MisWorkbookRow[] = [
-    { cells: [{ value: `${category}: ARR by contract size, in USD.` }] },
+    { cells: [{ value: `${measureDescription(category, valueMode, "USD")}.` }] },
     { cells: [] },
     { bold: true, cells: [{ value: "ARR Band" }, ...table.periods.map((period) => ({ value: period.label }))] },
     ...table.sections.flatMap((part) => [
@@ -79,12 +85,13 @@ export function bucketsWorkbook(input: {
 export function bucketsExportHeading(input: {
   periods: readonly BucketPeriod[];
   category: string;
+  valueMode: BucketValueMode;
   filters: readonly string[];
 }): Pick<MisPdfHeading, "title" | "lines" | "scale"> {
   return {
     title: "ARR Customer Buckets",
     lines: [
-      `${input.category}: ARR in USD '000, by contract size`,
+      measureDescription(input.category, input.valueMode, "USD '000"),
       `Periods: ${input.periods.map((period) => period.label).join(", ")}`,
       input.filters.join(" · "),
     ],

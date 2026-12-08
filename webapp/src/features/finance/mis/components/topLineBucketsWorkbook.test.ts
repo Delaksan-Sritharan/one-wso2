@@ -98,9 +98,28 @@ describe("bucketsWorkbook", () => {
 
 describe("bucketsExportHeading", () => {
   it("names the category, the periods and the filters", () => {
-    const heading = bucketsExportHeading({ periods, category: "Exit", filters: ["Region: Global", "Sale Type: Software"] });
+    const heading = bucketsExportHeading({
+      periods,
+      category: "Exit",
+      valueMode: "absolute",
+      filters: ["Region: Global", "Sale Type: Software"],
+    });
     expect(heading.title).toBe("ARR Customer Buckets");
     expect(heading.lines.join("\n")).toContain("2022, 2023, 2024, 2025");
     expect(heading.lines.join("\n")).toContain("Region: Global · Sale Type: Software");
+  });
+
+  it("says what the figures are in each mode, rather than calling a share ARR", () => {
+    const absolute = bucketsExportHeading({ periods, category: "New", valueMode: "absolute", filters: [] });
+    const percent = bucketsExportHeading({ periods, category: "New", valueMode: "percent", filters: [] });
+    expect(absolute.lines[0]).toBe("New: ARR in USD '000 and customer counts, by contract size");
+    expect(percent.lines[0]).toContain("share of its period's total");
+    expect(percent.lines[0]).not.toContain("ARR in USD '000");
+  });
+
+  it("puts the same description on the first line of the sheet", () => {
+    const first = (mode: "absolute" | "percent") => workbook(mode).sheets[0].rows[0].cells[0].value;
+    expect(first("absolute")).toBe("Exit: ARR in USD and customer counts, by contract size.");
+    expect(first("percent")).toContain("share of its period's total");
   });
 });
