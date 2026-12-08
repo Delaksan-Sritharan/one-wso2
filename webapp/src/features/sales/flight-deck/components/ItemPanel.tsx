@@ -171,7 +171,7 @@ export default function ItemPanel({ item, onClose, onSelect, onProblem, surface 
               </Stack>
             )}
 
-            {isAdmin && <ItemAdminBox key={shown.contentId} item={shown} onDeleted={() => setDeletedIds((ids) => new Set(ids).add(shown.contentId))} />}
+            {isAdmin && <ItemAdminBox key={shown.contentId} item={shown} onDeleted={() => setDeletedIds((ids) => new Set(ids).add(shown.contentId))} onLateNotice={(text, severity) => { if (severity === "error") onProblem(text); }} />}
 
             {!deleted && ((related.isPending && related.fetchStatus !== "idle") || others.length > 0) ? (
               <Box sx={{ borderTop: 1, borderColor: "divider", pt: 2 }}>

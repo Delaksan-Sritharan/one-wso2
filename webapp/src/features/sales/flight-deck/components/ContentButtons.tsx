@@ -46,7 +46,7 @@ export default function ContentButtons({ contentId, compact = false }: { content
   const shown = (buttons.data ?? []).filter((b) => b.isVisible && webLinkOf(b.actionValue) !== null && (b.label.trim() !== "" || BUTTON_ICON[b.icon ?? "none"]));
   if (shown.length === 0) return null;
   return (
-    <Box role="group" aria-label="Buttons" sx={{ display: "flex", gap: compact ? 0.75 : 1, flexWrap: "wrap", mb: compact ? 0 : 2, ...(compact ? { px: 1.75, pt: 1.25 } : {}) }}>
+    <Box role="group" aria-label="Buttons" sx={{ display: "flex", gap: compact ? 0.75 : 1, flexWrap: "wrap", mb: compact ? 0 : 2, ...(compact ? { px: 1.75, pt: 0.5, pb: 1.75, mt: "auto" } : {}) }}>
       {shown.map((b) => {
         const Icon = BUTTON_ICON[b.icon ?? "none"] ?? (b.action === "download" ? DownloadIcon : null);
         const name = b.label.trim() || (b.action === "download" ? "Download" : "Open link");

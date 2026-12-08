@@ -40,6 +40,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("../api/useFlightDeckHome", () => ({ useFlightDeckBasis: () => mocks.basis }));
+vi.mock("../admin/useHomeUsage", () => ({ useHomeUsage: () => ({ isPending: false, isError: false, data: [] }) }));
 vi.mock("../admin/useFlightDeckAdminGate", () => ({ useFlightDeckAdminGate: () => mocks.gate }));
 vi.mock("../api/useFlightDeckPages", () => ({ useRoutes: () => mocks.routes, usePageSections: () => mocks.sections }));
 vi.mock("../admin/useStructureAdmin", () => ({ useCreateTag: () => ({ mutateAsync: mocks.createTag, isPending: false }), useDeleteTag: () => ({ mutateAsync: mocks.deleteTag, isPending: false }) }));
@@ -494,13 +495,13 @@ describe("adding a content", () => {
     await choose(user, dialog, "Page", "Products");
     await user.click(within(dialog).getByRole("combobox", { name: "Section" }));
     expect(screen.queryByRole("option", { name: "Banner" })).not.toBeInTheDocument();
-    expect(screen.getByRole("option", { name: "A tile on the page itself" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Redirection link" })).toBeInTheDocument();
   });
 
   it("adds a tile to the page, without type fields", async () => {
     const { user, dialog } = await openAdd();
     await choose(user, dialog, "Page", "Products");
-    await choose(user, dialog, "Section", "A tile on the page itself");
+    await choose(user, dialog, "Section", "Redirection link");
     expect(within(dialog).queryByRole("combobox", { name: "Type" })).not.toBeInTheDocument();
     await user.type(within(dialog).getByRole("textbox", { name: /title/i }), "Price list");
     await user.type(within(dialog).getByRole("textbox", { name: /link/i }), "https://example.com/prices");
@@ -587,7 +588,7 @@ describe("editing a content", () => {
 
   it("saves a flight picture as the content's picture", async () => {
     const { user, dialog } = await openEdit();
-    await user.click(within(dialog).getByRole("button", { name: "Flight picture" }));
+    await user.click(within(dialog).getByRole("button", { name: "Image library" }));
     await user.click(within(dialog).getByRole("radio", { name: "Radar" }));
     await user.click(within(dialog).getByRole("button", { name: "Save changes" }));
     expect(mocks.update).toHaveBeenCalledWith({ contentId: 1, payload: { thumbnail: "scene:radar" } });

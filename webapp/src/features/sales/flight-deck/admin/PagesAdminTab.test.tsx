@@ -44,6 +44,8 @@ const drop = async (active: number, over: number) => {
 };
 
 // Mocked: the Asgardeo package does not resolve under vitest's ESM loader.
+const usage = vi.hoisted(() => ({ now: { isPending: false, isError: false, data: [] as string[] } }));
+vi.mock("./useHomeUsage", () => ({ useHomeUsage: () => usage.now }));
 const mocks = vi.hoisted(() => ({
   routes: {} as Record<string, unknown>,
   details: {} as Record<string, unknown>,
@@ -72,6 +74,7 @@ const onMessage = vi.fn();
 const renderTab = () => render(<MemoryRouter><PagesAdminTab onMessage={onMessage} /></MemoryRouter>);
 
 beforeEach(() => {
+  usage.now = { isPending: false, isError: false, data: [] as string[] };
   mocks.routes = q({ data: [r(1, "/", "Home"), r(3, "/products", "Products", [r(4, "/products/api", "API Platform")]), r(2, "/essential", "Essential", [], { isRouteVisible: false })] });
   mocks.details = q({ data: details() });
   [mocks.create, mocks.update, mocks.move, mocks.remove, mocks.refetch, onMessage].forEach((m) => m.mockReset());
@@ -380,6 +383,27 @@ describe("hiding and deleting", () => {
     rerender(<MemoryRouter><PagesAdminTab onMessage={onMessage} /></MemoryRouter>);
     expect(within(screen.getByRole("dialog")).getByText(/not there any more/)).toBeInTheDocument();
     expect(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" })).toBeDisabled();
+  });
+
+  it("waits for the check of what Home shows from the page before Delete can be used", async () => {
+    const user = userEvent.setup();
+    renderTab();
+    usage.now = { isPending: true, isError: false, data: [] };
+    await user.click(screen.getByRole("button", { name: "Delete Products" }));
+    expect(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" })).toBeDisabled();
+    expect(within(screen.getByRole("dialog")).getByText("Checking what Home shows from this…")).toBeInTheDocument();
+  });
+
+  it("names the Home quick links and cards that go with the page", async () => {
+    const user = userEvent.setup();
+    usage.now = { isPending: false, isError: false, data: ["Quick link: Products", "Card: Launch"] };
+    renderTab();
+    await user.click(screen.getByRole("button", { name: "Delete Products" }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText("These will also be removed from Home:")).toBeInTheDocument();
+    expect(within(dialog).getByText("Quick link: Products")).toBeInTheDocument();
+    expect(within(dialog).getByText("Card: Launch")).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Delete" })).toBeEnabled();
   });
 
   it("asks before deleting, naming the pages that go with it", async () => {
