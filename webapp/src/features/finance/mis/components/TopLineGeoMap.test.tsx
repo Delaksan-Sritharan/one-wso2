@@ -16,7 +16,7 @@
 
 
 import { describe, expect, it } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import TopLineGeoMap from "./TopLineGeoMap";
 import { summarizeGeoSpread } from "./topLineGeoSpread";
 
@@ -42,9 +42,9 @@ const show = (region = "Global") =>
   );
 
 describe("TopLineGeoMap", () => {
-  it("is named for its period and points at the table for the same figures", () => {
+  it("is named for its period and points at the country table under it", () => {
     show();
-    expect(screen.getByRole("img", { name: "ARR by customer country, 2026 Q3. The same figures are listed in the table above." })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "ARR by customer country, 2026 Q3. Every country is listed in the table under the map." })).toBeInTheDocument();
   });
 
   it("draws a bubble for each placed country that earns, and none for one that earns nothing", () => {
@@ -63,9 +63,10 @@ describe("TopLineGeoMap", () => {
     const { container } = show();
     const japan = [...container.querySelectorAll("circle")].find((c) => c.textContent?.startsWith("Japan"))!;
     fireEvent.mouseEnter(japan);
-    expect(screen.getAllByText("Japan").length).toBeGreaterThan(0);
+    const hoverCards = () => screen.getAllByText("Japan").filter((node) => node.tagName === "SPAN");
+    expect(hoverCards().length).toBeGreaterThan(0);
     fireEvent.mouseLeave(japan);
-    expect(screen.queryByText(/^Japan$/)).not.toBeInTheDocument();
+    expect(screen.getAllByText("Japan").filter((node) => node.tagName === "SPAN")).toHaveLength(0);
   });
 
   it("lists a country the atlas cannot place, with its ARR, instead of dropping it", () => {
@@ -76,8 +77,18 @@ describe("TopLineGeoMap", () => {
   it("names the three sales models and says bubble area is ARR", () => {
     show();
     for (const name of ["100% Direct", "Direct + Partner", "100% Partner", "Bubble area ∝ ARR"]) {
-      expect(screen.getByText(name)).toBeInTheDocument();
+      expect(screen.getAllByText(name).length).toBeGreaterThan(0);
     }
+  });
+
+  it("lists every country, placed or not, in a table a keyboard or screen reader can read", () => {
+    show();
+    const table = screen.getByRole("table", { name: "ARR by customer country, 2026 Q3" });
+    const rows = within(table).getAllByRole("row").slice(1);
+    expect(rows.map((row) => row.firstElementChild?.textContent)).toEqual(
+      expect.arrayContaining(["Japan", "Brazil", "Atlantis"]),
+    );
+    expect(within(table).getByText("66.7%")).toBeInTheDocument();
   });
 
   it("still draws a region's map when it is zoomed", () => {

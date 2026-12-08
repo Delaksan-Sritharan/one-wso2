@@ -18,14 +18,14 @@
 import { useMemo, useState } from "react";
 import { Box, Stack, Typography, useTheme } from "@wso2/oxygen-ui";
 import { resolveCountryPoint } from "./topLineCountryPoint";
-import { VIEW_HEIGHT, VIEW_WIDTH, placeBubbles, unplacedSentence } from "./topLineGeoBubbles";
+import { BUBBLE_STROKE, VIEW_HEIGHT, VIEW_WIDTH, placeBubbles, unplacedSentence } from "./topLineGeoBubbles";
 import { SALES_MODEL, formatCompactUsd, type GeoCountry, type SalesModel } from "./topLineGeoSpread";
 import { buildMapView } from "./topLineGeoView";
 
 // Bubble map of ARR by customer country. ARR is the bubble's area, read once, by
 // size. Colour is spent on something size cannot say: whether the country earns
 // direct, through partners, or both, which ties each bubble back to the table above
-// it. Ported from the MIS app's `CustomerGeoMap`. Loaded lazily, so the geometry
+// it. Loaded lazily, so the geometry
 // packages reach only the people who open this tab.
 
 const MODEL_LABELS: Record<SalesModel, string> = {
@@ -33,6 +33,16 @@ const MODEL_LABELS: Record<SalesModel, string> = {
   [SALES_MODEL.MIXED]: "Direct + Partner",
   [SALES_MODEL.PARTNER_ONLY]: "100% Partner",
 };
+
+// Off screen but in the accessibility tree: the figures a pointer reads from a bubble, for everyone else.
+const visuallyHiddenSx = {
+  position: "absolute",
+  width: 1,
+  height: 1,
+  overflow: "hidden",
+  clip: "rect(0 0 0 0)",
+  whiteSpace: "nowrap",
+} as const;
 
 export default function TopLineGeoMap({
   label,
@@ -83,7 +93,7 @@ export default function TopLineGeoMap({
           component="svg"
           viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`}
           role="img"
-          aria-label={`ARR by customer country, ${label}. The same figures are listed in the table above.`}
+          aria-label={`ARR by customer country, ${label}. Every country is listed in the table under the map.`}
           sx={{ display: "block", width: "100%", height: "auto" }}
         >
           <g>
@@ -107,7 +117,7 @@ export default function TopLineGeoMap({
                 fill={modelColor[bubble.model]}
                 fillOpacity={hovered && hovered.country !== bubble.country ? 0.3 : 0.78}
                 stroke={theme.palette.background.paper}
-                strokeWidth={1.5}
+                strokeWidth={BUBBLE_STROKE}
                 onMouseEnter={() => setHovered(bubble)}
                 onMouseLeave={() => setHovered(null)}
                 style={{ cursor: "pointer", transition: "fill-opacity 150ms ease" }}
@@ -116,6 +126,27 @@ export default function TopLineGeoMap({
               </circle>
             ))}
           </g>
+        </Box>
+
+        <Box component="table" aria-label={`ARR by customer country, ${label}`} sx={visuallyHiddenSx}>
+          <thead>
+            <tr>
+              <th scope="col">Country</th>
+              <th scope="col">ARR</th>
+              <th scope="col">Share of {region} ARR</th>
+              <th scope="col">Sales model</th>
+            </tr>
+          </thead>
+          <tbody>
+            {countries.map((entry) => (
+              <tr key={entry.country}>
+                <th scope="row">{entry.country}</th>
+                <td>{formatCompactUsd(entry.arr)}</td>
+                <td>{share(entry.arr).toFixed(1)}%</td>
+                <td>{MODEL_LABELS[entry.model]}</td>
+              </tr>
+            ))}
+          </tbody>
         </Box>
 
         {hovered && (
