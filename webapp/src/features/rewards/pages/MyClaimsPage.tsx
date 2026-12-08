@@ -76,7 +76,7 @@ export default function MyClaimsPage(): JSX.Element {
   const { view, setView } = useUrlViewState(claimsViewCodec);
   const claims = useClaims(view.status);
   const data = claims.data;
-  const approver = sent.approver ?? approverOfListed(sent.claimNo, data?.items);
+  const approver = approverOfSent(sent, data?.items);
 
   // A failed refresh or next page keeps what was loaded, even an empty list, and says so above it.
   const retryLoadMore = claims.hasNextPage && claims.isFetchNextPageError;
@@ -169,15 +169,17 @@ export default function MyClaimsPage(): JSX.Element {
 const totalOf = (counts: RewardsClaimCounts): number => Object.values(counts).reduce((sum, n) => sum + n, 0);
 
 /**
- * Who a claim just sent waits for, from the claim in the loaded list: the banner's fallback when the send's router
- * state is gone (a reload, a shared link). A claim that is no longer waiting waits for nobody, so none is named.
+ * Who a claim just sent waits for: the approver the send handed over, else the one of the claim in the loaded list
+ * (the send's router state is gone after a reload or for a shared link). A claim the list shows as no longer waiting
+ * (withdrawn or decided since) waits for nobody, so none is named, whatever the send said.
  */
-function approverOfListed(
-  claimNo: string | null,
+function approverOfSent(
+  sent: { readonly claimNo: string | null; readonly approver: RewardsClaimApprover | null },
   items: readonly RewardsClaimSummary[] | undefined,
 ): RewardsClaimApprover | null {
-  const listed = claimNo ? items?.find((claim) => claim.claimNo === claimNo) : undefined;
-  return listed?.status === "WAITING" ? listed.approver : null;
+  const listed = sent.claimNo ? items?.find((claim) => claim.claimNo === sent.claimNo) : undefined;
+  if (listed && listed.status !== "WAITING") return null;
+  return sent.approver ?? listed?.approver ?? null;
 }
 
 /**

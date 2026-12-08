@@ -130,7 +130,8 @@ export default function ClaimForm({ me, catalog, prefill }: ClaimFormProps): JSX
   const [organizer, setOrganizer] = useState<RewardsEmployee | null>(null);
   const [submitted, setSubmitted] = useState(false);
   const [serverError, setServerError] = useState<ServerError | null>(null);
-  const [notice, setNotice] = useState<SendFailure | null>(null);
+  // A message above the button; one that answers a send carries the activity and the year it was sent for.
+  const [notice, setNotice] = useState<(SendFailure & { readonly sentFor?: string }) | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const waitingId = useId();
   // Whether the form is still on the page. A send answered after it has gone must still settle the files, but must
@@ -170,6 +171,8 @@ export default function ClaimForm({ me, catalog, prefill }: ClaimFormProps): JSX
   const limits = useLimits(year);
   const limit = activity ? limits.data?.find((l) => l.activityId === activity.id) : undefined;
   const limitUsed = limit !== undefined && limit.used >= limit.maxPerYear;
+  // What a limit is counted for: the activity and the year of the date.
+  const selection = activity ? `${activity.id} ${year}` : "";
   // After a send that may have been stored, the next send carries its id and the backend answers it with that claim
   // if it has one. The slot that claim used is no reason to hold the send back: without it the claimant could not
   // learn that the claim exists. A refusal or a new id (see `requestId`) brings the limit's guard back.
@@ -252,7 +255,7 @@ export default function ClaimForm({ me, catalog, prefill }: ClaimFormProps): JSX
     clearServerError("organizerEmail");
   }
 
-  function onFailure(err: unknown) {
+  function onFailure(err: unknown, sentFor: string) {
     const failure = sendFailureOf(err, {
       launchDate: formatDate(catalog.launchDate),
       windowDays: catalog.claimWindowDays,
@@ -266,7 +269,7 @@ export default function ClaimForm({ me, catalog, prefill }: ClaimFormProps): JSX
       setServerError({ field: failure.field, message });
       focusNext.current = failure.field;
     } else {
-      setNotice(failure);
+      setNotice({ ...failure, sentFor });
     }
   }
 
@@ -275,20 +278,27 @@ export default function ClaimForm({ me, catalog, prefill }: ClaimFormProps): JSX
     setSubmitted(true);
     setServerError(null);
     setNotice(null);
+    const request = toRequest(values, uploads.doneIds, requestId.current, activity);
+    const body = JSON.stringify({ ...request, clientRequestId: undefined });
+    const attempts = sentRequests.current;
+    const errors = { ...clientErrors };
+    // The same claim again, after a send that may have stored it, had its date checked when it was first sent. The
+    // window moving on since (past midnight) is no reason to hold back the send the backend answers with that claim.
+    if (attempts.has(body)) delete errors.dateCompleted;
     // Any broken rule stops the send, whether or not the page has a field to focus for it.
-    if (Object.keys(clientErrors).length > 0) {
-      const broken = FOCUS_ORDER.find((field) => clientErrors[field]);
+    if (Object.keys(errors).length > 0) {
+      const broken = FOCUS_ORDER.find((field) => errors[field]);
       if (broken) focusField(broken);
       return;
     }
-    const request = toRequest(values, uploads.doneIds, requestId.current, activity);
-    const attempts = sentRequests.current;
-    attempts.set(JSON.stringify({ ...request, clientRequestId: undefined }), request);
+    attempts.set(body, request);
     // One id carries two bodies only after a send that may have been stored, and then the answer is the claim of
     // whichever send the backend stored first: perhaps not this form.
     const mayBeEarlier = attempts.size > 1;
     // The claim may take the files from here on, so leaving the page must not delete them.
     uploads.keep(true);
+    // The answer may come after the activity or the date has changed.
+    const sentFor = selection;
     // The answer is read from the promise, as the callbacks of `mutate` do not run once the form has gone. A refusal
     // that comes after the claimant left must still let go of the files, and a claim stored then must not take the
     // claimant anywhere.
@@ -322,7 +332,7 @@ export default function ClaimForm({ me, catalog, prefill }: ClaimFormProps): JSX
           uploads.keep(false);
           nextRequestId();
         }
-        if (mounted.current) onFailure(err);
+        if (mounted.current) onFailure(err, sentFor);
       },
     );
   }
@@ -377,7 +387,10 @@ export default function ClaimForm({ me, catalog, prefill }: ClaimFormProps): JSX
       ? `On or after ${formatDate(min)}, when Rewards launched. Not in the future.`
       : `On or after ${formatDate(min)}: claims must be sent within ${catalog.claimWindowDays} days of the activity. ` +
         "Not in the future.";
-  const shownNotice = notice && !(notice.code === "limit_reached" && limitUsed) ? notice : null;
+  // A used limit is said in the earn panel. A refusal for a limit is about the activity and the year it was sent for,
+  // so it is not shown beside others, as an answer that came after the date or the activity changed would be.
+  const shownNotice =
+    notice && !(notice.code === "limit_reached" && (limitUsed || notice.sentFor !== selection)) ? notice : null;
 
   return (
     <Box

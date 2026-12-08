@@ -315,9 +315,9 @@ describe("The Sales rail across the `flightDeck` and `salesDashboard` flags", ()
     ]);
   });
 
-  it("with only `salesDashboard` on opens on the Overview, then Operations, then the Sales Pitstop group", async () => {
+  it("with only `salesDashboard` on opens on the Overview, then Opportunities, Echo, then the Sales Pitstop group", async () => {
     const perspectives = await load({ salesDashboard: true });
-    expect(idsOf(perspectives)).toEqual(["sales-dashboard", "sales-operations", "sales-pitstop"]);
+    expect(idsOf(perspectives)).toEqual(["sales-dashboard", "sales-deals", "sales-echo", "sales-pitstop"]);
     const dashboard = sectionsOf(perspectives)[0];
     expect([dashboard.label, dashboard.path]).toEqual(["Overview", "/sales/dashboard"]);
     expect(dashboard.children).toBeUndefined();
@@ -325,29 +325,52 @@ describe("The Sales rail across the `flightDeck` and `salesDashboard` flags", ()
     expect(perspectives.findPerspectiveByKey("sales")?.forwardsToFirstItem).toBe(true);
   });
 
-  it("with both on has Overview, Operations, Flight Deck and Admin Panel, in that order", async () => {
-    expect(idsOf(await load({ flightDeck: true, salesDashboard: true }))).toEqual([
+  it("with both on is Overview, Opportunities, Echo, Flight Deck, then QuickQuote", async () => {
+    expect(idsOf(await load({ flightDeck: true, salesDashboard: true, quickquote: true }))).toEqual([
       "sales-dashboard",
-      "sales-operations",
+      "sales-deals",
+      "sales-echo",
       "sales-flight-deck",
-      "sales-admin-panel",
+      "sec-app-cado2",
     ]);
   });
 
-  it("puts Opportunities, Calls and Stats in Operations, with the ids they always had", async () => {
-    const group = sectionsOf(await load({ salesDashboard: true })).find((s) => s.id === "sales-operations");
-    expect(group?.label).toBe("Operations");
-    expect(group?.alwaysGroup).toBe(true);
-    expect(group?.children?.map((c) => [c.id, c.label, c.path])).toEqual([
-      ["sales-deals", "Opportunities", "/sales/deals"],
+  it("keeps Opportunities as a row of its own and Calls and Insights in Echo, with the ids they always had", async () => {
+    const sections = sectionsOf(await load({ salesDashboard: true }));
+    expect(sections.find((s) => s.id === "sales-deals")).toMatchObject({ label: "Opportunities", path: "/sales/deals" });
+    const echo = sections.find((s) => s.id === "sales-echo");
+    expect(echo?.label).toBe("Echo");
+    expect(echo?.alwaysGroup).toBe(true);
+    expect(echo?.children?.map((c) => [c.id, c.label, c.path])).toEqual([
       ["sales-meetings", "Calls", "/sales/meetings"],
-      ["sales-echo-stats", "Stats", "/sales/echo-stats"],
+      ["sales-echo-stats", "Insights", "/sales/echo-stats"],
     ]);
   });
 
-  it("gates Operations and its rows through the Sales gate, and leaves the Overview to nobody's gate", async () => {
+  it("puts Home, Library, Ask Sales, Insights and Admin in Flight Deck, with no Admin Panel group", async () => {
+    const sections = sectionsOf(await load({ flightDeck: true, salesDashboard: true }));
+    expect(sections.find((s) => s.id === "sales-admin-panel")).toBeUndefined();
+    const group = sections.find((s) => s.id === "sales-flight-deck");
+    expect(group?.children?.map((c) => [c.id, c.label, c.path])).toEqual([
+      ["sales-flight-deck-home", "Home", "/sales/flight-deck"],
+      ["sales-flight-deck-library", "Library", "/sales/flight-deck/library"],
+      ["sales-library", "Ask Sales", "/sales/flight-deck/search"],
+      ["sales-admin-panel-insights", "Insights", "/sales/admin-panel/insights"],
+      ["sales-admin-panel-admin", "Admin", "/sales/admin-panel"],
+    ]);
+  });
+
+  it("lights Admin on both admin screens and Insights on its own", async () => {
+    const sections = sectionsOf(await load({ flightDeck: true, salesDashboard: true }));
+    const lit = (pathname: string) => activeItemId({ sections, pathname, overviewPath: "/sales", overviewId: "overview" });
+    expect(lit("/sales/admin-panel/flight-deck-editor")).toBe("sales-admin-panel-admin");
+    expect(lit("/sales/admin-panel/smart-search-index")).toBe("sales-admin-panel-admin");
+    expect(lit("/sales/admin-panel/insights")).toBe("sales-admin-panel-insights");
+  });
+
+  it("gates Opportunities and Echo through the Sales gate whichever shape the rail has, and leaves the Overview to nobody's gate", async () => {
     const { SALES_ITEM_IDS } = await load({ salesDashboard: true, flightDeck: true, quickquote: true });
-    expect([...SALES_ITEM_IDS]).toEqual(["sales-operations", "sales-deals", "sales-meetings", "sales-echo-stats"]);
+    expect([...SALES_ITEM_IDS]).toEqual(["sales-deals", "sales-echo", "sales-meetings", "sales-echo-stats"]);
     expect(SALES_ITEM_IDS.has("sales-dashboard")).toBe(false);
     expect(SALES_ITEM_IDS.has("sales-flight-deck")).toBe(false);
   });
@@ -365,7 +388,8 @@ describe("The Sales rail across the `flightDeck` and `salesDashboard` flags", ()
   it("sits before CadO2 when that flag is on too", async () => {
     expect(idsOf(await load({ salesDashboard: true, quickquote: true }))).toEqual([
       "sales-dashboard",
-      "sales-operations",
+      "sales-deals",
+      "sales-echo",
       "sales-pitstop",
       "sec-app-cado2",
     ]);

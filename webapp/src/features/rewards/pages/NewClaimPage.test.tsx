@@ -1118,7 +1118,8 @@ describe("NewClaimPage", () => {
 
       /**
        * The default activity has a limit of one. The first send is stored but its answer is lost, and the limits
-       * asked for after that count the claim it made.
+       * asked for after that count the claim it made. The backend answers every later send with that claim: the
+       * first send's activity, date, note, wallet and link, and no file.
        */
       async function afterLostSendThatWasStored() {
         let stored = false;
@@ -1130,7 +1131,7 @@ describe("NewClaimPage", () => {
             stored = true;
             throw new TypeError("Failed to fetch");
           })
-          .mockResolvedValue(claim());
+          .mockResolvedValue(claim({ activity: { ...claim().activity, id: "house-role" }, evidence: [] }));
         const user = renderPage();
         await formReady();
         await fillValid(user);
@@ -1167,6 +1168,47 @@ describe("NewClaimPage", () => {
         await screen.findByText(EARLIER);
         await waitFor(() => expect(submit()).toBeDisabled());
         expect(screen.getByText(USED)).toBeInTheDocument();
+      });
+    });
+
+    describe("a lost send on the last day of the claim window, retried after midnight", () => {
+      const OUTSIDE = /This is older than 90 days\. Claims must be sent within 90 days of the activity\./;
+
+      /**
+       * On 2 Mar 2027, 2 Dec 2026 is the last day of the 90-day window. The send is lost that evening, the form is still
+       * open after midnight, and something makes it render again (a character typed and taken back).
+       */
+      async function afterMidnight() {
+        vi.setSystemTime(new Date(2027, 2, 2, 23, 50));
+        http.authedPost
+          .mockReset()
+          .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+          .mockResolvedValue(claim({ evidence: [] }));
+        const user = renderPage(CERT);
+        await formReady();
+        await fillValid(user);
+        await user.click(submit());
+        await screen.findByText(/We couldn't reach Rewards\./);
+        vi.setSystemTime(new Date(2027, 2, 3, 0, 10));
+        await user.type(note(), "x{Backspace}");
+        expect(await screen.findByText(OUTSIDE)).toBeInTheDocument();
+        return user;
+      }
+
+      it("lets Retry send the same claim, which the backend answers with the claim it stored", async () => {
+        const user = await afterMidnight();
+        await user.click(screen.getByRole("button", { name: "Retry" }));
+        await waitFor(() => expect(where()).toBe("/rewards/claims?sent=RW-0012"));
+        const [first, second] = http.authedPost.mock.calls.map((c) => c[2]);
+        expect(second).toEqual(first);
+      });
+
+      it("still holds back a changed claim whose date is now outside the window", async () => {
+        const user = await afterMidnight();
+        await user.type(note(), " I use it every day.");
+        await user.click(submit());
+        await waitFor(() => expect(date()).toHaveFocus());
+        expect(http.authedPost).toHaveBeenCalledTimes(1);
       });
     });
 
@@ -1932,6 +1974,45 @@ describe("NewClaimPage", () => {
           await afterLimitRefusal();
           setDate("2027-01-02");
           expect(screen.queryByText("Limit used.")).not.toBeInTheDocument();
+        });
+
+        describe("a limit refusal that comes after the form moved to another year or activity", () => {
+          /** A December send whose refusal is held until the returned function is called. */
+          async function whileSending() {
+            const answer = deferred<never>();
+            http.authedPost.mockReset().mockReturnValue(answer.promise);
+            const user = renderPage();
+            await formReady();
+            await fillValid(user);
+            await user.click(submit());
+            await screen.findByRole("button", { name: "Sending…" });
+            const refuse = async () => {
+              answer.reject(failure(409, { message: "Limit used.", errorCode: "limit_reached" }));
+              await waitFor(() => expect(submit()).toHaveTextContent("Submit claim"));
+            };
+            return { user, refuse };
+          }
+
+          it("is not shown beside a January date, which the December refusal says nothing about", async () => {
+            const { refuse } = await whileSending();
+            setDate("2027-01-02");
+            await refuse();
+            expect(screen.queryByText("Limit used.")).not.toBeInTheDocument();
+          });
+
+          it("is not shown beside another activity", async () => {
+            const { user, refuse } = await whileSending();
+            await pick(user, "Sub-category", "Wins");
+            await refuse();
+            expect(screen.queryByText("Limit used.")).not.toBeInTheDocument();
+          });
+
+          it("is still shown when the activity and the year are the ones it was sent for", async () => {
+            const { refuse } = await whileSending();
+            setDate("2026-12-03");
+            await refuse();
+            expect(await screen.findByText("Limit used.")).toBeInTheDocument();
+          });
         });
       });
     });
