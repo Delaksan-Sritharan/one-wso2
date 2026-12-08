@@ -84,13 +84,14 @@ export default function CommentsSection({
   canComment?: boolean;
 }): JSX.Element {
   const comments = useGetComments(auditId, controlId);
-  // Same query as the History tab (shared cache): rejection reasons are
-  // written to the trail, so they're merged in here to give one full thread.
-  const trail = useGetTrail(auditId, controlId, true);
+  const { can } = useAuditPrivileges();
+  // Same query and gate as the History tab (shared cache): rejection reasons are
+  // written to the trail, which is internal-only, so only users who can view it
+  // request it and get the reasons merged in here.
+  const trail = useGetTrail(auditId, controlId, can(AuditPrivilege.ViewInternalComments));
   const addComment = useAddComment();
   const deleteComment = useDeleteComment();
   const currentUserId = useCurrentUserId();
-  const { can } = useAuditPrivileges();
   const isAdmin = can(AuditPrivilege.ManageControls);
   const canMarkInternal = can(AuditPrivilege.ViewInternalComments);
 
@@ -134,6 +135,11 @@ export default function CommentsSection({
 
   return (
     <Box>
+      {trail.isError && !comments.isLoading && !comments.isError && (
+        <Alert severity="warning" sx={{ mb: 1.5, fontSize: "0.8rem" }}>
+          Couldn&apos;t load rejection reasons. Only regular comments are shown.
+        </Alert>
+      )}
       {comments.isLoading || trail.isLoading ? (
         <Skeleton variant="rectangular" height={56} sx={{ borderRadius: 1, mb: 2 }} />
       ) : comments.isError ? (
