@@ -362,7 +362,7 @@ export function claim(overrides: Partial<RewardsClaim> = {}): RewardsClaim {
         fileName: "certificate.pdf",
         sizeBytes: 182_400,
         contentType: "application/pdf",
-        url: "https://acc.blob.core.windows.net/rewards-evidence/certificate.pdf?sig=test",
+        url: "https://storage.example.com/rewards-evidence/certificate.pdf?sig=test",
       },
     ],
     links: ["https://example.com/badge/123"],
