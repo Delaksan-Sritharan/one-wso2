@@ -22,7 +22,7 @@ import type {
   RewardsApprover,
   RewardsCatalogKind,
 } from "@features/rewards/api/rewardsTypes";
-import { APPROVER_OPTIONS, CATALOG_COPY } from "./catalogForm";
+import { APPROVER_OPTIONS, CATALOG_COPY, CATALOG_IN_USE_RETIRED } from "./catalogForm";
 
 /** The Catalog screen's view: whether retired items are listed. It is in the address as `?retired=1`. */
 export interface CatalogView {
@@ -191,11 +191,11 @@ export function visibleCatalog(categories: readonly RewardsAdminCategory[], show
 }
 
 /**
- * Why an item cannot be deleted, or null. An activity a claim used cannot (retire it instead); a category or
- * sub-category can only when nothing is inside it, retired items included.
+ * Why an item cannot be deleted, or null. An activity a claim used cannot (retire it instead, or when it is already
+ * retired, it stays so); a category or sub-category can only when nothing is inside it, retired items included.
  */
 export function deleteBlock(node: CatalogNode): string | null {
-  if (node.claimed) return CATALOG_COPY.in_use;
+  if (node.claimed) return node.active ? CATALOG_COPY.in_use : CATALOG_IN_USE_RETIRED;
   return node.children > 0 ? CATALOG_COPY.has_children : null;
 }
 

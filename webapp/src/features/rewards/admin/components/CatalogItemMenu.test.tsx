@@ -19,7 +19,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { rewardsAdminPaths } from "../rewardsAdminItems";
-import { CATALOG_COPY } from "../util/catalogForm";
+import { CATALOG_COPY, CATALOG_IN_USE_RETIRED } from "../util/catalogForm";
 import type { CatalogNode, SiblingPlace } from "../util/catalogTree";
 import CatalogItemMenu from "./CatalogItemMenu";
 
@@ -160,7 +160,69 @@ describe("CatalogItemMenu", () => {
     });
   });
 
+  describe("by keyboard", () => {
+    it("reaches a blocked action with the arrow keys, and reads its reason with its name", async () => {
+      const { user, onAction } = renderMenu({ ...fireMarshal, claimed: true });
+      await user.click(opener());
+      // The menu opens on Edit; Delete is four items down, behind Move up, Move down and Retire.
+      await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}");
+      expect(item("Delete")).toHaveFocus();
+      expect(item("Delete")).toHaveAttribute("aria-disabled", "true");
+      expect(item("Delete")).toHaveAccessibleName(expect.stringContaining(CATALOG_COPY.in_use));
+      expect(item("Delete")).toHaveAccessibleName(expect.stringMatching(/^Delete/));
+
+      // Enter on it does nothing, and the menu stays for the next arrow.
+      await user.keyboard("{Enter}");
+      expect(onAction).not.toHaveBeenCalled();
+      expect(menu()).toBeInTheDocument();
+      await user.keyboard("{ArrowDown}");
+      expect(item("History")).toHaveFocus();
+    });
+
+    it("reaches Move up at the top, with its reason, and does not move", async () => {
+      const { user, onAction } = renderMenu(fireMarshal, { first: true, last: false });
+      await user.click(opener());
+      await user.keyboard("{ArrowDown}");
+      expect(item("Move up")).toHaveFocus();
+      expect(item("Move up")).toHaveAccessibleName(expect.stringContaining("Already first."));
+      await user.keyboard("{Enter}");
+      expect(onAction).not.toHaveBeenCalled();
+    });
+
+    it("reaches Retire of a group with active children, and Restore under a retired parent", async () => {
+      const { user } = renderMenu({ ...fireMarshal, kind: "SUBCATEGORY", children: 2, activeChildren: 1 });
+      await user.click(opener());
+      await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}");
+      expect(item("Retire")).toHaveFocus();
+      expect(item("Retire")).toHaveAccessibleName(expect.stringContaining(CATALOG_COPY.has_active_children));
+      cleanup();
+
+      const retiredUnderRetired = renderMenu({ ...fireMarshal, active: false, parentActive: false });
+      await retiredUnderRetired.user.click(opener());
+      // The menu opens on the first open item, Delete; Restore is blocked, above it.
+      expect(item("Delete")).toHaveFocus();
+      await retiredUnderRetired.user.keyboard("{ArrowUp}");
+      expect(item("Restore")).toHaveFocus();
+      expect(item("Restore")).toHaveAccessibleName(expect.stringContaining(CATALOG_COPY.parent_retired));
+    });
+
+    it("still runs an open action by Enter", async () => {
+      const { user, onAction } = renderMenu();
+      await user.click(opener());
+      await user.keyboard("{ArrowDown}{Enter}");
+      expect(onAction).toHaveBeenCalledWith("up");
+    });
+  });
+
   describe("an action the backend would refuse", () => {
+    it("lets its reason wrap, so a phone's narrow menu does not clip it", async () => {
+      const { user } = renderMenu({ ...fireMarshal, claimed: true });
+      await user.click(opener());
+      const style = getComputedStyle(item("Delete"));
+      expect(style.whiteSpace).toBe("normal");
+      expect(style.maxWidth).toBe("320px");
+    });
+
     it("disables Retire of a parent with an active child, with the reason", async () => {
       const { user, onAction } = renderMenu({ ...fireMarshal, kind: "SUBCATEGORY", children: 2, activeChildren: 1 });
       await user.click(opener());
@@ -225,11 +287,12 @@ describe("CatalogItemMenu", () => {
       expect(isDisabled(item("Delete"))).toBe(false);
     });
 
-    it("disables Delete of a retired claimed activity", async () => {
+    it("disables Delete of a retired claimed activity, saying it stays retired, not to retire it", async () => {
       const { user } = renderMenu({ ...retired, claimed: true });
       await user.click(opener());
       expect(isDisabled(item("Delete"))).toBe(true);
-      expect(reasonOf("Delete")).toBe(CATALOG_COPY.in_use);
+      expect(reasonOf("Delete")).toBe(CATALOG_IN_USE_RETIRED);
+      expect(reasonOf("Delete")).not.toMatch(/retire it/i);
     });
   });
 

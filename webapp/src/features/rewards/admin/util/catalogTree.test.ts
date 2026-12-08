@@ -16,7 +16,7 @@
 
 import { describe, expect, it } from "vitest";
 import { adminActivity, adminCatalog } from "@features/rewards/testing/fixtures";
-import { CATALOG_COPY } from "./catalogForm";
+import { CATALOG_COPY, CATALOG_IN_USE_RETIRED } from "./catalogForm";
 import {
   addBlock,
   approverOptionLabel,
@@ -232,6 +232,12 @@ describe("visibleCatalog", () => {
 describe("deleteBlock", () => {
   it("refuses a claimed activity with the in-use copy", () => {
     expect(deleteBlock(node({ claimed: true }))).toBe(CATALOG_COPY.in_use);
+  });
+
+  it("says of a claimed activity that is already retired that it stays retired, never to retire it", () => {
+    expect(deleteBlock(node({ claimed: true, active: false }))).toBe(CATALOG_IN_USE_RETIRED);
+    expect(CATALOG_IN_USE_RETIRED).toBe("People have claimed this activity, so it can't be deleted. It stays retired.");
+    expect(CATALOG_IN_USE_RETIRED).not.toMatch(/retire it/i);
   });
 
   it("allows a never-claimed activity", () => {

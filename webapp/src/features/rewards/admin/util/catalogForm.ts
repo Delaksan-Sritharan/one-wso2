@@ -93,6 +93,13 @@ export const CATALOG_COPY = {
 } as const satisfies Readonly<Record<string, string>>;
 
 /**
+ * Why a claimed activity that is already retired can't be deleted. {@link CATALOG_COPY}'s `in_use` tells a manager to
+ * retire it instead, which is no advice for one that is retired: this says it stays so. The server refuses with
+ * `in_use` for both, so the 409's own copy can't tell them apart; the menu can, as it knows the item.
+ */
+export const CATALOG_IN_USE_RETIRED = "People have claimed this activity, so it can't be deleted. It stays retired.";
+
+/**
  * What every catalog screen says of a 404 on a write: the item (or the one it goes into) is gone. The backend's own
  * 404 is a generic router message with no code, so it is never shown: this is the catalog's one wording for it, in the
  * form dialogs, the confirm dialog and the page's alert for a move alike.

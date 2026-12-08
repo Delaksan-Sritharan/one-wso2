@@ -144,11 +144,16 @@ export default function CatalogItemMenu({ node, place, onEdit, onAction }: Catal
         onClose={close}
         anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
         transformOrigin={{ vertical: "top", horizontal: "right" }}
+        // A blocked item stays in the arrow-key order: it is the reason under it that explains the menu, and a
+        // keyboard or screen-reader user cannot hear a reason on an item they cannot reach (plan's call 13).
+        slotProps={{ list: { disabledItemsFocusable: true } }}
       >
         {entries.map((entry) => {
           const common = {
             disabled: Boolean(entry.reason),
-            sx: entry.danger ? { color: "error.main" } : undefined,
+            // MenuItem does not wrap by default, and a reason is a sentence: let it wrap inside a width that a
+            // phone's popover can hold, instead of running past the edge of the screen.
+            sx: { whiteSpace: "normal", maxWidth: 320, ...(entry.danger ? { color: "error.main" } : {}) },
           };
           const content = (
             <>
