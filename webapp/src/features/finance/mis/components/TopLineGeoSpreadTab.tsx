@@ -14,13 +14,22 @@
 // specific language governing permissions and limitations
 // under the License.
 
-
 import { Suspense, lazy, useMemo, useState } from "react";
-import { Box, Card, LinearProgress, ListingTable, Stack, Typography } from "@wso2/oxygen-ui";
+import {
+  Box,
+  Card,
+  LinearProgress,
+  ListingTable,
+  Stack,
+  Typography,
+} from "@wso2/oxygen-ui";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { useMisAppConfigs } from "../api/useMisAppConfigs";
 import { useTopLineSnapshots } from "../api/useTopLineSnapshots";
-import { misExportFilename, misFilenameWord } from "../export/misExportFilename";
+import {
+  misExportFilename,
+  misFilenameWord,
+} from "../export/misExportFilename";
 import MisExportMenu from "./MisExportMenu";
 import { analysisSurfaceSx } from "./misLookTokens";
 import TopLineSelectFilter from "./TopLineSelectFilter";
@@ -32,7 +41,10 @@ import {
   summarizeGeoSpread,
   type GeoSpreadSummary,
 } from "./topLineGeoSpread";
-import { geoSpreadExportHeading, geoSpreadWorkbook } from "./topLineGeoSpreadWorkbook";
+import {
+  geoSpreadExportHeading,
+  geoSpreadWorkbook,
+} from "./topLineGeoSpreadWorkbook";
 import { GLOBAL_REGION } from "./topLineRegionMenus";
 
 // Customer Geo Spread: how many countries WSO2 earns ARR in, split by whether a
@@ -51,7 +63,10 @@ export default function TopLineGeoSpreadTab() {
   const periods = useMemo(() => geoSpreadPeriods(), []);
   const [region, setRegion] = useState(GLOBAL_REGION);
   const configs = useMisAppConfigs();
-  const snapshotPeriods = useMemo(() => periods.map(({ key, asOf }) => ({ label: key, asOf })), [periods]);
+  const snapshotPeriods = useMemo(
+    () => periods.map(({ key, asOf }) => ({ label: key, asOf })),
+    [periods],
+  );
 
   const { snapshots, isLoading, retry } = useTopLineSnapshots(snapshotPeriods, {
     region: region === GLOBAL_REGION ? undefined : region,
@@ -61,43 +76,73 @@ export default function TopLineGeoSpreadTab() {
     () =>
       periods.map((period, index) => ({
         period,
-        summary: snapshots[index]?.accounts ? summarizeGeoSpread(snapshots[index].accounts) : undefined,
+        summary: snapshots[index]?.accounts
+          ? summarizeGeoSpread(snapshots[index].accounts)
+          : undefined,
         failed: snapshots[index]?.isError ?? false,
       })),
     [periods, snapshots],
   );
 
   const regionOptions = useMemo(
-    () => [{ value: GLOBAL_REGION, label: "All Regions" }, ...configs.taxonomy.salesRegions.map((value) => ({ value, label: value }))],
+    () => [
+      { value: GLOBAL_REGION, label: "All Regions" },
+      ...configs.taxonomy.salesRegions.map((value) => ({
+        value,
+        label: value,
+      })),
+    ],
     [configs.taxonomy.salesRegions],
   );
-  const regionLabel = regionOptions.find((option) => option.value === region)?.label ?? region;
+  const regionLabel =
+    regionOptions.find((option) => option.value === region)?.label ?? region;
   const scope = region === GLOBAL_REGION ? GLOBAL_REGION : regionLabel;
-  const failed = results.filter((result) => result.failed).map((result) => result.period.label);
-  const everyPeriodsCountries = useMemo(() => results.map(({ summary }) => summary?.countries ?? []), [results]);
-  const nothingToReport = !isLoading && results.every(({ summary }) => summary && summary.total.countries === 0);
+  const loadedPeriods = results.flatMap(({ period, summary }) =>
+    summary ? [period] : [],
+  );
+  const hasSummary = loadedPeriods.length > 0;
+  const failed = results
+    .filter((result) => result.failed)
+    .map((result) => result.period.label);
+  const everyPeriodsCountries = useMemo(
+    () => results.map(({ summary }) => summary?.countries ?? []),
+    [results],
+  );
+  const nothingToReport =
+    !isLoading &&
+    results.every(({ summary }) => summary && summary.total.countries === 0);
 
   return (
     <Stack spacing={2}>
       {isLoading && <LinearProgress />}
-      {failed.length > 0 && <ErrorNotice onRetry={retry}>Data unavailable for {failed.join(", ")}.</ErrorNotice>}
+      {failed.length > 0 && (
+        <ErrorNotice onRetry={retry}>
+          Data unavailable for {failed.join(", ")}.
+        </ErrorNotice>
+      )}
       {configs.isError && (
-        <ErrorNotice onRetry={configs.retry}>Couldn&apos;t load the region list. {configs.errorMessage}</ErrorNotice>
+        <ErrorNotice onRetry={configs.retry}>
+          Couldn&apos;t load the region list. {configs.errorMessage}
+        </ErrorNotice>
       )}
 
       <Card sx={(theme) => ({ ...analysisSurfaceSx(theme), p: 2 })}>
         <Stack
           direction={{ xs: "column", md: "row" }}
           spacing={2}
-          sx={{ justifyContent: "space-between", alignItems: { xs: "stretch", md: "flex-start" }, mb: 2 }}
+          sx={{
+            justifyContent: "space-between",
+            alignItems: { xs: "stretch", md: "flex-start" },
+            mb: 2,
+          }}
         >
           <Stack spacing={1} sx={{ flex: 1, minWidth: 0 }}>
             <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
               Customer Geo Spread
             </Typography>
             <Typography variant="caption" color="text.secondary">
-              Every account as of each period&apos;s date, optionally narrowed to one sales region; no product or partner
-              filter applied.
+              Every account as of each period&apos;s date, optionally narrowed
+              to one sales region; no product or partner filter applied.
             </Typography>
           </Stack>
           <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
@@ -108,17 +153,33 @@ export default function TopLineGeoSpreadTab() {
               options={regionOptions}
               onChange={setRegion}
             />
-            <MisExportMenu
-              heading={() => geoSpreadExportHeading({ periods, region: regionLabel })}
-              workbook={() =>
-                geoSpreadWorkbook({
-                  periods: results.map(({ period, summary }) => ({ label: period.label, summary })),
-                  region: regionLabel,
-                  scope,
-                })
-              }
-              filename={() => misExportFilename(["top_line", "customer_geo_spread", misFilenameWord(regionLabel)])}
-            />
+            {hasSummary && (
+              <MisExportMenu
+                heading={() =>
+                  geoSpreadExportHeading({
+                    periods: loadedPeriods,
+                    region: regionLabel,
+                  })
+                }
+                workbook={() =>
+                  geoSpreadWorkbook({
+                    periods: results.map(({ period, summary }) => ({
+                      label: period.label,
+                      summary,
+                    })),
+                    region: regionLabel,
+                    scope,
+                  })
+                }
+                filename={() =>
+                  misExportFilename([
+                    "top_line",
+                    "customer_geo_spread",
+                    misFilenameWord(regionLabel),
+                  ])
+                }
+              />
+            )}
           </Stack>
         </Stack>
 
@@ -131,38 +192,54 @@ export default function TopLineGeoSpreadTab() {
           }}
         >
           {/* Oldest on the left and the newest closed period on the right, so it reads chronologically. */}
-          {[...results].reverse().map(({ period, summary, failed: didFail }) => (
-            <Stack key={period.key} spacing={1} sx={{ minWidth: 0 }}>
-              <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-                {period.label}
-              </Typography>
-              {summary ? (
-                <>
-                  <GeoSpreadTable label={period.label} summary={summary} scope={scope} />
-                  <Suspense fallback={<Typography variant="caption" color="text.secondary">Loading the map…</Typography>}>
-                    <TopLineGeoMap
+          {[...results]
+            .reverse()
+            .map(({ period, summary, failed: didFail }) => (
+              <Stack key={period.key} spacing={1} sx={{ minWidth: 0 }}>
+                <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+                  {period.label}
+                </Typography>
+                {summary ? (
+                  <>
+                    <GeoSpreadTable
                       label={period.label}
-                      countries={summary.countries}
-                      globalArr={summary.total.arr}
-                      region={region}
-                      everyPeriodsCountries={everyPeriodsCountries}
+                      summary={summary}
+                      scope={scope}
                     />
-                  </Suspense>
-                </>
-              ) : (
-                !isLoading &&
-                didFail && (
-                  <Typography variant="body2" color="text.secondary">
-                    Data unavailable for this period.
-                  </Typography>
-                )
-              )}
-            </Stack>
-          ))}
+                    <Suspense
+                      fallback={
+                        <Typography variant="caption" color="text.secondary">
+                          Loading the map…
+                        </Typography>
+                      }
+                    >
+                      <TopLineGeoMap
+                        label={period.label}
+                        countries={summary.countries}
+                        globalArr={summary.total.arr}
+                        region={region}
+                        everyPeriodsCountries={everyPeriodsCountries}
+                      />
+                    </Suspense>
+                  </>
+                ) : (
+                  !isLoading &&
+                  didFail && (
+                    <Typography variant="body2" color="text.secondary">
+                      Data unavailable for this period.
+                    </Typography>
+                  )
+                )}
+              </Stack>
+            ))}
         </Box>
 
         {nothingToReport && (
-          <Typography variant="body2" color="text.secondary" sx={{ py: 4, textAlign: "center" }}>
+          <Typography
+            variant="body2"
+            color="text.secondary"
+            sx={{ py: 4, textAlign: "center" }}
+          >
             No customer countries to report.
           </Typography>
         )}
@@ -179,13 +256,26 @@ const MODEL_TINT = {
   partnerOnly: "action.selected",
 } as const;
 
-function GeoSpreadTable({ label, summary, scope }: { label: string; summary: GeoSpreadSummary; scope: string }) {
+function GeoSpreadTable({
+  label,
+  summary,
+  scope,
+}: {
+  label: string;
+  summary: GeoSpreadSummary;
+  scope: string;
+}) {
   return (
     <TopLineTable label={`Customer geo spread, ${label}`} minWidth={0}>
       <ListingTable.Head>
         <ListingTable.Row>
           {SALES_MODEL_COLUMNS.map((column) => (
-            <ListingTable.Cell key={column.key} scope="col" align="center" sx={{ bgcolor: MODEL_TINT[column.key] }}>
+            <ListingTable.Cell
+              key={column.key}
+              scope="col"
+              align="center"
+              sx={{ bgcolor: MODEL_TINT[column.key] }}
+            >
               {column.label}
             </ListingTable.Cell>
           ))}
@@ -196,9 +286,15 @@ function GeoSpreadTable({ label, summary, scope }: { label: string; summary: Geo
           {SALES_MODEL_COLUMNS.map((column) => {
             const figure = summary.byModel[column.key];
             return (
-              <ListingTable.Cell key={column.key} align="center" sx={{ bgcolor: MODEL_TINT[column.key], py: 2 }}>
+              <ListingTable.Cell
+                key={column.key}
+                align="center"
+                sx={{ bgcolor: MODEL_TINT[column.key], py: 2 }}
+              >
                 <Stack spacing={0.75}>
-                  <Typography variant="body2">{countryCount(figure.countries)}</Typography>
+                  <Typography variant="body2">
+                    {countryCount(figure.countries)}
+                  </Typography>
                   <Typography variant="body2" sx={{ fontWeight: 700 }}>
                     {formatCompactUsd(figure.arr)} ARR
                   </Typography>
@@ -213,9 +309,15 @@ function GeoSpreadTable({ label, summary, scope }: { label: string; summary: Geo
       </ListingTable.Body>
       <ListingTable.Footer>
         <ListingTable.Row>
-          <ListingTable.Cell colSpan={SALES_MODEL_COLUMNS.length} align="center" sx={{ py: 1.5, fontWeight: 700 }}>
+          <ListingTable.Cell
+            colSpan={SALES_MODEL_COLUMNS.length}
+            align="center"
+            sx={{ py: 1.5, fontWeight: 700 }}
+          >
             <Stack spacing={0.5}>
-              <Typography variant="body2">{countryCount(summary.total.countries)}</Typography>
+              <Typography variant="body2">
+                {countryCount(summary.total.countries)}
+              </Typography>
               <Typography variant="body2" sx={{ fontWeight: 700 }}>
                 {formatCompactUsd(summary.total.arr)} {scope} ARR
               </Typography>

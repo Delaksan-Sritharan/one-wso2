@@ -142,9 +142,21 @@ describe("the Customer Geo Spread tab", () => {
     expect(screen.getByText("No customer countries to report.")).toBeInTheDocument();
   });
 
-  it("hands the export a sheet per period", () => {
+  it("offers no export until at least one period has a summary", () => {
+    state.snapshots = [{ label: "2026-Q3", isError: true }, { label: "2025-FY", isError: true }];
+    render(<TopLineGeoSpreadTab />);
+    expect(state.workbook).toBeUndefined();
+  });
+
+  it("lists every country in a table under the map, for people who cannot point at a bubble", async () => {
+    render(<TopLineGeoSpreadTab />);
+    const tables = await screen.findAllByRole("table", { name: /^ARR by customer country, 2026 Q3$/ });
+    expect(within(tables[0]).getAllByRole("row").length).toBeGreaterThan(1);
+  });
+
+  it("hands the export one sheet that carries every period", () => {
     render(<TopLineGeoSpreadTab />);
     const workbook = state.workbook?.() as { sheets: { name: string }[] };
-    expect(workbook.sheets.map((sheet) => sheet.name)).toEqual(["2026 Q3", "2025 FY"]);
+    expect(workbook.sheets.map((sheet) => sheet.name)).toEqual(["Customer Geo Spread"]);
   });
 });
