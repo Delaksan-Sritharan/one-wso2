@@ -16,8 +16,10 @@
 
 import type { UrlViewCodec } from "@hooks/useUrlViewState";
 import type {
+  RewardsClaimActivity,
   RewardsClaimApprover,
   RewardsClaimDecision,
+  RewardsClaimEvent,
   RewardsClaimStatus,
   RewardsClaimSummary,
 } from "../api/rewardsTypes";
@@ -29,6 +31,24 @@ const CLAIM_NUMBER = /^RW-\d{4,}$/;
 /** Whether `value` is a claim number, and so safe to put in a request path or on screen as text. */
 export function isClaimNumber(value: string | null | undefined): value is string {
   return typeof value === "string" && CLAIM_NUMBER.test(value);
+}
+
+/** How much of a claim number that is not one is repeated back, so a long address cannot fill the drawer. */
+const SHOWN_MAX = 40;
+
+/** An address that is not a claim number, as far as a drawer repeats it back: at most 40 characters, then "…". */
+export function shownClaimNo(value: string): string {
+  return value.length > SHOWN_MAX ? `${value.slice(0, SHOWN_MAX)}…` : value;
+}
+
+/** What a claim drawer says when its address is not a claim number: the address, cut short, shown as text. */
+export function notClaimNumberCopy(value: string): string {
+  return `${shownClaimNo(value)} isn't a claim number.`;
+}
+
+/** Where an activity sits, as every claim list and drawer words it: "Learning › Certifications". */
+export function activityPath(activity: Pick<RewardsClaimActivity, "category" | "subcategory">): string {
+  return `${activity.category} › ${activity.subcategory}`;
 }
 
 const STATUS_LABELS: Readonly<Record<RewardsClaimStatus, string>> = {
@@ -185,6 +205,25 @@ export const dayOf = (instant: string): string => formatDate(instantDate(instant
 export function decidedLine(verb: "Approved" | "Rejected", decision: RewardsClaimDecision | null): string {
   if (!decision) return `${verb}.`;
   return `${verb}${decision.byName ? ` by ${decision.byName}` : ""} on ${dayOf(decision.at)}.`;
+}
+
+/** What each kind of event says in a claim's history, as the verb that leads it. */
+const EVENT_VERBS: Readonly<Record<RewardsClaimEvent["type"], string>> = {
+  SUBMITTED: "Sent",
+  APPROVED: "Approved",
+  REJECTED: "Rejected",
+  WITHDRAWN: "Withdrawn",
+};
+
+/**
+ * What an event says in a claim's history: "Approved by Nimal Perera". The caller is "you" in the backend's words,
+ * so a claim they sent is plain "Sent"; an approver sees who sent it ("Sent by Sam Shopper"). A blank or missing
+ * name (the token carried none, which the backend sends as null) gives the bare verb, never "Sent by ".
+ */
+export function eventLabel({ type, by }: RewardsClaimEvent): string {
+  const verb = EVENT_VERBS[type];
+  if (!by?.trim() || (type === "SUBMITTED" && by === "you")) return verb;
+  return `${verb} by ${by}`;
 }
 
 /**

@@ -43,6 +43,7 @@ import {
   swagStoreAdminVisibility,
   useSwagStoreAdminRailGate,
 } from "@features/swag-store/admin/api/useSwagStoreAdminGate";
+import { rewardsAdminVisibility, useRewardsAdminRailGate } from "@features/rewards/admin/api/useRewardsAdminGate";
 import { subscriptionVisibility, useSubscriptionGate } from "@features/subscriptions/api/useSubscriptionGate";
 import { parVisibility } from "@features/par/api/parVisibility";
 import { useParCanSeeLeadPortal, useParEmployeeItemVisible } from "@features/par/api/useParData";
@@ -230,6 +231,8 @@ export function usePerspectiveVisibility(): PerspectiveVisibility {
   // The Swag Store admin rows sit in People Ops only while the store's flag is
   // on; its /users/me is asked only then -- see useSwagStoreAdminGate.
   const swagStoreAdminGate = useSwagStoreAdminRailGate(active.key === "people" && isPreviewEnabled("swagStore"));
+  // Rewards' admin rows, likewise, on Rewards' own /users/me and flag -- see useRewardsAdminGate.
+  const rewardsAdminGate = useRewardsAdminRailGate(active.key === "people" && isPreviewEnabled("rewards"));
   // The Procurement team's row is decided by the procurement backend's roles -- see useProcurementRailGate.
   const procurementGate = useProcurementRailGate(active.key === "procurement");
 
@@ -367,6 +370,8 @@ export function usePerspectiveVisibility(): PerspectiveVisibility {
         return engagementVisibility(engagementGate);
       case "swag-store-admin":
         return swagStoreAdminVisibility(swagStoreAdminGate);
+      case "rewards-admin":
+        return rewardsAdminVisibility(rewardsAdminGate);
       case "procurement":
         return procurementRailVisibility(procurementGate);
       case "promotion":

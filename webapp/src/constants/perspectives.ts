@@ -98,6 +98,7 @@ import { SMART_SEARCH_LIBRARY_PATH } from "@features/sales/smartSearch/smartSear
 import { ECHO_STATS_PATH, SALES_OVERVIEW_PATH } from "@features/sales/util/salesPaths";
 import { SALES_FLIGHT_DECK_HOME_PATH, SALES_FLIGHT_DECK_LIBRARY_PATH } from "@features/sales/flight-deck/flightDeckPaths";
 import { FLIGHT_DECK_ADMIN_GROUP_ID, FLIGHT_DECK_ADMIN_ROW_ID, FLIGHT_DECK_EDITOR_ID, FLIGHT_DECK_INSIGHTS_ID, FLIGHT_DECK_SEARCH_INDEX_ID, SALES_ADMIN_EDITOR_PATH, SALES_ADMIN_INSIGHTS_PATH, SALES_ADMIN_PATH, SALES_ADMIN_SEARCH_INDEX_PATH } from "@features/sales/flight-deck/admin/adminPaths";
+import { REWARDS_ADMIN_GROUP_ID, REWARDS_ADMIN_SCREENS } from "@features/rewards/admin/rewardsAdminItems";
 import { rewardsPaths } from "@features/rewards/rewardsPaths";
 import { swagStorePaths } from "@features/swag-store/swagStorePaths";
 import { SWAG_STORE_ADMIN_GROUP_ID, SWAG_STORE_ADMIN_SCREENS } from "@features/swag-store/admin/swagStoreAdminItems";
@@ -233,6 +234,20 @@ const SWAG_STORE_ADMIN_SECTION: PerspectiveSection = {
   icon: ShoppingBagIcon,
   alwaysGroup: true,
   children: Object.values(SWAG_STORE_ADMIN_SCREENS).map(({ id, label, path }) => ({ id, label, path })),
+};
+
+// Rewards' admin screens, for the people who approve claims. Not a People Ops
+// admin screen: who sees each row is Rewards' own roles (people_ops,
+// house_organizer, catalog_manager) and whether a claim names the person as its
+// approver, all from its GET /users/me, decided by the rewards-admin rail gate,
+// never by the People Ops privileges from ONE_WSO2_PEOPLE_BACKEND_URL. The
+// rows come from Rewards' screens table, which also says who each one is for.
+const REWARDS_ADMIN_SECTION: PerspectiveSection = {
+  id: REWARDS_ADMIN_GROUP_ID,
+  label: "Rewards",
+  icon: AwardIcon,
+  alwaysGroup: true,
+  children: Object.values(REWARDS_ADMIN_SCREENS).map(({ id, label, path }) => ({ id, label, path })),
 };
 
 export const PEOPLE_OPS_SECTIONS: PerspectiveSection[] = [
@@ -449,6 +464,7 @@ export const PEOPLE_OPS_SECTIONS: PerspectiveSection[] = [
   },
   BANKING_ADMIN_SECTION,
   ...(isPreviewEnabled("swagStore") ? [SWAG_STORE_ADMIN_SECTION] : []),
+  ...(isPreviewEnabled("rewards") ? [REWARDS_ADMIN_SECTION] : []),
 ];
 
 /**

@@ -16,17 +16,21 @@
 
 import { describe, expect, it } from "vitest";
 import { claimSummary } from "../testing/fixtures";
-import type { RewardsClaimApprover } from "../api/rewardsTypes";
+import type { RewardsClaimApprover, RewardsClaimEvent } from "../api/rewardsTypes";
 import {
+  activityPath,
   approverLabel,
   claimsViewCodec,
   dayOf,
   decidedLine,
+  eventLabel,
   FROM_LIST_STATE,
   isClaimNumber,
+  notClaimNumberCopy,
   openedFromList,
   sentApproverFrom,
   sentState,
+  shownClaimNo,
   STATUS_FILTERS,
   statusLabel,
   waitingFor,
@@ -243,32 +247,26 @@ describe("isClaimNumber", () => {
   });
 });
 
-describe("decidedLine", () => {
-  const decision = { outcome: "APPROVED", reason: null, byName: "Nimal Perera", at: noon(2027, 3, 6) } as const;
-
-  it("names who decided and on which day, with a full stop", () => {
-    expect(dayOf(noon(2027, 3, 6))).toBe("6 Mar 2027");
-    expect(decidedLine("Approved", decision)).toBe("Approved by Nimal Perera on 6 Mar 2027.");
-    expect(decidedLine("Rejected", { ...decision, outcome: "REJECTED" })).toBe(
-      "Rejected by Nimal Perera on 6 Mar 2027.",
-    );
+describe("shownClaimNo and notClaimNumberCopy", () => {
+  it("repeats a short address back whole", () => {
+    expect(shownClaimNo("RW-12")).toBe("RW-12");
+    expect(shownClaimNo("x".repeat(40))).toBe("x".repeat(40));
   });
 
-  it("leaves the name out when the decision has none, and still says the state without a decision", () => {
-    expect(decidedLine("Approved", { ...decision, byName: null })).toBe("Approved on 6 Mar 2027.");
-    expect(decidedLine("Rejected", null)).toBe("Rejected.");
+  it("cuts a long address at 40 characters and says so with an ellipsis", () => {
+    expect(shownClaimNo("x".repeat(41))).toBe(`${"x".repeat(40)}…`);
+    expect(shownClaimNo("y".repeat(500))).toBe(`${"y".repeat(40)}…`);
   });
 
-  it("is the sentence the list's line for a rejection is cut from, so the two cannot word it differently", () => {
-    for (const byName of ["Nimal Perera", null]) {
-      const rejection = { outcome: "REJECTED", reason: "No", byName, at: noon(2027, 2, 6) } as const;
-      expect(`${whereItStands(claimSummary({ status: "REJECTED", decision: rejection }))}.`).toBe(
-        decidedLine("Rejected", rejection),
-      );
-    }
-    expect(`${whereItStands(claimSummary({ status: "REJECTED", decision: null }))}.`).toBe(
-      decidedLine("Rejected", null),
-    );
+  it("words what a drawer says of an address that is not a claim number", () => {
+    expect(notClaimNumberCopy("RW-12")).toBe("RW-12 isn't a claim number.");
+    expect(notClaimNumberCopy("x".repeat(41))).toBe(`${"x".repeat(40)}… isn't a claim number.`);
+  });
+});
+
+describe("activityPath", () => {
+  it("joins the category and the sub-category with a single angle quote", () => {
+    expect(activityPath({ category: "Learning", subcategory: "Certifications" })).toBe("Learning › Certifications");
   });
 });
 
@@ -347,4 +345,93 @@ describe("openedFromList", () => {
       expect(openedFromList(state)).toBe(false);
     },
   );
+});
+
+describe("dayOf", () => {
+  it("writes a timestamp as the day it falls on, the way the screen does", () => {
+    expect(dayOf(noon(2027, 3, 6))).toBe("6 Mar 2027");
+  });
+});
+
+describe("decidedLine", () => {
+  const decision = (byName: string | null) => ({
+    outcome: "APPROVED" as const,
+    reason: null,
+    byName,
+    at: noon(2027, 3, 6),
+  });
+
+  it("names who decided and when", () => {
+    expect(decidedLine("Approved", decision("Nimal Perera"))).toBe("Approved by Nimal Perera on 6 Mar 2027.");
+  });
+
+  it("says only the day when the decision carries no name", () => {
+    expect(decidedLine("Approved", decision(null))).toBe("Approved on 6 Mar 2027.");
+  });
+
+  it("says only the state when there is no decision", () => {
+    expect(decidedLine("Approved", null)).toBe("Approved.");
+    expect(decidedLine("Rejected", null)).toBe("Rejected.");
+  });
+
+  it("is the sentence the list's line for a rejection is cut from, so the two cannot word it differently", () => {
+    for (const byName of ["Nimal Perera", null]) {
+      const rejection = { outcome: "REJECTED", reason: "No", byName, at: noon(2027, 2, 6) } as const;
+      expect(`${whereItStands(claimSummary({ status: "REJECTED", decision: rejection }))}.`).toBe(
+        decidedLine("Rejected", rejection),
+      );
+    }
+    expect(`${whereItStands(claimSummary({ status: "REJECTED", decision: null }))}.`).toBe(
+      decidedLine("Rejected", null),
+    );
+  });
+});
+
+describe("eventLabel", () => {
+  const event = (type: RewardsClaimEvent["type"], by: string | null): RewardsClaimEvent => ({
+    type,
+    at: noon(2027, 3, 6),
+    by,
+  });
+
+  it("says a claim the caller sent as plain 'Sent'", () => {
+    expect(eventLabel(event("SUBMITTED", "you"))).toBe("Sent");
+  });
+
+  it("names the sender when it was somebody else, as an approver sees it", () => {
+    expect(eventLabel(event("SUBMITTED", "Sam Shopper"))).toBe("Sent by Sam Shopper");
+  });
+
+  it.each<[RewardsClaimEvent["type"], string]>([
+    ["APPROVED", "Approved by you"],
+    ["REJECTED", "Rejected by you"],
+    ["WITHDRAWN", "Withdrawn by you"],
+  ])("names who did it, even when that is the caller: %s", (type, expected) => {
+    expect(eventLabel(event(type, "you"))).toBe(expected);
+  });
+
+  it("names the person who decided", () => {
+    expect(eventLabel(event("APPROVED", "Nimal Perera"))).toBe("Approved by Nimal Perera");
+    expect(eventLabel(event("REJECTED", "Nimal Perera"))).toBe("Rejected by Nimal Perera");
+    expect(eventLabel(event("WITHDRAWN", "Sam Shopper"))).toBe("Withdrawn by Sam Shopper");
+  });
+
+  it.each<[RewardsClaimEvent["type"], string]>([
+    ["SUBMITTED", "Sent"],
+    ["APPROVED", "Approved"],
+    ["REJECTED", "Rejected"],
+    ["WITHDRAWN", "Withdrawn"],
+  ])("blank name gives the bare verb, never a dangling 'by': %s", (type, expected) => {
+    expect(eventLabel(event(type, ""))).toBe(expected);
+    expect(eventLabel(event(type, "   "))).toBe(expected);
+  });
+
+  it.each<[RewardsClaimEvent["type"], string]>([
+    ["SUBMITTED", "Sent"],
+    ["APPROVED", "Approved"],
+    ["REJECTED", "Rejected"],
+    ["WITHDRAWN", "Withdrawn"],
+  ])("no name at all (null) gives the bare verb too: %s", (type, expected) => {
+    expect(eventLabel(event(type, null))).toBe(expected);
+  });
 });

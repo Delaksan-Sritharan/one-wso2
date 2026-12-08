@@ -282,7 +282,7 @@ import { adminRoutes } from "@features/security/grc/modules/admin/routes";
 import { evidenceRoutes } from "@features/security/evidence-portal/routes";
 import { cado2Routes } from "@features/sales/cado2/routes";
 import { swagStoreAdminRoutes, swagStoreShopRoutes } from "@features/swag-store/routes";
-import { rewardsRoutes } from "@features/rewards/routes";
+import { rewardsAdminRoutes, rewardsRoutes } from "@features/rewards/routes";
 import { engagementRoutes, myEngagementRoutes } from "@features/finance/engagement-app/routes";
 import { procurementRoutes } from "@features/procurement/routes";
 import { procurementWorkspaceRoutes } from "@features/procurement/workspace/routes";
@@ -639,6 +639,9 @@ export default function App() {
           {/* People Ops → Swag Store: the store team's screens. Its own shell
               checks the store's roles; People Ops' admin privilege plays no part. */}
           {isPreviewEnabled("swagStore") && swagStoreAdminRoutes}
+          {/* People Ops → Rewards: the approvers' screens. Its own shell checks
+              Rewards' roles; People Ops' admin privilege plays no part. */}
+          {isPreviewEnabled("rewards") && rewardsAdminRoutes}
           {/* People Ops → Org Chart: the company's reporting hierarchy, ported
               from the standalone org-chart app. Unlike every other People Ops
               screen, this is NOT admin-gated — it has its own access model.

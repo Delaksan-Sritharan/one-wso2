@@ -49,6 +49,7 @@ import { SECURITY_ITEM_IDS } from "@constants/securityApps";
 import { OTHER_APP_RESTRICTED_ITEM_IDS, OTHER_APP_RESTRICTED_PERSPECTIVES } from "@constants/otherApps";
 import { CADO2_ITEM_IDS } from "@constants/cado2Apps";
 import { ENGAGEMENT_ITEM_IDS } from "@constants/engagementApps";
+import { REWARDS_ADMIN_ITEM_IDS } from "@features/rewards/admin/rewardsAdminItems";
 import { SWAG_STORE_ADMIN_ITEM_IDS } from "@features/swag-store/admin/swagStoreAdminItems";
 
 /**
@@ -108,6 +109,7 @@ export type AdapterName =
   | "engineering"
   | "amplify"
   | "swag-store-admin"
+  | "rewards-admin"
   | "procurement"
   | "other-apps";
 
@@ -132,6 +134,7 @@ const ADAPTER_NAMES: readonly AdapterName[] = [
   "engineering",
   "amplify",
   "swag-store-admin",
+  "rewards-admin",
   "procurement",
   "other-apps",
 ];
@@ -238,6 +241,8 @@ export function claimOf(name: AdapterName): SectionClaim {
       return { kind: "sections", ids: new Set([...AMPLIFY_EDITOR_ITEM_IDS, ...AMPLIFY_DASHBOARD_ITEM_IDS, ...AMPLIFY_ADMIN_ITEM_IDS]) };
     case "swag-store-admin":
       return { kind: "sections", ids: SWAG_STORE_ADMIN_ITEM_IDS };
+    case "rewards-admin":
+      return { kind: "sections", ids: REWARDS_ADMIN_ITEM_IDS };
     case "procurement":
       return { kind: "sections", ids: PROCUREMENT_GATED_ITEM_IDS };
     case "other-apps":
@@ -289,6 +294,8 @@ export function claimsForPerspective(perspectiveKey: string): AdapterName[] {
   // The store's admin rows exist only while its preview flag is on. Asking its
   // /users/me when they are absent would hold People Ops on a backend with nothing to show.
   if (perspectiveKey === "people" && isPreviewEnabled("swagStore")) names.push("swag-store-admin");
+  // Likewise Rewards' admin group, which exists in People Ops only while its own flag is on.
+  if (perspectiveKey === "people" && isPreviewEnabled("rewards")) names.push("rewards-admin");
   if (perspectiveKey === "procurement") names.push("procurement");
   // The groups check is in play only on a perspective that links a restricted
   // app. Anywhere else it has nothing to answer and could only hold a landing up.

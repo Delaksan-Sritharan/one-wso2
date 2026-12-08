@@ -322,7 +322,7 @@ describe("ClaimDrawer", () => {
       const link = screen.getByRole("link", { name: "certificate.pdf" });
       expect(link).toHaveAttribute(
         "href",
-        "https://acc.blob.core.windows.net/rewards-evidence/certificate.pdf?sig=test",
+        "https://storage.example.com/rewards-evidence/certificate.pdf?sig=test",
       );
       expect(link).toHaveAttribute("target", "_blank");
       expect(link).toHaveAttribute("rel", "noopener noreferrer");

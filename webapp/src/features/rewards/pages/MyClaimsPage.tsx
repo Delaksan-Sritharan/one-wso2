@@ -21,11 +21,9 @@ import {
   Alert,
   Box,
   Button,
-  Card,
   Chip,
   Link,
   Skeleton,
-  Table,
   TableBody,
   TableCell,
   TableHead,
@@ -44,7 +42,10 @@ import type {
   RewardsClaimStatus,
   RewardsClaimSummary,
 } from "../api/rewardsTypes";
+import ActivityCell from "../components/ActivityCell";
 import ClaimStatusChip from "../components/ClaimStatusChip";
+import ClaimsTableCard from "../components/ClaimsTableCard";
+import ReasonBox from "../components/ReasonBox";
 import { rewardsPaths } from "../rewardsPaths";
 import {
   claimsViewCodec,
@@ -317,32 +318,23 @@ interface ClaimsTableProps {
 /** The claims as a table inside a box that scrolls sideways, and that a keyboard can scroll. */
 function ClaimsTable({ claims, search, busy }: ClaimsTableProps): JSX.Element {
   return (
-    <Card
-      variant="outlined"
-      role="region"
-      aria-label="Your claims"
-      aria-busy={busy}
-      tabIndex={0}
-      sx={{ borderRadius: 1.5, overflowX: "auto", opacity: busy ? 0.6 : 1 }}
-    >
-      <Table size="small" aria-label="Your claims" sx={{ minWidth: TABLE_MIN_WIDTH }}>
-        <TableHead>
-          <TableRow>
-            <TableCell>Claim</TableCell>
-            <TableCell>Activity</TableCell>
-            <TableCell>Completed</TableCell>
-            <TableCell align="right">Coins</TableCell>
-            <TableCell>Status</TableCell>
-            <TableCell>Where it stands</TableCell>
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {claims.map((claim) => (
-            <ClaimRow key={claim.claimNo} claim={claim} search={search} />
-          ))}
-        </TableBody>
-      </Table>
-    </Card>
+    <ClaimsTableCard label="Your claims" minWidth={TABLE_MIN_WIDTH} busy={busy}>
+      <TableHead>
+        <TableRow>
+          <TableCell>Claim</TableCell>
+          <TableCell>Activity</TableCell>
+          <TableCell>Completed</TableCell>
+          <TableCell align="right">Coins</TableCell>
+          <TableCell>Status</TableCell>
+          <TableCell>Where it stands</TableCell>
+        </TableRow>
+      </TableHead>
+      <TableBody>
+        {claims.map((claim) => (
+          <ClaimRow key={claim.claimNo} claim={claim} search={search} />
+        ))}
+      </TableBody>
+    </ClaimsTableCard>
   );
 }
 
@@ -361,17 +353,7 @@ function ClaimRow({ claim, search }: { readonly claim: RewardsClaimSummary; read
         </Typography>
       </TableCell>
       <TableCell sx={{ maxWidth: 300 }}>
-        <Typography variant="body2" sx={{ fontWeight: 500 }}>
-          {claim.activity.name}
-        </Typography>
-        <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>
-          {claim.activity.category} › {claim.activity.subcategory}
-        </Typography>
-        {claim.eventName ? (
-          <Typography variant="caption" color="text.secondary" component="div">
-            {claim.eventName}
-          </Typography>
-        ) : null}
+        <ActivityCell activity={claim.activity} eventName={claim.eventName} />
       </TableCell>
       <TableCell sx={{ whiteSpace: "nowrap" }}>{formatDate(claim.dateCompleted)}</TableCell>
       <TableCell align="right" sx={{ fontWeight: 700 }}>
@@ -382,23 +364,7 @@ function ClaimRow({ claim, search }: { readonly claim: RewardsClaimSummary; read
       </TableCell>
       <TableCell sx={{ maxWidth: 280 }}>
         <Typography variant="body2">{whereItStands(claim)}</Typography>
-        {reason ? (
-          <Box
-            sx={(theme) => ({
-              mt: 0.75,
-              px: 1.25,
-              py: 1,
-              borderRadius: 1,
-              border: 1,
-              borderColor: alpha(theme.palette.error.main, 0.4),
-              bgcolor: alpha(theme.palette.error.main, 0.08),
-            })}
-          >
-            <Typography variant="body2" component="div">
-              <strong>Reason:</strong> {reason}
-            </Typography>
-          </Box>
-        ) : null}
+        {reason ? <ReasonBox reason={reason} tinted /> : null}
       </TableCell>
     </TableRow>
   );
