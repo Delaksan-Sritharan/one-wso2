@@ -39,6 +39,7 @@ import type {
   OverrideInput,
   PageOf,
   PageRequest,
+  ProcurementCategory,
   PurchaseRequest,
   Priority,
   PurchaseRequestInput,
@@ -75,6 +76,7 @@ import {
   toAttachment,
   toBackendBudgetChange,
   toBackendScopes,
+  toBackendCategory,
   toBackendStatus,
   toBudgetApproverSettings,
   toBudgetApprovers,
@@ -122,10 +124,13 @@ export interface ProcurementApi {
    *
    * @param filter.assignee - Only the requests assigned to this email
    * @param filter.search - Only the requests whose reference, title, requester or assignee contains this text
+   * @param filter.category - Only the requests of this category
+   * @param filter.businessUnit - Only the requests of this business unit, by code
+   * @param filter.region - Only the requests of this region, by code
    */
   listTeamQueue: (
     page: PageRequest,
-    filter?: { status?: RequestStatus; priority?: Priority; assignee?: string; search?: string },
+    filter?: { status?: RequestStatus; priority?: Priority; assignee?: string; search?: string; category?: ProcurementCategory; businessUnit?: string; region?: string },
   ) => Promise<PageOf<QueueItem>>;
   /** Assign an approved request to the signed-in user, or to `email` when given. */
   assignRequest: (requestId: string, email?: string) => Promise<void>;
@@ -317,10 +322,20 @@ function createHttpProcurementApi(getAccessToken: () => Promise<string>, user: P
     overrideRequest: async (requestId, input) => {
       await authedPost(urls.overrideRequest(requestId), await getAccessToken(), toNewOverride(input));
     },
-    listTeamQueue: async (page, { status, priority, assignee, search } = {}) =>
+    listTeamQueue: async (page, { status, priority, assignee, search, category, businessUnit, region } = {}) =>
       toPage(
         await get<BackendProcurementItem[]>(
-          urls.teamQueue(page.limit + 1, status && toBackendStatus(status), priority, page.offset, assignee, search),
+          urls.teamQueue(
+            page.limit + 1,
+            status && toBackendStatus(status),
+            priority,
+            page.offset,
+            assignee,
+            search,
+            category && toBackendCategory(category),
+            businessUnit,
+            region,
+          ),
         ),
         page,
         toQueueItem,

@@ -33,6 +33,7 @@ import type {
   OverrideInput,
   PageOf,
   PageRequest,
+  ProcurementCategory,
   Person,
   Priority,
   PurchaseRequestInput,
@@ -290,7 +291,7 @@ export function useDecideRequest(requestId: string) {
  */
 export function useTeamQueue(
   page: PageRequest,
-  filter: { status?: RequestStatus; priority?: Priority; assignee?: string; search?: string },
+  filter: { status?: RequestStatus; priority?: Priority; assignee?: string; search?: string; category?: ProcurementCategory; businessUnit?: string; region?: string },
   active = true,
 ) {
   const { api, userId, enabled } = useProcurementContext();
@@ -301,6 +302,9 @@ export function useTeamQueue(
     filter.priority ?? "all",
     filter.assignee?.toLowerCase() ?? "anyone",
     filter.search ?? "",
+    filter.category ?? "all",
+    filter.businessUnit ?? "all",
+    filter.region ?? "all",
     page.limit,
     page.offset,
   ];

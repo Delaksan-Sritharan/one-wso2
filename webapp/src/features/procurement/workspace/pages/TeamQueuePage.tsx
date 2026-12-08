@@ -21,6 +21,7 @@ import {
   Button,
   Link,
   Skeleton,
+  Stack,
   Table,
   TableBody,
   TableCell,
@@ -32,15 +33,21 @@ import {
 import { describeError } from "@api/errors";
 import FilterChips from "../../components/FilterChips";
 import ListPager from "../../components/ListPager";
+import ListFilter from "../../components/ListFilter";
 import ListSearch from "../../components/ListSearch";
 import { useListSearch } from "../../components/useListSearch";
 import { usePaging, useStepBackWhenEmpty } from "../../components/usePaging";
 import { RequestStatusChip } from "../../components/ProcurementChips";
-import { useProcurementMe, useTeamQueue } from "../../api/useProcurement";
+import { useProcurementLookups, useProcurementMe, useTeamQueue } from "../../api/useProcurement";
 import { workspacePaths } from "../workspacePaths";
-import type { RequestStatus } from "../../types";
+import type { Choice, ProcurementCategory, RequestStatus } from "../../types";
 
 const CATEGORY_LABEL = { IT: "IT", "NON-IT": "Non-IT", EVENTS: "Marketing & Events" } as const;
+const CATEGORIES: Choice[] = [
+  { value: "IT", label: CATEGORY_LABEL.IT },
+  { value: "NON-IT", label: CATEGORY_LABEL["NON-IT"] },
+  { value: "EVENTS", label: CATEGORY_LABEL.EVENTS },
+];
 const ALL = "all";
 const MINE = "mine";
 type QueueView = typeof ALL | "approved" | "assigned" | "rejected" | typeof MINE;
@@ -58,6 +65,10 @@ export default function TeamQueuePage() {
   const mine = show === MINE;
   // "Assigned to me" needs the user's email, so it waits for it and the other chips do not.
   const { text, setText, search } = useListSearch();
+  const [category, setCategory] = useState("");
+  const [businessUnit, setBusinessUnit] = useState("");
+  const [region, setRegion] = useState("");
+  const lookups = useProcurementLookups();
   const paging = usePaging(search);
   const queue = useTeamQueue(
     paging.request,
@@ -65,6 +76,9 @@ export default function TeamQueuePage() {
       status: show === ALL ? undefined : ((mine ? "assigned" : show) as RequestStatus),
       assignee: mine ? me.data?.email : undefined,
       search,
+      category: (category || undefined) as ProcurementCategory | undefined,
+      businessUnit: businessUnit || undefined,
+      region: region || undefined,
     },
     !mine || Boolean(me.data),
   );
@@ -86,14 +100,57 @@ export default function TeamQueuePage() {
           paging.reset();
         }}
       />
-      <ListSearch
-        value={text}
-        placeholder="Reference, request, requester or assignee"
-        onChange={(next) => {
-          setText(next);
-          paging.reset();
-        }}
-      />
+      <Stack direction="row" spacing={1.5} useFlexGap flexWrap="wrap" alignItems="center" sx={{ mb: 2 }}>
+        <ListSearch
+          inline
+          value={text}
+          placeholder="Reference, request, requester or assignee"
+          onChange={(next) => {
+            setText(next);
+            paging.reset();
+          }}
+        />
+        <ListFilter
+          label="Category"
+          choices={CATEGORIES}
+          value={category}
+          onChange={(next) => {
+            setCategory(next);
+            paging.reset();
+          }}
+        />
+        <ListFilter
+          label="Business unit"
+          choices={lookups.data?.businessUnits ?? []}
+          value={businessUnit}
+          onChange={(next) => {
+            setBusinessUnit(next);
+            paging.reset();
+          }}
+        />
+        <ListFilter
+          label="Region"
+          choices={lookups.data?.regions ?? []}
+          value={region}
+          onChange={(next) => {
+            setRegion(next);
+            paging.reset();
+          }}
+        />
+        {(category || businessUnit || region) && (
+          <Button
+            size="small"
+            onClick={() => {
+              setCategory("");
+              setBusinessUnit("");
+              setRegion("");
+              paging.reset();
+            }}
+          >
+            Clear filters
+          </Button>
+        )}
+      </Stack>
       {identityFailed && (
         <Alert
           severity="error"

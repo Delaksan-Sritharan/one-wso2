@@ -627,7 +627,7 @@ function buildMockProcurementApi(user: Person): ProcurementApi {
         updatedAt: new Date().toISOString(),
       });
     },
-    listTeamQueue: async (page, { status, priority, assignee, search } = {}) =>
+    listTeamQueue: async (page, { status, priority, assignee, search, category, businessUnit, region } = {}) =>
       toPage(
         [...requests, ...toApprove, ...forTeam]
           .filter(
@@ -636,6 +636,7 @@ function buildMockProcurementApi(user: Person): ProcurementApi {
               (!status || r.status === status) &&
               (!priority || r.priority === priority),
           )
+          .filter((r) => (!category || r.category === category) && (!businessUnit || r.budget.businessUnit === businessUnit) && (!region || r.budget.region === region))
           .filter((r) => matchesSearch([r.reference, r.title, r.requester.name, r.requester.email, r.assignee], search))
           .filter((r) => !assignee || r.assignee.toLowerCase() === assignee.toLowerCase())
           .sort((a, b) => urgencyRank(a.priority) - urgencyRank(b.priority))

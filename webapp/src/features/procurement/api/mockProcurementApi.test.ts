@@ -150,6 +150,27 @@ describe("the Procurement sample data", () => {
     expect(rejected.every((r) => r.status === "rejected")).toBe(true);
   });
 
+  it("narrows the queue by category, business unit and region", async () => {
+    const api = createMockProcurementApi(user);
+    const everything = (await api.listTeamQueue(ALL)).items;
+    const [first] = everything;
+    const full = await api.getRequest(first.id);
+    const sameCategory = (await api.listTeamQueue(ALL, { category: first.category })).items;
+    expect(sameCategory.map((r) => r.id)).toContain(first.id);
+    expect(sameCategory.every((r) => r.category === first.category)).toBe(true);
+    for (const [filter, field] of [
+      [{ businessUnit: full.budget.businessUnit }, "businessUnit"],
+      [{ region: full.budget.region }, "region"],
+    ] as const) {
+      const narrowed = (await api.listTeamQueue(ALL, filter)).items;
+      expect(narrowed.map((r) => r.id)).toContain(first.id);
+      for (const item of narrowed) {
+        expect((await api.getRequest(item.id)).budget[field]).toBe(filter[field as keyof typeof filter]);
+      }
+    }
+    expect((await api.listTeamQueue(ALL, { businessUnit: "BU-none" })).items).toEqual([]);
+  });
+
   it("narrows the queue and the approvals by a search text", async () => {
     const api = createMockProcurementApi(user);
     const [first] = (await api.listTeamQueue(ALL)).items;

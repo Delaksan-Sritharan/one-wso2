@@ -59,6 +59,12 @@ vi.mock("../../api/useProcurement", () => ({
     };
   },
   useProcurementMe: () => identity.value,
+  useProcurementLookups: () => ({
+    data: {
+      businessUnits: [{ value: "BU-1", label: "Engineering" }],
+      regions: [{ value: "RG-1", label: "Asia Pacific" }],
+    },
+  }),
 }));
 
 beforeEach(() => {
@@ -114,6 +120,27 @@ describe("TeamQueuePage", () => {
     renderPage();
     await user.click(screen.getByRole("button", { name: "Rejected" }));
     expect(asked).toHaveBeenLastCalledWith({ status: "rejected", assignee: undefined, search: undefined }, true);
+  });
+
+  it("asks for the requests of the category, business unit and region picked, and clears them together", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(screen.getByRole("combobox", { name: "Category" }));
+    await user.click(screen.getByRole("option", { name: "Non-IT" }));
+    await user.click(screen.getByRole("combobox", { name: "Business unit" }));
+    await user.click(screen.getByRole("option", { name: "Engineering" }));
+    await user.click(screen.getByRole("combobox", { name: "Region" }));
+    await user.click(screen.getByRole("option", { name: "Asia Pacific" }));
+    expect(asked).toHaveBeenLastCalledWith(
+      { status: undefined, assignee: undefined, search: undefined, category: "NON-IT", businessUnit: "BU-1", region: "RG-1" },
+      true,
+    );
+    await user.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(asked).toHaveBeenLastCalledWith(
+      { status: undefined, assignee: undefined, search: undefined, category: undefined, businessUnit: undefined, region: undefined },
+      true,
+    );
+    expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
   });
 
   it("waits for who the user is before asking for Assigned to me, and does not wait for the other chips", async () => {

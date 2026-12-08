@@ -20,10 +20,13 @@ export default function ListSearch({
   value,
   placeholder,
   onChange,
+  inline,
 }: {
   value: string;
   placeholder: string;
   onChange: (value: string) => void;
+  /** Sits in a row with other controls, which set the space below. */
+  inline?: boolean;
 }) {
   return (
     <TextField
@@ -33,7 +36,7 @@ export default function ListSearch({
       value={value}
       onChange={(e) => onChange(e.target.value)}
       slotProps={{ inputLabel: { shrink: true }, htmlInput: { maxLength: 100 } }}
-      sx={{ mb: 2, width: { xs: "100%", sm: 360 } }}
+      sx={{ mb: inline ? 0 : 2, width: { xs: "100%", sm: 360 } }}
     />
   );
 }

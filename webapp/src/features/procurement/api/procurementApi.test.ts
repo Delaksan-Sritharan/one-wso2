@@ -493,6 +493,12 @@ describe("the Procurement backend adapter", () => {
     expect(asked()).toEqual(["/procurement/requests?limit=16&search=pr-2026%2000008", "/approvals?limit=16&search=alex%20m"]);
   });
 
+  it("sends the category, business unit and region to the queue", async () => {
+    answers["/procurement/requests?limit=16&category=NON_IT&businessUnit=BU-1&region=RG-1"] = [];
+    await api().listTeamQueue(PAGE, { category: "NON-IT", businessUnit: "BU-1", region: "RG-1" });
+    expect(asked()).toEqual(["/procurement/requests?limit=16&category=NON_IT&businessUnit=BU-1&region=RG-1"]);
+  });
+
   it("asks the queue for the rejected requests", async () => {
     answers["/procurement/requests?limit=16&status=REJECTED"] = [];
     await api().listTeamQueue(PAGE, { status: "rejected" });
