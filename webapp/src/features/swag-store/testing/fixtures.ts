@@ -48,7 +48,7 @@ const PHOTO_PRODUCT = "0192f3a4-0000-7000-8000-0000000000d1";
 /** A product photo as the API sends it: a blob path and a signed URL. */
 export function photo(view: SwagStorePhotoView, overrides: Partial<SwagStoreProductImage> = {}): SwagStoreProductImage {
   const path = `products/${PHOTO_PRODUCT}/${view}-3f9a2c1d.jpg`;
-  return { view, path, url: `https://acc.blob.core.windows.net/swag-store-assets/${path}?sig=test`, alt: "", ...overrides };
+  return { view, path, url: `https://storage.example.com/swag-store-assets/${path}?sig=test`, alt: "", ...overrides };
 }
 
 export function me(overrides: Partial<SwagStoreMe> = {}): SwagStoreMe {

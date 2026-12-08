@@ -18,8 +18,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import ProductImage from "./ProductImage";
 
-const FRONT = "https://acc.blob.core.windows.net/c/products/x/front-3f9a2c1d.jpg?sig=x";
-const BACK = "https://acc.blob.core.windows.net/c/products/x/back-0a1b2c3d.jpg?sig=y";
+const FRONT = "https://storage.example.com/c/products/x/front-3f9a2c1d.jpg?sig=x";
+const BACK = "https://storage.example.com/c/products/x/back-0a1b2c3d.jpg?sig=y";
 
 afterEach(() => vi.unstubAllEnvs());
 
