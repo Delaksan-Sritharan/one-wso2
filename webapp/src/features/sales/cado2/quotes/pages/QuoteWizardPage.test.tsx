@@ -380,6 +380,54 @@ describe("QuoteWizardPage — review and submit", () => {
     expect(await screen.findByRole("status")).toHaveTextContent("Version 1 submitted for approval");
   });
 
+  // 2026-12-08: a multi-year deal goes through RevOps and Deal Desk for now,
+  // while ONE_WSO2_CADO2_MULTI_YEAR_NOTICE is on.
+  describe("multi-year notice", () => {
+    const original = window.config;
+    const [line] = ready.version.lines;
+    const twoYears = {
+      ...ready,
+      version: {
+        ...ready.version,
+        yearCount: 2,
+        years: [
+          ...ready.version.years,
+          { yearNumber: 2, startDate: "2027-10-01", endDate: "2028-09-30", net: null, arr: null },
+        ],
+        lines: [line, { ...line, id: line.id + 1, yearNumber: 2, startDate: "2027-10-01", endDate: "2028-09-30" }],
+      },
+    };
+    const notice = /please contact RevOps and Deal Desk/;
+    const submitDialog = async () => {
+      renderAt();
+      const user = await openReview();
+      await user.click(screen.getByRole("button", { name: "Submit version 1" }));
+      return within(await screen.findByRole("dialog", { name: "Submit version 1?" }));
+    };
+    beforeEach(() => {
+      window.config = { ...(original ?? {}), ONE_WSO2_CADO2_MULTI_YEAR_NOTICE: true } as Window["config"];
+    });
+    afterEach(() => {
+      window.config = original;
+    });
+
+    it("asks to contact RevOps and Deal Desk when submitting a multi-year quote", async () => {
+      Object.assign(version, { data: twoYears });
+      expect((await submitDialog()).getByText(notice)).toBeInTheDocument();
+    });
+
+    it("says nothing when submitting a one-year quote", async () => {
+      Object.assign(version, { data: ready });
+      expect((await submitDialog()).queryByText(notice)).toBeNull();
+    });
+
+    it("says nothing while the setting is off", async () => {
+      window.config = original;
+      Object.assign(version, { data: twoYears });
+      expect((await submitDialog()).queryByText(notice)).toBeNull();
+    });
+  });
+
   // D190: the order form preview prints the saved draft, so Review saves first.
   describe("order form preview", () => {
     const tab = { location: { href: "" }, close: vi.fn() };

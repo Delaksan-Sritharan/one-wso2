@@ -75,6 +75,10 @@ window.config = {
   // and make no requests. Salesforce record links use
   // ONE_WSO2_SALESFORCE_BASE_URL.
   // ONE_WSO2_CADO2_BACKEND_URL: "<your-cado2-backend-url>",
+  // Set true to tell users of a multi-year CadO2 quote (two or more years) to
+  // contact RevOps and Deal Desk first, on the Products step and when submitting.
+  // Off when unset.
+  // ONE_WSO2_CADO2_MULTI_YEAR_NOTICE: true,
 
   // Swag Store backend — the store where employees spend O2C coins on WSO2
   // swag. Shown only while `swagStore` is on in ONE_WSO2_PREVIEW_FEATURES

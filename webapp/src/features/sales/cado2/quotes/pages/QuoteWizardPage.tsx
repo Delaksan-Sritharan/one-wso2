@@ -36,6 +36,7 @@ import {
 } from "@wso2/oxygen-ui";
 import { CloudUploadIcon, PencilIcon, RefreshCwIcon, ShieldCheckIcon, Trash2Icon } from "@wso2/oxygen-ui-icons-react";
 import OpportunityClosedNotice from "@features/sales/cado2/quotes/components/OpportunityClosedNotice";
+import MultiYearNotice from "@features/sales/cado2/quotes/components/MultiYearNotice";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { useDebouncedValue } from "@hooks/useDebouncedValue";
 import { useLeaveGuard } from "@features/sales/cado2/quotes/form/useLeaveGuard";
@@ -875,6 +876,7 @@ export default function QuoteWizardPage(): JSX.Element {
                   Version {nextVersion} will be frozen and can&apos;t be edited. Once approved, you issue the order form to
                   the customer; its {settings.data ? `${settings.data.validityDays}-day ` : ""}expiry starts then.
                 </Typography>
+                <MultiYearNotice yearCount={values.yearCount} />
                 {/* D138: a primary quote is synced on submit; say so, with what changes, folded. */}
                 {saved?.quote.canSync ? (
                   <Paper variant="outlined" sx={{ p: 1.5, bgcolor: "action.hover" }}>

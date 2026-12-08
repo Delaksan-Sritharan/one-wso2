@@ -67,6 +67,9 @@ declare global {
       // Optional — when absent (and the `cado2` preview flag is on) CadO2's
       // pages show a not-connected state and make no requests.
       ONE_WSO2_CADO2_BACKEND_URL?: string;
+      // Shows CadO2's multi-year notice (contact RevOps and Deal Desk) on
+      // quotes of two or more years. Optional — off when absent.
+      ONE_WSO2_CADO2_MULTI_YEAR_NOTICE?: boolean;
       // Base URL for the Swag Store backend, version segment included.
       // Optional — when absent (and the `swagStore` preview flag is on) the
       // store's pages show a not-connected state and make no requests.
