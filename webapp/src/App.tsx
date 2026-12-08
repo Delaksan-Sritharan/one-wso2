@@ -228,6 +228,7 @@ const MyBoardPage = lazy(() => import("@features/sales/flight-deck/pages/MyBoard
 const MustReadsPage = lazy(() => import("@features/sales/flight-deck/pages/MustReadsPage"));
 const FlightDeckLibraryPage = lazy(() => import("@features/sales/flight-deck/pages/FlightDeckLibraryPage"));
 const FlightDeckPagePage = lazy(() => import("@features/sales/flight-deck/pages/FlightDeckPagePage"));
+import OverviewRedirect from "@features/sales/dashboard/components/OverviewRedirect";
 import AdminLanding from "@features/sales/flight-deck/admin/AdminLanding";
 const FlightDeckAdminPage = lazy(() => import("@features/sales/flight-deck/pages/FlightDeckAdminPage"));
 const SmartSearchIndexPage = lazy(() => import("@features/sales/flight-deck/pages/SmartSearchIndexPage"));
@@ -1236,14 +1237,18 @@ export default function App() {
           {/* Sales → Overview, behind the `salesDashboard` flag. Not inside SalesShell: its sections do not all
               depend on the Echo backend, and each handles its own access. */}
           {isPreviewEnabled("salesDashboard") && (
-            <Route
-              path="sales/dashboard"
-              element={
-                <Suspense fallback={<Skeleton variant="rectangular" height={260} sx={{ borderRadius: 1.5 }} />}>
-                  <SalesOverviewPage />
-                </Suspense>
-              }
-            />
+            <>
+              {/* The Overview's earlier address, which someone may have pinned. */}
+              <Route path="sales/dashboard" element={<OverviewRedirect />} />
+              <Route
+                path="sales/overview"
+                element={
+                  <Suspense fallback={<Skeleton variant="rectangular" height={260} sx={{ borderRadius: 1.5 }} />}>
+                    <SalesOverviewPage />
+                  </Suspense>
+                }
+              />
+            </>
           )}
           {/* Echo → Meetings: the recorded meetings. Scheduling stays in the
               calendar add-on. No route-level guard: the backend behind
