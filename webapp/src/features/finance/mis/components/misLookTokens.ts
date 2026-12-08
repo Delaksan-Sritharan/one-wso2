@@ -329,3 +329,16 @@ export const gridCaptionSx = {
 
 /** Export: the same filled primary as Apply. */
 export const exportSx = applySx;
+
+/**
+ * A total row: bold on a wash of the shell's orange, so it reads as the sum of the rows
+ * above it. The wash is painted over the opaque cell colour, so a pinned first cell
+ * stays opaque while the row scrolls beneath it.
+ */
+export const totalRowSx = {
+  fontWeight: 700,
+  backgroundImage: `linear-gradient(${primaryTint(0.08)}, ${primaryTint(0.08)})`,
+} as const;
+
+/** A figure that fell: the one place a table says "worse" in colour. Never the only signal, since the sign prints too. */
+export const negativeFigureSx = (value: number | null) => (value !== null && value < 0 ? { color: "error.main" } : undefined);

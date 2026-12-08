@@ -50,7 +50,7 @@ function BarList({ chart, color }: { chart: SummaryChart; color: string }) {
             <Box sx={{ height: 8, borderRadius: 1, bgcolor: "action.hover", overflow: "hidden" }}>
               <Box sx={{ height: "100%", width: `${(row.value / max) * 100}%`, bgcolor: color }} />
             </Box>
-            <Typography variant="caption" sx={{ fontWeight: 700, textAlign: "right" }}>
+            <Typography variant="caption" sx={{ fontWeight: 700, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
               {figureOf(row)}
             </Typography>
           </Box>
@@ -105,7 +105,7 @@ function DonutChart({ chart }: { chart: SummaryChart }) {
               <Typography variant="caption" noWrap title={row.label}>
                 {row.label}
               </Typography>
-              <Typography variant="caption" sx={{ fontWeight: 700 }}>
+              <Typography variant="caption" sx={{ fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>
                 {figureOf(row)}
               </Typography>
             </Box>

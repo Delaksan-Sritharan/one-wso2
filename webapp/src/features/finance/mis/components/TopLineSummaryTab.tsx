@@ -295,7 +295,7 @@ export default function TopLineSummaryTab() {
 
   return (
     <Stack spacing={2}>
-      {loading && <LinearProgress />}
+      {loading && <LinearProgress aria-label="Loading figures" />}
       <Card sx={(theme) => ({ ...analysisSurfaceSx(theme), p: 2 })}>
         <Stack spacing={1} sx={{ mb: 2 }}>
           <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
@@ -323,18 +323,42 @@ function SummaryCard({ card, accent }: { card: CardView; accent: string }) {
     <Box
       component="article"
       aria-label={card.title}
-      sx={{ minWidth: 0, p: 2, border: 1, borderColor: "divider", borderTop: 3, borderTopColor: accent, borderRadius: 1 }}
+      sx={{
+        minWidth: 0,
+        p: 2,
+        border: 1,
+        borderColor: "divider",
+        borderRadius: 1,
+        // The card answers the pointer and the keyboard together, so its heading link reads as the way in.
+        "&:hover, &:focus-within": { borderColor: accent },
+      }}
     >
-      <Typography component={NavLink} to={card.to} variant="subtitle2" sx={{ display: "block", mb: 0.5, fontWeight: 700 }}>
-        {card.title}
-      </Typography>
-      <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 1 }}>
+      <Stack direction="row" spacing={1} sx={{ alignItems: "center", mb: 0.5 }}>
+        {/* The accent the card's bars are drawn in, so the card and its chart read as one. */}
+        <Box aria-hidden sx={{ width: 10, height: 10, flex: "none", borderRadius: "50%", bgcolor: accent }} />
+        <Typography
+          component={NavLink}
+          to={card.to}
+          variant="subtitle2"
+          sx={{
+            fontWeight: 700,
+            color: "text.primary",
+            textDecorationColor: "transparent",
+            textUnderlineOffset: "0.2em",
+            "&:hover": { textDecorationColor: "currentColor" },
+            "&:focus-visible": { outline: "2px solid", outlineColor: "primary.main", outlineOffset: 2, borderRadius: 0.5 },
+          }}
+        >
+          {card.title}
+        </Typography>
+      </Stack>
+      <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 1.5 }}>
         As of {card.asOf}
       </Typography>
       <Stack spacing={1.5}>
         {card.unavailable ? (
           <Stack spacing={0.25}>
-            <Typography variant="h6" component="p" aria-label="No figure">
+            <Typography variant="h6" component="p" color="text.secondary" aria-label="No figure">
               –
             </Typography>
             <Typography variant="caption" color="text.secondary">

@@ -31,7 +31,7 @@ import { misExportFilename, misFilenameWord } from "../export/misExportFilename"
 import MisExportMenu from "./MisExportMenu";
 import { useQueryState } from "../util/useQueryState";
 import MisSegmentedControl from "./MisSegmentedControl";
-import { analysisSurfaceSx } from "./misLookTokens";
+import { analysisSurfaceSx, totalRowSx } from "./misLookTokens";
 import { GLOBAL_REGION, plainOptions } from "./topLineRegionMenus";
 import TopLineSelectFilter from "./TopLineSelectFilter";
 import TopLineTable, { stickyFirstColumnSx, tableMinWidth } from "./TopLineTable";
@@ -143,7 +143,7 @@ export default function TopLineIndustry() {
           </Stack>
 
           <Stack direction="row" spacing={1.5} sx={{ alignItems: "center", flexWrap: "wrap" }}>
-            <MisSegmentedControl label="View" value={view} options={VIEWS} onChange={setView} />
+            <MisSegmentedControl flush label="View" value={view} options={VIEWS} onChange={setView} />
             {exportReady && (
               <MisExportMenu
                 scale={industryScale(view)}
@@ -228,11 +228,11 @@ export default function TopLineIndustry() {
           </ListingTable.Body>
           <ListingTable.Footer>
             <ListingTable.Row>
-              <ListingTable.Cell scope="row" sx={{ ...stickyFirstColumnSx, fontWeight: 700 }}>
+              <ListingTable.Cell scope="row" sx={{ ...stickyFirstColumnSx, ...totalRowSx }}>
                 Total
               </ListingTable.Cell>
               {model.total.map((cell, index) => (
-                <ListingTable.Cell key={model.columns[index].key} align="right" sx={{ fontWeight: 700 }}>
+                <ListingTable.Cell key={model.columns[index].key} align="right" sx={totalRowSx}>
                   {cell.text}
                 </ListingTable.Cell>
               ))}

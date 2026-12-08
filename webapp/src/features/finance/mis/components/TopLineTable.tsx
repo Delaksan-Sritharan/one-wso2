@@ -61,14 +61,20 @@ export default function TopLineTable({
       role="region"
       aria-label={label}
       tabIndex={0}
-      sx={{ overflow: "auto", maxHeight: MAX_BODY_HEIGHT, position: "relative" }}
+      sx={{
+        overflow: "auto",
+        maxHeight: MAX_BODY_HEIGHT,
+        position: "relative",
+        "&:focus-visible": { outline: "2px solid", outlineColor: "primary.main", outlineOffset: -2 },
+      }}
     >
       <ListingTable
         density="compact"
         stickyHeader
         aria-label={label}
         style={{ minWidth }}
-        sx={{ borderCollapse: "separate", borderSpacing: 0 }}
+        // Digits of one width, so a column of figures lines up by place value.
+        sx={{ borderCollapse: "separate", borderSpacing: 0, "& th, & td": { fontVariantNumeric: "tabular-nums" } }}
       >
         {children}
       </ListingTable>

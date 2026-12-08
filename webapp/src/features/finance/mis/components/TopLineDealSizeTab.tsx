@@ -22,7 +22,7 @@ import { useTopLineSnapshots } from "../api/useTopLineSnapshots";
 import { misExportFilename, misFilenameWord } from "../export/misExportFilename";
 import { useQueryState } from "../util/useQueryState";
 import MisExportMenu from "./MisExportMenu";
-import { analysisSurfaceSx } from "./misLookTokens";
+import { analysisSurfaceSx, negativeFigureSx, totalRowSx } from "./misLookTokens";
 import TopLineSelectFilter from "./TopLineSelectFilter";
 import TopLineTable, { stickyFirstColumnSx, tableMinWidth } from "./TopLineTable";
 import { summarizeBucketPeriods } from "./topLineBucketsTable";
@@ -210,7 +210,7 @@ function SectionRows({ title, rows, columns }: { title: string; rows: readonly D
       </ListingTable.Row>
       {rows.map((row) => (
         <ListingTable.Row key={row.label}>
-          <ListingTable.Cell scope="row" sx={{ ...stickyFirstColumnSx, fontWeight: row.kind === "total" ? 700 : undefined }}>
+          <ListingTable.Cell scope="row" sx={{ ...stickyFirstColumnSx, ...(row.kind === "total" ? totalRowSx : undefined) }}>
             {row.label}
           </ListingTable.Cell>
           {row.cells.map((cell, index) => (
@@ -219,8 +219,9 @@ function SectionRows({ title, rows, columns }: { title: string; rows: readonly D
               align="right"
               sx={{
                 // The last column is the row's own total.
-                fontWeight: row.kind === "total" || index === row.cells.length - 1 ? 700 : undefined,
+                ...(row.kind === "total" ? totalRowSx : index === row.cells.length - 1 ? { fontWeight: 700 } : undefined),
                 color: row.kind === "percent" ? "text.secondary" : undefined,
+                ...negativeFigureSx(row.kind === "percent" ? null : cell.value),
               }}
             >
               {cell.text}
