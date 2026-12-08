@@ -14,8 +14,8 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useRef, type JSX, type ReactNode, type RefObject } from "react";
-import { Alert, Box, Typography } from "@wso2/oxygen-ui";
+import { useEffect, useRef, useState, type JSX, type ReactNode, type RefObject } from "react";
+import { Alert, Box, Button, Typography } from "@wso2/oxygen-ui";
 import { HttpError } from "@api/http";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { useDocumentTitle } from "@hooks/useDocumentTitle";
@@ -33,6 +33,7 @@ import { errorCodeOf, messageFor } from "@features/rewards/util/rewardsError";
 import { shortAddress } from "@features/rewards/util/wallets";
 import { useApprovalClaim } from "../api/useApprovals";
 import { employeeLabel, routedToLabel, waitingLabel } from "../util/approvalsView";
+import RejectDialog from "./RejectDialog";
 
 /** How much of a claim number that is not one is repeated back, so a long address cannot fill the drawer. */
 const SHOWN_MAX = 40;
@@ -55,6 +56,11 @@ const isOwnClaim = (error: unknown): boolean =>
  * it and who it was routed to, its details, evidence, the employee's note and the history. A labelled dialog named
  * by the activity; the list's own state (its tab, its filters, its scroll) stays under it. Everything in it is
  * text from the backend, shown as text, and the claimant's email is in the body only, never in the tab's title.
+ *
+ * A waiting claim the reader may decide can be rejected, with a reason, after a question. The answer shows at once.
+ * A claim decided, withdrawn or changed first is read again and shown as it is now, with what the backend said of it
+ * kept above it until the drawer closes. Either way the box that says where the claim stands takes focus, as the
+ * Reject button the reader was on is gone.
  */
 export default function ApprovalDrawer({ claimNo, onClose }: ApprovalDrawerProps): JSX.Element {
   const valid = isClaimNumber(claimNo);
@@ -66,8 +72,19 @@ export default function ApprovalDrawer({ claimNo, onClose }: ApprovalDrawerProps
   // another approver), so the claim read earlier is not shown any more.
   const gone = isNotFound(query.error);
   const claim = gone ? undefined : query.data;
-  // The box that says where the claim stands.
+  // A claim whose last read failed is not known to be current, so it is not decided on until it is read again.
+  const canReject = claim?.canDecide === true && claim.status === "WAITING" && !query.isError;
+  // The box that says where the claim stands, which takes focus once a decision has settled.
   const standingRef = useRef<HTMLDivElement>(null);
+  const [focusStanding, askFocusStanding] = useState(0);
+  useEffect(() => {
+    if (focusStanding > 0) standingRef.current?.focus();
+  }, [focusStanding]);
+  const settled = () => askFocusStanding((n) => n + 1);
+  // The claim the question is about, as the reader opened it: it holds the version the rejection is checked against.
+  const [rejecting, setRejecting] = useState<RewardsApprovalClaim | null>(null);
+  // What the backend said when a decision reached it after the claim had changed. It stays until the drawer goes.
+  const [conflict, setConflict] = useState<string | null>(null);
 
   const shown = claimNo.length > SHOWN_MAX ? `${claimNo.slice(0, SHOWN_MAX)}…` : claimNo;
 
@@ -80,12 +97,21 @@ export default function ApprovalDrawer({ claimNo, onClose }: ApprovalDrawerProps
   } else if (claim) {
     body = (
       <>
+        {conflict ? (
+          <Alert severity="info" onClose={() => setConflict(null)} closeText="Dismiss">
+            {conflict}
+          </Alert>
+        ) : null}
         {query.isError ? (
           <ErrorNotice onRetry={() => void query.refetch()} retrying={query.isFetching}>
             Couldn&apos;t refresh this claim. {messageFor(query.error)}
           </ErrorNotice>
         ) : null}
-        <ApprovalDetails claim={claim} standingRef={standingRef} />
+        <ApprovalDetails
+          claim={claim}
+          standingRef={standingRef}
+          onReject={canReject ? () => setRejecting(claim) : null}
+        />
       </>
     );
   } else if (query.isPending) {
@@ -109,6 +135,17 @@ export default function ApprovalDrawer({ claimNo, onClose }: ApprovalDrawerProps
       onClose={onClose}
     >
       {body}
+      {rejecting ? (
+        <RejectDialog
+          claim={rejecting}
+          onClose={() => setRejecting(null)}
+          onRejected={settled}
+          onConflict={(message) => {
+            setConflict(message);
+            settled();
+          }}
+        />
+      ) : null}
     </DrawerFrame>
   );
 }
@@ -117,13 +154,23 @@ export default function ApprovalDrawer({ claimNo, onClose }: ApprovalDrawerProps
 function ApprovalDetails({
   claim,
   standingRef,
+  onReject,
 }: {
   readonly claim: RewardsApprovalClaim;
   readonly standingRef: RefObject<HTMLDivElement | null>;
+  /** Asks to reject the claim; null when the reader may not decide it (now). */
+  readonly onReject: (() => void) | null;
 }): JSX.Element {
   return (
     <>
       <StandingBox status={claim.status} boxRef={standingRef} lines={standingLines(claim)} />
+      {onReject ? (
+        <Box>
+          <Button variant="outlined" color="error" onClick={onReject}>
+            Reject
+          </Button>
+        </Box>
+      ) : null}
       <ClaimFacts rows={factRows(claim)} />
       <ClaimEvidenceList files={claim.evidence} links={claim.links} />
       <DrawerSection title="Employee's note">

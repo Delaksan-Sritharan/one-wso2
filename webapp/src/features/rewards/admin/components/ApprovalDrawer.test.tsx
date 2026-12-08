@@ -15,13 +15,13 @@
 // under the License.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { RewardsApprovalClaim } from "@features/rewards/api/rewardsTypes";
 import { approvalClaim } from "@features/rewards/testing/fixtures";
 
-const http = vi.hoisted(() => ({ authedGet: vi.fn() }));
+const http = vi.hoisted(() => ({ authedGet: vi.fn(), authedPost: vi.fn() }));
 
 vi.mock("@asgardeo/react", () => ({
   useAsgardeo: () => ({ isSignedIn: true }),
@@ -44,10 +44,12 @@ vi.mock("@config/apiConfig", async (importOriginal) => ({
 vi.mock("@api/http", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@api/http")>()),
   authedGet: http.authedGet,
+  authedPost: http.authedPost,
 }));
 
 import { HttpError } from "@api/http";
 import { rewardsServiceUrls } from "@config/apiConfig";
+import { REASON_TOO_LONG_COPY } from "../util/decisionRules";
 import ApprovalDrawer from "./ApprovalDrawer";
 
 /** A moment at noon on the viewer's own calendar date, so a test reads the same in every timezone. */
@@ -111,6 +113,19 @@ const withdrawn = approvalClaim({
   ],
 });
 
+/** The claim as the backend answers a rejection of it: the decision is the one just made, today. */
+const rejectedNow = approvalClaim({
+  ...waiting,
+  status: "REJECTED",
+  canDecide: false,
+  version: 2,
+  decision: { outcome: "REJECTED", reason: "Not job-related", byName: "Nimal Perera", at: noon(2026, 12, 8) },
+  history: [
+    { type: "SUBMITTED", at: at(2026, 12, 3, 9, 5), by: "Sam Shopper" },
+    { type: "REJECTED", at: at(2026, 12, 8, 12, 30), by: "Nimal Perera" },
+  ],
+});
+
 /** What the backend answers, which a test changes before the drawer asks. */
 const server = {
   claim: waiting as RewardsApprovalClaim,
@@ -118,6 +133,7 @@ const server = {
 };
 
 const gets = () => http.authedGet.mock.calls.map(([url]) => String(url));
+const posts = () => http.authedPost.mock.calls.map(([url]) => String(url));
 
 const failure = (status: number, message: string, errorCode?: string, claimNo = "RW-0012") =>
   new HttpError(rewardsServiceUrls.approvalClaim(claimNo), status, JSON.stringify({ message, errorCode }));
@@ -141,6 +157,8 @@ function renderDrawer(claimNo = "RW-0012", client = newClient()) {
 /** The drawer once the claim is in. */
 const drawer = () => screen.findByRole("dialog", { name: ACTIVITY });
 const standing = () => screen.getByRole("status", { name: "Where it stands" });
+const rejectButton = () => screen.queryByRole("button", { name: "Reject" });
+const dialogNamed = (name: string) => screen.queryByRole("dialog", { name });
 
 /** What the details list gives for a label such as "Date completed". */
 const detail = (label: string): string => {
@@ -158,6 +176,11 @@ beforeEach(() => {
   http.authedGet.mockReset().mockImplementation(async (url: string) => {
     if (server.fail) throw server.fail;
     if (url !== rewardsServiceUrls.approvalClaim(server.claim.claimNo)) throw new Error(`Unexpected GET ${url}`);
+    return server.claim;
+  });
+  http.authedPost.mockReset().mockImplementation(async (url: string) => {
+    if (url !== rewardsServiceUrls.approvalRejection(server.claim.claimNo)) throw new Error(`Unexpected POST ${url}`);
+    server.claim = rejectedNow;
     return server.claim;
   });
 });
@@ -586,6 +609,351 @@ describe("ApprovalDrawer", () => {
       await act(() => client.invalidateQueries({ queryKey: CLAIM_KEY }));
       expect(await screen.findByText("Approved by Nimal Perera on 6 Mar 2027.")).toBeInTheDocument();
       expect(within(screen.getByRole("dialog")).queryByText("Waiting")).not.toBeInTheDocument();
+    });
+  });
+
+  describe("rejecting", () => {
+    const refusal = (status: number, message: string, errorCode?: string) =>
+      new HttpError(rewardsServiceUrls.approvalRejection("RW-0012"), status, JSON.stringify({ message, errorCode }));
+    const LIST_KEYS = [
+      ["rewards", "nimal", "approvals", "mine", "", ""],
+      ["rewards", "nimal", "approvals", "waiting", "", ""],
+      ["rewards", "nimal", "approvals", "decided", "", ""],
+    ];
+    const isStale = (client: QueryClient, key: readonly unknown[]) => client.getQueryState(key)?.isInvalidated === true;
+
+    /** Opens the question and types a reason into it. */
+    async function askToReject(user: ReturnType<typeof userEvent.setup>, reason = "Not job-related") {
+      await user.click(screen.getByRole("button", { name: "Reject" }));
+      const dialog = screen.getByRole("dialog", { name: "Reject RW-0012?" });
+      await user.type(within(dialog).getByRole("textbox", { name: /^Reason/ }), reason);
+      return dialog;
+    }
+    const confirm = (user: ReturnType<typeof userEvent.setup>) =>
+      user.click(
+        within(screen.getByRole("dialog", { name: "Reject RW-0012?" })).getByRole("button", { name: "Reject" }),
+      );
+
+    it("offers Reject, and nothing is asked until it is pressed", async () => {
+      renderDrawer();
+      await drawer();
+      expect(rejectButton()).toBeInTheDocument();
+      expect(rejectButton()).toBeEnabled();
+      expect(dialogNamed("Reject RW-0012?")).not.toBeInTheDocument();
+      expect(http.authedPost).not.toHaveBeenCalled();
+    });
+
+    it("asks first, naming the claim, and Cancel leaves the claim alone with focus back on Reject", async () => {
+      const { user } = renderDrawer();
+      await drawer();
+      await user.click(screen.getByRole("button", { name: "Reject" }));
+      const dialog = screen.getByRole("dialog", { name: "Reject RW-0012?" });
+      expect(dialog).toHaveTextContent("Sam Shopper sees your reason and can send a new claim.");
+      expect(dialog).toHaveTextContent("Rejections are final");
+      expect(http.authedPost).not.toHaveBeenCalled();
+
+      await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(dialogNamed("Reject RW-0012?")).not.toBeInTheDocument());
+      expect(http.authedPost).not.toHaveBeenCalled();
+      await waitFor(() => expect(rejectButton()).toHaveFocus());
+      expect(standing()).not.toHaveFocus();
+    });
+
+    it("Escape closes the question, not the drawer", async () => {
+      const { user, onClose } = renderDrawer();
+      await drawer();
+      await user.click(screen.getByRole("button", { name: "Reject" }));
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(dialogNamed("Reject RW-0012?")).not.toBeInTheDocument());
+      expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it("rejects the claim, then shows who rejected it and why, takes focus, and has no Reject button", async () => {
+      const { user, onClose } = renderDrawer();
+      await drawer();
+      await askToReject(user);
+      await confirm(user);
+
+      await waitFor(() => expect(standing()).toHaveTextContent("Rejected by Nimal Perera on 8 Dec 2026."));
+      expect(standing()).toHaveTextContent("Reason: Not job-related");
+      expect(within(screen.getByRole("dialog")).getByText("Rejected")).toBeInTheDocument();
+      await waitFor(() => expect(dialogNamed("Reject RW-0012?")).not.toBeInTheDocument());
+      await waitFor(() => expect(standing()).toHaveFocus());
+      expect(rejectButton()).not.toBeInTheDocument();
+      expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it("sends the version of the claim as it was opened, with the reason", async () => {
+      server.claim = { ...waiting, version: 3 };
+      const { user } = renderDrawer();
+      await drawer();
+      await askToReject(user, "Certificate is not job-related");
+      await confirm(user);
+
+      await waitFor(() => expect(posts()).toEqual([rewardsServiceUrls.approvalRejection("RW-0012")]));
+      expect(http.authedPost).toHaveBeenCalledWith(rewardsServiceUrls.approvalRejection("RW-0012"), "token", {
+        version: 3,
+        reason: "Certificate is not job-related",
+      });
+    });
+
+    it("shows the answer at once, without asking for the claim again, and refreshes all three lists", async () => {
+      const { user, client } = renderDrawer();
+      for (const key of LIST_KEYS) client.setQueryData(key, { pages: [], pageParams: [] });
+      await drawer();
+      await askToReject(user);
+      await confirm(user);
+      await screen.findByText("Rejected by Nimal Perera on 8 Dec 2026.");
+
+      // The answer is the whole claim with its signed file URLs, so it seeds the detail and nothing asks again.
+      expect(client.getQueryData(CLAIM_KEY)).toEqual(rejectedNow);
+      expect(gets()).toEqual([rewardsServiceUrls.approvalClaim("RW-0012")]);
+      for (const key of LIST_KEYS) expect(isStale(client, key)).toBe(true);
+    });
+
+    it("shows no toast and no alert for a decision", async () => {
+      const { user } = renderDrawer();
+      await drawer();
+      await askToReject(user);
+      await confirm(user);
+      await screen.findByText("Rejected by Nimal Perera on 8 Dec 2026.");
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
+
+    it("keeps the question open with the reason on the field when the backend refuses the reason", async () => {
+      http.authedPost.mockReset().mockRejectedValue(refusal(400, "Too long.", "reason_too_long"));
+      const { user } = renderDrawer();
+      await drawer();
+      const dialog = await askToReject(user);
+      await confirm(user);
+
+      expect(await within(dialog).findByText(REASON_TOO_LONG_COPY)).toBeInTheDocument();
+      expect(within(dialog).getByRole("textbox", { name: /^Reason/ })).toHaveValue("Not job-related");
+      // Nothing was decided, so nothing behind the question changed.
+      expect(gets()).toHaveLength(1);
+      // The drawer is hidden from the reader while the question is open, but it is there and unchanged.
+      expect(screen.getByRole("status", { name: "Where it stands", hidden: true })).toHaveTextContent(
+        "Waiting for a decision",
+      );
+    });
+
+    it("keeps the claim as it was, and the question open, for any other failure", async () => {
+      http.authedPost.mockReset().mockRejectedValue(refusal(503, "Rewards is busy."));
+      const { user, client } = renderDrawer();
+      for (const key of LIST_KEYS) client.setQueryData(key, { pages: [], pageParams: [] });
+      await drawer();
+      const dialog = await askToReject(user);
+      await confirm(user);
+
+      expect(await within(dialog).findByText("Rewards is busy.")).toBeInTheDocument();
+      expect(gets()).toHaveLength(1);
+      for (const key of LIST_KEYS) expect(isStale(client, key)).toBe(false);
+      expect(screen.getByRole("dialog", { name: "Reject RW-0012?" })).toBeInTheDocument();
+    });
+
+    describe("when another approver decided first", () => {
+      /** The approver decided while the question was open; the claim is read again once the refusal comes. */
+      async function loseTo(claim: RewardsApprovalClaim, error: Error) {
+        const view = renderDrawer();
+        for (const key of LIST_KEYS) view.client.setQueryData(key, { pages: [], pageParams: [] });
+        await drawer();
+        const dialog = await askToReject(view.user);
+        server.claim = claim;
+        http.authedPost.mockReset().mockRejectedValue(error);
+        await confirm(view.user);
+        return { ...view, dialog };
+      }
+      const alreadyApproved = () => refusal(409, "This claim was already approved by Nimal Perera.", "already_decided");
+
+      it("shows who decided first, and the decision, with no Reject button", async () => {
+        await loseTo(approved, alreadyApproved());
+
+        expect(await screen.findByText("Approved by Nimal Perera on 6 Mar 2027.")).toBeInTheDocument();
+        expect(screen.getByText("This claim was already approved by Nimal Perera.")).toBeInTheDocument();
+        await waitFor(() => expect(dialogNamed("Reject RW-0012?")).not.toBeInTheDocument());
+        expect(rejectButton()).not.toBeInTheDocument();
+        expect(within(screen.getByRole("dialog")).getByText("Approved")).toBeInTheDocument();
+        expect(gets()).toEqual([
+          rewardsServiceUrls.approvalClaim("RW-0012"),
+          rewardsServiceUrls.approvalClaim("RW-0012"),
+        ]);
+      });
+
+      it("keeps the message in an info alert with Dismiss, and the decision stays when it is dismissed", async () => {
+        const { user } = await loseTo(approved, alreadyApproved());
+
+        const message = await screen.findByText("This claim was already approved by Nimal Perera.");
+        const alert = message.closest('[role="alert"]') as HTMLElement;
+        expect(alert).toHaveClass("MuiAlert-standardInfo");
+        await user.click(within(alert).getByRole("button", { name: "Dismiss" }));
+        expect(screen.queryByText("This claim was already approved by Nimal Perera.")).not.toBeInTheDocument();
+        expect(screen.getByText("Approved by Nimal Perera on 6 Mar 2027.")).toBeInTheDocument();
+      });
+
+      it("moves focus to Where it stands, as the Reject button it was on is gone", async () => {
+        await loseTo(approved, alreadyApproved());
+        await screen.findByText("Approved by Nimal Perera on 6 Mar 2027.");
+        await waitFor(() => expect(standing()).toHaveFocus());
+      });
+
+      it("marks all three lists stale, as a decision of one's own does", async () => {
+        const { client } = await loseTo(approved, alreadyApproved());
+        await screen.findByText("Approved by Nimal Perera on 6 Mar 2027.");
+        for (const key of LIST_KEYS) expect(isStale(client, key)).toBe(true);
+      });
+
+      it("shows a rejection by someone else the same way", async () => {
+        const first = { ...rejected, decision: { ...rejected.decision!, at: noon(2026, 12, 8) } };
+        await loseTo(first, refusal(409, "This claim was already rejected by Nimal Perera.", "already_decided"));
+
+        expect(await screen.findByText("This claim was already rejected by Nimal Perera.")).toBeInTheDocument();
+        expect(await screen.findByText("Rejected by Nimal Perera on 8 Dec 2026.")).toBeInTheDocument();
+        expect(rejectButton()).not.toBeInTheDocument();
+      });
+    });
+
+    it("shows that the employee withdrew first, and the withdrawn claim, with no Reject button", async () => {
+      const view = renderDrawer();
+      await drawer();
+      await askToReject(view.user);
+      server.claim = withdrawn;
+      http.authedPost
+        .mockReset()
+        .mockRejectedValue(refusal(409, "The employee withdrew this claim.", "claim_withdrawn"));
+      await confirm(view.user);
+
+      expect(await screen.findByText("The employee withdrew this claim.")).toBeInTheDocument();
+      expect(await screen.findByText("Sam Shopper withdrew this claim on 9 Dec 2026.")).toBeInTheDocument();
+      expect(rejectButton()).not.toBeInTheDocument();
+      await waitFor(() => expect(standing()).toHaveFocus());
+    });
+
+    it("says the claim changed for a stale version, and a second try sends the version it now has", async () => {
+      const { user } = renderDrawer();
+      await drawer();
+      await askToReject(user);
+      // Someone edited the claim while the question was open: still waiting, a newer version.
+      server.claim = { ...waiting, version: 2 };
+      http.authedPost.mockReset().mockRejectedValue(refusal(409, "Server words.", "state_conflict"));
+      await confirm(user);
+
+      expect(
+        await screen.findByText("This claim changed since you opened it. Reload it and try again."),
+      ).toBeInTheDocument();
+      expect(screen.queryByText("This claim has already been decided.")).not.toBeInTheDocument();
+      await waitFor(() => expect(dialogNamed("Reject RW-0012?")).not.toBeInTheDocument());
+      expect(gets()).toHaveLength(2);
+      // It is still waiting, so it can still be decided, on the version it now has.
+      http.authedPost.mockReset().mockImplementation(async () => {
+        server.claim = rejectedNow;
+        return server.claim;
+      });
+      await askToReject(user);
+      await confirm(user);
+      await screen.findByText("Rejected by Nimal Perera on 8 Dec 2026.");
+      expect(http.authedPost).toHaveBeenCalledWith(rewardsServiceUrls.approvalRejection("RW-0012"), "token", {
+        version: 2,
+        reason: "Not job-related",
+      });
+    });
+
+    it("reads the claim again after a 404, which is no longer the reader's, and says it cannot be found", async () => {
+      const { user, client } = renderDrawer();
+      for (const key of LIST_KEYS) client.setQueryData(key, { pages: [], pageParams: [] });
+      await drawer();
+      await askToReject(user);
+      // Moved to another approver while the question was open.
+      server.fail = failure(404, "The requested resource was not found!");
+      http.authedPost.mockReset().mockRejectedValue(refusal(404, "The requested resource was not found!"));
+      await confirm(user);
+
+      expect(await screen.findByText(NOT_FOUND)).toBeInTheDocument();
+      await waitFor(() => expect(dialogNamed("Reject RW-0012?")).not.toBeInTheDocument());
+      expect(rejectButton()).not.toBeInTheDocument();
+      expect(screen.queryByRole("status", { name: "Where it stands" })).not.toBeInTheDocument();
+      expect(gets()).toHaveLength(2);
+      for (const key of LIST_KEYS) expect(isStale(client, key)).toBe(true);
+    });
+  });
+
+  describe("the Reject button", () => {
+    it("no Reject on a decided, own or missing claim", async () => {
+      // Decided: the reader may not decide it, whatever else is in the answer.
+      server.claim = { ...approved, canDecide: false };
+      renderDrawer();
+      await drawer();
+      expect(standing()).toHaveTextContent("Approved by Nimal Perera");
+      expect(rejectButton()).not.toBeInTheDocument();
+      cleanup();
+
+      // Own: 403 own_claim.
+      server.fail = failure(403, "You can't decide your own claim.", "own_claim");
+      renderDrawer();
+      expect(await screen.findByText("This is your own claim, so someone else decides it.")).toBeInTheDocument();
+      expect(rejectButton()).not.toBeInTheDocument();
+      cleanup();
+
+      // Missing: 404.
+      server.fail = failure(404, "Claim not found", undefined, "RW-0099");
+      renderDrawer("RW-0099");
+      expect(await screen.findByText(NOT_FOUND)).toBeInTheDocument();
+      expect(rejectButton()).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ["an approved claim", approved],
+      ["a rejected claim", rejected],
+      ["a withdrawn claim", withdrawn],
+    ])("is not offered on %s", async (_name, decided) => {
+      server.claim = decided;
+      renderDrawer();
+      await drawer();
+      expect(rejectButton()).not.toBeInTheDocument();
+    });
+
+    it("is not offered on a claim the reader may not decide (canDecide false), though it still waits", async () => {
+      server.claim = { ...waiting, canDecide: false };
+      renderDrawer();
+      await drawer();
+      expect(standing()).toHaveTextContent("Waiting for a decision");
+      expect(rejectButton()).not.toBeInTheDocument();
+    });
+
+    it("is not offered on a decided claim whatever its canDecide says", async () => {
+      server.claim = { ...approved, canDecide: true };
+      renderDrawer();
+      await drawer();
+      expect(rejectButton()).not.toBeInTheDocument();
+    });
+
+    it("is not offered while the claim loads, when it failed to load, or for a bad claim number", async () => {
+      server.fail = failure(503, "Rewards is busy.");
+      renderDrawer();
+      expect(rejectButton()).not.toBeInTheDocument();
+      expect(await screen.findByText(/Couldn't load this claim/)).toBeInTheDocument();
+      expect(rejectButton()).not.toBeInTheDocument();
+      cleanup();
+
+      renderDrawer("RW-12x");
+      expect(rejectButton()).not.toBeInTheDocument();
+    });
+
+    it("is held back while the last read of the claim failed, and returns once it is read again", async () => {
+      const { user, client } = renderDrawer();
+      await drawer();
+      expect(rejectButton()).toBeInTheDocument();
+
+      // The claim is kept, but what it shows is no longer known to be current, so it is not decided on.
+      server.fail = failure(503, "Rewards is busy.");
+      await act(() => client.invalidateQueries({ queryKey: CLAIM_KEY }));
+      expect(await screen.findByText(/Couldn't refresh this claim/)).toBeInTheDocument();
+      expect(standing()).toHaveTextContent("Waiting for a decision");
+      expect(rejectButton()).not.toBeInTheDocument();
+
+      server.fail = undefined;
+      await user.click(screen.getByRole("button", { name: "Retry" }));
+      await waitFor(() => expect(screen.queryByText(/Couldn't refresh this claim/)).not.toBeInTheDocument());
+      expect(rejectButton()).toBeInTheDocument();
     });
   });
 });

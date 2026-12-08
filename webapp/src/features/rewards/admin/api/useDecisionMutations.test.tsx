@@ -1,0 +1,253 @@
+// Copyright (c) 2026 WSO2 LLC. (https://www.wso2.com).
+//
+// WSO2 LLC. licenses this file to you under the Apache License,
+// Version 2.0 (the "License"); you may not use this file except
+// in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing,
+// software distributed under the License is distributed on an
+// "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+// KIND, either express or implied.  See the License for the
+// specific language governing permissions and limitations
+// under the License.
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
+import type { ReactNode } from "react";
+import type { RewardsApprovalClaim, RewardsRejectBody } from "@features/rewards/api/rewardsTypes";
+import { approvalClaim } from "@features/rewards/testing/fixtures";
+
+const authedPost = vi.fn();
+
+vi.mock("@api/http", async () => {
+  const actual = await vi.importActual<typeof import("@api/http")>("@api/http");
+  return { ...actual, authedPost: (...args: unknown[]) => authedPost(...args) };
+});
+vi.mock("@asgardeo/react", () => ({ useAsgardeo: () => ({ isSignedIn: true }) }));
+vi.mock("@hooks/useAccessToken", () => ({ useAccessToken: () => async () => "access-token" }));
+vi.mock("@hooks/useAsgardeoSub", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@hooks/useAsgardeoSub")>()),
+  useAsgardeoSub: () => ({ state: { status: "ready", sub: "user-1" }, retry: vi.fn() }),
+}));
+vi.mock("@config/previewFeatures", () => ({ isPreviewEnabled: () => true }));
+vi.mock("@config/apiConfig", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@config/apiConfig")>()),
+  isRewardsBackendConfigured: () => true,
+}));
+
+const { HttpError } = await import("@api/http");
+const { rewardsServiceUrls } = await import("@config/apiConfig");
+const { useRejectClaim } = await import("./useDecisionMutations");
+
+const URL = rewardsServiceUrls.approvalRejection("RW-0012");
+const CLAIM_KEY = ["rewards", "user-1", "approvals", "claim", "RW-0012"];
+const LIST_KEYS = [
+  ["rewards", "user-1", "approvals", "mine", "", ""],
+  ["rewards", "user-1", "approvals", "mine", "learning", ""],
+  ["rewards", "user-1", "approvals", "waiting", "", ""],
+  ["rewards", "user-1", "approvals", "decided", "", ""],
+];
+
+const body: RewardsRejectBody = { version: 1, reason: "Not job-related" };
+const waiting = approvalClaim({ claimNo: "RW-0012" });
+const rejected: RewardsApprovalClaim = {
+  ...waiting,
+  status: "REJECTED",
+  canDecide: false,
+  decision: { outcome: "REJECTED", reason: "Not job-related", byName: "Nimal Perera", at: "2027-02-06T12:00:00Z" },
+};
+
+/** A client with the claim and every list cached, kept fresh for a minute. */
+function seededClient(): QueryClient {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } });
+  client.setQueryData(CLAIM_KEY, waiting);
+  for (const key of LIST_KEYS) client.setQueryData(key, { pages: [], pageParams: [] });
+  return client;
+}
+
+function providerFor(client: QueryClient) {
+  return function Provider({ children }: { children: ReactNode }) {
+    return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  };
+}
+
+const isStale = (client: QueryClient, key: readonly unknown[]) => client.getQueryState(key)?.isInvalidated === true;
+
+/** The claim as an open drawer holds it: an observer that asks the backend again when the claim is marked stale. */
+function watchClaim(client: QueryClient, answer: () => Promise<unknown>) {
+  const fetchClaim = vi.fn(answer);
+  const observer = new QueryObserver(client, { queryKey: CLAIM_KEY, queryFn: fetchClaim, staleTime: 60_000 });
+  const stop = observer.subscribe(() => {});
+  return { fetchClaim, stop };
+}
+
+const refusal = (status: number, errorCode?: string, message = "words the server chose") =>
+  new HttpError(URL, status, JSON.stringify({ message, errorCode }));
+
+const reject = async (client: QueryClient) => {
+  const { result } = renderHook(() => useRejectClaim("RW-0012"), { wrapper: providerFor(client) });
+  await act(async () => {
+    await result.current.mutateAsync(body).catch(() => undefined);
+  });
+  return result;
+};
+
+beforeEach(() => {
+  authedPost.mockReset().mockResolvedValue(rejected);
+});
+
+describe("useRejectClaim", () => {
+  it("POSTs the version and the reason to the claim's rejection, and gives the claim back", async () => {
+    const { result } = renderHook(() => useRejectClaim("RW-0012"), { wrapper: providerFor(seededClient()) });
+    let answer: unknown;
+    await act(async () => {
+      answer = await result.current.mutateAsync({ version: 1, reason: "Not job-related" });
+    });
+    expect(authedPost).toHaveBeenCalledTimes(1);
+    expect(authedPost).toHaveBeenCalledWith(
+      expect.stringMatching(/\/approvals\/claims\/RW-0012\/rejection$/),
+      "access-token",
+      { version: 1, reason: "Not job-related" },
+    );
+    expect(authedPost.mock.calls[0][0]).toBe(URL);
+    expect(answer).toBe(rejected);
+  });
+
+  describe("when the claim was rejected", () => {
+    it("seeds the claim's detail with the answer, which is the whole claim with its decision", async () => {
+      const client = seededClient();
+      await reject(client);
+      expect(client.getQueryData(CLAIM_KEY)).toEqual(rejected);
+      // The answer stands for a read, so the claim is not asked for again.
+      expect(isStale(client, CLAIM_KEY)).toBe(false);
+    });
+
+    it("seeds a detail that was not cached yet", async () => {
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } });
+      await reject(client);
+      expect(client.getQueryData(CLAIM_KEY)).toEqual(rejected);
+    });
+
+    it("marks the three lists stale, whatever their filters", async () => {
+      const client = seededClient();
+      await reject(client);
+      for (const key of LIST_KEYS) expect(isStale(client, key)).toBe(true);
+    });
+
+    it("leaves what a rejection does not change alone", async () => {
+      const client = seededClient();
+      client.setQueryData(["rewards", "user-1", "catalog"], { launchDate: "2026-12-01" });
+      client.setQueryData(["rewards", "user-1", "claims", "all"], { pages: [], pageParams: [] });
+      await reject(client);
+      expect(isStale(client, ["rewards", "user-1", "catalog"])).toBe(false);
+      expect(isStale(client, ["rewards", "user-1", "claims", "all"])).toBe(false);
+    });
+
+    it("asks again for the claim when the answer names none, so the drawer never keeps a Reject button", async () => {
+      authedPost.mockReset().mockResolvedValue(null);
+      const client = seededClient();
+      await reject(client);
+      expect(isStale(client, CLAIM_KEY)).toBe(true);
+      for (const key of LIST_KEYS) expect(isStale(client, key)).toBe(true);
+    });
+
+    it("settles only after the claim's own read, when the answer names none", async () => {
+      authedPost.mockReset().mockResolvedValue(null);
+      const client = seededClient();
+      let release: () => void = () => {};
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      const { fetchClaim, stop } = watchClaim(client, async () => {
+        await gate;
+        return rejected;
+      });
+      const { result } = renderHook(() => useRejectClaim("RW-0012"), { wrapper: providerFor(client) });
+      let settled = false;
+      act(() => {
+        void result.current.mutateAsync(body).then(() => (settled = true));
+      });
+      await waitFor(() => expect(fetchClaim).toHaveBeenCalledTimes(1));
+      expect(settled).toBe(false);
+      expect(result.current.isPending).toBe(true);
+
+      await act(async () => release());
+      await waitFor(() => expect(result.current.isSuccess).toBe(true));
+      expect(client.getQueryData(CLAIM_KEY)).toEqual(rejected);
+      stop();
+    });
+  });
+
+  describe.each([
+    ["409 already_decided", () => refusal(409, "already_decided", "This claim was already approved by Nimal Perera.")],
+    ["409 claim_withdrawn", () => refusal(409, "claim_withdrawn")],
+    ["409 state_conflict", () => refusal(409, "state_conflict")],
+    ["404", () => new HttpError(URL, 404, JSON.stringify({ message: "The requested resource was not found!" }))],
+  ])("when the claim is not what the reader opened (%s)", (_name, failure) => {
+    it("marks the claim and the three lists stale, and does not seed anything", async () => {
+      authedPost.mockReset().mockRejectedValue(failure());
+      const client = seededClient();
+      const result = await reject(client);
+      await waitFor(() => expect(result.current.isError).toBe(true));
+      expect(isStale(client, CLAIM_KEY)).toBe(true);
+      for (const key of LIST_KEYS) expect(isStale(client, key)).toBe(true);
+      expect(client.getQueryData(CLAIM_KEY)).toEqual(waiting);
+    });
+
+    it("settles only after the claim is read again, so the drawer never keeps a stale Reject button", async () => {
+      authedPost.mockReset().mockRejectedValue(failure());
+      const client = seededClient();
+      let release: () => void = () => {};
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      const { fetchClaim, stop } = watchClaim(client, async () => {
+        await gate;
+        return rejected;
+      });
+      const { result } = renderHook(() => useRejectClaim("RW-0012"), { wrapper: providerFor(client) });
+      act(() => {
+        void result.current.mutateAsync(body).catch(() => undefined);
+      });
+      // The claim is asked for, and the mutation waits for the answer.
+      await waitFor(() => expect(fetchClaim).toHaveBeenCalledTimes(1));
+      expect(result.current.isPending).toBe(true);
+      expect(result.current.isError).toBe(false);
+
+      await act(async () => release());
+      await waitFor(() => expect(result.current.isError).toBe(true));
+      expect(client.getQueryData(CLAIM_KEY)).toEqual(rejected);
+      stop();
+    });
+  });
+
+  describe.each([
+    ["400 reason_too_long", () => refusal(400, "reason_too_long")],
+    ["400 reason_required", () => refusal(400, "reason_required")],
+    ["403 own_claim", () => refusal(403, "own_claim")],
+    ["409 with another code", () => refusal(409, "limit_reached")],
+    ["503", () => new HttpError(URL, 503, "{}")],
+    ["a lost connection", () => new TypeError("Failed to fetch")],
+  ])("when it failed for another reason (%s)", (_name, failure) => {
+    it("marks nothing stale and changes nothing", async () => {
+      authedPost.mockReset().mockRejectedValue(failure());
+      const client = seededClient();
+      const result = await reject(client);
+      await waitFor(() => expect(result.current.isError).toBe(true));
+      expect(isStale(client, CLAIM_KEY)).toBe(false);
+      for (const key of LIST_KEYS) expect(isStale(client, key)).toBe(false);
+      expect(client.getQueryData(CLAIM_KEY)).toEqual(waiting);
+    });
+  });
+
+  it("does not retry a failed rejection", async () => {
+    authedPost.mockReset().mockRejectedValue(new TypeError("Failed to fetch"));
+    await reject(seededClient());
+    expect(authedPost).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not retry a refused one", async () => {
+    authedPost.mockReset().mockRejectedValue(refusal(503));
+    await reject(seededClient());
+    expect(authedPost).toHaveBeenCalledTimes(1);
+  });
+});

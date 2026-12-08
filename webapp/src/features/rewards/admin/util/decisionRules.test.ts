@@ -1,0 +1,175 @@
+// Copyright (c) 2026 WSO2 LLC. (https://www.wso2.com).
+//
+// WSO2 LLC. licenses this file to you under the Apache License,
+// Version 2.0 (the "License"); you may not use this file except
+// in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing,
+// software distributed under the License is distributed on an
+// "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+// KIND, either express or implied.  See the License for the
+// specific language governing permissions and limitations
+// under the License.
+
+import { describe, expect, it } from "vitest";
+import { HttpError } from "@api/http";
+import {
+  MAX_REASON,
+  REASON_REQUIRED_COPY,
+  REASON_TOO_LONG_COPY,
+  checkReason,
+  decisionMessageFor,
+  isReasonRefusal,
+  isStaleDecision,
+  reasonLength,
+} from "./decisionRules";
+
+const URL = "https://rewards.example/v1/approvals/claims/RW-0012/rejection";
+const failure = (status: number, body: unknown) =>
+  new HttpError(URL, status, typeof body === "string" ? body : JSON.stringify(body));
+const coded = (status: number, errorCode: string, message = "words the server chose") =>
+  failure(status, { message, errorCode });
+
+describe("the reason's limits", () => {
+  it("are 500 characters, with the copy the form and the backend both say", () => {
+    expect(MAX_REASON).toBe(500);
+    expect(REASON_REQUIRED_COPY).toBe("Enter a reason. The employee sees it.");
+    expect(REASON_TOO_LONG_COPY).toBe("Keep the reason to 500 characters or fewer.");
+  });
+});
+
+describe("reasonLength", () => {
+  it("counts the trimmed text", () => {
+    expect(reasonLength("Not job-related")).toBe(15);
+    expect(reasonLength("  Not job-related \n")).toBe(15);
+    expect(reasonLength("   ")).toBe(0);
+    expect(reasonLength("")).toBe(0);
+  });
+
+  it("counts characters, not UTF-16 units", () => {
+    expect("😀".length).toBe(2);
+    expect(reasonLength("😀")).toBe(1);
+    expect(reasonLength("ශ".repeat(500))).toBe(500);
+  });
+});
+
+describe("checkReason", () => {
+  it("passes a reason, whatever is around it", () => {
+    expect(checkReason("  Not job-related \n")).toBeUndefined();
+  });
+
+  it("asks for a reason when there is none, or only blanks", () => {
+    expect(checkReason("")).toBe(REASON_REQUIRED_COPY);
+    expect(checkReason("   ")).toBe(REASON_REQUIRED_COPY);
+    expect(checkReason(" \n\t ")).toBe(REASON_REQUIRED_COPY);
+  });
+
+  it("passes 500 characters and refuses 501", () => {
+    expect(checkReason("ශ".repeat(500))).toBeUndefined();
+    expect(checkReason("ශ".repeat(501))).toBe(REASON_TOO_LONG_COPY);
+  });
+
+  it("counts characters, not UTF-16 units, as the backend does", () => {
+    // 500 emoji are 1,000 UTF-16 units, and one reason of 500 characters.
+    expect("😀".repeat(500).length).toBe(1000);
+    expect(checkReason("😀".repeat(500))).toBeUndefined();
+    expect(checkReason("😀".repeat(501))).toBe(REASON_TOO_LONG_COPY);
+  });
+
+  it("does not count the blanks around a reason", () => {
+    expect(checkReason(`  ${"a".repeat(500)}  `)).toBeUndefined();
+  });
+});
+
+describe("isStaleDecision", () => {
+  it.each(["already_decided", "claim_withdrawn", "state_conflict"])("is true for a 409 %s", (code) => {
+    expect(isStaleDecision(coded(409, code))).toBe(true);
+  });
+
+  it("is true for a 404: the claim is no longer the reader's", () => {
+    expect(isStaleDecision(failure(404, { message: "The requested resource was not found!" }))).toBe(true);
+  });
+
+  it("is false for a 409 with another code, or none", () => {
+    expect(isStaleDecision(coded(409, "limit_reached"))).toBe(false);
+    expect(isStaleDecision(failure(409, {}))).toBe(false);
+  });
+
+  it("is false for a 400, a 403, a 5xx and anything that is not an HTTP failure", () => {
+    expect(isStaleDecision(coded(400, "reason_required"))).toBe(false);
+    expect(isStaleDecision(coded(403, "own_claim"))).toBe(false);
+    expect(isStaleDecision(failure(503, {}))).toBe(false);
+    expect(isStaleDecision(new TypeError("Failed to fetch"))).toBe(false);
+    expect(isStaleDecision(undefined)).toBe(false);
+  });
+});
+
+describe("isReasonRefusal", () => {
+  it("is true for a 400 reason_required or reason_too_long", () => {
+    expect(isReasonRefusal(coded(400, "reason_required"))).toBe(true);
+    expect(isReasonRefusal(coded(400, "reason_too_long"))).toBe(true);
+  });
+
+  it("is false for any other failure", () => {
+    expect(isReasonRefusal(coded(400, "bad_request"))).toBe(false);
+    expect(isReasonRefusal(failure(400, { message: "version is required and must be 1 or more." }))).toBe(false);
+    expect(isReasonRefusal(coded(409, "already_decided"))).toBe(false);
+    expect(isReasonRefusal(new Error("reason_required"))).toBe(false);
+  });
+});
+
+describe("decisionMessageFor", () => {
+  it("shows who decided first for already_decided, in the server's words", () => {
+    const err = coded(409, "already_decided", "This claim was already approved by Nimal Perera.");
+    expect(decisionMessageFor(err)).toBe("This claim was already approved by Nimal Perera.");
+  });
+
+  it("shows the server's words for claim_withdrawn", () => {
+    expect(decisionMessageFor(coded(409, "claim_withdrawn", "The employee withdrew this claim."))).toBe(
+      "The employee withdrew this claim.",
+    );
+  });
+
+  it("shows the server's words for own_claim", () => {
+    expect(decisionMessageFor(coded(403, "own_claim", "You can't decide your own claim."))).toBe(
+      "You can't decide your own claim.",
+    );
+  });
+
+  it("words state_conflict for an approver, not as M1's 'already decided'", () => {
+    expect(decisionMessageFor(coded(409, "state_conflict"))).toBe(
+      "This claim changed since you opened it. Reload it and try again.",
+    );
+    expect(decisionMessageFor(coded(409, "state_conflict"))).not.toMatch(/already been decided/);
+  });
+
+  it("gives the form's own copy for the two reason codes, whatever the server said", () => {
+    expect(decisionMessageFor(coded(400, "reason_required", "Add a reason for rejecting this claim."))).toBe(
+      REASON_REQUIRED_COPY,
+    );
+    expect(decisionMessageFor(coded(400, "reason_too_long"))).toBe(REASON_TOO_LONG_COPY);
+  });
+
+  it("shows the server's words for a code M1 words differently", () => {
+    expect(decisionMessageFor(coded(429, "rate_limited", "Slow down for a minute."))).toBe("Slow down for a minute.");
+  });
+
+  it("shows the server's message for a failure with no code", () => {
+    expect(decisionMessageFor(failure(503, { message: "Rewards is busy." }))).toBe("Rewards is busy.");
+    expect(decisionMessageFor(failure(404, { message: "The requested resource was not found!" }))).toBe(
+      "The requested resource was not found!",
+    );
+  });
+
+  it("falls back to messageFor: M1's wording for a code with no message, a status line for a body with neither", () => {
+    expect(decisionMessageFor(failure(429, { errorCode: "rate_limited" }))).toBe(
+      "Too many requests. Wait a minute, then try again.",
+    );
+    expect(decisionMessageFor(failure(500, {}))).toBe("Something went wrong (HTTP 500).");
+    expect(decisionMessageFor(failure(502, "<html>gateway</html>"))).toBe("Something went wrong (HTTP 502).");
+    expect(decisionMessageFor(new TypeError("Failed to fetch"))).toBe("Failed to fetch");
+  });
+});
