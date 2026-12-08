@@ -15,7 +15,7 @@
 // under the License.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ReactNode } from "react";
+import { StrictMode, type ReactNode } from "react";
 import { renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { Leadership360CalendarSuggestions } from "./leadership360RequestTypes";
@@ -55,11 +55,12 @@ beforeEach(async () => {
   ({ useLeadership360CalendarSuggestions } = await import("./useParAdmin"));
 });
 
-function renderCalendars(leaders: string[], onScreen: string) {
+function renderCalendars(leaders: string[], onScreen: string, strict = false) {
   const qc = new QueryClient();
-  const wrapper = ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={qc}>{children}</QueryClientProvider>
-  );
+  const wrapper = ({ children }: { children: ReactNode }) => {
+    const tree = <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
+    return strict ? <StrictMode>{tree}</StrictMode> : tree;
+  };
   return renderHook(
     (props: { leaders: string[]; onScreen: string }) =>
       useLeadership360CalendarSuggestions(7, props.leaders, true, props.onScreen),
@@ -109,6 +110,45 @@ describe("useLeadership360CalendarSuggestions", () => {
     await waitFor(() => expect(asked).toEqual(["ana", "ben", "fay", "gus"]));
     await settle();
     expect(asked).not.toContain("cal");
+  });
+
+  it("keeps the answer of a read already sent when the admin leaves the page, and doesn't read it again", async () => {
+    const { result, rerender } = renderCalendars(page, "ana");
+    await waitFor(() => expect(asked).toEqual(["ana", "ben"]));
+    rerender({ leaders: ["fay", "gus"], onScreen: "fay" });
+    await settle();
+    answer("ana");
+    answer("ben");
+    await waitFor(() => expect(asked).toEqual(["ana", "ben", "fay", "gus"]));
+    answer("fay");
+    answer("gus");
+    await settle();
+
+    rerender({ leaders: page, onScreen: "ana" });
+    await waitFor(() => expect(asked).toEqual(["ana", "ben", "fay", "gus", "cal", "dee"]));
+    expect(result.current[0].data?.meetingsSince).toBe("2026-07-01");
+    expect(result.current[1].isSuccess).toBe(true);
+    // The leaders dropped while they waited are waiting again, not failed.
+    expect(result.current.slice(2).map((calendar) => calendar.isError)).toEqual([false, false, false]);
+    expect(result.current[4].isFetching).toBe(true);
+  });
+
+  it("reads each calendar once when StrictMode mounts the dialog twice", async () => {
+    const { result } = renderCalendars(page, "ana", true);
+    await waitFor(() => expect(asked).toEqual(["ana", "ben"]));
+    await settle();
+    expect(asked).toEqual(["ana", "ben"]);
+    expect(result.current.map((calendar) => calendar.isFetching && !calendar.isError)).toEqual([
+      true,
+      true,
+      true,
+      true,
+      true,
+    ]);
+
+    answer("ana");
+    await waitFor(() => expect(asked).toEqual(["ana", "ben", "cal"]));
+    await waitFor(() => expect(result.current[0].isSuccess).toBe(true));
   });
 
   it("drops the leaders still waiting when the dialog closes", async () => {

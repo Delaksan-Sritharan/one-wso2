@@ -93,4 +93,24 @@ describe("createTurnQueue", () => {
     await settle();
     expect(started).toEqual(["a", "c"]);
   });
+
+  it("says when a turn comes, before the task runs; a signal aborted after that changes nothing", async () => {
+    const queue = createTurnQueue(1);
+    const { started, finish, task } = tasks();
+    const turns: string[] = [];
+    void queue.run("a", task("a"), { onStart: () => turns.push("a") });
+    const leaving = new AbortController();
+    const second = queue.run("b", task("b"), { signal: leaving.signal, onStart: () => turns.push("b") });
+    // The turn is given at once; the task runs a moment later.
+    expect(turns).toEqual(["a"]);
+    expect(started).toEqual([]);
+
+    await settle();
+    finish.get("a")!.resolve("a");
+    await settle();
+    expect(turns).toEqual(["a", "b"]);
+    leaving.abort(new Error("left the page"));
+    finish.get("b")!.resolve("b done");
+    await expect(second).resolves.toBe("b done");
+  });
 });

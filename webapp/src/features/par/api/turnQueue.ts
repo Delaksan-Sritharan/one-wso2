@@ -23,9 +23,14 @@ interface Waiting {
 export interface TurnQueue {
   /**
    * Run `task` when its turn comes. Until then it waits without starting. `first` puts it ahead of the others
-   * waiting; an aborted `signal` drops it while it waits, so it never starts.
+   * waiting; an aborted `signal` drops it while it waits, so it never starts. `onStart` is called the moment its turn
+   * comes, before `task` runs; from then on `signal` no longer matters.
    */
-  run<T>(key: string, task: () => Promise<T>, options?: { first?: boolean; signal?: AbortSignal }): Promise<T>;
+  run<T>(
+    key: string,
+    task: () => Promise<T>,
+    options?: { first?: boolean; signal?: AbortSignal; onStart?: () => void },
+  ): Promise<T>;
   /** Put the task waiting under `key` ahead of the others, if one is waiting. */
   moveToFront(key: string): void;
 }
@@ -42,7 +47,7 @@ export function createTurnQueue(limit: number): TurnQueue {
     }
   };
 
-  const waitForTurn = (key: string, first: boolean, signal?: AbortSignal) =>
+  const waitForTurn = (key: string, first: boolean, signal?: AbortSignal, onStart?: () => void) =>
     new Promise<void>((resolve, reject) => {
       if (signal?.aborted) {
         reject(signal.reason);
@@ -53,6 +58,7 @@ export function createTurnQueue(limit: number): TurnQueue {
         key,
         start: () => {
           signal?.removeEventListener("abort", onAbort);
+          onStart?.();
           resolve();
         },
         drop: () => {
@@ -69,7 +75,7 @@ export function createTurnQueue(limit: number): TurnQueue {
 
   return {
     async run(key, task, options = {}) {
-      await waitForTurn(key, options.first ?? false, options.signal);
+      await waitForTurn(key, options.first ?? false, options.signal, options.onStart);
       try {
         return await task();
       } finally {

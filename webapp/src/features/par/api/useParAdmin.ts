@@ -15,7 +15,7 @@
 // under the License.
 
 import { useEffect, useRef } from "react";
-import { useQueries, useQuery, type UseQueryResult } from "@tanstack/react-query";
+import { useQueries, useQuery, type QueryFunctionContext, type UseQueryResult } from "@tanstack/react-query";
 import { useAsgardeo } from "@asgardeo/react";
 import { authedGet, defaultQueryRetry, HttpError } from "@api/http";
 import { useAccessToken } from "@hooks/useAccessToken";
@@ -293,7 +293,8 @@ export function useLeadership360RequestList(parCycleId: number | undefined, enab
 // Leaders' calendars are read two at a time, across the whole app: each read is half a year of a leader's meetings,
 // which the calendar event service holds in memory while it answers, and many at once can overwhelm it. A leader
 // waiting for their turn shows as loading, and no request is sent until a turn frees up. The leader on screen goes
-// next. Leaving a page of leaders, or closing the dialog, drops the ones still waiting.
+// next. Leaving a page of leaders, or closing the dialog, drops the ones still waiting; a read already sent finishes,
+// and its suggestions are kept.
 const CALENDAR_READS_AT_ONCE = 2;
 const calendarReads = createTurnQueue(CALENDAR_READS_AT_ONCE);
 const calendarReadKey = (parCycleId: number | undefined, leaderEmail: string) =>
@@ -318,8 +319,20 @@ export function useLeadership360CalendarSuggestions(
     queries: leaderEmails.map((leaderEmail) => ({
       queryKey: ["par-admin-l360-calendar", parCycleId, leaderEmail],
       enabled: enabled && isSignedIn && backendConfigured && Boolean(parCycleId),
-      queryFn: ({ signal }: { signal: AbortSignal }) =>
-        calendarReads.run(
+      queryFn: ({ client, queryKey }: QueryFunctionContext) => {
+        // While it waits for a turn, the read is dropped once no screen shows this leader any more, and the query goes
+        // back to unread. React Query's own signal isn't read: React Query would then also cancel a read already
+        // sent, and throw its answer away.
+        const cache = client.getQueryCache();
+        const query = cache.find({ queryKey, exact: true });
+        const dropped = new AbortController();
+        const stopWatching = cache.subscribe((event) => {
+          if (event.type !== "observerRemoved" || event.query !== query || event.query.getObserversCount() > 0) return;
+          stopWatching();
+          dropped.abort();
+          void client.cancelQueries({ queryKey, exact: true });
+        });
+        return calendarReads.run(
           calendarReadKey(parCycleId, leaderEmail),
           async () => {
             const accessToken = await getAccessToken();
@@ -329,8 +342,9 @@ export function useLeadership360CalendarSuggestions(
               digiopsHeaders(),
             );
           },
-          { first: leaderEmail === onScreen.current, signal },
-        ),
+          { first: leaderEmail === onScreen.current, signal: dropped.signal, onStart: stopWatching },
+        );
+      },
       staleTime: 10 * 60 * 1000,
       retry: false,
     })),
