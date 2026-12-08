@@ -198,6 +198,16 @@ export interface RewardsClaimDecision {
   readonly at: string;
 }
 
+/**
+ * Where an approved claim's coins are, as the employee and the approver see it. A payment that failed is PENDING
+ * here too: the coins are on the way until People Operations has dealt with it, so FAILED never reaches these routes.
+ */
+export interface RewardsClaimPayment {
+  readonly status: "PENDING" | "PAID";
+  /** When the coins arrived; null while PENDING. */
+  readonly paidAt: string | null;
+}
+
 /** One file attached to a claim. */
 export interface RewardsClaimEvidence {
   readonly id: string;
@@ -235,6 +245,8 @@ export interface RewardsClaimSummary {
   readonly eventName: string | null;
   /** Null until the claim is approved or rejected. */
   readonly decision: RewardsClaimDecision | null;
+  /** Null unless the claim is APPROVED. */
+  readonly payment: RewardsClaimPayment | null;
   readonly createdAt: string;
   readonly updatedAt: string;
 }

@@ -258,6 +258,18 @@ describe("MyClaimsPage", () => {
       expect(row).toHaveTextContent("Approved 14 Feb 2027");
     });
 
+    it("says the coins are on the way for an approved claim whose payment is pending", async () => {
+      server.claims = [{ ...approved, payment: { status: "PENDING", paidAt: null } }];
+      renderPage();
+      expect(await rowOf("RW-0011")).toHaveTextContent("Approved 14 Feb 2027 · coins on the way");
+    });
+
+    it("says how many coins were paid, and to which wallet, for an approved claim whose payment is paid", async () => {
+      server.claims = [{ ...approved, coins: 10, payment: { status: "PAID", paidAt: noon(2027, 3, 7) } }];
+      renderPage();
+      expect(await rowOf("RW-0011")).toHaveTextContent("Approved 14 Feb 2027 · 10 coins paid to …8F3A");
+    });
+
     it("shows the reason a claim was rejected, in its own box", async () => {
       renderPage();
       const row = await rowOf("RW-0007");

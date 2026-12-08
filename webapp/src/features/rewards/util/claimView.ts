@@ -20,10 +20,13 @@ import type {
   RewardsClaimApprover,
   RewardsClaimDecision,
   RewardsClaimEvent,
+  RewardsClaimPayment,
   RewardsClaimStatus,
   RewardsClaimSummary,
 } from "../api/rewardsTypes";
+import { coinsLabel } from "./catalogView";
 import { formatDate, instantDate } from "./civilDate";
+import { shortAddress } from "./wallets";
 
 /** "RW-" and at least four digits, and nothing else: the whole of a claim number. */
 const CLAIM_NUMBER = /^RW-\d{4,}$/;
@@ -207,6 +210,32 @@ export function decidedLine(verb: "Approved" | "Rejected", decision: RewardsClai
   return `${verb}${decision.byName ? ` by ${decision.byName}` : ""} on ${dayOf(decision.at)}.`;
 }
 
+/**
+ * Where an approved claim's coins are, as a fragment that follows "Approved 14 Feb 2027 ·" in a list or becomes a
+ * sentence in a drawer (see {@link asSentence}): "coins on the way" while the payment is pending, and "10 coins paid"
+ * once it is paid, with " to …8F3A" when `wallet` is given and " on 7 Mar 2027" when `paidOn` is set and the payment
+ * says when. It is the one wording of a payment, so the list and the drawer cannot drift. Null when the claim has no
+ * payment (it is not approved, or the backend predates payments). Anything but PAID reads as on the way, so a status
+ * added later is never mistaken for paid.
+ */
+export function paymentLine(
+  payment: RewardsClaimPayment | null,
+  coins: number,
+  opts: { readonly wallet?: string; readonly paidOn?: boolean } = {},
+): string | null {
+  if (!payment) return null;
+  if (payment.status !== "PAID") return "coins on the way";
+  const { wallet, paidOn = false } = opts;
+  const to = wallet ? ` to ${shortAddress(wallet)}` : "";
+  const on = paidOn && payment.paidAt ? ` on ${dayOf(payment.paidAt)}` : "";
+  return `${coinsLabel(coins)} paid${to}${on}`;
+}
+
+/** A fragment as a sentence: its first letter in capitals and a full stop at the end ("Coins on the way."). */
+export function asSentence(fragment: string): string {
+  return `${fragment.charAt(0).toUpperCase()}${fragment.slice(1)}.`;
+}
+
 /** What each kind of event says in a claim's history, as the verb that leads it. */
 const EVENT_VERBS: Readonly<Record<RewardsClaimEvent["type"], string>> = {
   SUBMITTED: "Sent",
@@ -227,17 +256,21 @@ export function eventLabel({ type, by }: RewardsClaimEvent): string {
 }
 
 /**
- * Where a claim stands, in a line: who a waiting claim waits for, when it was approved or rejected (and by whom),
- * or when the caller withdrew it. A rejection's reason is not part of the line: the page shows it in a box of
- * its own. A withdrawal has no decision, and a claim stops changing once withdrawn, so its last update is when.
+ * Where a claim stands, in a line: who a waiting claim waits for, when it was approved (and where its coins are, as
+ * {@link paymentLine} words it) or rejected (and by whom), or when the caller withdrew it. A rejection's reason is
+ * not part of the line: the page shows it in a box of its own. A withdrawal has no decision, and a claim stops
+ * changing once withdrawn, so its last update is when.
  */
 export function whereItStands(claim: RewardsClaimSummary): string {
   const { status, decision } = claim;
   switch (status) {
     case "WAITING":
       return `Waiting for ${waitingFor(claim.approver)}`;
-    case "APPROVED":
-      return decision ? `Approved ${dayOf(decision.at)}` : "Approved";
+    case "APPROVED": {
+      const approved = decision ? `Approved ${dayOf(decision.at)}` : "Approved";
+      const payment = paymentLine(claim.payment, claim.coins, { wallet: claim.walletAddress });
+      return payment ? `${approved} · ${payment}` : approved;
+    }
     case "REJECTED":
       // The drawer's sentence, without its full stop, so the list and the drawer word a rejection alike.
       return decidedLine("Rejected", decision).slice(0, -1);

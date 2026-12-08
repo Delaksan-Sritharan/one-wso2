@@ -349,6 +349,7 @@ export function claimSummary(overrides: Partial<RewardsClaimSummary> = {}): Rewa
     approver: { kind: "LEAD", name: "Nimal Perera", house: null },
     eventName: null,
     decision: null,
+    payment: null,
     createdAt: "2026-12-03T09:30:00Z",
     updatedAt: "2026-12-03T09:30:00Z",
     ...overrides,
