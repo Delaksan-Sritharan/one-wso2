@@ -18,14 +18,13 @@
 import { endOfYear, pacificCivilDate, type MisCivilDate } from "../util/misPacificTime";
 import { formatArrThousands, formatCount, formatPercent } from "../util/misTopLineFigures";
 import { topLinePeriods } from "../util/misTopLinePeriods";
-import type { BucketPeriod, BucketSnapshotDate } from "./topLineBucketPeriods";
+import { snapshotDatesFor, type BucketPeriod, type BucketSnapshotDate } from "./topLineBucketPeriods";
 import type { BucketCell } from "./topLineBucketsTable";
-import { ARR_BANDS, EMPLOYEE_BUCKETS, MOESIF_BOOK, civilDateKey, type DealSizeSummary } from "./topLineDealSize";
+import { ARR_BANDS, EMPLOYEE_BUCKETS, type DealSizeSummary } from "./topLineDealSize";
 
 // Deal Size VS Customer Size: for the newest closed period and the financial year
 // before it, how ARR and the customers behind it break down by contract size
-// against the employee count of the customer holding it. Ported from the MIS app's
-// `DealSizeVsCustomerSize` and `dealSizeVsCustomerSizeApi.js`.
+// against the employee count of the customer holding it.
 
 /** Newest first, as the source sheet stacks them. Each also carries the 31 December its category comparison reads against. */
 export function dealSizePeriods(today: MisCivilDate = pacificCivilDate()): BucketPeriod[] {
@@ -43,21 +42,7 @@ export function dealSizePeriods(today: MisCivilDate = pacificCivilDate()): Bucke
  * window when a period spans it. Switching between those never changes the set.
  */
 export function dealSizeSnapshotDates(periods: readonly BucketPeriod[], category: string): BucketSnapshotDate[] {
-  const byKey = new Map<string, MisCivilDate>();
-  const add = (date: MisCivilDate) => byKey.set(civilDateKey(date), date);
-  const windowStart = civilDateKey(MOESIF_BOOK.windowStart);
-  const windowEnd = civilDateKey(MOESIF_BOOK.windowEnd);
-
-  for (const period of periods) {
-    add(period.asOf);
-    if (category === "Exit") continue;
-    add(period.comparedTo);
-    if (civilDateKey(period.asOf) > windowStart && civilDateKey(period.comparedTo) < windowEnd) {
-      add(MOESIF_BOOK.windowStart);
-      add(MOESIF_BOOK.windowEnd);
-    }
-  }
-  return [...byKey.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([key, date]) => ({ key, date }));
+  return snapshotDatesFor(periods, { ownDaysOnly: category === "Exit" });
 }
 
 export interface DealSizeRow {
