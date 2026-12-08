@@ -47,11 +47,13 @@ export function textQuestionLimit(question: FormQuestion): number {
 }
 
 /** Whether the backend would refuse any written answer as it is (over its limit, or with too much formatting), so
- * nothing is saved or submitted until it's fixed. */
+ * nothing is saved or submitted until it's fixed. A blank one isn't sent (cleanAnswers), so it's never refused. */
 export function anyTextAnswerRefused(definition: FormDefinition, answers: FormAnswers): boolean {
   return allQuestions(definition).some((q) => {
     const value = answers[q.id];
-    return q.type === "TEXT" && typeof value === "string" && isTextRefused(value, textQuestionLimit(q));
+    return (
+      q.type === "TEXT" && typeof value === "string" && isAnswered(value) && isTextRefused(value, textQuestionLimit(q))
+    );
   });
 }
 

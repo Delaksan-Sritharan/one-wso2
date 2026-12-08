@@ -302,6 +302,8 @@ export default function ParLeadership360RequestDialog({
         if (round + 1 < roundCount) {
           goToRound(round + 1, true);
         } else {
+          // A retry that went through: the failure it fixed no longer shows beside the success.
+          setFailures([]);
           setRoundSent(true);
         }
       },

@@ -265,8 +265,12 @@ export default function ParLeadReviewPanel({
   const adminCommentRefused = isTextRefused(adminComment, textMaxLength);
   // Saved before the rest of the lead's feedback, so sharing right after an
   // edit doesn't leave the summary behind (once shared it can't change).
+  // A summary over the limit isn't sent (the backend would refuse it), so the comment's autosave still saves a valid
+  // comment; Save draft and Share wait until it's shortened (textRefused).
   const saveSummaryIfChanged = () =>
-    summaryDirty ? saveSummary.mutateAsync(summaryToSave ? encodeParComment(summaryToSave) : "") : Promise.resolve();
+    summaryDirty && !summaryRefused
+      ? saveSummary.mutateAsync(summaryToSave ? encodeParComment(summaryToSave) : "")
+      : Promise.resolve();
 
   // The suggestion is written once all the 360° feedback is in: after the 360°
   // deadline has passed everywhere, as for sharing, from 3 or more responses.
@@ -430,7 +434,7 @@ export default function ParLeadReviewPanel({
     }, 5000);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [leadComment, readOnly, ratingUpdate.isPending, parRatingData]);
+  }, [leadComment, leadCommentRefused, readOnly, ratingUpdate.isPending, parRatingData]);
 
   // The 360° summary autosaves on its own, like the comment.
   useEffect(() => {
@@ -445,7 +449,7 @@ export default function ParLeadReviewPanel({
     }, 5000);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lead360Summary, readOnly, saveSummary.isPending, parRatingData]);
+  }, [lead360Summary, summaryRefused, readOnly, saveSummary.isPending, parRatingData]);
 
   // If the self-review closes while the panel is open (even between a render and the timer), the panel
   // redraws, so it shows what the lead can do now without a reload.

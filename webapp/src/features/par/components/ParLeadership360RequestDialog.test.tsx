@@ -252,6 +252,31 @@ describe("ParLeadership360RequestDialog", () => {
     expect(screen.getByText("Leaders 1–10 of 12")).toBeInTheDocument();
   });
 
+  it("drops a failure on the last round once a retry goes through", async () => {
+    const user = userEvent.setup();
+    const ok = { results: [{ leaderEmail: "amara@example.com", requested: 3, alreadyAsked: [] }] };
+    const raviFailed = {
+      results: [
+        { leaderEmail: "ravi@example.com", requested: 0, alreadyAsked: [], error: "Has no PAR in this cycle." },
+      ],
+    };
+    let reply: Leadership360RequestResults = ok;
+    mutate.mockImplementation(
+      (_leaders: unknown, options: { onSuccess: (data: Leadership360RequestResults) => void }) =>
+        options.onSuccess(reply),
+    );
+    render(<ParLeadership360RequestDialog open cycle={cycle} onClose={() => {}} />);
+    await user.click(screen.getByRole("button", { name: "Send Requests" }));
+    expect(screen.getByText("Leaders 11–12 of 12")).toBeInTheDocument();
+    reply = raviFailed;
+    await user.click(screen.getByRole("button", { name: "Send Requests" }));
+    expect(screen.getByText(/Nobody was asked about Ravi Test/)).toBeInTheDocument();
+    reply = ok;
+    await user.click(screen.getByRole("button", { name: "Send Requests" }));
+    expect(screen.queryByText(/Nobody was asked about/)).not.toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Successfully sent");
+  });
+
   // Amara's requests are made and Ben's aren't: the round stays open for a retry.
   const amaraSentBenFailed: Leadership360RequestResults = {
     results: [

@@ -44,6 +44,13 @@ const definition: FormDefinition = {
 };
 
 describe("selfReviewForm", () => {
+  it("doesn't let a blank answer block saving or sharing, however long it is", () => {
+    const answers = { impact: "<p>Shipped it</p>", growth: `<p>${" ".repeat(10001)}</p>` };
+    expect(anyAnswerOverLimit(definition, answers)).toBe(false);
+    // Only that it's empty, as it isn't saved.
+    expect(shareBlockers(definition, answers)).toEqual(["Growth & learning is empty"]);
+  });
+
   it("names the required sections left empty, which stop sharing", () => {
     expect(shareBlockers(definition, {})).toEqual(["Impact this cycle is empty", "Growth & learning is empty"]);
     expect(shareBlockers(definition, { impact: "Did things", growth: "  " })).toEqual(["Growth & learning is empty"]);

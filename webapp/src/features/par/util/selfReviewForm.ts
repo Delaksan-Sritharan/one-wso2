@@ -48,10 +48,15 @@ export function answerLimitNotice(question: FormQuestion, answers: SelfReviewAns
   return textLimitNotice(typeof value === "string" ? value : "", question.maxLength ?? DEFAULT_TEXT_MAX_LENGTH);
 }
 
-/** Whether the backend would refuse an answer as it is: over its limit, or with too much formatting. */
+/** Whether the backend would refuse an answer as it is: over its limit, or with too much formatting. An unanswered one
+ * (only spaces or markup) isn't saved, so it's never refused. */
 function isAnswerRefused(question: FormQuestion, answers: SelfReviewAnswers): boolean {
   const value = answers[question.id];
-  return typeof value === "string" && isTextRefused(value, question.maxLength ?? DEFAULT_TEXT_MAX_LENGTH);
+  return (
+    typeof value === "string" &&
+    isQuestionAnswered(question, answers) &&
+    isTextRefused(value, question.maxLength ?? DEFAULT_TEXT_MAX_LENGTH)
+  );
 }
 
 /** Whether any answer would be refused, so nothing saves until it's fixed. */
@@ -69,8 +74,9 @@ export function shareBlockers(definition: FormDefinition, answers: SelfReviewAns
   const blockers: string[] = [];
   for (const section of definition.sections) {
     for (const q of section.questions) {
-      const limit = answerLimitNotice(q, answers)?.kind;
-      if (q.required && !isQuestionAnswered(q, answers)) blockers.push(`${section.title} is empty`);
+      const answered = isQuestionAnswered(q, answers);
+      const limit = answered ? answerLimitNotice(q, answers).kind : undefined;
+      if (q.required && !answered) blockers.push(`${section.title} is empty`);
       else if (limit === "tooLong") blockers.push(`${section.title} is too long`);
       else if (limit === "tooMuchFormatting") blockers.push(`${section.title} has too much formatting`);
     }
