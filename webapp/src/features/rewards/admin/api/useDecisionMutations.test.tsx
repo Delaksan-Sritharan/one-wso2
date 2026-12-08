@@ -15,7 +15,7 @@
 // under the License.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { RewardsApprovalClaim, RewardsRejectBody } from "@features/rewards/api/rewardsTypes";
 import { approvalClaim } from "@features/rewards/testing/fixtures";
@@ -128,6 +128,31 @@ describe("useRejectClaim", () => {
     it("seeds a detail that was not cached yet", async () => {
       const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } });
       await reject(client);
+      expect(client.getQueryData(CLAIM_KEY)).toEqual(rejected);
+    });
+
+    it("keeps the rejected claim when a claim read sent before the rejection answers after it", async () => {
+      // The drawer asked for a fresh claim (it refreshes on focus and on a timer); the rejection went through before
+      // that answer came back, and the answer is the claim as it was, still waiting.
+      const client = seededClient();
+      let release: () => void = () => {};
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      const late = client
+        .fetchQuery({
+          queryKey: CLAIM_KEY,
+          queryFn: async () => {
+            await gate;
+            return waiting;
+          },
+          staleTime: 0,
+        })
+        .catch(() => undefined);
+      await reject(client);
+      expect(client.getQueryData(CLAIM_KEY)).toEqual(rejected);
+
+      release();
+      await late;
+      await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
       expect(client.getQueryData(CLAIM_KEY)).toEqual(rejected);
     });
 
@@ -249,5 +274,20 @@ describe("useRejectClaim", () => {
     authedPost.mockReset().mockRejectedValue(refusal(503));
     await reject(seededClient());
     expect(authedPost).toHaveBeenCalledTimes(1);
+  });
+
+  it("goes out at once when the browser is offline, and fails, instead of waiting for a connection", async () => {
+    // A paused rejection keeps the dialog on "Rejecting…", which nothing can close, until the connection is back.
+    onlineManager.setOnline(false);
+    try {
+      authedPost.mockReset().mockRejectedValue(new TypeError("Failed to fetch"));
+      const { result } = renderHook(() => useRejectClaim("RW-0012"), { wrapper: providerFor(seededClient()) });
+      act(() => result.current.mutate(body));
+      await waitFor(() => expect(result.current.isError).toBe(true));
+      expect(result.current.isPaused).toBe(false);
+      expect(authedPost).toHaveBeenCalledTimes(1);
+    } finally {
+      onlineManager.setOnline(true);
+    }
   });
 });
