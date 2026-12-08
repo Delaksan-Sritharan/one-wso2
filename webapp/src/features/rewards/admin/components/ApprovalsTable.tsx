@@ -99,7 +99,7 @@ const DECISION: Column = {
   header: "Decision",
   nowrap: true,
   cell: ({ status, decision, payment, coins }) => {
-    const paid = paymentLine(payment, coins);
+    const paymentText = paymentLine(payment, coins);
     return (
       <>
         <ClaimStatusChip status={status} />
@@ -108,9 +108,9 @@ const DECISION: Column = {
             {dayOf(decision.at)}
           </Typography>
         ) : null}
-        {paid ? (
+        {paymentText ? (
           <Typography variant="caption" color="text.secondary" component="div">
-            {asSentence(paid)}
+            {asSentence(paymentText)}
           </Typography>
         ) : null}
       </>

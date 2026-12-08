@@ -27,6 +27,7 @@ import {
   approverLabel,
   asSentence,
   claimsViewCodec,
+  coinsGoTo,
   dayOf,
   decidedLine,
   eventLabel,
@@ -156,10 +157,17 @@ describe("whereItStands", () => {
       expect(whereItStands(approvedWith(null))).toBe("Approved 14 Feb 2027");
     });
 
-    it("says nothing of payment for a claim that was not approved", () => {
+    it("says nothing of payment for a claim that was not approved, even one that carries a payment", () => {
       const rejection = { outcome: "REJECTED", reason: "No", byName: null, at: noon(2027, 2, 6) } as const;
-      expect(whereItStands(claimSummary({ status: "REJECTED", decision: rejection }))).not.toMatch(/coins/);
-      expect(whereItStands(claimSummary())).not.toMatch(/coins/);
+      const payment: RewardsClaimPayment = { status: "PENDING", paidAt: null };
+      expect(whereItStands(claimSummary({ status: "REJECTED", decision: rejection, payment }))).not.toMatch(/coins/);
+      expect(whereItStands(claimSummary({ status: "WITHDRAWN", payment }))).not.toMatch(/coins/);
+      expect(whereItStands(claimSummary({ status: "WAITING", payment }))).not.toMatch(/coins/);
+    });
+
+    it("never shows a failed payment to the employee: a status it does not know reads as on the way", () => {
+      const failed = { status: "FAILED", paidAt: null } as unknown as RewardsClaimPayment;
+      expect(whereItStands(approvedWith(failed))).toBe("Approved 14 Feb 2027 · coins on the way");
     });
   });
 
@@ -450,6 +458,12 @@ describe("paymentLine", () => {
     expect(paymentLine(paid, 1)).toBe("1 coin paid");
   });
 
+  it("reads a status it does not know, a FAILED one for instance, as on the way: never paid, never failed", () => {
+    const failed = { status: "FAILED", paidAt: null } as unknown as RewardsClaimPayment;
+    expect(paymentLine(failed, 10)).toBe("coins on the way");
+    expect(paymentLine(failed, 10, { wallet, paidOn: true })).toBe("coins on the way");
+  });
+
   it("says the day it was paid when asked", () => {
     expect(paymentLine(paid, 10, { wallet, paidOn: true })).toBe("10 coins paid to …8F3A on 7 Mar 2027");
     expect(paymentLine(paid, 10, { paidOn: true })).toBe("10 coins paid on 7 Mar 2027");
@@ -461,6 +475,13 @@ describe("paymentLine", () => {
 
   it("leaves the day out when the payment has none, as the backend may send for a paid one", () => {
     expect(paymentLine({ status: "PAID", paidAt: null }, 10, { wallet, paidOn: true })).toBe("10 coins paid to …8F3A");
+  });
+});
+
+describe("coinsGoTo", () => {
+  it("says the verb that agrees with the count, so one coin goes and ten go", () => {
+    expect(coinsGoTo(1)).toBe("1 coin goes to");
+    expect(coinsGoTo(10)).toBe("10 coins go to");
   });
 });
 

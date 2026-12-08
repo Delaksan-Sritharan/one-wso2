@@ -453,6 +453,8 @@ describe("useRetryPayment", () => {
   const CLAIM_KEY = ["rewards", "user-1", "approvals", "claim", "RW-0012"];
   const OTHER_CLAIM_KEY = ["rewards", "user-1", "approvals", "claim", "RW-0099"];
   const MINE_KEY = ["rewards", "user-1", "approvals", "mine", "", ""];
+  const WAITING_KEY = ["rewards", "user-1", "approvals", "waiting", "", ""];
+  const DECIDED_KEY = ["rewards", "user-1", "approvals", "decided", "", ""];
   const WALLETS_KEY = ["rewards", "user-1", "wallets"];
 
   const paid = adminPayment({ status: "PAID", failureCode: null, paidAt: "2026-12-04T11:00:00Z", failedSince: null });
@@ -460,13 +462,26 @@ describe("useRetryPayment", () => {
   /** A client with everything cached and fresh for a minute, so only an invalidation can make a key stale. */
   function seededClient(): QueryClient {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } });
-    for (const key of [PAYMENTS_KEY, FAILED_KEY, TREASURY_KEY, CLAIM_KEY, OTHER_CLAIM_KEY, MINE_KEY, WALLETS_KEY]) {
+    for (const key of [
+      PAYMENTS_KEY,
+      FAILED_KEY,
+      TREASURY_KEY,
+      CLAIM_KEY,
+      OTHER_CLAIM_KEY,
+      MINE_KEY,
+      WAITING_KEY,
+      DECIDED_KEY,
+      WALLETS_KEY,
+    ]) {
       client.setQueryData(key, {});
     }
     return client;
   }
 
   const isStale = (client: QueryClient, key: readonly unknown[]) => client.getQueryState(key)?.isInvalidated === true;
+
+  /** What a Retry marks stale: the payments, the treasury, the claim's detail and Decided by Me's payment lines. */
+  const MARKED = [PAYMENTS_KEY, FAILED_KEY, TREASURY_KEY, CLAIM_KEY, DECIDED_KEY];
 
   const refusal = (status: number, errorCode?: string, message = "words the server chose") =>
     new HttpError(RETRY, status, JSON.stringify({ message, errorCode }));
@@ -504,41 +519,41 @@ describe("useRetryPayment", () => {
     expect(authedPost.mock.calls[0][0]).toBe(`${PAYMENTS}/RW%200012%2Fx/retry`);
   });
 
-  it("marks the payments of every list, the treasury and the claim stale when the payment was paid", async () => {
+  it("marks the payments, the treasury, the claim and Decided by Me stale when the payment was paid", async () => {
     const client = seededClient();
     await retry(client);
-    for (const key of [PAYMENTS_KEY, FAILED_KEY, TREASURY_KEY, CLAIM_KEY]) expect(isStale(client, key)).toBe(true);
+    for (const key of MARKED) expect(isStale(client, key)).toBe(true);
   });
 
   it("marks the same keys stale when the payment failed again, which is an answer, not a refusal", async () => {
     authedPost.mockResolvedValue(adminPayment({ attempts: 3 }));
     const client = seededClient();
     await retry(client);
-    for (const key of [PAYMENTS_KEY, FAILED_KEY, TREASURY_KEY, CLAIM_KEY]) expect(isStale(client, key)).toBe(true);
+    for (const key of MARKED) expect(isStale(client, key)).toBe(true);
   });
 
   it.each([
     ["payment_in_progress", "This payment is being sent. Try again in a minute."],
     ["already_paid", "This payment was already paid."],
-  ])("settles the same way on a 409 %s: the same three keys are marked stale", async (code, message) => {
+  ])("settles the same way on a 409 %s: the same keys are marked stale", async (code, message) => {
     authedPost.mockRejectedValue(refusal(409, code, message));
     const client = seededClient();
     const result = await retry(client);
     expect(result.current.isError).toBe(true);
-    for (const key of [PAYMENTS_KEY, FAILED_KEY, TREASURY_KEY, CLAIM_KEY]) expect(isStale(client, key)).toBe(true);
+    for (const key of MARKED) expect(isStale(client, key)).toBe(true);
   });
 
   it("marks them stale on any other failure too, since coins may have moved before the answer was lost", async () => {
     authedPost.mockRejectedValue(new Error("Failed to fetch"));
     const client = seededClient();
     await retry(client);
-    for (const key of [PAYMENTS_KEY, FAILED_KEY, TREASURY_KEY, CLAIM_KEY]) expect(isStale(client, key)).toBe(true);
+    for (const key of MARKED) expect(isStale(client, key)).toBe(true);
   });
 
-  it("leaves what a retry does not touch alone", async () => {
+  it("leaves what a retry does not touch alone: a payment never moves a claim between the approval queues", async () => {
     const client = seededClient();
     await retry(client);
-    for (const key of [OTHER_CLAIM_KEY, MINE_KEY, WALLETS_KEY]) expect(isStale(client, key)).toBe(false);
+    for (const key of [OTHER_CLAIM_KEY, MINE_KEY, WAITING_KEY, WALLETS_KEY]) expect(isStale(client, key)).toBe(false);
   });
 
   it("keeps the failure as the mutation's error, for the page to word", async () => {

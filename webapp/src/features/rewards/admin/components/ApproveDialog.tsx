@@ -17,7 +17,7 @@ import { useId, useRef, type JSX } from "react";
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, Typography } from "@wso2/oxygen-ui";
 import { dialogPaperSx } from "@components/confirmation-dialog/dialogPaperSx";
 import type { RewardsApprovalClaim } from "@features/rewards/api/rewardsTypes";
-import { coinsLabel } from "@features/rewards/util/catalogView";
+import { coinsGoTo } from "@features/rewards/util/claimView";
 import { shortAddress } from "@features/rewards/util/wallets";
 import { useApproveClaim } from "../api/useDecisionMutations";
 import { employeeLabel } from "../util/approvalsView";
@@ -105,9 +105,8 @@ export default function ApproveDialog({ claim, onClose, onApproved, onConflict }
       </DialogTitle>
       <DialogContent sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
         <Typography variant="body2" color="text.secondary">
-          {coinsLabel(claim.coins)} go to {employeeLabel(claim.employee)}&apos;s wallet{" "}
-          {shortAddress(claim.walletAddress)}. Approvals are final: once the coins move, this can&apos;t be undone
-          here.
+          {coinsGoTo(claim.coins)} {employeeLabel(claim.employee)}&apos;s wallet {shortAddress(claim.walletAddress)}.
+          Approvals are final: once the coins move, this can&apos;t be undone here.
         </Typography>
         {failed ? <Alert severity="error">{failed}</Alert> : null}
       </DialogContent>

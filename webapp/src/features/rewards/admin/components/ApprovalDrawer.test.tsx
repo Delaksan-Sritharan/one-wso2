@@ -1276,7 +1276,8 @@ describe("ApprovalDrawer", () => {
       expect(standing()).not.toHaveTextContent(/on the way|coins paid/);
       cleanup();
 
-      server.claim = rejected;
+      // Even a rejected claim that carries a payment says nothing of it.
+      server.claim = { ...rejected, payment: { status: "PENDING", paidAt: null } };
       renderDrawer();
       await drawer();
       expect(standing()).not.toHaveTextContent(/on the way|coins paid/);

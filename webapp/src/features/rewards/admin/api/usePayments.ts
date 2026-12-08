@@ -151,8 +151,8 @@ export function useTreasury(enabled = true): UseQueryResult<RewardsTreasury, Err
  * told what became of the first. See `retryErrorText` for the words.
  *
  * However it ends, an answer, a refusal or a failure with no answer (the coins may have moved before it was lost), it
- * marks the payments of every list, the treasury and the claim's own detail stale, and settles once the ones on screen
- * have been read again, so the page never shows the payment as it was beside the answer. Refetching does not fail the
+ * marks the payments of every list, the treasury, the claim's own detail and Decided by Me stale, and settles once the
+ * ones on screen have been read again, so the page never shows the payment as it was beside the answer. Refetching does not fail the
  * Retry: a read that fails shows on the part of the page that asked for it. Nothing else is touched.
  */
 export function useRetryPayment(): UseMutationResult<RewardsAdminPayment | null, Error, string> {
@@ -167,6 +167,9 @@ export function useRetryPayment(): UseMutationResult<RewardsAdminPayment | null,
         client.invalidateQueries({ queryKey: key("admin", "treasury") }),
         // A claim's drawer shows its payment: an approver who has it open sees the Retry's result.
         client.invalidateQueries({ queryKey: key("approvals", "claim", claimNo) }),
+        // So does Decided by Me, in the line under each approved claim's status. A payment never moves a claim between
+        // the queues, so My Approvals and All Waiting stay as they are.
+        client.invalidateQueries({ queryKey: key("approvals", "decided") }),
       ]);
     },
   });

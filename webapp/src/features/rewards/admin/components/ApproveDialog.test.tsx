@@ -112,6 +112,11 @@ describe("ApproveDialog", () => {
       );
     });
 
+    it("says 1 coin goes, not 1 coin go, for a claim of one coin", () => {
+      renderDialog({ ...claim, coins: 1 });
+      expect(dialog()).toHaveTextContent("1 coin goes to Sam Shopper's wallet …8F3A.");
+    });
+
     it("names a claimant with no name by their email", () => {
       renderDialog({ ...claim, employee: { name: null, email: "sam.shopper@example.com" } });
       expect(dialog()).toHaveTextContent("10 coins go to sam.shopper@example.com's wallet …8F3A.");

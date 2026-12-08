@@ -21,12 +21,12 @@ import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { useDocumentTitle } from "@hooks/useDocumentTitle";
 import { useClaim } from "../api/useClaims";
 import type { RewardsClaim } from "../api/rewardsTypes";
-import { coinsLabel } from "../util/catalogView";
 import { formatDate } from "../util/civilDate";
 import {
   activityPath,
   approverLabel,
   asSentence,
+  coinsGoTo,
   dayOf,
   decidedLine,
   isClaimNumber,
@@ -177,10 +177,12 @@ function standingLines(claim: RewardsClaim): ReactNode[] {
       break;
     case "APPROVED": {
       lines.push(decidedLine("Approved", decision));
-      const payment = paymentLine(claim.payment, claim.coins, { wallet: claim.walletAddress, paidOn: true });
+      const paymentText = paymentLine(claim.payment, claim.coins, { wallet: claim.walletAddress, paidOn: true });
       // A claim with no payment to report names the wallet its coins go to.
       lines.push(
-        payment ? asSentence(payment) : `${coinsLabel(claim.coins)} go to wallet ${shortAddress(claim.walletAddress)}.`,
+        paymentText
+          ? asSentence(paymentText)
+          : `${coinsGoTo(claim.coins)} wallet ${shortAddress(claim.walletAddress)}.`,
       );
       break;
     }

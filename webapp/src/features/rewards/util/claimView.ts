@@ -223,6 +223,15 @@ export function paymentLine(
   return `${coinsLabel(coins)} paid${to}${on}`;
 }
 
+/**
+ * How a sentence about coins on their way names them: "10 coins go to" or, for one, "1 coin goes to", the verb
+ * agreeing with the count. The caller follows it with where they go ("… Sam's wallet …8F3A"). Used by the approval
+ * question and by the drawer's line for a claim with no payment to report, so the two cannot disagree.
+ */
+export function coinsGoTo(coins: number): string {
+  return `${coinsLabel(coins)} ${coins === 1 ? "goes" : "go"} to`;
+}
+
 /** A fragment as a sentence: its first letter in capitals and a full stop at the end ("Coins on the way."). */
 export function asSentence(fragment: string): string {
   return `${fragment.charAt(0).toUpperCase()}${fragment.slice(1)}.`;

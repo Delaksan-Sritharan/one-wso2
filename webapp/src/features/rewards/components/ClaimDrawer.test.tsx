@@ -270,8 +270,23 @@ describe("ClaimDrawer", () => {
       expect(standing()).toHaveTextContent("10 coins paid to …8F3A.");
     });
 
-    it("says nothing of payment for a claim that was not approved", async () => {
-      server.claim = rejected;
+    it("says 1 coin goes, not 1 coin go, for a claim of one coin with no payment to report", async () => {
+      server.claim = { ...approved, coins: 1 };
+      renderDrawer();
+      await drawer();
+      expect(standing()).toHaveTextContent("1 coin goes to wallet …8F3A.");
+    });
+
+    it("never shows a failed payment to the employee: a status it does not know reads as on the way", async () => {
+      server.claim = { ...approved, payment: { status: "FAILED", paidAt: null } as unknown as RewardsClaim["payment"] };
+      renderDrawer();
+      await drawer();
+      expect(standing()).toHaveTextContent("Coins on the way.");
+      expect(standing()).not.toHaveTextContent(/fail|paid/i);
+    });
+
+    it("says nothing of payment for a claim that was not approved, even one that carries a payment", async () => {
+      server.claim = { ...rejected, payment: { status: "PENDING", paidAt: null } };
       renderDrawer("RW-0007");
       await screen.findByRole("dialog", { name: ACTIVITY });
       expect(standing()).not.toHaveTextContent(/on the way|coins paid/);

@@ -219,8 +219,8 @@ function standingLines(claim: RewardsApprovalClaim): ReactNode[] {
       return [`Waiting for a decision since ${dayOf(claim.createdAt)} (${waited}).`];
     }
     case "APPROVED": {
-      const payment = paymentLine(claim.payment, claim.coins, { wallet: claim.walletAddress, paidOn: true });
-      return [decidedLine("Approved", decision), ...(payment ? [asSentence(payment)] : [])];
+      const paymentText = paymentLine(claim.payment, claim.coins, { wallet: claim.walletAddress, paidOn: true });
+      return [decidedLine("Approved", decision), ...(paymentText ? [asSentence(paymentText)] : [])];
     }
     case "REJECTED":
       return [
