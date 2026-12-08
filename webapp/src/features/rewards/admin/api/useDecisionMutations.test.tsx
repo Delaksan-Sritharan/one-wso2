@@ -21,13 +21,14 @@ import type { RewardsApprovalClaim, RewardsApproveBody, RewardsRejectBody } from
 import { approvalClaim } from "@features/rewards/testing/fixtures";
 
 const authedPost = vi.fn();
+const token = vi.hoisted(() => ({ get: vi.fn<() => Promise<string>>() }));
 
 vi.mock("@api/http", async () => {
   const actual = await vi.importActual<typeof import("@api/http")>("@api/http");
   return { ...actual, authedPost: (...args: unknown[]) => authedPost(...args) };
 });
 vi.mock("@asgardeo/react", () => ({ useAsgardeo: () => ({ isSignedIn: true }) }));
-vi.mock("@hooks/useAccessToken", () => ({ useAccessToken: () => async () => "access-token" }));
+vi.mock("@hooks/useAccessToken", () => ({ useAccessToken: () => token.get }));
 vi.mock("@hooks/useAsgardeoSub", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@hooks/useAsgardeoSub")>()),
   useAsgardeoSub: () => ({ state: { status: "ready", sub: "user-1" }, retry: vi.fn() }),
@@ -39,6 +40,7 @@ vi.mock("@config/apiConfig", async (importOriginal) => ({
 }));
 
 const { HttpError, RequestTimeoutError } = await import("@api/http");
+const { RequestNotSentError, isLostAnswer } = await import("../util/decisionRules");
 const { rewardsServiceUrls } = await import("@config/apiConfig");
 const { useApproveClaim, useRejectClaim } = await import("./useDecisionMutations");
 
@@ -96,8 +98,16 @@ const reject = async (client: QueryClient) => {
 };
 
 beforeEach(() => {
+  token.get.mockReset().mockResolvedValue("access-token");
   authedPost.mockReset().mockResolvedValue(rejected);
 });
+
+/** What the access-token function can fail with, none of it before-send-proof by its looks. */
+const TOKEN_FAILURES: readonly [string, () => unknown][] = [
+  ["a missing token", () => new Error("No access_token available from Asgardeo")],
+  ["an Asgardeo exception that is no Error", () => ({ name: "AsgardeoAuthException" })],
+  ["a refresh that could not reach the identity provider", () => new TypeError("Failed to fetch")],
+];
 
 describe("useRejectClaim", () => {
   it("POSTs the version and the reason to the claim's rejection, and gives the claim back", async () => {
@@ -270,6 +280,26 @@ describe("useRejectClaim", () => {
     authedPost.mockReset().mockRejectedValue(refusal(503));
     await reject(seededClient());
     expect(authedPost).toHaveBeenCalledTimes(1);
+  });
+
+  describe.each(TOKEN_FAILURES)("when the access token could not be had (%s)", (_name, failure) => {
+    it("sends nothing, and keeps the failure as one before the request was sent", async () => {
+      token.get.mockRejectedValue(failure());
+      const result = await reject(seededClient());
+      await waitFor(() => expect(result.current.isError).toBe(true));
+      expect(authedPost).not.toHaveBeenCalled();
+      expect(result.current.error).toBeInstanceOf(RequestNotSentError);
+      expect(isLostAnswer(result.current.error)).toBe(false);
+    });
+
+    it("marks nothing stale and changes nothing", async () => {
+      token.get.mockRejectedValue(failure());
+      const client = seededClient();
+      await reject(client);
+      expect(isStale(client, CLAIM_KEY)).toBe(false);
+      for (const key of LIST_KEYS) expect(isStale(client, key)).toBe(false);
+      expect(client.getQueryData(CLAIM_KEY)).toEqual(waiting);
+    });
   });
 });
 
@@ -532,5 +562,26 @@ describe("useApproveClaim", () => {
     authedPost.mockReset().mockRejectedValue(approveRefusal(500));
     await approve(seededClient());
     expect(authedPost).toHaveBeenCalledTimes(1);
+  });
+
+  describe.each(TOKEN_FAILURES)("when the access token could not be had (%s)", (_name, failure) => {
+    it("sends nothing, and is no lost answer: it is the ordinary failure, to be tried again", async () => {
+      token.get.mockRejectedValue(failure());
+      const result = await approve(seededWithPayout());
+      await waitFor(() => expect(result.current.isError).toBe(true));
+      expect(authedPost).not.toHaveBeenCalled();
+      expect(result.current.error).toBeInstanceOf(RequestNotSentError);
+      expect(isLostAnswer(result.current.error)).toBe(false);
+    });
+
+    it("marks nothing stale: no approval can have been stored", async () => {
+      token.get.mockRejectedValue(failure());
+      const client = seededWithPayout();
+      const result = await approve(client);
+      await waitFor(() => expect(result.current.isError).toBe(true));
+      expect(isStale(client, CLAIM_KEY)).toBe(false);
+      for (const key of [...LIST_KEYS, ...PAYOUT_KEYS]) expect(isStale(client, key)).toBe(false);
+      expect(client.getQueryData(CLAIM_KEY)).toEqual(waiting);
+    });
   });
 });

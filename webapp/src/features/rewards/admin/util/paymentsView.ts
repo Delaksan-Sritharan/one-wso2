@@ -160,7 +160,8 @@ export function retryErrorText(claimNo: string, err: unknown): string {
  * What to tell People Operations about a Retry that failed. When its answer may have been lost (a dropped
  * connection, a request that gave up, a gateway that gave up on the backend: the payment may have been queued
  * without the browser hearing of it) it says it cannot tell, as news and not as an error; trying again is safe, for
- * a repeat Retry before the job runs answers the same. Any other failure is {@link retryErrorText}, as an error.
+ * a repeat Retry before the job runs answers the same. Any other failure is {@link retryErrorText}, as an error, a
+ * failure before the request was sent (the access token could not be had) included: nothing was queued.
  *
  * @param claimNo - The claim that was retried, such as "RW-0012"
  * @param err - The failure

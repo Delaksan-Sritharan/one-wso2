@@ -16,14 +16,14 @@
 
 import type { JSX } from "react";
 import { alpha, Chip } from "@wso2/oxygen-ui";
-import { CheckIcon, ClockIcon, XIcon, type LucideIcon } from "@wso2/oxygen-ui-icons-react";
+import { CheckIcon, CircleHelpIcon, ClockIcon, XIcon, type LucideIcon } from "@wso2/oxygen-ui-icons-react";
 import type { RewardsPaymentStatus } from "@features/rewards/api/rewardsTypes";
 import { PAYMENT_STATUS_LABELS } from "../util/paymentsView";
 
 const ICON_SIZE = 14;
 
 interface Look {
-  readonly tone: "warning" | "error" | "success";
+  readonly tone: "warning" | "error" | "success" | "default";
   readonly icon: LucideIcon;
 }
 
@@ -37,20 +37,26 @@ const LOOK: Readonly<Record<RewardsPaymentStatus, Look>> = {
   PAID: { tone: "success", icon: CheckIcon },
 };
 
+/** What a status this screen has no look for gets: no colour of its own, and a question mark. */
+const NEUTRAL: Look = { tone: "default", icon: CircleHelpIcon };
+
 /**
  * A payment's state as a mark and a word: Pending, Failed or Paid. Outlined with a 10% tint of its own colour, as
- * the claim's status chip is: a filled accent would fail contrast.
+ * the claim's status chip is: a filled accent would fail contrast. A status the backend sends that this screen does
+ * not know yet (the type says the three, a newer backend may say more) is a neutral chip with its word as the
+ * backend wrote it, as the employee side words a payment status added later, and never a failure of the page.
  */
 export default function PaymentStatusChip({ status }: { readonly status: RewardsPaymentStatus }): JSX.Element {
-  const { tone, icon: Icon } = LOOK[status];
+  // Own members only: "toString" and "constructor" are not statuses.
+  const { tone, icon: Icon } = Object.hasOwn(LOOK, status) ? LOOK[status] : NEUTRAL;
   return (
     <Chip
       size="small"
       variant="outlined"
       color={tone}
       icon={<Icon size={ICON_SIZE} aria-hidden="true" />}
-      label={PAYMENT_STATUS_LABELS[status]}
-      sx={(theme) => ({ bgcolor: alpha(theme.palette[tone].main, 0.1) })}
+      label={Object.hasOwn(PAYMENT_STATUS_LABELS, status) ? PAYMENT_STATUS_LABELS[status] : status}
+      sx={tone === "default" ? undefined : (theme) => ({ bgcolor: alpha(theme.palette[tone].main, 0.1) })}
     />
   );
 }

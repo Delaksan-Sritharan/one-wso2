@@ -19,6 +19,7 @@ import { HttpError, RequestTimeoutError } from "@api/http";
 import type { RewardsPaymentFailure } from "@features/rewards/api/rewardsTypes";
 import { adminPayment } from "@features/rewards/testing/fixtures";
 import { formatInstant } from "@features/rewards/util/civilDate";
+import { RequestNotSentError } from "./decisionRules";
 import {
   PAYMENT_FILTERS,
   PAYMENT_STATUS_LABELS,
@@ -258,6 +259,13 @@ describe("retryFailureOutcome", () => {
     ["an unavailable gateway", new HttpError(URL, 503, "upstream connect error")],
   ])("says it could not tell for %s, since the attempt runs on without the browser", (_name, err) => {
     expect(retryFailureOutcome("RW-0012", err)).toEqual(UNCLEAR);
+  });
+
+  it.each([
+    ["a missing access token", new Error("No access_token"), "No access_token"],
+    ["a failure to get the token", new RequestNotSentError(new TypeError("Failed to fetch")), "Failed to fetch"],
+  ])("shows %s as the failure it is, since nothing was sent and a second Retry is safe", (_name, err, text) => {
+    expect(retryFailureOutcome("RW-0012", err)).toEqual({ severity: "error", text });
   });
 
   it("names the claim it was given when it cannot tell", () => {

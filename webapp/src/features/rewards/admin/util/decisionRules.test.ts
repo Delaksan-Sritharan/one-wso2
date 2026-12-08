@@ -21,6 +21,7 @@ import {
   MAX_REASON,
   REASON_REQUIRED_COPY,
   REASON_TOO_LONG_COPY,
+  RequestNotSentError,
   checkReason,
   approvalMessageFor,
   decisionMessageFor,
@@ -28,6 +29,7 @@ import {
   isStaleDecision,
   isLostAnswer,
   reasonLength,
+  tokenBeforeSend,
 } from "./decisionRules";
 
 const URL = "https://rewards.example/v1/approvals/claims/RW-0012/rejection";
@@ -180,8 +182,11 @@ describe("decisionMessageFor", () => {
 describe("isLostAnswer", () => {
   it.each([
     ["a lost connection", new TypeError("Failed to fetch")],
+    ["a lost connection in Firefox's words", new TypeError("NetworkError when attempting to fetch resource.")],
+    ["a lost connection in Safari's words", new TypeError("Load failed")],
+    ["a body that did not arrive in full", new TypeError("network error")],
     ["a request that gave up", new RequestTimeoutError(URL, 45_000)],
-    ["an error that is no Error at all", { name: "AsgardeoAuthException" }],
+    ["a request the browser aborted", new DOMException("The operation was aborted.", "AbortError")],
     ["a gateway timeout", failure(504, "<html>Gateway Timeout</html>")],
     ["a bad gateway", failure(502, "")],
     ["a connection reset at the gateway", failure(503, "upstream connect error or disconnect/reset before headers")],
@@ -201,6 +206,37 @@ describe("isLostAnswer", () => {
   ])("is false for %s: nothing was stored, or the answer says what is", (_name, err) => {
     expect(isLostAnswer(err)).toBe(false);
   });
+
+  it.each([
+    ["a missing access token", new Error("No access_token available from Asgardeo")],
+    ["an error that is no Error at all, as Asgardeo throws", { name: "AsgardeoAuthException" }],
+    ["a bug in the page, whatever it throws", new TypeError("Cannot read properties of undefined (reading 'version')")],
+    ["a token failure that reads like a lost connection", new RequestNotSentError(new TypeError("Failed to fetch"))],
+    ["a token failure that is no Error", new RequestNotSentError({ name: "AsgardeoAuthException" })],
+  ])("is false for %s: nothing was sent, so nothing can be done", (_name, err) => {
+    expect(isLostAnswer(err)).toBe(false);
+  });
+});
+
+describe("tokenBeforeSend", () => {
+  it("gives the token the access-token function gives", async () => {
+    await expect(tokenBeforeSend(async () => "access-token")).resolves.toBe("access-token");
+  });
+
+  it("marks any failure to get it as one before the request was sent, keeping the cause and its words", async () => {
+    const cause = new Error("No access_token available from Asgardeo");
+    const err = await tokenBeforeSend(async () => Promise.reject(cause)).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(RequestNotSentError);
+    expect((err as RequestNotSentError).cause).toBe(cause);
+    expect((err as RequestNotSentError).message).toBe("No access_token available from Asgardeo");
+  });
+
+  it("words a cause that is no Error by its name, as an error message does, never as [object Object]", async () => {
+    const err = await tokenBeforeSend(async () => Promise.reject({ name: "AsgardeoAuthException" })).catch(
+      (e: unknown) => e,
+    );
+    expect((err as RequestNotSentError).message).toBe("AsgardeoAuthException");
+  });
 });
 
 describe("approvalMessageFor", () => {
@@ -210,6 +246,13 @@ describe("approvalMessageFor", () => {
     );
     expect(approvalMessageFor(new TypeError("Failed to fetch"))).toBe(APPROVAL_UNCLEAR_COPY);
     expect(approvalMessageFor(failure(504, "<html>Gateway Timeout</html>"))).toBe(APPROVAL_UNCLEAR_COPY);
+  });
+
+  it("shows the ordinary failure for one before anything was sent, as a failure that a second try can fix", () => {
+    expect(approvalMessageFor(new Error("No access_token available from Asgardeo"))).toBe(
+      "No access_token available from Asgardeo",
+    );
+    expect(approvalMessageFor(new RequestNotSentError(new TypeError("Failed to fetch")))).toBe("Failed to fetch");
   });
 
   it("gives a decision's own words for any other failure", () => {

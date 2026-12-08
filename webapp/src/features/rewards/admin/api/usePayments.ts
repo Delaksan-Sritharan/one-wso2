@@ -42,6 +42,7 @@ import {
   useRereadWhenSkewed,
 } from "@features/rewards/util/pagedList";
 import { rewardsRetry } from "@features/rewards/util/rewardsError";
+import { tokenBeforeSend } from "../util/decisionRules";
 
 /** How many payments one request asks for, as My Claims does. */
 export const PAYMENTS_PAGE_SIZE = 50;
@@ -58,7 +59,8 @@ const PAYMENTS_STALE_MS = 30_000;
  * How often Payments asks for the payments and the treasury again while it is shown. The retry job pays the approved
  * and the retried payments every 30 seconds, so a payment that was queued turns paid or failed on screen without a
  * reload. A tab in the background does not ask (the default of `refetchIntervalInBackground`), and a hook that is not
- * mounted asks nothing, so nothing polls while Payments is not on screen.
+ * mounted asks nothing, so nothing polls while Payments is not on screen. The payments ask for their first page only
+ * (see {@link usePayments}).
  */
 export const PAYMENTS_REFRESH_MS = 30_000;
 
@@ -96,31 +98,61 @@ function toView(data: InfiniteData<RewardsPaymentList, number>): RewardsPayments
  * or the counts (a payment was paid, or approved, in between), they are read again from the start, once, and a read
  * that fails is left to Retry.
  *
- * It asks for every page it holds again every {@link PAYMENTS_REFRESH_MS} while it is mounted and the tab is in
- * front. The cache key starts with `key("admin", "payments")`, which an approval and a Retry mark stale.
+ * Every {@link PAYMENTS_REFRESH_MS}, while it is mounted and the tab is in front, it asks for the first page only,
+ * however many pages are loaded, and puts it in place of the first page it holds: one request a beat, where asking
+ * for every page again would be one for each page, in turn, for as long as the tab stays open. The first page says
+ * the counts and the top of the list as they are now. If it also says the list has changed (its totals or counts
+ * differ from those of the pages after it), those pages were read either side of the change, so the list is read
+ * again from the start, once, as it is when a change comes between two pages. A beat that fails says nothing: the
+ * next one asks again, and what the person asked for (Load more, a Retry, an approval elsewhere) is read in full.
+ * The cache key starts with `key("admin", "payments")`, which an approval and a Retry mark stale.
  *
  * @param status - Only the payments in this status; omit for the open ones
  */
 export function usePayments(status?: RewardsPaymentStatus): UseInfiniteQueryResult<RewardsPaymentsView, Error> {
   const { getToken, ready, key, sub, subState, retryIdentity } = useRewardsBasis();
+  const client = useQueryClient();
+  const queryKey = key("admin", "payments", status ?? "open");
+  const readPage = async (offset: number): Promise<RewardsPaymentList> => {
+    const params = new URLSearchParams();
+    if (status) params.set("status", status);
+    params.set("limit", String(PAYMENTS_PAGE_SIZE));
+    params.set("offset", String(offset));
+    return authedGet<RewardsPaymentList>(`${rewardsServiceUrls.adminPayments}?${params}`, await getToken());
+  };
   const query = useInfiniteQuery<RewardsPaymentList, Error, RewardsPaymentsView, RewardsKey, number>({
-    queryKey: key("admin", "payments", status ?? "open"),
+    queryKey,
     initialPageParam: 0,
-    queryFn: async ({ pageParam }) => {
-      const params = new URLSearchParams();
-      if (status) params.set("status", status);
-      params.set("limit", String(PAYMENTS_PAGE_SIZE));
-      params.set("offset", String(pageParam));
-      return authedGet<RewardsPaymentList>(`${rewardsServiceUrls.adminPayments}?${params}`, await getToken());
-    },
+    queryFn: async ({ pageParam }) => readPage(pageParam),
     getNextPageParam: nextOffset,
     select: toView,
     enabled: ready,
     staleTime: PAYMENTS_STALE_MS,
     refetchOnMount: true,
-    refetchInterval: PAYMENTS_REFRESH_MS,
     placeholderData: (previous, previousQuery) => previousOfSubject(sub, previous, previousQuery),
     retry: rewardsRetry,
+  });
+  // The beat. Its key is not under `key("admin", "payments")`, so an approval or a Retry that marks the payments
+  // stale does not ask for the first page a second time; and it holds no answer of its own (`initialData`, never
+  // stale), so it asks nothing on mount, only on the beat. What it reads goes to the list's own cache.
+  useQuery<null, Error>({
+    queryKey: key("admin", "payments-first-page", status ?? "open"),
+    queryFn: async () => {
+      // Not while a read of the list is on its way, whoever asked for it: it would be put over by that read.
+      if (client.isFetching({ queryKey, exact: true }) > 0) return null;
+      const first = await readPage(0);
+      client.setQueryData<InfiniteData<RewardsPaymentList, number>>(queryKey, (held) =>
+        held ? { ...held, pages: [first, ...held.pages.slice(1)] } : held,
+      );
+      return null;
+    },
+    initialData: null,
+    staleTime: Infinity,
+    enabled: ready && query.data !== undefined && !query.isPlaceholderData,
+    refetchInterval: PAYMENTS_REFRESH_MS,
+    refetchOnMount: false,
+    refetchOnWindowFocus: false,
+    retry: false,
   });
   useRereadWhenSkewed(query);
   // The folded result spreads the whole query, so `fetchNextPage` and `hasNextPage` come through it.
@@ -177,7 +209,11 @@ export function useRetryPayment(): UseMutationResult<RewardsAdminPayment | null,
   const client = useQueryClient();
   return useMutation<RewardsAdminPayment | null, Error, string>({
     mutationFn: async (claimNo) =>
-      authedPost<RewardsAdminPayment>(rewardsServiceUrls.adminPaymentRetry(claimNo), await getToken(), {}),
+      authedPost<RewardsAdminPayment>(
+        rewardsServiceUrls.adminPaymentRetry(claimNo),
+        await tokenBeforeSend(getToken),
+        {},
+      ),
     onSettled: async (_payment, _error, claimNo) => {
       await Promise.all([
         client.invalidateQueries({ queryKey: key("admin", "payments") }),

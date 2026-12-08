@@ -18,7 +18,7 @@ import { authedPost } from "@api/http";
 import { rewardsServiceUrls } from "@config/apiConfig";
 import { useRewardsBasis, type RewardsKey } from "@features/rewards/api/rewardsBasis";
 import type { RewardsApprovalClaim, RewardsApproveBody, RewardsRejectBody } from "@features/rewards/api/rewardsTypes";
-import { isLostAnswer, isStaleDecision } from "../util/decisionRules";
+import { isLostAnswer, isStaleDecision, tokenBeforeSend } from "../util/decisionRules";
 import { approvalListKeys } from "./useApprovals";
 
 /** `useRewardsBasis().key`: the cache key for a part of the signed-in person's Rewards data. */
@@ -54,7 +54,8 @@ interface DecisionOptions {
  * `state_conflict`, or a 404: it is no longer the reader's) has nothing to put in its place, and nor has a failure
  * `isUnclear` calls possibly stored: the detail and the lists are marked stale, and the mutation settles once the
  * claim's own refetch has, so the drawer never shows a stale button after the dialog has closed. Any other failure,
- * including a refused reason, changes nothing.
+ * including a refused reason and a failure to get the access token (nothing was sent, see `tokenBeforeSend`),
+ * changes nothing.
  */
 function useDecision<TBody>(
   claimNo: string,
@@ -72,7 +73,7 @@ function useDecision<TBody>(
   const claimKey = key("approvals", "claim", claimNo);
   const refreshClaim = (): Promise<void> => client.invalidateQueries({ queryKey: claimKey });
   return useMutation<RewardsApprovalClaim | null, Error, TBody>({
-    mutationFn: async (body) => authedPost<RewardsApprovalClaim>(url, await getToken(), body),
+    mutationFn: async (body) => authedPost<RewardsApprovalClaim>(url, await tokenBeforeSend(getToken), body),
     onSuccess: async (claim) => {
       refreshLists();
       refreshMore();

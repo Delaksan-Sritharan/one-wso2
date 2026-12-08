@@ -529,6 +529,16 @@ describe("the Payments page", () => {
       expect(within(row).queryByRole("button")).not.toBeInTheDocument();
     });
 
+    it("lists a payment in a status it does not know, with the status as written, and the page stands", () => {
+      const refunded = adminPayment({ claimNo: "RW-0015", status: "REFUNDED" as RewardsPaymentStatus });
+      payments([failedFunds, refunded]);
+      renderPage();
+      const row = rowOf("RW-0015");
+      expect(within(row).getByText("REFUNDED")).toBeInTheDocument();
+      expect(within(row).queryByRole("button")).not.toBeInTheDocument();
+      expect(within(rowOf("RW-0012")).getByText("Failed")).toBeInTheDocument();
+    });
+
     it("offers Retry on failed payments only, each named for its claim", () => {
       payments([failedFunds, failedWallet, pending, paid]);
       renderPage();

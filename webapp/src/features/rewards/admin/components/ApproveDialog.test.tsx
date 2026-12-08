@@ -21,9 +21,10 @@ import type { RewardsApprovalClaim } from "@features/rewards/api/rewardsTypes";
 import { approvalClaim } from "@features/rewards/testing/fixtures";
 
 const http = vi.hoisted(() => ({ authedPost: vi.fn() }));
+const token = vi.hoisted(() => ({ get: vi.fn<() => Promise<string>>() }));
 
 vi.mock("@asgardeo/react", () => ({ useAsgardeo: () => ({ isSignedIn: true }) }));
-vi.mock("@hooks/useAccessToken", () => ({ useAccessToken: () => async () => "token" }));
+vi.mock("@hooks/useAccessToken", () => ({ useAccessToken: () => token.get }));
 vi.mock("@hooks/useAsgardeoSub", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@hooks/useAsgardeoSub")>()),
   useAsgardeoSub: () => ({ state: { status: "ready", sub: "nimal" }, retry: vi.fn() }),
@@ -93,6 +94,7 @@ const outsideOfDialog = (): Element => {
 };
 
 beforeEach(() => {
+  token.get.mockReset().mockResolvedValue("token");
   http.authedPost.mockReset().mockResolvedValue(approved);
 });
 
@@ -368,6 +370,37 @@ describe("ApproveDialog", () => {
       await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
       expect(onApproved).toHaveBeenCalledTimes(1);
       expect(http.authedPost).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([
+      ["a missing access token", () => new Error("No access_token available from Asgardeo")],
+      ["a token refresh that could not reach the identity provider", () => new TypeError("Failed to fetch")],
+    ])("shows the failure of the token step as it is when %s, and not as a lost answer", async (_name, error) => {
+      // Nothing was sent, so "we couldn't tell whether your approval went through" would be untrue.
+      token.get.mockRejectedValueOnce(error());
+      const { user, onClose, onApproved, onConflict } = renderDialog();
+      await user.click(approveButton());
+
+      expect(await within(dialog()).findByText(error().message)).toBeInTheDocument();
+      expect(dialog()).not.toHaveTextContent(APPROVAL_UNCLEAR_COPY);
+      expect(http.authedPost).not.toHaveBeenCalled();
+      expect(onClose).not.toHaveBeenCalled();
+      expect(onApproved).not.toHaveBeenCalled();
+      expect(onConflict).not.toHaveBeenCalled();
+      expect(approveButton()).toBeEnabled();
+      expect(cancelButton()).toBeEnabled();
+    });
+
+    it("sends again on the next press once the token can be had", async () => {
+      token.get.mockRejectedValueOnce(new Error("No access_token available from Asgardeo"));
+      const { user, onClose, onApproved } = renderDialog();
+      await user.click(approveButton());
+      await within(dialog()).findByText("No access_token available from Asgardeo");
+
+      await user.click(approveButton());
+      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+      expect(onApproved).toHaveBeenCalledTimes(1);
+      expect(http.authedPost).toHaveBeenCalledTimes(1);
     });
 
     it("shows the server's words for a claim of the reader's own (403 own_claim), and stays", async () => {

@@ -23,6 +23,7 @@ import type { RewardsAdminPayment, RewardsPaymentList, RewardsPaymentStatus } fr
 
 const authedGet = vi.fn();
 const authedPost = vi.fn();
+const token = vi.hoisted(() => ({ get: vi.fn<() => Promise<string>>() }));
 const env = vi.hoisted(() => ({
   retryIdentity: vi.fn(),
   flag: true,
@@ -39,7 +40,7 @@ vi.mock("@api/http", async () => {
   };
 });
 vi.mock("@asgardeo/react", () => ({ useAsgardeo: () => ({ isSignedIn: true }) }));
-vi.mock("@hooks/useAccessToken", () => ({ useAccessToken: () => async () => "access-token" }));
+vi.mock("@hooks/useAccessToken", () => ({ useAccessToken: () => token.get }));
 vi.mock("@hooks/useAsgardeoSub", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@hooks/useAsgardeoSub")>()),
   useAsgardeoSub: () => ({ state: env.sub, retry: env.retryIdentity }),
@@ -57,6 +58,7 @@ vi.mock("@config/apiConfig", async (importOriginal) => ({
 }));
 
 const { HttpError } = await import("@api/http");
+const { RequestNotSentError, isLostAnswer } = await import("../util/decisionRules");
 const { PAYMENTS_PAGE_SIZE, usePayments, useRetryPayment, useTreasury } = await import("./usePayments");
 
 const PAYMENTS = "https://rewards.example/v1/admin/payments";
@@ -115,6 +117,7 @@ function hold(answer: RewardsPaymentList): () => void {
 }
 
 beforeEach(() => {
+  token.get.mockReset().mockResolvedValue("access-token");
   authedGet.mockReset().mockResolvedValue(paymentList(payments(2)));
   authedPost.mockReset();
   env.retryIdentity.mockReset();
@@ -356,6 +359,129 @@ describe("usePayments", () => {
 
       await elapse(30_000);
       expect(authedGet).toHaveBeenCalledTimes(3);
+    });
+
+    describe("with more than one page loaded", () => {
+      /** Serves `all` a page at a time, as the backend does, and loads `pages` pages of it. */
+      async function loaded(all: () => readonly RewardsAdminPayment[], pages: number, status?: RewardsPaymentStatus) {
+        authedGet.mockImplementation(async (url: string) => {
+          const params = new URLSearchParams(url.split("?")[1]);
+          return pageOf(all(), Number(params.get("offset")), Number(params.get("limit")));
+        });
+        const hook = renderHook(() => usePayments(status), { wrapper: providerFor(newClient()) });
+        await elapse(0);
+        for (let loadedPages = 1; loadedPages < pages; loadedPages++) {
+          await act(async () => {
+            await hook.result.current.fetchNextPage();
+          });
+          await elapse(0);
+        }
+        expect(hook.result.current.data?.items).toHaveLength(pages * PAYMENTS_PAGE_SIZE);
+        expect(authedGet).toHaveBeenCalledTimes(pages);
+        authedGet.mockClear();
+        return hook;
+      }
+
+      it("asks for the first page only on a beat: four pages loaded make one request, not four", async () => {
+        vi.useFakeTimers();
+        const all = payments(200);
+        const { result } = await loaded(() => all, 4);
+
+        await elapse(30_000);
+        expect(authedGet).toHaveBeenCalledTimes(1);
+        expect(authedGet).toHaveBeenCalledWith(`${PAYMENTS}?limit=50&offset=0`, "access-token");
+        // Every page loaded stays on screen, and Load more still goes on from where the list ends.
+        expect(result.current.data?.items).toHaveLength(200);
+        expect(result.current.hasNextPage).toBe(false);
+
+        await elapse(30_000);
+        expect(authedGet).toHaveBeenCalledTimes(2);
+        expect(authedGet).toHaveBeenLastCalledWith(`${PAYMENTS}?limit=50&offset=0`, "access-token");
+      });
+
+      it("keeps the status of the list it polls, and shows the first page's news at once", async () => {
+        vi.useFakeTimers();
+        const all = payments(120);
+        const { result } = await loaded(() => all, 2, "FAILED");
+
+        // The first payment's attempt count moved, and nothing else did.
+        all[0] = adminPayment({ claimNo: "RW-0001", attempts: 7 });
+        await elapse(30_000);
+        expect(authedGet).toHaveBeenCalledTimes(1);
+        expect(authedGet).toHaveBeenCalledWith(`${PAYMENTS}?status=FAILED&limit=50&offset=0`, "access-token");
+        expect(result.current.data?.items[0].attempts).toBe(7);
+        expect(result.current.data?.items).toHaveLength(100);
+      });
+
+      it("reads every page again from the start, once, when the beat finds the list has changed", async () => {
+        vi.useFakeTimers();
+        let all = payments(200);
+        const { result } = await loaded(() => all, 4);
+
+        // RW-0005 was paid and left the list: every payment after it has moved up a place.
+        all = all.filter((p) => p.claimNo !== "RW-0005");
+        await elapse(30_000);
+        // The beat, then the four pages that it showed were read either side of a change.
+        expect(authedGet).toHaveBeenCalledTimes(5);
+        expect(result.current.data?.items.map((p) => p.claimNo)).not.toContain("RW-0005");
+        expect(result.current.data?.items).toHaveLength(199);
+        expect(result.current.data?.skewed).toBe(false);
+
+        authedGet.mockClear();
+        await elapse(30_000);
+        expect(authedGet).toHaveBeenCalledTimes(1);
+      });
+
+      it("does not ask while the tab is in the background", async () => {
+        vi.useFakeTimers();
+        await loaded(() => payments(100), 2);
+        focusManager.setFocused(false);
+        await elapse(2 * 60_000);
+        expect(authedGet).not.toHaveBeenCalled();
+      });
+
+      it("leaves a read the person started alone: no beat is asked while one is on its way", async () => {
+        vi.useFakeTimers();
+        const { result } = await loaded(() => payments(120), 2);
+        let release: () => void = () => {};
+        const gate = new Promise<void>((resolve) => (release = resolve));
+        authedGet.mockImplementationOnce(async () => {
+          await gate;
+          return pageOf(payments(120), 100, 50);
+        });
+        act(() => {
+          void result.current.fetchNextPage();
+        });
+        await elapse(0);
+        expect(authedGet).toHaveBeenCalledTimes(1);
+
+        await elapse(30_000);
+        expect(authedGet).toHaveBeenCalledTimes(1);
+        await act(async () => release());
+        await elapse(0);
+        expect(result.current.data?.items).toHaveLength(120);
+      });
+
+      it("stops once it is no longer shown", async () => {
+        vi.useFakeTimers();
+        const { unmount } = await loaded(() => payments(100), 2);
+        await elapse(30_000);
+        expect(authedGet).toHaveBeenCalledTimes(1);
+        unmount();
+        await elapse(5 * 60_000);
+        expect(authedGet).toHaveBeenCalledTimes(1);
+      });
+
+      it("says nothing of a beat that failed, and asks again on the next", async () => {
+        vi.useFakeTimers();
+        const { result } = await loaded(() => payments(100), 2);
+        authedGet.mockRejectedValueOnce(new HttpError(PAYMENTS, 503, "{}"));
+        await elapse(30_000);
+        expect(authedGet).toHaveBeenCalledTimes(1);
+        expect(result.current.data?.items).toHaveLength(100);
+        await elapse(30_000);
+        expect(authedGet).toHaveBeenCalledTimes(2);
+      });
     });
 
     it("stops asking once it is no longer shown", async () => {
@@ -664,6 +790,18 @@ describe("useRetryPayment", () => {
     authedPost.mockRejectedValue(refusal(500));
     await retry(seededClient());
     expect(authedPost).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["a missing token", () => new Error("No access_token available from Asgardeo")],
+    ["an Asgardeo exception that is no Error", () => ({ name: "AsgardeoAuthException" })],
+    ["a refresh that could not reach the identity provider", () => new TypeError("Failed to fetch")],
+  ])("sends nothing when the access token could not be had (%s), and that is no lost answer", async (_n, failure) => {
+    token.get.mockRejectedValue(failure());
+    const result = await retry(seededClient());
+    expect(authedPost).not.toHaveBeenCalled();
+    expect(result.current.error).toBeInstanceOf(RequestNotSentError);
+    expect(isLostAnswer(result.current.error)).toBe(false);
   });
 
   it("asks for the payments on screen again, and settles only once they are in", async () => {

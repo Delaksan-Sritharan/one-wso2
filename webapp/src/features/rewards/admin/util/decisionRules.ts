@@ -13,8 +13,8 @@
 // KIND, either express or implied.  See the License for the
 // specific language governing permissions and limitations
 // under the License.
-import { HttpError } from "@api/http";
-import { serverMessage } from "@api/errors";
+import { HttpError, RequestTimeoutError } from "@api/http";
+import { describeError, isNetworkFailure, serverMessage } from "@api/errors";
 import { errorCodeOf, messageFor } from "@features/rewards/util/rewardsError";
 
 /** The longest rejection reason, in characters (spec M9). The backend refuses more with `reason_too_long`. */
@@ -75,18 +75,56 @@ export const APPROVAL_UNCLEAR_COPY =
 const GATEWAY_GAVE_UP: ReadonlySet<number> = new Set([408, 502, 503, 504]);
 
 /**
+ * A failure before the request was sent: the access token could not be had, so nothing reached the backend and a
+ * second try is safe. It keeps the failure as its `cause` and words itself as the cause would, so it shows as the
+ * ordinary failure it is. It is what {@link tokenBeforeSend} throws, so that a failure of the token step is never
+ * taken for a lost answer, whatever it reads like: a token refresh that could not reach the identity provider fails
+ * with the browser's own "Failed to fetch", as a lost connection to Rewards does.
+ */
+export class RequestNotSentError extends Error {
+  constructor(cause: unknown) {
+    super(describeError(cause), { cause });
+    this.name = "RequestNotSentError";
+  }
+}
+
+/**
+ * The access token for a write, a failure to get it marked as a {@link RequestNotSentError}. A write's function
+ * calls it before it sends anything, so what it throws is known to have sent nothing.
+ *
+ * @param getToken - The access-token function of `useAccessToken`
+ */
+export async function tokenBeforeSend(getToken: () => Promise<string>): Promise<string> {
+  try {
+    return await getToken();
+  } catch (cause) {
+    throw new RequestNotSentError(cause);
+  }
+}
+
+/** Whether a failure of the browser's own is the abort of a request, which the page never asks for itself. */
+const isAbort = (err: unknown): boolean => (err as { name?: unknown } | null)?.name === "AbortError";
+
+/** The browser's words for a response whose body broke off, which {@link isNetworkFailure} does not know. */
+const isBrokenBody = (err: unknown): boolean => err instanceof TypeError && /network error/i.test(err.message);
+
+/**
  * Whether a write's failure leaves it unknown whether it was done: for an approval and for a payment's Retry alike.
- * Both answer at once, but the answer can still be lost: the connection drops, the request gives up (neither is an
- * `HttpError`), a gateway gives up on the backend (408, 502, 503 or 504; the backend's own failure is a 500), or a
- * success arrives that cannot be read (an `HttpError` with a 2xx status). The write may be done, so what it changed
- * is read again and shown as it now is, not as a plain failure that invites a second try on something that may be
- * done. A refusal (4xx) stored nothing, and the backend's own 500 says it failed: both are shown as the failures
- * they are, where a second try is safe (an approval already stored is refused as already decided, and a Retry
- * already queued is answered as before).
+ * Both answer at once, but the answer can still be lost after the request was sent: the connection drops or the
+ * body breaks off, the request gives up or is aborted (none of these is an `HttpError`), a gateway gives up on the
+ * backend (408, 502, 503 or 504; the backend's own failure is a 500), or a success arrives that cannot be read (an
+ * `HttpError` with a 2xx status). The write may be done, so what it changed is read again and shown as it now is,
+ * not as a plain failure that invites a second try on something that may be done. A refusal (4xx) stored nothing, and
+ * the backend's own 500 says it failed: both are shown as the failures they are, where a second try is safe (an
+ * approval already stored is refused as already decided, and a Retry already queued is answered as before).
+ *
+ * Nothing else is a lost answer: a failure before the request was sent (the access token missing, a
+ * {@link RequestNotSentError}, a bug in the page) sent nothing, so it is the ordinary failure, with a second try safe.
  */
 export function isLostAnswer(err: unknown): boolean {
-  if (!(err instanceof HttpError)) return true;
-  return err.status < 300 || GATEWAY_GAVE_UP.has(err.status);
+  if (err instanceof HttpError) return err.status < 300 || GATEWAY_GAVE_UP.has(err.status);
+  if (err instanceof RequestNotSentError) return false;
+  return err instanceof RequestTimeoutError || isAbort(err) || isNetworkFailure(err) || isBrokenBody(err);
 }
 
 /**
