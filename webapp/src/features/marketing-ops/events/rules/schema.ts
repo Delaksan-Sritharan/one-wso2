@@ -145,6 +145,40 @@ export const IDENTITY_FIELDS: Field[] = [SPECIAL.firstName, SPECIAL.lastName, SP
 export const OPT_IN_STATUS_VALUES = ['Confirmed', 'Pending']
 export const OPT_IN_IMPORTABLE = 'Confirmed'
 
+/** The Area of Interest column (Settings → Events: "Lead Area of Interest"), a
+ *  multi-select whose values an admin keeps in step with Salesforce. */
+export const AREA_OF_INTEREST: Field = 'lead_area_of_interest'
+
+/** Columns the list itself can give a value, chosen once in setup (EventContext.fill),
+ *  for every row the file left empty: the opt-in status, and the areas of interest. A row
+ *  with its own value keeps it, so mapping doesn't ask for a source. */
+export const LIST_FILLED_FIELDS: Field[] = [SPECIAL.optInStatus, AREA_OF_INTEREST]
+
+/** The values a list gives its rows, by field (LIST_FILLED_FIELDS); a multi-select joined
+ *  with MULTI_SEPARATOR. */
+export type ListFill = Record<Field, string>
+
+/** Where a row's `field` stands with the list's own choice, kept in the row under
+ *  fromListKey(field) so it survives a save and reopen:
+ *    "1"    the list filled it: a later change of the list's choice reaches it;
+ *    "0"    the list filled it, then its choice was cleared: empty, and not anyone's edit;
+ *    "own"  a person emptied it: it stays empty, whatever the list says.
+ *  No mark: the value is the file's or a person's, and the list leaves it alone. Never a
+ *  column: no template defines it, so it is neither shown nor exported. */
+export const fromListKey = (field: Field) => `${field}_from_list`
+export const OPT_IN_FROM_LIST = fromListKey(SPECIAL.optInStatus)
+export const LIST_FILLED = '1'
+export const LIST_CLEARED = '0'
+export const EMPTIED_BY_PERSON = 'own'
+
+/** The row keys that hold those marks, never columns. */
+export const LIST_MARKS = new Set(LIST_FILLED_FIELDS.map(fromListKey))
+
+/** Whether column mapping should treat this column as required. */
+export function requiredInMapping(def: { field_name: string; mandatory: boolean }): boolean {
+  return def.mandatory && !LIST_FILLED_FIELDS.includes(slug(def.field_name))
+}
+
 /** Headings the template carries that are not columns in any sense.
  *
  *  An unrecognised heading is otherwise kept as free text, which is right for a column
@@ -234,4 +268,20 @@ export function picklistOf(config: EventsConfig, tab: Tab, field: Field): string
 export function isMultiPicklist(config: EventsConfig, tab: Tab, field: Field): boolean {
   const def = defOf(config, tab, field)
   return Boolean(def && !def.computed && def.data_type === 'multipicklist')
+}
+
+/** The Area of Interest values a list can give its rows: those every lead type it holds
+ *  allows, among the ones that have the column. A list holding none yet takes the first
+ *  lead type with the column; one whose lead types have no such column gets none. */
+export function listAreaOptions(tabs: Tab[], config: EventsConfig): string[] {
+  if (tabs.length) {
+    const lists = tabs.map(t => picklistOf(config, t, AREA_OF_INTEREST) ?? []).filter(l => l.length)
+    if (!lists.length) return []
+    return lists[0].filter(v => lists.every(l => l.includes(v)))
+  }
+  for (const tab of Object.keys(config.fields)) {
+    const values = picklistOf(config, tab, AREA_OF_INTEREST)
+    if (values?.length) return values
+  }
+  return []
 }

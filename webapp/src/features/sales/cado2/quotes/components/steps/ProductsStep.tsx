@@ -97,6 +97,7 @@ import PreviousProductsDialog from "@features/sales/cado2/quotes/components/Prev
 import ImportOpportunityDialog from "@features/sales/cado2/quotes/components/ImportOpportunityDialog";
 import PartnerCommissionCard from "@features/sales/cado2/quotes/components/PartnerCommissionCard";
 import PricingSetupCard from "@features/sales/cado2/quotes/components/PricingSetupCard";
+import MultiYearNotice from "@features/sales/cado2/quotes/components/MultiYearNotice";
 import { useFieldIssue } from "@features/sales/cado2/quotes/components/fieldIssues";
 
 
@@ -582,6 +583,8 @@ export default function ProductsStep({ preview, onOpenMatrix }: ProductsStepProp
               onToggle={fold.toggle}
               discountDetail="hints"
               yearActions={yearActions}
+              // Between Year 1 and Year 2, only while the environment turns it on.
+              beforeYear={(n) => (n === 2 ? <MultiYearNotice yearCount={values.yearCount} sx={{ my: 2 }} /> : null)}
               yearTop={yearTop}
               yearEnd={yearEnd}
               empty={(n) => (

@@ -66,7 +66,7 @@ function Tabs({ own, tabs }: { own: boolean; tabs: DocumentsTab[] }) {
       basePath={own ? myEngagementPaths.documents() : engagementPaths.documents()}
       tabs={tabs.map((t) => ({ segment: t, label: label(t) }))}
       ariaLabel="Visas and documents"
-      keepSearchParams={["q", "country", "status"]}
+      keepSearchParams={["q", "country", "status", "traveller"]}
     />
   );
 }
@@ -87,6 +87,7 @@ function AllDocuments({ tab, tabs }: { tab: DocumentsTab; tabs: DocumentsTab[] }
     { key: "country", label: "Country", type: "multi", options: (ref.data?.countries ?? []).map(pair) },
     ...(isVisas ? [] : [{ key: "documentType", label: "Document Type", type: "multi" as const, options: DOCUMENT_TYPES.map(pair) }]),
     { key: "status", label: "Status", type: "select", options: [pair("Active"), pair("Expired")] },
+    { key: "traveller", label: "Traveller's Email", type: "person" },
   ];
   const visas = useVisas(list.paramsFor(filters), isVisas);
   const docs = useTravelDocuments(list.paramsFor(filters), !isVisas);

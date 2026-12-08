@@ -62,10 +62,10 @@ export default function ContentPerformanceDialog({ title, perf, retired, onClose
         ) : (
           <>
             <Grid container spacing={1.5}>
-              <Grid size={{ xs: 6 }}><Figure label="Views" value={n(row?.totalViews)} hint="Times it was opened" /></Grid>
-              <Grid size={{ xs: 6 }}><Figure label="People" value={n(row?.uniqueViews)} hint="Different people who opened it" /></Grid>
-              <Grid size={{ xs: 6 }}><Figure label="Previews" value={n(row?.previewClicks)} hint="Watched in the preview for 10 seconds or more" /></Grid>
-              <Grid size={{ xs: 6 }}><Figure label="New tab" value={n(row?.outlinkClicks)} hint="Opened in a new tab" /></Grid>
+              <Grid size={{ xs: 6 }}><Figure label="Total views" value={n(row?.totalViews)} hint="Times it was opened" /></Grid>
+              <Grid size={{ xs: 6 }}><Figure label="Unique views" value={n(row?.uniqueViews)} hint="Different people who opened it" /></Grid>
+              <Grid size={{ xs: 6 }}><Figure label="Preview clicks" value={n(row?.previewClicks)} hint="Watched in the preview for 10 seconds or more" /></Grid>
+              <Grid size={{ xs: 6 }}><Figure label="Outlinks" value={n(row?.outlinkClicks)} hint="Opened in a new tab" /></Grid>
             </Grid>
             {!row && <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>Nobody opened it in the last 30 days.</Typography>}
             {row && row.uniqueViews > 0 && (
@@ -73,7 +73,7 @@ export default function ContentPerformanceDialog({ title, perf, retired, onClose
                 <Button size="small" onClick={() => setWho(true)} sx={{ alignSelf: "flex-start", textTransform: "none" }}>See who opened it</Button>
               </Stack>
             )}
-            <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 1.5 }}>Counted the same way as Insights, for all of Flight Deck, including admins&apos; own opens.</Typography>
+            <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 1.5 }}>Counted the same way as Insights, for all of Flight Deck, leaving out admins&apos; own opens.</Typography>
           </>
         )}
       </DialogContent>

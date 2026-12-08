@@ -15,17 +15,19 @@
 
 import { Alert, Box, Button, Skeleton, Typography } from "@wso2/oxygen-ui";
 import { FolderIcon } from "@wso2/oxygen-ui-icons-react";
+import TopPagesAdmin from "../admin/TopPagesAdmin";
 import { QuickTile, SectionTitle } from "../flight/kit";
 import { useSalesAssets } from "../api/useFlightDeckPages";
 import { flightDeckPagePath } from "../flightDeckPaths";
 
 const TINTS = ["#C026D3", "#14B8A6", "#0EA5E9", "#F43F5E", "#6366F1", "#8B5CF6", "#F59E0B", "#0284C7"];
 
-export default function SalesAssetsSection() {
+/** `onAdded` is given only to an admin, who then gets buttons to add a page and to put the main pages in order. */
+export default function SalesAssetsSection({ onAdded }: { onAdded?: (message: string) => void }) {
   const { assets, isError, refetch } = useSalesAssets();
   return (
     <Box component="section" aria-labelledby="lib-assets" sx={{ mb: 5 }}>
-      <SectionTitle id="lib-assets" title="Browse by sales assets" />
+      <SectionTitle id="lib-assets" title="Browse by sales assets" action={onAdded ? <TopPagesAdmin onDone={onAdded} /> : undefined} />
       {isError ? (
         <Alert severity="warning" action={<Button color="inherit" size="small" onClick={() => void refetch()}>Retry</Button>}>Couldn&apos;t load the sales assets.</Alert>
       ) : !assets ? (

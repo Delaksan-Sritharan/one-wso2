@@ -32,7 +32,14 @@ import {
 } from "@wso2/oxygen-ui";
 import { ArrowRight, Download, RefreshCw, RotateCcw } from "@wso2/oxygen-ui-icons-react";
 import { leadImportError, useSuggestLeadMapping } from "../../api/useLeadImport";
-import { type EventMeta, useCreateSubmission, useSaveSubmission } from "../../api/useEvents";
+import {
+  type EventMeta,
+  savesSettled,
+  unsavedSave,
+  useCreateSubmission,
+  useSaveSubmission,
+  useSubmission,
+} from "../../api/useEvents";
 import type { FieldDef } from "../eventsTypes";
 import type { ClaudeStep, MappingEntry } from "../leadImportTypes";
 import { saveBlob } from "../lib/download";
@@ -53,6 +60,7 @@ import { ConfirmDialog, Count, Panel, WorkspaceHead } from "./EventsUi";
 import LeadMappingTable from "./LeadMappingTable";
 import { fieldLabel, primaryBtn, quietBtn } from "./eventsStyles";
 import { useWarnBeforeUnload } from "../lib/useWarnBeforeUnload";
+import type { ListFill } from "../rules/schema";
 
 // The mapping, and everything it did, on one screen.
 //
@@ -85,6 +93,7 @@ export default function LeadMapping({
   status,
   defs,
   meta,
+  fill,
   submissionId,
   onBack,
   onCreated,
@@ -98,6 +107,9 @@ export default function LeadMapping({
   defs: FieldDef[];
   /** Event details collected on the setup screen. */
   meta: EventMeta;
+  /** What the setup screen chose for rows the file leaves without a value: the opt-in
+   *  status and the areas of interest. */
+  fill?: ListFill;
   /** The submission this mapping already created, if it has. */
   submissionId: string | null;
   /** Back to step 1. */
@@ -128,6 +140,11 @@ export default function LeadMapping({
   /** The mapping the submission's rows were last written from, to tell whether they're
    *  out of date. */
   const [written, setWritten] = useState<string | null>(null);
+  // The list as it stands, so replacing its rows keeps what the list's page has since
+  // changed its defaults to (opt-in status, areas), rather than setup's. Read only once
+  // the first write has landed: a read sent before it could answer last, with the list
+  // still empty, and that copy would stay cached for step 3.
+  const stored = useSubmission(written !== null ? submissionId : null);
   const [confirmReplace, setConfirmReplace] = useState(false);
   /** The mapping on screen, for a download that finishes after the person changed it. */
   const current = useRef<MappingEntry[] | null>(null);
@@ -220,9 +237,32 @@ export default function LeadMapping({
         // submission instead of creating another.
         onCreated(id);
       }
+      // The first write takes setup's defaults (and so do its retries). Replacing the rows
+      // keeps the list's own, read fresh: its page may have changed or cleared them since,
+      // and a list with none saved has none. Without the list, nothing is guessed.
+      let listFill = fill;
+      if (replacing) {
+        // After every save the list's page sent has answered: leaving it doesn't wait for
+        // its last save, and a read before that save lands would bring back the defaults
+        // it replaced. throwOnError: a failed read would otherwise hand back the cached
+        // copy, stale defaults and all, as if it had succeeded.
+        await savesSettled(id);
+        // If the list's last save failed, the server never got that change (a new
+        // default, say): it is sent again first. Failing again, nothing is replaced.
+        const unsaved = unsavedSave(id);
+        if (unsaved) await saveSubmission.mutateAsync(unsaved);
+        let latest;
+        try {
+          latest = (await stored.refetch({ throwOnError: true })).data;
+        } catch {
+          latest = undefined;
+        }
+        if (!latest) throw new Error("The list couldn't be loaded to keep its settings. Try again.");
+        listFill = latest.payload?.list_fill ?? {};
+      }
       await saveSubmission.mutateAsync({
         id,
-        payload: buildPayload(defs, output, status),
+        payload: buildPayload(defs, output, status, listFill),
         rowCount: output.rows.length,
         sourceFilename: fileName,
       });

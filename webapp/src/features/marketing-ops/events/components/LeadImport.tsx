@@ -30,10 +30,27 @@ import { ArrowRight, Check, FileSpreadsheet, TriangleAlert, Upload, X } from "@w
 import { describeError } from "@api/errors";
 import { type EventMeta, useEventNames, useFieldDefs, useMemberStatuses } from "../../api/useEvents";
 import type { FieldDef } from "../eventsTypes";
-import { leadOwnerProblem, normaliseOwner, sdrOwnerProblem } from "../lib/owners";
+import { leadOwnersMissing, normaliseOwners, type LeadOwnerShare } from "../lib/owners";
 import { optInMethod } from "../rules/validate";
+import {
+  AREA_OF_INTEREST,
+  MULTI_SEPARATOR,
+  OPT_IN_IMPORTABLE,
+  OPT_IN_STATUS_VALUES,
+  requiredInMapping,
+  slug,
+  type ListFill,
+} from "../rules/schema";
 import { checkLeadFile, LeadFileError, MAX_FILE_BYTES, readLeadFile, type RawSheet } from "../lib/leadFile";
-import { CampaignUrlField, EventDateField, EventsLoading, LeadOwnerField, Panel, Required, SdrOwnerField } from "./EventsUi";
+import {
+  AreaOfInterestPicker,
+  CampaignUrlField,
+  EventDateField,
+  EventsLoading,
+  LeadOwnersField,
+  Panel,
+  Required,
+} from "./EventsUi";
 import { eventDateProblem } from "../lib/eventDate";
 import LeadMapping from "./LeadMapping";
 import SubmissionWorkspace from "./SubmissionWorkspace";
@@ -82,8 +99,12 @@ export default function LeadImport() {
   const [eventName, setEventName] = useState("");
   const [eventDate, setEventDate] = useState("");
   const [campaignUrl, setCampaignUrl] = useState("");
-  const [leadOwner, setLeadOwner] = useState("");
-  const [sdrOwner, setSdrOwner] = useState("");
+  const [leadOwners, setLeadOwners] = useState<LeadOwnerShare[]>([{ email: "", percent: 100 }]);
+  /** The opt-in status every row the file leaves empty gets. No default: saying people
+   *  consented is the uploader's to say. */
+  const [optIn, setOptIn] = useState("");
+  /** The areas of interest every row the file leaves without one gets. Optional. */
+  const [areas, setAreas] = useState<string[]>([]);
   const names = useEventNames(eventName);
   const [status, setStatus] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -111,17 +132,34 @@ export default function LeadImport() {
   const missing = [
     !eventName.trim() && "the event name",
     eventDateProblem(eventDate) && (eventDate ? "a valid event date" : "the event date"),
-    leadOwnerProblem(leadOwner) && (leadOwner.trim() ? "a WSO2 Lead Owner address" : "the Lead Owner"),
-    sdrOwnerProblem(sdrOwner) && "a WSO2 SDR owner address, or none",
+    leadOwnersMissing(leadOwners),
+    !optIn && "the opt-in status",
     !status && "the lead type",
     !file && "the raw lead file",
   ].filter((m): m is string => Boolean(m));
+  // The Area of Interest values Settings keeps: the chosen lead type's, or, before one is
+  // chosen, those of the first lead type that has the column.
+  const isArea = (d: FieldDef) => !d.computed && slug(d.field_name) === AREA_OF_INTEREST;
+  const areaDefFor = (type: string) =>
+    (
+      (type ? fields.data?.[type] : undefined) ??
+      Object.values(fields.data ?? {}).find((defs) => defs.some(isArea)) ??
+      []
+    ).find(isArea);
+  const areaDef = areaDefFor(status);
+  const areaOptions = areaDef?.picklist ?? [];
+  // Only the areas the chosen lead type allows: changing it drops the others.
+  const pickedAreas = areas.filter((a) => areaOptions.includes(a));
+  // What the list gives every row its file leaves without a value.
+  const fill: ListFill = {
+    ...(optIn ? { opt_in_status: optIn } : {}),
+    ...(areaDef && pickedAreas.length ? { [AREA_OF_INTEREST]: pickedAreas.join(MULTI_SEPARATOR) } : {}),
+  };
   const meta: EventMeta = {
     event_name: eventName.trim(),
     event_date: eventDate || null,
     sf_campaign_url: campaignUrl.trim() || null,
-    lead_owner_email: normaliseOwner(leadOwner) || null,
-    sdr_owner_email: normaliseOwner(sdrOwner) || null,
+    lead_owners: normaliseOwners(leadOwners),
   };
   // The file and lead type step 2 was built from are still the chosen ones.
   const sameRead = Boolean(opened && opened.file === file && opened.status === status);
@@ -137,8 +175,9 @@ export default function LeadImport() {
     setEventName("");
     setEventDate("");
     setCampaignUrl("");
-    setLeadOwner("");
-    setSdrOwner("");
+    setLeadOwners([{ email: "", percent: 100 }]);
+    setOptIn("");
+    setAreas([]);
     setStatus("");
     setFile(null);
     setError(null);
@@ -283,14 +322,50 @@ export default function LeadImport() {
           </Box>
           <Box>
             <Typography sx={fieldLabel}>
-              Lead Owner<Required />
+              Lead Owner (SDR owner)<Required />
             </Typography>
-            <LeadOwnerField value={leadOwner} onChange={setLeadOwner} disabled={locked} required />
+            <LeadOwnersField value={leadOwners} onChange={setLeadOwners} disabled={locked} required />
           </Box>
           <Box>
-            <Typography sx={fieldLabel}>SDR owner</Typography>
-            <SdrOwnerField value={sdrOwner} onChange={setSdrOwner} disabled={locked} />
+            <Typography sx={fieldLabel}>
+              Opt-in status<Required />
+            </Typography>
+            <Select
+              size="small"
+              displayEmpty
+              value={optIn}
+              disabled={locked}
+              onChange={(e) => setOptIn(e.target.value as string)}
+              inputProps={{ "aria-label": "Opt-in status", "aria-required": true }}
+              sx={{ minWidth: 220, fontSize: 13 }}
+            >
+              <MenuItem value="" disabled sx={{ fontSize: 13 }}>
+                Choose
+              </MenuItem>
+              {OPT_IN_STATUS_VALUES.map((v) => (
+                <MenuItem key={v} value={v} sx={{ fontSize: 13 }}>
+                  {v}
+                </MenuItem>
+              ))}
+            </Select>
+            <Typography
+              sx={{ ...fieldHint, ...(optIn && optIn !== OPT_IN_IMPORTABLE ? { color: "warning.main" } : {}) }}
+            >
+              {optIn && optIn !== OPT_IN_IMPORTABLE
+                ? `Only ${OPT_IN_IMPORTABLE} leads can go to Salesforce: review will stop this list until they are.`
+                : "Set on every row the file leaves without one. Rows the file fills keep their own."}
+            </Typography>
           </Box>
+          {areaOptions.length > 0 && (
+            <Box>
+              <Typography sx={fieldLabel}>Area of interest</Typography>
+              <AreaOfInterestPicker options={areaOptions} value={pickedAreas} onChange={setAreas} disabled={locked} />
+              <Typography sx={fieldHint}>
+                Optional. One or more, set on every lead the file leaves without one; leads the file fills keep
+                their own. They reach Salesforce on the new leads.
+              </Typography>
+            </Box>
+          )}
         </Box>
 
         <Box>
@@ -302,7 +377,14 @@ export default function LeadImport() {
             displayEmpty
             value={status}
             disabled={locked}
-            onChange={(e) => setStatus(e.target.value as string)}
+            onChange={(e) => {
+              const next = e.target.value as string;
+              setStatus(next);
+              // The areas the new lead type doesn't allow are dropped, not kept aside: going
+              // back to the first type doesn't bring them back unasked.
+              const allowed = areaDefFor(next)?.picklist ?? [];
+              setAreas((picked) => picked.filter((a) => allowed.includes(a)));
+            }}
             inputProps={{ "aria-label": "Lead type" }}
             sx={{ minWidth: 280, fontSize: 13 }}
           >
@@ -451,6 +533,7 @@ export default function LeadImport() {
             status={opened.status}
             defs={fields.data[opened.status] ?? []}
             meta={meta}
+            fill={fill}
             submissionId={submissionId}
             onBack={() => setStep(0)}
             onCreated={(id) => {
@@ -561,7 +644,8 @@ function ColumnsHint({ columns }: { columns: FieldDef[] }) {
       </Typography>
     );
   }
-  const required = mappable.filter((c) => c.mandatory).length;
+  // Opt-in status is chosen in setup, so the file needn't have it.
+  const required = mappable.filter(requiredInMapping).length;
   const names = mappable
     .slice(0, COLUMNS_SHOWN)
     .map((c) => c.field_name)

@@ -59,7 +59,8 @@ Runtime config is read from `window.config`, set by `public/config.js`.
 [`public/config.js.example`](public/config.js.example) is the full, commented list of keys.
 `ONE_WSO2_OTHER_APP_URLS` can instead be set in [`public/other-apps.js`](public/other-apps.js),
 which loads after `config.js` and is replaced per environment at deploy time; the committed copy
-sets nothing. A replacement sets only `window.config.ONE_WSO2_OTHER_APP_URLS` and never replaces
+sets nothing. A replacement sets only `window.config.ONE_WSO2_OTHER_APP_URLS` (and
+`ONE_WSO2_OTHER_APP_GROUPS`, if some apps are for some groups only) and never replaces
 `window.config` with a new object, which would drop every key `config.js` set. Serve it with the same caching
 as `config.js`, so a changed link reaches browsers without a redeploy.
 
@@ -112,6 +113,7 @@ naming the key and makes no requests.
 | Flight Deck (Home, Library and Admin Panel, with Ask Sales under it) | `ONE_WSO2_SMART_SEARCH_BACKEND_URL` (also needs `flightDeck` in `ONE_WSO2_PREVIEW_FEATURES`; without it Sales shows the Sales Pitstop group with Ask Sales, as before) |
 | CSM portal (linked from Customer Success, opened in a new tab) | `ONE_WSO2_CSM_URL` |
 | Other apps (WSO2 tools linked from the rail and found by Ask Novera search, opened in a new tab; an app with no address is not shown) | `ONE_WSO2_OTHER_APP_URLS` |
+| Who sees each of those apps (Asgardeo groups by app id; an app with none is shown to everyone) | `ONE_WSO2_OTHER_APP_GROUPS` |
 
 ## Import aliases
 

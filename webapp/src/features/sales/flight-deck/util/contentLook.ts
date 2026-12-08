@@ -96,13 +96,13 @@ export function openTargetOf(c: Pick<FlightDeckContent, "contentLink">): string 
   }
 }
 
-/** What Home shows from a list: no repeats, no backend page links, nothing hidden. */
-export function usableContents(list: readonly FlightDeckContent[] | undefined): FlightDeckContent[] {
+/** What Home shows from a list: no repeats, no backend page links, nothing hidden. `keepRetired` is for a page's own sections: only admins are sent a retired content, and they see it there, marked. */
+export function usableContents(list: readonly FlightDeckContent[] | undefined, keepRetired = false): FlightDeckContent[] {
   const seen = new Set<number>();
   const out: FlightDeckContent[] = [];
   for (const c of Array.isArray(list) ? list : []) {
     if (!c || typeof c.contentId !== "number" || typeof c.description !== "string") continue;
-    if (c.contentType === "route_content" || c.isVisible === false || seen.has(c.contentId)) continue;
+    if (c.contentType === "route_content" || (c.isVisible === false && !keepRetired) || seen.has(c.contentId)) continue;
     seen.add(c.contentId);
     out.push(c);
   }

@@ -15,12 +15,15 @@
 // under the License.
 
 import { useState } from "react";
-import { Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Skeleton, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography } from "@wso2/oxygen-ui";
+import { Alert, Box, Button, Chip, Skeleton, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography } from "@wso2/oxygen-ui";
 import { ArrowDownUpIcon, PlusIcon } from "@wso2/oxygen-ui-icons-react";
-import { useAllSectionContents, usePageDetails, usePageSections, useRoutes } from "../api/useFlightDeckPages";
+import { usePageDetails, usePageSections, useRoutes } from "../api/useFlightDeckPages";
 import type { FlightDeckSection } from "../api/flightDeckTypes";
 import ConfirmDelete from "./ConfirmDelete";
+import { HomeUsageNote } from "./HomeUsage";
+import { useHomeUsage } from "./useHomeUsage";
 import PageDrill from "./PageDrill";
+import SectionContentsOrder from "./SectionContentsOrder";
 import SectionDialog from "./SectionDialog";
 import { chainTo } from "./drillView";
 import { sectionTypeName } from "./sectionAdmin";
@@ -29,35 +32,8 @@ import ReorderDialog from "./ReorderDialog";
 import { contentOrderPayload, sectionOrderPayload } from "./reorder";
 import { useUpdateContent } from "./useAdminContent";
 import { useDeleteSection, useUpdateSection } from "./useStructureAdmin";
-import { typeName } from "./contentForm";
 
 type Notify = (message: string, severity: "success" | "error") => void;
-
-function SectionContentsOrder({ section, onClose }: { section: FlightDeckSection; onClose: () => void }) {
-  const contents = useAllSectionContents(section.sectionId);
-  const update = useUpdateContent();
-  const title = `Reorder the contents of ${section.title?.trim() || "(No title)"}`;
-  if (!contents.data) {
-    return (
-      <Dialog open onClose={onClose} fullWidth maxWidth="xs">
-        <DialogTitle>{title}</DialogTitle>
-        <DialogContent dividers>
-          {contents.isError ? <Alert severity="warning" action={<Button color="inherit" size="small" onClick={() => void contents.refetch()}>Retry</Button>}>Couldn&apos;t load the contents.</Alert> : <Box aria-busy="true" aria-label="Loading the contents"><Skeleton variant="rectangular" height={120} sx={{ borderRadius: 1 }} /></Box>}
-        </DialogContent>
-        <DialogActions><Button onClick={onClose}>Close</Button></DialogActions>
-      </Dialog>
-    );
-  }
-  return (
-    <ReorderDialog
-      title={title}
-      text="Drag the contents into the order they are shown in."
-      items={contents.data.map((c) => ({ id: c.contentId, label: c.description.trim() || "(No title)", note: typeName(c.contentType, c.contentSubtype) }))}
-      onReorder={(ids, movedId) => update.mutateAsync({ contentId: movedId, payload: contentOrderPayload(ids, { sectionId: section.sectionId }) })}
-      onClose={onClose}
-    />
-  );
-}
 
 export default function SectionsAdminTab({ onMessage }: { onMessage: Notify }) {
   const routes = useRoutes();
@@ -72,6 +48,7 @@ export default function SectionsAdminTab({ onMessage }: { onMessage: Notify }) {
   const [ordering, setOrdering] = useState<"sections" | "links" | FlightDeckSection | null>(null);
   const [editing, setEditing] = useState<FlightDeckSection | "new" | null>(null);
   const [deleting, setDeleting] = useState<FlightDeckSection | null>(null);
+  const homeUsage = useHomeUsage(deleting ? { kind: "sectionId", id: deleting.sectionId } : null);
   const [problem, setProblem] = useState<string | null>(null);
 
   const confirmDelete = async () => {
@@ -178,7 +155,7 @@ export default function SectionsAdminTab({ onMessage }: { onMessage: Notify }) {
         />
       )}
       {ordering !== null && typeof ordering === "object" && <SectionContentsOrder key={ordering.sectionId} section={ordering} onClose={() => setOrdering(null)} />}
-      {deleting && <ConfirmDelete title="Delete this section?" text={`“${deleting.title?.trim() || "(No title)"}” will be deleted, with every content in it. This can't be undone.`} busy={remove.isPending} problem={problem} onConfirm={() => void confirmDelete()} onCancel={() => setDeleting(null)} />}
+      {deleting && <ConfirmDelete title="Delete this section?" text={`“${deleting.title?.trim() || "(No title)"}” will be deleted, with every content in it. This can't be undone.`} busy={remove.isPending} disabled={homeUsage.isPending} extra={<HomeUsageNote usage={homeUsage} />} problem={problem} onConfirm={() => void confirmDelete()} onCancel={() => setDeleting(null)} />}
     </Box>
   );
 }

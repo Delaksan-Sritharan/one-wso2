@@ -1865,6 +1865,34 @@ export function readOtherAppUrls(configured: unknown): Record<string, string> {
 }
 
 /**
+ * The Asgardeo groups that may see each linked app, keyed by the app ids in
+ * `@constants/otherApps`. An app listed here is shown only to someone in at
+ * least one of its groups (the id_token's `groups` claim); an app not listed
+ * is shown to everyone, as before. Presentation only: the app itself still
+ * decides who may use it.
+ */
+export const otherAppGroups: Readonly<Record<string, readonly string[]>> = readOtherAppGroups(
+  window.config?.ONE_WSO2_OTHER_APP_GROUPS,
+);
+
+/**
+ * Keeps the entries of `configured` that name at least one group.
+ *
+ * @param configured - The raw `ONE_WSO2_OTHER_APP_GROUPS` value, if any.
+ * @returns App id → trimmed group names, for the entries that name a group.
+ */
+export function readOtherAppGroups(configured: unknown): Record<string, readonly string[]> {
+  if (!configured || typeof configured !== "object" || Array.isArray(configured)) return {};
+  const groups: Record<string, readonly string[]> = {};
+  for (const [id, value] of Object.entries(configured)) {
+    const list = Array.isArray(value) ? value : [value];
+    const names = list.flatMap((name) => (typeof name === "string" && name.trim() ? [name.trim()] : []));
+    if (names.length > 0) groups[id] = names;
+  }
+  return groups;
+}
+
+/**
  * A value that can be written into a link: a trimmed http(s) URL, or "" for
  * anything else, including javascript: and data: values. The scheme must be
  * followed by "//": `https:travel.example` parses as a URL, but the browser
@@ -2568,6 +2596,7 @@ export const cado2ServiceUrls = {
   pricebooks: (currency: string): string => `${cado2BackendUrl}/pricebooks?currency=${encodeSegment(currency)}`,
   currencies: `${cado2BackendUrl}/currencies`,
   quoteSettings: `${cado2BackendUrl}/quote-settings`,
+  featureFlags: `${cado2BackendUrl}/feature-flags`,
   pricingPreview: `${cado2BackendUrl}/pricing/preview`,
   quotes: `${cado2BackendUrl}/quotes`,
   // The Quotes page: scope "mine" (the default) or "all" (every AM's quotes,
@@ -2762,7 +2791,7 @@ export const engagementServiceUrls = {
   userInfo: ea("/user-info"),
   referenceData: ea("/reference-data"),
   orgStructure: ea("/org-structure"),
-  accounts: (search: string): string => ea("/accounts", { search, limit: 8 }),
+  accounts: (search: string, limit = 8): string => ea("/accounts", { search, limit }),
   accountOpportunities: (accountId: string, engagementTypeId?: number): string =>
     ea(`/accounts/${encodeSegment(accountId)}/opportunities`, { engagementTypeId }),
   campaigns: (search: string): string => ea("/campaigns", { search, limit: 20 }),
@@ -3017,7 +3046,10 @@ export const flightDeckServiceUrls = {
   content: (contentId: number): string => `${smartSearchBackendUrl}/contents/${contentId}`,
   transcriptLink: (contentId: number): string => `${smartSearchBackendUrl}/contents/${contentId}/transcript-link`,
   homeLayout: (): string => `${smartSearchBackendUrl}/home-layout`,
-  publishHomeLayout: (): string => `${smartSearchBackendUrl}/admin/home-layout`,
+  // basedOn: when the layout the admin started from was published ("none" when nothing was); the backend refuses a publish if a newer one exists.
+  publishHomeLayout: (basedOn: string): string => `${smartSearchBackendUrl}/admin/home-layout?basedOn=${encodeURIComponent(basedOn)}`,
+  // The Home quick links and cards that go when that page, section or content is deleted.
+  homeUsage: (kind: "routeId" | "sectionId" | "contentId", id: number): string => `${smartSearchBackendUrl}/admin/home-usage?${kind}=${id}`,
   pin: (): string => `${smartSearchBackendUrl}/users/me/pinned-contents`,
   unpin: (contentId: number): string => `${smartSearchBackendUrl}/users/me/pinned-contents/${contentId}`,
   // The backend flips the caller's like each time this is called.

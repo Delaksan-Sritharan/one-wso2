@@ -67,6 +67,8 @@ export interface Account {
 export interface Partner {
   readonly id: string | null;
   readonly name: string | null;
+  /** The partner's Invoiced to Legal Name in Salesforce: a partner deal's bill-to legal entity (D189). */
+  readonly legalName?: string | null;
   readonly role: string | null;
   readonly recordType: string | null;
   readonly billingAddress: Address | null;
@@ -85,6 +87,8 @@ export interface Opportunity {
   readonly directChannel: string | null;
   readonly dealType: DealType | null;
   readonly partner: Partner | null;
+  /** The account's Invoiced to Legal Name in Salesforce: the customer's legal entity on the order form (D189). */
+  readonly customerLegalName?: string | null;
   /** Salesforce RecordType.Name, e.g. "Renewal". */
   readonly recordTypeName: string | null;
   /** What the record type means for the quote and its approvals. */
@@ -919,6 +923,21 @@ export interface AuditEvent {
   readonly toStatus: string | null;
   readonly comment: string | null;
   readonly metadata: Record<string, unknown> | null;
+}
+
+/** GET /feature-flags: temporary switches set on the CPQ backend per environment (D193). */
+export interface FeatureFlags {
+  /**
+   * The notice on a quote of two or more years (CPQ_MULTI_YEAR_NOTICE), worded
+   * on the backend (CPQ_MULTI_YEAR_NOTICE_TEXT); null while it is off.
+   */
+  readonly multiYearNotice: Notice | null;
+}
+
+/** A notice's wording from the backend: a bold title ("" for none) and its message. */
+export interface Notice {
+  readonly title: string;
+  readonly message: string;
 }
 
 /** GET /quote-settings. */

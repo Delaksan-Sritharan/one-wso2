@@ -50,7 +50,7 @@ import { useCreateContent, useTranscriptLink, useUpdateContent } from "./useAdmi
 const transcriptHelp = (type: string) =>
   type === "external" ? "A Google Doc with the video's transcript. Used only so Smart Search can find the video; never shown to anyone." : "A Google Doc describing this material. Used only so Smart Search can find it; never shown to anyone.";
 
-type ContentEditorProps = { row: AdminContentRow | null; open: boolean; onClose: () => void; onDone: (message: string) => void; /** For a new content that goes to one fixed place (Essentials): no page or section is asked for. */ fixedSection?: { id: number; label: string } };
+type ContentEditorProps = { row: AdminContentRow | null; open: boolean; onClose: () => void; onDone: (message: string) => void; /** For a new content that goes to one fixed place (Essentials): no page or section is asked for. */ fixedSection?: { id: number; label: string }; /** For a new link tile on one fixed page: no page or section is asked for. */ fixedPage?: { path: string; label: string } };
 
 /** Every opening, and every other content, starts from a fresh form: nothing typed for one is ever sent for another. */
 export default function ContentEditorDialog(props: ContentEditorProps) {
@@ -63,11 +63,11 @@ export default function ContentEditorDialog(props: ContentEditorProps) {
   return <ContentEditorSession key={`${props.row?.contentId ?? "new"}-${session}`} {...props} />;
 }
 
-function ContentEditorSession({ row, open, onClose, onDone, fixedSection }: ContentEditorProps) {
+function ContentEditorSession({ row, open, onClose, onDone, fixedSection, fixedPage }: ContentEditorProps) {
   const mode = row ? "edit" : "add";
   const isTile = row?.contentType === "route_content";
-  const [form, setForm] = useState<ContentForm>(() => (row ? formFromRow(row) : fixedSection ? { ...BLANK_FORM, where: String(fixedSection.id) } : BLANK_FORM));
-  const placed = mode === "add" && Boolean(fixedSection);
+  const [form, setForm] = useState<ContentForm>(() => (row ? formFromRow(row) : fixedSection ? { ...BLANK_FORM, where: String(fixedSection.id) } : fixedPage ? { ...BLANK_FORM, pagePath: fixedPage.path, where: TILE } : BLANK_FORM));
+  const placed = mode === "add" && Boolean(fixedSection || fixedPage);
   // The stand-in document arrives after the dialog opens; what was typed over it is kept apart until then.
   const [typedTranscript, setTypedTranscript] = useState<string | null>(null);
   const [showErrors, setShowErrors] = useState(false);
@@ -91,7 +91,7 @@ function ContentEditorSession({ row, open, onClose, onDone, fixedSection }: Cont
   const unchanged = mode === "edit" && row ? { contentLink: row.contentLink ?? "", transcriptLink: fetchedTranscript } : undefined;
   const errors = showErrors ? validateForm(effective, mode, isTile || effective.where === TILE, placed, unchanged) : {};
   const page = pages.find((p) => p.path === form.pagePath);
-  const tile = mode === "add" && !placed && form.where === TILE;
+  const tile = mode === "add" && form.where === TILE;
   const change = row ? updatePayload(row, fetchedTranscript, effective) : null;
   const waiting = mode === "edit" && transcriptApplies && (transcript.isPending || transcript.isError);
   const busy = create.isPending || update.isPending || tagPending;
@@ -104,10 +104,15 @@ function ContentEditorSession({ row, open, onClose, onDone, fixedSection }: Cont
     setShowErrors(true);
     setProblem(null);
     if (Object.keys(validateForm(effective, mode, isTile || tile, placed, unchanged)).length > 0) return;
+    // A tile belongs to a page that has to be in the page list; without it nothing is sent, rather than a tile on no page.
+    if (tile && !page) {
+      setProblem("Couldn't find that page. Reload the screen and try again.");
+      return;
+    }
     try {
       if (mode === "add") {
         await create.mutateAsync(createPayload(effective, { routeId: page?.routeId ?? null }));
-        onDone(fixedSection ? `Added to ${fixedSection.label}.` : "Content added.");
+        onDone(fixedSection ? `Added to ${fixedSection.label}.` : fixedPage ? `Tile added to ${fixedPage.label}.` : "Content added.");
       } else if (row && change) {
         await update.mutateAsync({ contentId: row.contentId, payload: change });
         onDone("Changes saved.");
@@ -122,10 +127,11 @@ function ContentEditorSession({ row, open, onClose, onDone, fixedSection }: Cont
 
   return (
     <Dialog open={open} onClose={busy ? undefined : onClose} fullWidth maxWidth="sm">
-      <DialogTitle>{mode === "add" ? (fixedSection ? `Add to ${fixedSection.label}` : "Add content") : "Edit content"}</DialogTitle>
+      <DialogTitle>{mode === "add" ? (fixedSection ? `Add to ${fixedSection.label}` : fixedPage ? `Add a tile to ${fixedPage.label}` : "Add content") : "Edit content"}</DialogTitle>
       <DialogContent dividers>
         <Stack spacing={2} sx={{ pt: 0.5 }}>
           {placed && fixedSection && <Typography variant="body2" color="text.secondary">It will appear in {fixedSection.label} for everyone.</Typography>}
+          {placed && fixedPage && <Typography variant="body2" color="text.secondary">It will appear as a tile on {fixedPage.label} for everyone.</Typography>}
           {mode === "add" && !placed && (
             <>
               <Autocomplete
@@ -152,9 +158,9 @@ function ContentEditorSession({ row, open, onClose, onDone, fixedSection }: Cont
                 slotProps={{ inputLabel: { shrink: true } }}
                 SelectProps={{ displayEmpty: true }}
               >
-                <MenuItem value="">Choose a section, or the page itself</MenuItem>
+                <MenuItem value="">Choose a section, or a redirection link</MenuItem>
                 {sectionChoices.map((s) => <MenuItem key={s.sectionId} value={String(s.sectionId)}>{sectionNames.get(s.sectionId)}</MenuItem>)}
-                <MenuItem value={TILE}>A tile on the page itself</MenuItem>
+                <MenuItem value={TILE}>Redirection link</MenuItem>
               </TextField>
             </>
           )}
@@ -234,12 +240,12 @@ function PicturePicker({ value, error, onChange }: { value: string; error?: stri
       <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.75 }}>Picture</Typography>
       <ToggleButtonGroup exclusive size="small" value={mode} onChange={(_, next: PictureMode | null) => choose(next)} aria-label="Where the picture comes from">
         <ToggleButton value="auto">Automatic</ToggleButton>
-        <ToggleButton value="scene">Flight picture</ToggleButton>
+        <ToggleButton value="scene">Image library</ToggleButton>
         <ToggleButton value="link">Picture address</ToggleButton>
       </ToggleButtonGroup>
-      {mode === "auto" && <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 0.75 }}>Shows the material itself when it can be shown (Slides, Sheets, Docs, Drive files, YouTube). Anything else gets a flight picture.</Typography>}
+      {mode === "auto" && <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 0.75 }}>Shows the material itself when it can be shown (Slides, Sheets, Docs, Drive files, YouTube). Anything else gets a picture from the image library.</Typography>}
       {mode === "scene" && (
-        <Box role="radiogroup" aria-label="Flight picture" sx={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 1, mt: 1 }}>
+        <Box role="radiogroup" aria-label="Image library" sx={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 1, mt: 1 }}>
           {SCENES.map((name) => (
             <Box
               key={name}

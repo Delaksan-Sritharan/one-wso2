@@ -126,4 +126,29 @@ describe("what else a card shows", () => {
     expect(onOpen).not.toHaveBeenCalled();
     open.mockRestore();
   });
+
+  it("puts the buttons last, after the title, the date, the note and the tags", () => {
+    mocks.buttons = { data: [button(1)] };
+    show({ description: "Pricing guide", note: "A short note", tags: ["Main", "Extra"] });
+    const group = screen.getByRole("group", { name: "Buttons" });
+    for (const text of ["Pricing guide", "A short note", "Extra"]) {
+      expect(screen.getByText(text).compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  });
 });
+
+describe("a retired content, which only admins are sent", () => {
+  it("is marked as retired on its card, so an admin can tell", () => {
+    show({ isVisible: false });
+    expect(screen.getByText("Retired")).toBeInTheDocument();
+  });
+
+  it("is not marked when it is shown to people, or when nothing says either way", () => {
+    const { unmount } = show({ isVisible: true });
+    expect(screen.queryByText("Retired")).not.toBeInTheDocument();
+    unmount();
+    show({});
+    expect(screen.queryByText("Retired")).not.toBeInTheDocument();
+  });
+});
+
