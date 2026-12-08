@@ -548,6 +548,30 @@ describe("Lead import", { timeout: 20000 }, () => {
       "waiting for saves", "saves settled", "save", "saved", "read", "save", "saved",
     ]);
     unsaved = undefined;
+
+    // A save of the list's page fails while replacing waits for it: it is sent again
+    // before the list is read.
+    let failSave!: () => void;
+    savesHeld = new Promise((r) => {
+      failSave = r;
+    });
+    listCalls.length = 0;
+    fireEvent.click(await screen.findByRole("button", { name: /Map columns/ }));
+    fireEvent.mouseDown(within(mappingRow("Company")).getByRole("combobox"));
+    fireEvent.click(screen.getByRole("option", { name: "Not mapped" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Replace the rows" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Replace the rows" }));
+    await waitFor(() => expect(listCalls).toContain("waiting for saves"));
+    expect(saveSubmission).toHaveBeenCalledTimes(6);
+    unsaved = { id: "sub-1", payload: { tabs: {}, list_fill: { opt_in_status: "Pending" } }, rowCount: 2 };
+    failSave();
+    savesHeld = Promise.resolve();
+    await screen.findByText("Workspace for sub-1");
+    expect(saveSubmission.mock.calls[6][0]).toBe(unsaved);
+    expect(listCalls.filter((c) => !c.startsWith("watch"))).toEqual([
+      "waiting for saves", "saves settled", "save", "saved", "read", "save", "saved",
+    ]);
+    unsaved = undefined;
     storedFill = undefined;
 
     // Step 1 is read-only once the submission exists.
