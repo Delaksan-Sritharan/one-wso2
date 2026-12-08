@@ -510,17 +510,7 @@ export interface GroupBoard {
 /** Where a claim is: waiting for the PO team, approved, featured (AMPLIFIED) or declined (REJECTED). */
 export type ExternalShareStatus = "PENDING" | "APPROVED" | "REJECTED" | "AMPLIFIED";
 
-/** POST /external-shares: an employee's own post, sent for review. */
-export interface ExternalShareClaim {
-  /** The post's public HTTPS link. */
-  evidenceUrl: string;
-  /** "I wrote this post myself, and it's about Choreo Labs." Must be true. */
-  certified: true;
-  /** A note for the reviewer, at most 500 characters. Sent only when there is one. */
-  note?: string;
-}
-
-/** One claim, as the employee and the PO team see it. */
+/** One claim, as the employee and the PO team see it. Claims are no longer sent: own posts are written in Amplify. */
 export interface ExternalShare {
   id: string;
   /** Amplify's id for the person who sent it, the same id as GET /me `employee.employeeId`. */
@@ -552,6 +542,46 @@ export interface ExternalSharePage {
   page: number;
   size: number;
   total: number;
+}
+
+// ---- Own posts written in Amplify (amplify-api /own-posts, /me/own-posts) --------------------------------
+
+/** Where an own post is: waiting to go out, on LinkedIn, or not posted. */
+export type OwnPostStatus = "QUEUED" | "PUBLISHED" | "FAILED";
+
+/** Why an own post wasn't posted. */
+export type OwnPostFailureReason = "NEEDS_RECONNECT" | "PROVIDER_REJECTED" | "RETRIES_EXHAUSTED";
+
+/** One own post. The text isn't returned: Amplify keeps it only until LinkedIn has it. */
+export interface OwnPost {
+  id: string;
+  status: OwnPostStatus;
+  failureReason?: OwnPostFailureReason | null;
+  requestedAt: string;
+  publishedAt?: string | null;
+  failedAt?: string | null;
+  /** The post on LinkedIn, once published. */
+  postUrl?: string | null;
+}
+
+/** The rules a new own post must meet, with how much of the weekly limit the caller has used. */
+export interface OwnPostRules {
+  /** Own posts allowed in any 7 days; 0 = no limit. */
+  weeklyLimit: number;
+  /** Own posts the caller wrote in the last 7 days that didn't fail. */
+  usedThisWeek: number;
+  /** Fewest characters; 0 = no minimum. */
+  minLength: number;
+  /** Most characters (LinkedIn's limit). */
+  maxLength: number;
+  /** Text every post must contain, compared without case; null = none. */
+  requiredText?: string | null;
+}
+
+/** GET /me/own-posts. */
+export interface OwnPostList {
+  items: OwnPost[];
+  rules: OwnPostRules;
 }
 
 // ---- Points (amplify-api /po/point-rules, /po/points/*, /team/{employeeId}/history, /po/people) ----------

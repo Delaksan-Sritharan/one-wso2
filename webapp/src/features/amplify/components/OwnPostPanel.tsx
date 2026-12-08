@@ -19,13 +19,13 @@ import { Box, Button, Typography } from "@wso2/oxygen-ui";
 import { PencilIcon } from "@wso2/oxygen-ui-icons-react";
 import { usePointValues } from "../api/useAmplifyData";
 import { ownPostAwards } from "../util/ownPosts";
-import SubmitOwnPostDialog from "./SubmitOwnPostDialog";
+import WriteOwnPostDialog from "./WriteOwnPostDialog";
 import { AMPLIFY_RADIUS } from "../util/radius";
 
 /**
- * Celebrate's own-post prompt: "Wrote your own post about Choreo Labs?", the points an approved and a featured post
- * earn (GET /point-values), and Submit your post, which opens Submit your own post. Where each submission is shows
- * on My points & Coins.
+ * Celebrate's own-post prompt: "Write your own post about Choreo Labs", the points a post earns once Amplify has
+ * posted it on LinkedIn (GET /point-values `OWN_POST`), and Write a post, which opens the dialog. Each post and its
+ * points show on My points & Coins.
  */
 export default function OwnPostPanel() {
   const awards = ownPostAwards(usePointValues().data);
@@ -52,24 +52,20 @@ export default function OwnPostPanel() {
       </Box>
       <Box sx={{ flex: "1 1 240px", minWidth: 0 }}>
         <Typography component="h2" sx={{ fontWeight: 700, fontSize: 17 }}>
-          Wrote your own post about Choreo Labs?
+          Write your own post about Choreo Labs
         </Typography>
         <Typography variant="body2" color="text.secondary">
-          Submit it for review. Approved posts earn{" "}
+          Amplify posts it on your LinkedIn, and it earns{" "}
           <Box component="strong" sx={{ color: "text.primary" }}>
             +{awards.approved}
-          </Box>
-          , and{" "}
-          <Box component="strong" sx={{ color: "text.primary" }}>
-            +{awards.topUp} more
           </Box>{" "}
-          if the marketing team features it.
+          once it&apos;s posted.
         </Typography>
       </Box>
       <Button variant="outlined" onClick={() => setOpen(true)} sx={{ flexShrink: 0 }}>
-        Submit your post
+        Write a post
       </Button>
-      <SubmitOwnPostDialog open={open} onClose={() => setOpen(false)} />
+      <WriteOwnPostDialog open={open} onClose={() => setOpen(false)} />
     </Box>
   );
 }

@@ -2286,8 +2286,11 @@ export const amplifyServiceUrls = {
   connectComplete: `${amplifyBackendUrl}/connections/linkedin/complete`,
   connectRemove: `${amplifyBackendUrl}/connections/linkedin`,
   connectDecline: `${amplifyBackendUrl}/connections/linkedin/decline`,
-  // POST an employee's own post for review (every employee); GET the caller's own claims.
-  externalShares: `${amplifyBackendUrl}/external-shares`,
+  // POST an employee's own post, written in Amplify and published on LinkedIn as them (every employee); GET the
+  // caller's own posts with the rules a new one must meet.
+  ownPosts: `${amplifyBackendUrl}/own-posts`,
+  myOwnPosts: `${amplifyBackendUrl}/me/own-posts`,
+  // GET the caller's own posts sent for review before writing in Amplify replaced pasting a link.
   myExternalShares: `${amplifyBackendUrl}/me/external-shares`,
   // GET a page of claims by status (status, page, size), and decide one (CAN_REVIEW_SHARES only).
   poExternalShares: `${amplifyBackendUrl}/po/external-shares`,

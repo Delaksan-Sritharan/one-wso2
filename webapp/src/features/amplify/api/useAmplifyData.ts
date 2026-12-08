@@ -44,6 +44,7 @@ import type {
   Category,
   ExternalShare,
   ExternalSharePage,
+  OwnPostList,
   ExternalShareStatus,
   Leaderboard,
   LinkedInPage,
@@ -258,6 +259,19 @@ export function useMyExternalShares() {
     staleTime: 30 * 1000,
     refetchOnMount: true,
     refetchOnWindowFocus: true,
+    retry: amplifyRetry,
+  });
+  return foldIdentityError(query, subState, retryIdentity);
+}
+
+/** The caller's own posts written in Amplify, newest first, and the rules a new one must meet (GET /me/own-posts). */
+export function useMyOwnPosts() {
+  const { getAccessToken, subState, retryIdentity, userSub, ready } = useAmplifyQueryBasis();
+  const query = useQuery<OwnPostList>({
+    queryKey: amplifyKey("my-own-posts", userSub),
+    enabled: ready,
+    queryFn: async () => authedGet<OwnPostList>(amplifyServiceUrls.myOwnPosts, await getAccessToken()),
+    staleTime: 30 * 1000,
     retry: amplifyRetry,
   });
   return foldIdentityError(query, subState, retryIdentity);

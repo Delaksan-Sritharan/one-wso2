@@ -19,8 +19,8 @@ import { fireEvent, render, screen } from "@testing-library/react";
 
 const h = vi.hoisted(() => ({ values: undefined as Record<string, number> | undefined }));
 vi.mock("../api/useAmplifyData", () => ({ usePointValues: () => ({ data: h.values }) }));
-vi.mock("./SubmitOwnPostDialog", () => ({
-  default: ({ open }: { open: boolean }) => (open ? <div>submit dialog</div> : null),
+vi.mock("./WriteOwnPostDialog", () => ({
+  default: ({ open }: { open: boolean }) => (open ? <div>write dialog</div> : null),
 }));
 
 import OwnPostPanel from "./OwnPostPanel";
@@ -28,27 +28,27 @@ import OwnPostPanel from "./OwnPostPanel";
 describe("OwnPostPanel", () => {
   it("prompts for an own post and opens the dialog", () => {
     render(<OwnPostPanel />);
-    expect(screen.getByRole("heading", { name: "Wrote your own post about Choreo Labs?" })).toBeTruthy();
-    expect(screen.queryByText("submit dialog")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Submit your post" }));
-    expect(screen.getByText("submit dialog")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Write your own post about Choreo Labs" })).toBeTruthy();
+    expect(screen.queryByText("write dialog")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Write a post" }));
+    expect(screen.getByText("write dialog")).toBeTruthy();
   });
 
-  it("states the points at the default rules while the values load, and says the marketing team features posts", () => {
+  it("states the points at the default rule while the values load, earned once the post is on LinkedIn", () => {
     h.values = undefined;
     render(<OwnPostPanel />);
     expect(screen.getByRole("region", { name: "Your own post" }).textContent).toContain(
-      "Submit it for review. Approved posts earn +10, and +15 more if the marketing team features it.",
+      "Amplify posts it on your LinkedIn, and it earns +10 once it's posted.",
     );
   });
 
   it("states the points in force", () => {
     h.values = { OWN_POST: 12, OWN_POST_AMPLIFIED: 30 };
     render(<OwnPostPanel />);
-    expect(screen.getByRole("region", { name: "Your own post" }).textContent).toContain("earn +12, and +18 more");
+    expect(screen.getByRole("region", { name: "Your own post" }).textContent).toContain("earns +12 once it's posted");
   });
 
-  it("lists no submissions; those show on My points & Coins", () => {
+  it("lists no posts; those show on My points & Coins", () => {
     render(<OwnPostPanel />);
     expect(screen.queryByRole("list")).toBeNull();
   });

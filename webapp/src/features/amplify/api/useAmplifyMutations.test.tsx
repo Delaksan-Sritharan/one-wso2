@@ -37,7 +37,7 @@ import {
   useAdjustPoints,
   useApproveExternalShare,
   useArchiveCampaign,
-  useClaimOwnPost,
+  useWriteOwnPost,
   useDeclineExternalShare,
   useFeatureExternalShare,
   useRegisterCampaign,
@@ -183,17 +183,16 @@ async function setupWithCached(...keys: unknown[][]) {
   return { wrapper, loads };
 }
 
-describe("submitting an own post", () => {
+describe("writing an own post", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("sends the claim to POST /external-shares and refetches the caller's own claims", async () => {
-    const { wrapper, loads } = await setupWithCached(["amplify", "my-external-shares", "sub-1"]);
-    const { result } = renderHook(() => useClaimOwnPost(), { wrapper });
-    const claim = { evidenceUrl: "https://www.linkedin.com/posts/x-activity-1-a", certified: true as const, note: "Hi" };
+  it("sends the text to POST /own-posts and refetches the caller's own posts", async () => {
+    const { wrapper, loads } = await setupWithCached(["amplify", "my-own-posts", "sub-1"]);
+    const { result } = renderHook(() => useWriteOwnPost(), { wrapper });
     await act(async () => {
-      await result.current.mutateAsync(claim);
+      await result.current.mutateAsync({ text: "We shipped it #ChoreoLabs" });
     });
-    expect(vi.mocked(authedPost).mock.calls[0]).toEqual(["/external-shares", "token", claim]);
+    expect(vi.mocked(authedPost).mock.calls[0]).toEqual(["/own-posts", "token", { text: "We shipped it #ChoreoLabs" }]);
     expect(loads[0]).toHaveBeenCalledTimes(2);
   });
 });

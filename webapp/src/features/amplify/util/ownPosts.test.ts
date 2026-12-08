@@ -19,10 +19,13 @@ import {
   DECLINE_REASONS,
   declineMessageMaxLength,
   declineReasonText,
+  DEFAULT_OWN_POST_RULES,
   OWN_POST_FEATURE_TOP_UP,
   OWN_POST_STATUS_LABELS,
   REVIEW_TABS,
   ownPostAwards,
+  ownPostProblem,
+  postsLeftThisWeek,
 } from "./ownPosts";
 import { REASON_MAX_LENGTH } from "./points";
 
@@ -81,5 +84,30 @@ describe("ownPostAwards", () => {
   it("falls back per action, and never offers a negative top-up", () => {
     expect(ownPostAwards({ OWN_POST: 20 })).toEqual({ approved: 20, featured: 25, topUp: 5 });
     expect(ownPostAwards({ OWN_POST: 40, OWN_POST_AMPLIFIED: 30 })).toEqual({ approved: 40, featured: 30, topUp: 0 });
+  });
+});
+
+describe("writing an own post", () => {
+  const rules = { weeklyLimit: 3, usedThisWeek: 1, minLength: 20, maxLength: 40, requiredText: "#ChoreoLabs" };
+
+  it("accepts a post that meets every rule, with the required text in any case", () => {
+    expect(ownPostProblem("  We shipped it today #choreolabs  ", rules)).toBeNull();
+  });
+
+  it("says what is missing, in the order amplify-api checks it", () => {
+    expect(ownPostProblem("   ", rules)).toBe("Write your post first.");
+    expect(ownPostProblem("x".repeat(41), rules)).toBe("Keep it to 40 characters.");
+    expect(ownPostProblem("Short #ChoreoLabs", rules)).toBe("Write at least 20 characters.");
+    expect(ownPostProblem("A long enough post, no tag", rules)).toBe("Include #ChoreoLabs in your post.");
+  });
+
+  it("needs only some text while the rules load", () => {
+    expect(ownPostProblem("hi", DEFAULT_OWN_POST_RULES)).toBeNull();
+  });
+
+  it("counts the posts left this week, and none to count without a limit", () => {
+    expect(postsLeftThisWeek(rules)).toBe(2);
+    expect(postsLeftThisWeek({ ...rules, usedThisWeek: 5 })).toBe(0);
+    expect(postsLeftThisWeek({ ...rules, weeklyLimit: 0 })).toBeNull();
   });
 });
