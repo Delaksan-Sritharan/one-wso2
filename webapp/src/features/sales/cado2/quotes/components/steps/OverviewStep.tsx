@@ -169,7 +169,13 @@ function dealFindings(v: DraftFormValues, o: Opportunity | undefined, contacts: 
               : []),
             { key: "shipToEntity", label: "Ship-to legal entity", name: v.shipTo.companyName, address: "shipTo" as const },
           ]
-        : [{ key: "legalEntity", label: "Legal entity", name: v.billTo.companyName, address: "billTo" as const }];
+        : v.shipToSameAsBillTo
+          ? [{ key: "legalEntity", label: "Legal entity", name: v.billTo.companyName, address: "billTo" as const }]
+          : // Shipped elsewhere, the ship-to has its own, editable (D192).
+            [
+              { key: "billToEntity", label: "Bill-to legal entity", name: v.billTo.companyName, address: "billTo" as const },
+              { key: "shipToEntity", label: "Ship-to legal entity", name: v.shipTo.companyName, address: "shipTo" as const },
+            ];
     for (const e of entities) {
       // "In Salesforce" only when it has none; one the AM emptied is just missing.
       const missing = `${salesforceLegalName(o, v.dealType, e.address) === "" ? "Not set in Salesforce" : "Not set"}. Enter it on the Commercials step.`;

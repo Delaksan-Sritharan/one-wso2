@@ -294,6 +294,33 @@ describe("OverviewStep — Salesforce first (2026-09-28)", () => {
     }
   });
 
+  // D192: a direct deal shipped elsewhere has a ship-to legal entity of its own.
+  it("lists the ship-to legal entity of a direct deal shipped elsewhere", () => {
+    const direct = { ...deal, dealType: "DIRECT" as const, partner: null };
+    const { unmount } = render(
+      <Harness values={{ ...direct, shipToSameAsBillTo: true, billTo: { ...emptyDraftForm().billTo, companyName: "Northwind Logistics, Inc." } }} locked />,
+    );
+    let found = screen.getByLabelText("What Salesforce Says About This Deal");
+    expect(within(found).getByText("Legal entity")).toBeInTheDocument();
+    expect(within(found).queryByText("Ship-to legal entity")).toBeNull();
+    unmount();
+
+    render(
+      <Harness
+        values={{
+          ...direct,
+          shipToSameAsBillTo: false,
+          billTo: { ...emptyDraftForm().billTo, companyName: "Northwind Logistics, Inc." },
+          shipTo: { ...emptyDraftForm().shipTo, companyName: "" },
+        }}
+        locked
+      />,
+    );
+    found = screen.getByLabelText("What Salesforce Says About This Deal");
+    expect(found).toHaveTextContent("Bill-to legal entityNorthwind Logistics, Inc.");
+    expect(found).toHaveTextContent("Ship-to legal entityNot set. Enter it on the Commercials step.");
+  });
+
   it("asks for no partner legal entity when the partner deal has no partner", async () => {
     render(<Harness values={{ ...deal, partner: null }} locked />);
     const found = screen.getByLabelText("What Salesforce Says About This Deal");
