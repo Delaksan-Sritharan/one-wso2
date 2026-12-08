@@ -151,6 +151,18 @@ export default function TeamQueuePage() {
           </Button>
         )}
       </Stack>
+      {lookups.isError && (
+        <Alert
+          severity="error"
+          action={
+            <Button color="inherit" size="small" onClick={() => void lookups.refetch()}>
+              Retry
+            </Button>
+          }
+        >
+          The business units and regions could not be loaded. {describeError(lookups.error)}
+        </Alert>
+      )}
       {identityFailed && (
         <Alert
           severity="error"

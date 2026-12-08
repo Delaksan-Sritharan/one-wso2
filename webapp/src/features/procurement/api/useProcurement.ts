@@ -303,8 +303,8 @@ export function useTeamQueue(
     filter.assignee?.toLowerCase() ?? "anyone",
     filter.search ?? "",
     filter.category ?? "all",
-    filter.businessUnit ?? "all",
-    filter.region ?? "all",
+    filter.businessUnit ?? null,
+    filter.region ?? null,
     page.limit,
     page.offset,
   ];

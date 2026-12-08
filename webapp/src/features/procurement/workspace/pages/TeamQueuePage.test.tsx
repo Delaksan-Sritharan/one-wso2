@@ -37,6 +37,7 @@ const row = (id: string, patch: Partial<QueueItem> = {}): QueueItem => ({
 const asked = vi.hoisted(() => vi.fn());
 const pages = vi.hoisted(() => ({ asked: vi.fn(), hasMore: false, fail: false }));
 const identity = vi.hoisted(() => ({ value: {} as Record<string, unknown>, refetch: vi.fn() }));
+const lookups = vi.hoisted(() => ({ fail: false, refetch: vi.fn() }));
 vi.mock("../../api/useProcurement", () => ({
   useTeamQueue: (page: unknown, filter: unknown, active: boolean = true) => {
     asked(filter, active);
@@ -59,15 +60,21 @@ vi.mock("../../api/useProcurement", () => ({
     };
   },
   useProcurementMe: () => identity.value,
-  useProcurementLookups: () => ({
-    data: {
-      businessUnits: [{ value: "BU-1", label: "Engineering" }],
-      regions: [{ value: "RG-1", label: "Asia Pacific" }],
-    },
-  }),
+  useProcurementLookups: () =>
+    lookups.fail
+      ? { data: undefined, isError: true, error: new Error("Lists unavailable."), refetch: lookups.refetch }
+      : {
+          data: {
+            businessUnits: [{ value: "BU-1", label: "Engineering" }],
+            regions: [{ value: "RG-1", label: "Asia Pacific" }],
+          },
+          isError: false,
+        },
 }));
 
 beforeEach(() => {
+  lookups.fail = false;
+  lookups.refetch.mockClear();
   asked.mockClear();
   identity.refetch.mockClear();
   identity.value = { data: { email: "Pat@example.com" }, isPending: false, isError: false, refetch: identity.refetch };
@@ -141,6 +148,16 @@ describe("TeamQueuePage", () => {
       true,
     );
     expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
+  });
+
+  it("says the business units and regions could not be loaded, with a Retry, and keeps the queue usable", async () => {
+    lookups.fail = true;
+    const user = userEvent.setup();
+    renderPage();
+    expect(screen.getByText(/could not be loaded\. Lists unavailable\./)).toBeInTheDocument();
+    expect(screen.getByText("Title 1")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(lookups.refetch).toHaveBeenCalledOnce();
   });
 
   it("waits for who the user is before asking for Assigned to me, and does not wait for the other chips", async () => {
