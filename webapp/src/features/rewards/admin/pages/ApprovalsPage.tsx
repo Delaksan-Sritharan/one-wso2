@@ -28,6 +28,7 @@ import { useApprovals } from "../api/useApprovals";
 import { rewardsAdminAllows } from "../api/useRewardsAdminGate";
 import ApprovalFilterBar from "../components/ApprovalFilterBar";
 import ApprovalsTable from "../components/ApprovalsTable";
+import TreasuryLowBanner from "../components/TreasuryLowBanner";
 import { APPROVALS_TABS, rewardsAdminPaths, type ApprovalsTab } from "../rewardsAdminItems";
 import { approvalFiltersCodec, resolveApprovalFilters } from "../util/approvalsView";
 
@@ -135,6 +136,7 @@ export default function ApprovalsPage({ tab }: ApprovalsPageProps): JSX.Element 
           Approvals
         </Typography>
       </Box>
+      <TreasuryLowBanner />
       {tabs.length > 0 ? (
         <Tabs value={tabs.some((t) => t.tab === tab) ? tab : false} aria-label="Approvals">
           {tabs.map((t) => (

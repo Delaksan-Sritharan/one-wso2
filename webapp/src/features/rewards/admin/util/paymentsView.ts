@@ -22,6 +22,7 @@ import type {
   RewardsRetryRefusal,
 } from "@features/rewards/api/rewardsTypes";
 import { errorCodeOf, messageFor } from "@features/rewards/util/rewardsError";
+import { isUnclearApproval } from "./decisionRules";
 
 /** What Payments lists, as its address holds it: the status to list, or undefined for the open payments. */
 export interface PaymentsView {
@@ -93,35 +94,31 @@ export function failureLabel(code: RewardsPaymentFailure | null): string {
   return code !== null && Object.hasOwn(FAILURE_LABELS, code) ? FAILURE_LABELS[code] : UNKNOWN_FAILURE;
 }
 
-/** The failures the payout never tries again by itself: only a person can put them right. */
-const NEEDS_A_PERSON: ReadonlySet<RewardsPaymentFailure> = new Set([
-  "wallet_not_found",
-  "reference_conflict",
-  "rejected",
-]);
-
-/**
- * Whether the payout tries a payment that failed this way again by itself (its `nextAttemptAt` is set). False for the
- * three failures only a person can put right. No failure at all is a payment still PENDING, which the payout tries.
- */
-export function retriesBySelf(code: RewardsPaymentFailure | null): boolean {
-  return code === null || !NEEDS_A_PERSON.has(code);
-}
-
 /** What a Retry came to, for the screen to show: how bad it is, and the words. */
 export interface RetryOutcome {
   readonly severity: "success" | "error" | "info";
   readonly text: string;
 }
 
+/** What to tell People Operations about a Retry whose answer was lost, or came with no payment in it. */
+function retryUnclear(claimNo: string): RetryOutcome {
+  return {
+    severity: "info",
+    text: `We couldn't tell whether the retry of ${claimNo} went through. The list shows it as it stands now.`,
+  };
+}
+
 /**
  * What to tell People Operations about a Retry that was answered: the payment as the attempt left it. A payment
- * that failed again is an answer, not a refusal, so it is reported here and its reason is the one just found.
+ * that failed again is an answer, not a refusal, so it is reported here and its reason is the one just found. An
+ * answer with no payment in it (the response had no body) cannot be worded, so it says so: the list, read again,
+ * is the truth.
  *
  * @param claimNo - The claim that was retried, such as "RW-0012"
- * @param payment - The payment as the attempt left it
+ * @param payment - The payment as the attempt left it, or null when the response held none
  */
-export function retryOutcome(claimNo: string, payment: RewardsAdminPayment): RetryOutcome {
+export function retryOutcome(claimNo: string, payment: RewardsAdminPayment | null): RetryOutcome {
+  if (payment === null) return retryUnclear(claimNo);
   switch (payment.status) {
     case "PAID":
       return { severity: "success", text: `${claimNo} was paid.` };
@@ -150,4 +147,18 @@ export function retryErrorText(claimNo: string, err: unknown): string {
   const code = errorCodeOf(err);
   if (code === undefined || !Object.hasOwn(REFUSAL_COPY, code)) return messageFor(err);
   return REFUSAL_COPY[code as RewardsRetryRefusal](claimNo);
+}
+
+/**
+ * What to tell People Operations about a Retry that failed. When its answer may have been lost (a dropped
+ * connection, a request that gave up, a gateway that gave up on the backend: the attempt runs on without the
+ * browser, so the coins may have moved) it says it cannot tell, as news and not as an error; trying again is safe,
+ * for the transfer's reference makes it a replay. Any other failure is {@link retryErrorText}, as an error.
+ *
+ * @param claimNo - The claim that was retried, such as "RW-0012"
+ * @param err - The failure
+ */
+export function retryFailureOutcome(claimNo: string, err: unknown): RetryOutcome {
+  // The same test as an approval's: it too is a write that can run close to a minute and be done behind a lost answer.
+  return isUnclearApproval(err) ? retryUnclear(claimNo) : { severity: "error", text: retryErrorText(claimNo, err) };
 }

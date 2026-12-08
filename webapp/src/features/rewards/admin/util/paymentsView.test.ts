@@ -15,7 +15,7 @@
 // under the License.
 
 import { describe, expect, it } from "vitest";
-import { HttpError } from "@api/http";
+import { HttpError, RequestTimeoutError } from "@api/http";
 import type { RewardsPaymentFailure } from "@features/rewards/api/rewardsTypes";
 import { adminPayment } from "@features/rewards/testing/fixtures";
 import {
@@ -23,8 +23,8 @@ import {
   failureLabel,
   openCount,
   paymentsViewCodec,
-  retriesBySelf,
   retryErrorText,
+  retryFailureOutcome,
   retryOutcome,
 } from "./paymentsView";
 
@@ -122,29 +122,6 @@ describe("failureLabel", () => {
   });
 });
 
-describe("retriesBySelf", () => {
-  it.each<RewardsPaymentFailure>(["wallet_not_found", "reference_conflict", "rejected"])(
-    "is false for %s, which only a person can put right",
-    (code) => {
-      expect(retriesBySelf(code)).toBe(false);
-    },
-  );
-
-  it.each<RewardsPaymentFailure>([
-    "insufficient_funds",
-    "treasury_mismatch",
-    "treasury_unavailable",
-    "not_registered",
-    "service_unavailable",
-  ])("is true for %s, which the payout tries again by itself", (code) => {
-    expect(retriesBySelf(code)).toBe(true);
-  });
-
-  it("is true for no failure, which a payment still PENDING has", () => {
-    expect(retriesBySelf(null)).toBe(true);
-  });
-});
-
 describe("retryOutcome", () => {
   it("says a payment that went through was paid", () => {
     const paid = adminPayment({ status: "PAID", failureCode: null, paidAt: "2026-12-04T11:00:00Z" });
@@ -168,6 +145,13 @@ describe("retryOutcome", () => {
 
   it("names the claim it was given, not the payment's", () => {
     expect(retryOutcome("RW-0099", adminPayment({ status: "PAID", failureCode: null })).text).toBe("RW-0099 was paid.");
+  });
+
+  it("cannot tell what became of a retry that was answered with no payment, and says the list is right", () => {
+    expect(retryOutcome("RW-0012", null)).toEqual({
+      severity: "info",
+      text: "We couldn't tell whether the retry of RW-0012 went through. The list shows it as it stands now.",
+    });
   });
 });
 
@@ -209,5 +193,53 @@ describe("retryErrorText", () => {
     expect(retryErrorText("RW-0012", new Error("The server did not answer within 60 seconds. Try again."))).toBe(
       "The server did not answer within 60 seconds. Try again.",
     );
+  });
+});
+
+describe("retryFailureOutcome", () => {
+  const URL = "https://rewards.example/v1/admin/payments/RW-0012/retry";
+  const refusal = (status: number, errorCode?: string, message = "words the server chose") =>
+    new HttpError(URL, status, JSON.stringify({ message, errorCode }));
+  const UNCLEAR = {
+    severity: "info",
+    text: "We couldn't tell whether the retry of RW-0012 went through. The list shows it as it stands now.",
+  };
+
+  it.each([
+    ["a lost connection", new TypeError("Failed to fetch")],
+    ["a request that gave up", new RequestTimeoutError(URL, 60_000)],
+    ["a gateway timeout", new HttpError(URL, 504, "<html>Gateway Timeout</html>")],
+    ["a bad gateway", new HttpError(URL, 502, "")],
+    ["an unavailable gateway", new HttpError(URL, 503, "upstream connect error")],
+  ])("says it could not tell for %s, since the attempt runs on without the browser", (_name, err) => {
+    expect(retryFailureOutcome("RW-0012", err)).toEqual(UNCLEAR);
+  });
+
+  it("names the claim it was given when it cannot tell", () => {
+    expect(retryFailureOutcome("RW-0099", new TypeError("Failed to fetch")).text).toBe(
+      "We couldn't tell whether the retry of RW-0099 went through. The list shows it as it stands now.",
+    );
+  });
+
+  it("words the two refusals as an error, with the claim's number", () => {
+    expect(retryFailureOutcome("RW-0012", refusal(409, "already_paid"))).toEqual({
+      severity: "error",
+      text: "RW-0012 was already paid.",
+    });
+    expect(retryFailureOutcome("RW-0012", refusal(409, "payment_in_progress"))).toEqual({
+      severity: "error",
+      text: "RW-0012 is being sent right now. Try again in a minute.",
+    });
+  });
+
+  it("shows the server's own message for any other refusal, and a status line for the backend's own failure", () => {
+    expect(retryFailureOutcome("RW-0012", refusal(404, undefined, "No payment found."))).toEqual({
+      severity: "error",
+      text: "No payment found.",
+    });
+    expect(retryFailureOutcome("RW-0012", new HttpError(URL, 500, "<html>boom</html>"))).toEqual({
+      severity: "error",
+      text: "Something went wrong (HTTP 500).",
+    });
   });
 });
