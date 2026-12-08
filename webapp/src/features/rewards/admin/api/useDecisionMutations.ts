@@ -17,8 +17,8 @@ import { useMutation, useQueryClient, type UseMutationResult } from "@tanstack/r
 import { authedPost } from "@api/http";
 import { rewardsServiceUrls } from "@config/apiConfig";
 import { useRewardsBasis } from "@features/rewards/api/rewardsBasis";
-import type { RewardsApprovalClaim, RewardsRejectBody } from "@features/rewards/api/rewardsTypes";
-import { isStaleDecision } from "../util/decisionRules";
+import type { RewardsApprovalClaim, RewardsApproveBody, RewardsRejectBody } from "@features/rewards/api/rewardsTypes";
+import { isStaleDecision, isUnclearApproval } from "../util/decisionRules";
 import { approvalListKeys } from "./useApprovals";
 
 /**
@@ -59,6 +59,65 @@ export function useRejectClaim(
     onError: (err) => {
       if (!isStaleDecision(err)) return;
       refreshLists();
+      return refreshClaim();
+    },
+  });
+}
+
+/**
+ * Approve a waiting claim (POST /approvals/claims/{claimNo}/approval) with the version the approver opened. The
+ * backend approves and then makes the first payment attempt in the same request, so the call can take about 30
+ * seconds, and it answers 200 with the payment PENDING when the payment fails: the claim is approved either way.
+ * It is given no timeout of its own, so only the browser's and the gateway's limits apply. It never retries by
+ * itself: a second approval of a claim already approved is refused (409 `already_decided`), so a person who tries
+ * again is told what became of the first.
+ *
+ * On success the answer, which is the whole claim with its decision, payment and signed file URLs, seeds the claim's
+ * detail (`setQueryData`, after cancelling any detail request still in flight: the approval can run long enough
+ * for a read of the claim as it was to be on its way, and its late answer would bring the Approve button back),
+ * so the drawer shows the approval at once; then the three lists, the payments and the treasury are marked stale and
+ * refetch behind it, without being waited for. (An answer with no claim in it cannot seed anything, so then the
+ * detail is invalidated too and the mutation waits for its refetch.)
+ *
+ * A refusal that means the claim is not what the drawer shows (409 `already_decided`, `claim_withdrawn` or
+ * `state_conflict`, or a 404: it is no longer the reader's) has nothing to put in its place, and nor has an
+ * approval that may have been stored without an answer (see `isUnclearApproval`: the payments and the treasury are
+ * marked stale too, as the coins may have moved): the detail and the lists are marked stale, and the mutation
+ * settles once the claim's own refetch has, so the drawer never shows a stale Approve button after the dialog has
+ * closed. Any other failure changes nothing.
+ *
+ * @param claimNo - The claim to approve, such as "RW-0012"
+ */
+export function useApproveClaim(
+  claimNo: string,
+): UseMutationResult<RewardsApprovalClaim | null, Error, RewardsApproveBody> {
+  const { getToken, key } = useRewardsBasis();
+  const client = useQueryClient();
+  const refreshLists = (): void => {
+    for (const queryKey of approvalListKeys(key)) void client.invalidateQueries({ queryKey });
+  };
+  // What the payout moves: People Operations' payments, and the treasury wallet's balance.
+  const refreshPayout = (): void => {
+    void client.invalidateQueries({ queryKey: key("admin", "payments") });
+    void client.invalidateQueries({ queryKey: key("admin", "treasury") });
+  };
+  const claimKey = key("approvals", "claim", claimNo);
+  const refreshClaim = (): Promise<void> => client.invalidateQueries({ queryKey: claimKey });
+  return useMutation<RewardsApprovalClaim | null, Error, RewardsApproveBody>({
+    mutationFn: async (body) =>
+      authedPost<RewardsApprovalClaim>(rewardsServiceUrls.approvalApproval(claimNo), await getToken(), body),
+    onSuccess: async (claim) => {
+      refreshLists();
+      refreshPayout();
+      if (!claim?.claimNo) return refreshClaim();
+      await client.cancelQueries({ queryKey: claimKey });
+      client.setQueryData(claimKey, claim);
+    },
+    onError: (err) => {
+      const unclear = isUnclearApproval(err);
+      if (!unclear && !isStaleDecision(err)) return;
+      refreshLists();
+      if (unclear) refreshPayout();
       return refreshClaim();
     },
   });

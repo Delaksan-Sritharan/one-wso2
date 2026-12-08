@@ -49,7 +49,7 @@ vi.mock("@api/http", async (importOriginal) => ({
 
 import { HttpError } from "@api/http";
 import { rewardsServiceUrls } from "@config/apiConfig";
-import { REASON_TOO_LONG_COPY } from "../util/decisionRules";
+import { APPROVAL_UNCLEAR_COPY, REASON_TOO_LONG_COPY } from "../util/decisionRules";
 import ApprovalDrawer from "./ApprovalDrawer";
 
 /** A moment at noon on the viewer's own calendar date, so a test reads the same in every timezone. */
@@ -126,6 +126,25 @@ const rejectedNow = approvalClaim({
   ],
 });
 
+/** The claim as the backend answers an approval of it: the payment was tried at once and has not gone through yet. */
+const approvedNow = approvalClaim({
+  ...waiting,
+  status: "APPROVED",
+  canDecide: false,
+  version: 2,
+  decision: { outcome: "APPROVED", reason: null, byName: "Nimal Perera", at: noon(2026, 12, 8) },
+  payment: { status: "PENDING", paidAt: null },
+  history: [
+    { type: "SUBMITTED", at: at(2026, 12, 3, 9, 5), by: "Sam Shopper" },
+    { type: "APPROVED", at: at(2026, 12, 8, 12, 30), by: "Nimal Perera" },
+  ],
+});
+/** The same, when the coins arrived within the request. */
+const approvedAndPaid = {
+  ...approvedNow,
+  payment: { status: "PAID", paidAt: noon(2026, 12, 8) },
+} satisfies RewardsApprovalClaim;
+
 /** What the backend answers, which a test changes before the drawer asks. */
 const server = {
   claim: waiting as RewardsApprovalClaim,
@@ -158,6 +177,7 @@ function renderDrawer(claimNo = "RW-0012", client = newClient()) {
 const drawer = () => screen.findByRole("dialog", { name: ACTIVITY });
 const standing = () => screen.getByRole("status", { name: "Where it stands" });
 const rejectButton = () => screen.queryByRole("button", { name: "Reject" });
+const approveButton = () => screen.queryByRole("button", { name: "Approve" });
 const dialogNamed = (name: string) => screen.queryByRole("dialog", { name });
 
 /** What the details list gives for a label such as "Date completed". */
@@ -179,8 +199,9 @@ beforeEach(() => {
     return server.claim;
   });
   http.authedPost.mockReset().mockImplementation(async (url: string) => {
-    if (url !== rewardsServiceUrls.approvalRejection(server.claim.claimNo)) throw new Error(`Unexpected POST ${url}`);
-    server.claim = rejectedNow;
+    if (url === rewardsServiceUrls.approvalApproval(server.claim.claimNo)) server.claim = approvedNow;
+    else if (url === rewardsServiceUrls.approvalRejection(server.claim.claimNo)) server.claim = rejectedNow;
+    else throw new Error(`Unexpected POST ${url}`);
     return server.claim;
   });
 });
@@ -873,6 +894,392 @@ describe("ApprovalDrawer", () => {
       expect(screen.queryByRole("status", { name: "Where it stands" })).not.toBeInTheDocument();
       expect(gets()).toHaveLength(2);
       for (const key of LIST_KEYS) expect(isStale(client, key)).toBe(true);
+    });
+  });
+
+  describe("approving", () => {
+    const refusal = (status: number, message: string, errorCode?: string) =>
+      new HttpError(rewardsServiceUrls.approvalApproval("RW-0012"), status, JSON.stringify({ message, errorCode }));
+    const LIST_KEYS = [
+      ["rewards", "nimal", "approvals", "mine", "", ""],
+      ["rewards", "nimal", "approvals", "waiting", "", ""],
+      ["rewards", "nimal", "approvals", "decided", "", ""],
+    ];
+    const PAYOUT_KEYS = [
+      ["rewards", "nimal", "admin", "payments", "all", ""],
+      ["rewards", "nimal", "admin", "treasury"],
+    ];
+    const isStale = (client: QueryClient, key: readonly unknown[]) => client.getQueryState(key)?.isInvalidated === true;
+    const questionName = "Approve RW-0012?";
+
+    /** Opens the question. */
+    async function askToApprove(user: ReturnType<typeof userEvent.setup>) {
+      await user.click(screen.getByRole("button", { name: "Approve" }));
+      return screen.getByRole("dialog", { name: questionName });
+    }
+    const confirm = (user: ReturnType<typeof userEvent.setup>) =>
+      user.click(within(screen.getByRole("dialog", { name: questionName })).getByRole("button", { name: "Approve" }));
+
+    it("offers Approve before Reject, and nothing is asked until one is pressed", async () => {
+      renderDrawer();
+      await drawer();
+      const buttons = within(screen.getByRole("dialog")).getAllByRole("button", { name: /^(Approve|Reject)$/ });
+      expect(buttons.map((b) => b.textContent)).toEqual(["Approve", "Reject"]);
+      expect(approveButton()).toBeEnabled();
+      expect(dialogNamed(questionName)).not.toBeInTheDocument();
+      expect(http.authedPost).not.toHaveBeenCalled();
+    });
+
+    it("asks first, naming the coins, the claimant and the wallet, and Cancel leaves the claim alone", async () => {
+      const { user } = renderDrawer();
+      await drawer();
+      const dialog = await askToApprove(user);
+      expect(dialog).toHaveTextContent("10 coins go to Sam Shopper's wallet …8F3A.");
+      expect(dialog).toHaveTextContent("Approvals are final");
+      expect(http.authedPost).not.toHaveBeenCalled();
+
+      await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(dialogNamed(questionName)).not.toBeInTheDocument());
+      expect(http.authedPost).not.toHaveBeenCalled();
+      await waitFor(() => expect(approveButton()).toHaveFocus());
+      expect(standing()).toHaveTextContent("Waiting for a decision");
+    });
+
+    it("Escape closes the question, not the drawer", async () => {
+      const { user, onClose } = renderDrawer();
+      await drawer();
+      await askToApprove(user);
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(dialogNamed(questionName)).not.toBeInTheDocument());
+      expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it("approves the claim, then shows who approved it and that the coins are on the way, with focus", async () => {
+      const { user, onClose } = renderDrawer();
+      await drawer();
+      await askToApprove(user);
+      await confirm(user);
+
+      await waitFor(() => expect(standing()).toHaveTextContent("Approved by Nimal Perera on 8 Dec 2026."));
+      expect(standing()).toHaveTextContent("Coins on the way.");
+      expect(within(screen.getByRole("dialog")).getByText("Approved")).toBeInTheDocument();
+      await waitFor(() => expect(dialogNamed(questionName)).not.toBeInTheDocument());
+      await waitFor(() => expect(standing()).toHaveFocus());
+      expect(approveButton()).not.toBeInTheDocument();
+      expect(rejectButton()).not.toBeInTheDocument();
+      expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it("says how many coins were paid, to which wallet and when, when the answer says they arrived", async () => {
+      http.authedPost.mockReset().mockImplementation(async () => (server.claim = approvedAndPaid));
+      const { user } = renderDrawer();
+      await drawer();
+      await askToApprove(user);
+      await confirm(user);
+
+      await waitFor(() => expect(standing()).toHaveTextContent("Approved by Nimal Perera on 8 Dec 2026."));
+      expect(standing()).toHaveTextContent("10 coins paid to …8F3A on 8 Dec 2026.");
+      expect(standing()).not.toHaveTextContent("Coins on the way.");
+      expect(approveButton()).not.toBeInTheDocument();
+      expect(rejectButton()).not.toBeInTheDocument();
+    });
+
+    it("sends the version of the claim as it was opened", async () => {
+      server.claim = { ...waiting, version: 3 };
+      const { user } = renderDrawer();
+      await drawer();
+      await askToApprove(user);
+      await confirm(user);
+
+      await waitFor(() => expect(posts()).toEqual([rewardsServiceUrls.approvalApproval("RW-0012")]));
+      expect(http.authedPost).toHaveBeenCalledWith(rewardsServiceUrls.approvalApproval("RW-0012"), "token", {
+        version: 3,
+      });
+    });
+
+    it("shows the answer at once, without asking for the claim again, and refreshes lists and payout", async () => {
+      const { user, client } = renderDrawer();
+      for (const key of [...LIST_KEYS, ...PAYOUT_KEYS]) client.setQueryData(key, { pages: [], pageParams: [] });
+      await drawer();
+      await askToApprove(user);
+      await confirm(user);
+      await screen.findByText("Approved by Nimal Perera on 8 Dec 2026.");
+
+      expect(client.getQueryData(CLAIM_KEY)).toEqual(approvedNow);
+      expect(gets()).toEqual([rewardsServiceUrls.approvalClaim("RW-0012")]);
+      for (const key of [...LIST_KEYS, ...PAYOUT_KEYS]) expect(isStale(client, key)).toBe(true);
+    });
+
+    it("shows no toast and no alert for a decision", async () => {
+      const { user } = renderDrawer();
+      await drawer();
+      await askToApprove(user);
+      await confirm(user);
+      await screen.findByText("Approved by Nimal Perera on 8 Dec 2026.");
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
+
+    it("keeps the claim as it was, and the question open, for a failure that stored nothing", async () => {
+      http.authedPost.mockReset().mockRejectedValue(refusal(500, "Rewards is busy."));
+      const { user, client } = renderDrawer();
+      for (const key of LIST_KEYS) client.setQueryData(key, { pages: [], pageParams: [] });
+      await drawer();
+      const dialog = await askToApprove(user);
+      await confirm(user);
+
+      expect(await within(dialog).findByText("Rewards is busy.")).toBeInTheDocument();
+      expect(gets()).toHaveLength(1);
+      for (const key of LIST_KEYS) expect(isStale(client, key)).toBe(false);
+      expect(screen.getByRole("dialog", { name: questionName })).toBeInTheDocument();
+    });
+
+    describe("when another approver decided first", () => {
+      /** The other approver decided while the question was open; the claim is read again once the refusal comes. */
+      async function loseTo(claim: RewardsApprovalClaim, error: Error) {
+        const view = renderDrawer();
+        for (const key of LIST_KEYS) view.client.setQueryData(key, { pages: [], pageParams: [] });
+        await drawer();
+        await askToApprove(view.user);
+        server.claim = claim;
+        http.authedPost.mockReset().mockRejectedValue(error);
+        await confirm(view.user);
+        return view;
+      }
+      const alreadyRejected = () =>
+        refusal(409, "This claim was already rejected by Nimal Perera.", "already_decided");
+      const rejectedFirst = { ...rejected, decision: { ...rejected.decision!, at: noon(2026, 12, 8) } };
+
+      it("second approval shows who decided first, in the drawer's alert, and the claim as it now is", async () => {
+        await loseTo(rejectedFirst, alreadyRejected());
+
+        expect(await screen.findByText("This claim was already rejected by Nimal Perera.")).toBeInTheDocument();
+        expect(await screen.findByText("Rejected by Nimal Perera on 8 Dec 2026.")).toBeInTheDocument();
+        const message = screen.getByText("This claim was already rejected by Nimal Perera.");
+        expect(message.closest('[role="alert"]')).toHaveClass("MuiAlert-standardInfo");
+        await waitFor(() => expect(dialogNamed(questionName)).not.toBeInTheDocument());
+        expect(approveButton()).not.toBeInTheDocument();
+        expect(rejectButton()).not.toBeInTheDocument();
+        expect(gets()).toEqual([
+          rewardsServiceUrls.approvalClaim("RW-0012"),
+          rewardsServiceUrls.approvalClaim("RW-0012"),
+        ]);
+        await waitFor(() => expect(standing()).toHaveFocus());
+      });
+
+      it("marks all three lists stale, as a decision of one's own does", async () => {
+        const { client } = await loseTo(rejectedFirst, alreadyRejected());
+        await screen.findByText("Rejected by Nimal Perera on 8 Dec 2026.");
+        for (const key of LIST_KEYS) expect(isStale(client, key)).toBe(true);
+      });
+
+      it("shows an approval by someone else as theirs, with where the coins are", async () => {
+        await loseTo(
+          approvedAndPaid,
+          refusal(409, "This claim was already approved by Nimal Perera.", "already_decided"),
+        );
+
+        expect(await screen.findByText("This claim was already approved by Nimal Perera.")).toBeInTheDocument();
+        expect(await screen.findByText("Approved by Nimal Perera on 8 Dec 2026.")).toBeInTheDocument();
+        expect(standing()).toHaveTextContent("10 coins paid to …8F3A on 8 Dec 2026.");
+        expect(approveButton()).not.toBeInTheDocument();
+      });
+    });
+
+    it("says the claim changed for a stale version, and a second try sends the version it now has", async () => {
+      const { user } = renderDrawer();
+      await drawer();
+      await askToApprove(user);
+      // Someone edited the claim while the question was open: still waiting, a newer version.
+      server.claim = { ...waiting, version: 2 };
+      http.authedPost.mockReset().mockRejectedValue(refusal(409, "Server words.", "state_conflict"));
+      await confirm(user);
+
+      expect(
+        await screen.findByText("This claim changed since you opened it. Reload it and try again."),
+      ).toBeInTheDocument();
+      await waitFor(() => expect(dialogNamed(questionName)).not.toBeInTheDocument());
+      expect(gets()).toHaveLength(2);
+      http.authedPost.mockReset().mockImplementation(async () => (server.claim = approvedNow));
+      await askToApprove(user);
+      await confirm(user);
+      await screen.findByText("Approved by Nimal Perera on 8 Dec 2026.");
+      expect(http.authedPost).toHaveBeenCalledWith(rewardsServiceUrls.approvalApproval("RW-0012"), "token", {
+        version: 2,
+      });
+    });
+
+    it("reads the claim again after a 404, which is no longer the reader's, and says it cannot be found", async () => {
+      const { user, client } = renderDrawer();
+      for (const key of LIST_KEYS) client.setQueryData(key, { pages: [], pageParams: [] });
+      await drawer();
+      await askToApprove(user);
+      server.fail = failure(404, "The requested resource was not found!");
+      http.authedPost.mockReset().mockRejectedValue(refusal(404, "The requested resource was not found!"));
+      await confirm(user);
+
+      expect(await screen.findByText(NOT_FOUND)).toBeInTheDocument();
+      await waitFor(() => expect(dialogNamed(questionName)).not.toBeInTheDocument());
+      expect(approveButton()).not.toBeInTheDocument();
+      expect(screen.queryByRole("status", { name: "Where it stands" })).not.toBeInTheDocument();
+      for (const key of LIST_KEYS) expect(isStale(client, key)).toBe(true);
+    });
+
+    describe("when the approval got no answer, so it may have been stored", () => {
+      const lost = () => new TypeError("Failed to fetch");
+
+      it("says it could not tell, and shows the claim as it now stands: approved, coins on the way", async () => {
+        const { user, client } = renderDrawer();
+        for (const key of [...LIST_KEYS, ...PAYOUT_KEYS]) client.setQueryData(key, { pages: [], pageParams: [] });
+        await drawer();
+        await askToApprove(user);
+        // The request was stored, but its answer was lost on the way back.
+        server.claim = approvedNow;
+        http.authedPost.mockReset().mockRejectedValue(lost());
+        await confirm(user);
+
+        expect(await screen.findByText(APPROVAL_UNCLEAR_COPY)).toBeInTheDocument();
+        expect(await screen.findByText("Approved by Nimal Perera on 8 Dec 2026.")).toBeInTheDocument();
+        expect(standing()).toHaveTextContent("Coins on the way.");
+        const message = screen.getByText(APPROVAL_UNCLEAR_COPY);
+        expect(message.closest('[role="alert"]')).toHaveClass("MuiAlert-standardInfo");
+        await waitFor(() => expect(dialogNamed(questionName)).not.toBeInTheDocument());
+        expect(screen.queryByText(/Failed to fetch/)).not.toBeInTheDocument();
+        expect(approveButton()).not.toBeInTheDocument();
+        expect(rejectButton()).not.toBeInTheDocument();
+        expect(gets()).toHaveLength(2);
+        for (const key of [...LIST_KEYS, ...PAYOUT_KEYS]) expect(isStale(client, key)).toBe(true);
+        await waitFor(() => expect(standing()).toHaveFocus());
+      });
+
+      it("offers Approve again when the read says the claim still waits, so nothing was stored", async () => {
+        const { user } = renderDrawer();
+        await drawer();
+        await askToApprove(user);
+        http.authedPost.mockReset().mockRejectedValue(new HttpError("x", 504, "<html>Gateway Timeout</html>"));
+        await confirm(user);
+
+        expect(await screen.findByText(APPROVAL_UNCLEAR_COPY)).toBeInTheDocument();
+        await waitFor(() => expect(dialogNamed(questionName)).not.toBeInTheDocument());
+        expect(standing()).toHaveTextContent("Waiting for a decision");
+        expect(approveButton()).toBeEnabled();
+        expect(gets()).toHaveLength(2);
+      });
+
+      it("holds both buttons back when the claim cannot be read again either, and says so", async () => {
+        const { user } = renderDrawer();
+        await drawer();
+        await askToApprove(user);
+        server.fail = failure(503, "Rewards is busy.");
+        http.authedPost.mockReset().mockRejectedValue(lost());
+        await confirm(user);
+
+        expect(await screen.findByText(APPROVAL_UNCLEAR_COPY)).toBeInTheDocument();
+        expect(await screen.findByText(/Couldn't refresh this claim\. Rewards is busy\./)).toBeInTheDocument();
+        expect(approveButton()).not.toBeInTheDocument();
+        expect(rejectButton()).not.toBeInTheDocument();
+      });
+    });
+  });
+
+  describe("the Approve button", () => {
+    it("is under the same condition as Reject: not on a decided, own or missing claim", async () => {
+      // Decided: the reader may not decide it, whatever else is in the answer.
+      server.claim = { ...approved, canDecide: false };
+      renderDrawer();
+      await drawer();
+      expect(approveButton()).not.toBeInTheDocument();
+      cleanup();
+
+      // Own: 403 own_claim.
+      server.fail = failure(403, "You can't decide your own claim.", "own_claim");
+      renderDrawer();
+      expect(await screen.findByText("This is your own claim, so someone else decides it.")).toBeInTheDocument();
+      expect(approveButton()).not.toBeInTheDocument();
+      cleanup();
+
+      // Missing: 404.
+      server.fail = failure(404, "Claim not found", undefined, "RW-0099");
+      renderDrawer("RW-0099");
+      expect(await screen.findByText(NOT_FOUND)).toBeInTheDocument();
+      expect(approveButton()).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ["an approved claim", approved],
+      ["a rejected claim", rejected],
+      ["a withdrawn claim", withdrawn],
+      ["a decided claim whatever its canDecide says", { ...approved, canDecide: true }],
+      ["a waiting claim the reader may not decide", { ...waiting, canDecide: false }],
+    ])("is not offered on %s", async (_name, shown) => {
+      server.claim = shown;
+      renderDrawer();
+      await drawer();
+      expect(approveButton()).not.toBeInTheDocument();
+    });
+
+    it("is not offered while the claim loads, when it failed to load, or for a bad claim number", async () => {
+      server.fail = failure(503, "Rewards is busy.");
+      renderDrawer();
+      expect(approveButton()).not.toBeInTheDocument();
+      expect(await screen.findByText(/Couldn't load this claim/)).toBeInTheDocument();
+      expect(approveButton()).not.toBeInTheDocument();
+      cleanup();
+
+      renderDrawer("RW-12x");
+      expect(approveButton()).not.toBeInTheDocument();
+    });
+
+    it("is held back while the last read of the claim failed, and returns once it is read again", async () => {
+      const { user, client } = renderDrawer();
+      await drawer();
+      expect(approveButton()).toBeInTheDocument();
+
+      server.fail = failure(503, "Rewards is busy.");
+      await act(() => client.invalidateQueries({ queryKey: CLAIM_KEY }));
+      expect(await screen.findByText(/Couldn't refresh this claim/)).toBeInTheDocument();
+      expect(approveButton()).not.toBeInTheDocument();
+
+      server.fail = undefined;
+      await user.click(screen.getByRole("button", { name: "Retry" }));
+      await waitFor(() => expect(screen.queryByText(/Couldn't refresh this claim/)).not.toBeInTheDocument());
+      expect(approveButton()).toBeInTheDocument();
+    });
+  });
+
+  describe("an approved claim opened by its address", () => {
+    it("says the coins are on the way while its payment is pending", async () => {
+      server.claim = approvedNow;
+      renderDrawer();
+      await drawer();
+      expect(standing()).toHaveTextContent("Approved by Nimal Perera on 8 Dec 2026.");
+      expect(standing()).toHaveTextContent("Coins on the way.");
+    });
+
+    it("says how many coins were paid, to which wallet and when, once the payment is paid", async () => {
+      server.claim = approvedAndPaid;
+      renderDrawer();
+      await drawer();
+      expect(standing()).toHaveTextContent("10 coins paid to …8F3A on 8 Dec 2026.");
+    });
+
+    it("says only that the claim was paid when the payment carries no time", async () => {
+      server.claim = { ...approvedNow, payment: { status: "PAID", paidAt: null } };
+      renderDrawer();
+      await drawer();
+      expect(standing()).toHaveTextContent("10 coins paid to …8F3A.");
+    });
+
+    it("says nothing of payment for a claim with none, or one that was not approved", async () => {
+      server.claim = approved;
+      renderDrawer();
+      await drawer();
+      expect(standing()).not.toHaveTextContent(/on the way|coins paid/);
+      cleanup();
+
+      server.claim = rejected;
+      renderDrawer();
+      await drawer();
+      expect(standing()).not.toHaveTextContent(/on the way|coins paid/);
     });
   });
 

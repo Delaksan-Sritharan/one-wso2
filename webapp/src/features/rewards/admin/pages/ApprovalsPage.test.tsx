@@ -283,6 +283,41 @@ describe("the Approvals page", () => {
       expect(yes).not.toHaveTextContent("Reason:");
     });
 
+    it("says under an Approved chip where its coins are, without naming the wallet", () => {
+      const onTheWay = approvalItem({
+        claimNo: "RW-0011",
+        status: "APPROVED",
+        decision: { outcome: "APPROVED", reason: null, byName: "Nimal Perera", at: noon(2026, 12, 5) },
+        payment: { status: "PENDING", paidAt: null },
+      });
+      const paid = approvalItem({
+        claimNo: "RW-0009",
+        status: "APPROVED",
+        coins: 10,
+        decision: { outcome: "APPROVED", reason: null, byName: "Nimal Perera", at: noon(2026, 12, 4) },
+        payment: { status: "PAID", paidAt: noon(2026, 12, 5) },
+      });
+      approvals([onTheWay, paid, approved, rejected]);
+      renderPage("decided");
+      const table = screen.getByRole("table", { name: "Claims you decided" });
+      const rowOf = (claimNo: string) => within(table).getByRole("link", { name: claimNo }).closest("tr")!;
+
+      expect(within(rowOf("RW-0011")).getByText("Approved")).toBeInTheDocument();
+      expect(within(rowOf("RW-0011")).getByText("Coins on the way.")).toBeInTheDocument();
+      expect(within(rowOf("RW-0009")).getByText("Approved")).toBeInTheDocument();
+      expect(within(rowOf("RW-0009")).getByText("10 coins paid.")).toBeInTheDocument();
+      expect(table).not.toHaveTextContent("…");
+      // A claim with no payment (approved before payments, or not approved) says nothing of coins.
+      expect(rowOf("RW-0008")).not.toHaveTextContent(/on the way|coins paid/);
+      expect(rowOf("RW-0007")).not.toHaveTextContent(/on the way|coins paid/);
+    });
+
+    it("says nothing of coins for an approved claim whose payment is not known", () => {
+      approvals([approved]);
+      renderPage("decided");
+      expect(screen.getByRole("table", { name: "Claims you decided" })).not.toHaveTextContent(/on the way|coins paid/);
+    });
+
     it("opens a claim over its own tab, carrying the filters and the way back", () => {
       renderPage("mine", "?category=learning");
       const link = screen.getByRole("link", { name: "RW-0012" });

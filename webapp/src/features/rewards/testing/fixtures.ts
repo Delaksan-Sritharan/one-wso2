@@ -405,7 +405,7 @@ export function evidenceUpload(overrides: Partial<RewardsEvidenceUpload> = {}): 
 
 /** A claim waiting for its lead, as an approver's list shows it. The claimant is a made-up address. */
 export function approvalItem(overrides: Partial<RewardsApprovalItem> = {}): RewardsApprovalItem {
-  const { claimNo, status, activity, coins, dateCompleted, eventName, approver, decision } = claimSummary();
+  const { claimNo, status, activity, coins, dateCompleted, eventName, approver, decision, payment } = claimSummary();
   return {
     claimNo,
     status,
@@ -416,6 +416,7 @@ export function approvalItem(overrides: Partial<RewardsApprovalItem> = {}): Rewa
     eventName,
     approver,
     decision,
+    payment,
     sentAt: "2026-12-03T09:30:00Z",
     version: 1,
     ...overrides,

@@ -15,15 +15,18 @@
 // under the License.
 
 import { describe, expect, it } from "vitest";
-import { HttpError } from "@api/http";
+import { HttpError, RequestTimeoutError } from "@api/http";
 import {
+  APPROVAL_UNCLEAR_COPY,
   MAX_REASON,
   REASON_REQUIRED_COPY,
   REASON_TOO_LONG_COPY,
   checkReason,
+  approvalMessageFor,
   decisionMessageFor,
   isReasonRefusal,
   isStaleDecision,
+  isUnclearApproval,
   reasonLength,
 } from "./decisionRules";
 
@@ -171,5 +174,49 @@ describe("decisionMessageFor", () => {
     expect(decisionMessageFor(failure(500, {}))).toBe("Something went wrong (HTTP 500).");
     expect(decisionMessageFor(failure(502, "<html>gateway</html>"))).toBe("Something went wrong (HTTP 502).");
     expect(decisionMessageFor(new TypeError("Failed to fetch"))).toBe("Failed to fetch");
+  });
+});
+
+describe("isUnclearApproval", () => {
+  it.each([
+    ["a lost connection", new TypeError("Failed to fetch")],
+    ["a request that gave up", new RequestTimeoutError(URL, 45_000)],
+    ["an error that is no Error at all", { name: "AsgardeoAuthException" }],
+    ["a gateway timeout", failure(504, "<html>Gateway Timeout</html>")],
+    ["a bad gateway", failure(502, "")],
+    ["a connection reset at the gateway", failure(503, "upstream connect error or disconnect/reset before headers")],
+    ["a request timeout", failure(408, "")],
+    ["a success that cannot be read", failure(200, "not json")],
+  ])("is true for %s: the claim may be approved", (_name, err) => {
+    expect(isUnclearApproval(err)).toBe(true);
+  });
+
+  it.each([
+    ["a 400", failure(400, "")],
+    ["a refusal of an own claim", coded(403, "own_claim")],
+    ["a claim decided first", coded(409, "already_decided")],
+    ["a claim that is gone", failure(404, { message: "The requested resource was not found!" })],
+    ["a rate limit", coded(429, "rate_limited")],
+    ["the backend's own failure", failure(500, { message: "Something went wrong." })],
+  ])("is false for %s: nothing was stored, or the answer says what is", (_name, err) => {
+    expect(isUnclearApproval(err)).toBe(false);
+  });
+});
+
+describe("approvalMessageFor", () => {
+  it("says it could not tell for an approval that may have been stored, never the browser's words", () => {
+    expect(APPROVAL_UNCLEAR_COPY).toBe(
+      "We couldn't tell whether your approval went through. The claim is shown as it stands now.",
+    );
+    expect(approvalMessageFor(new TypeError("Failed to fetch"))).toBe(APPROVAL_UNCLEAR_COPY);
+    expect(approvalMessageFor(failure(504, "<html>Gateway Timeout</html>"))).toBe(APPROVAL_UNCLEAR_COPY);
+  });
+
+  it("gives a decision's own words for any other failure", () => {
+    expect(approvalMessageFor(coded(409, "already_decided", "This claim was already rejected by Nimal Perera."))).toBe(
+      "This claim was already rejected by Nimal Perera.",
+    );
+    expect(approvalMessageFor(coded(409, "state_conflict"))).toBe(decisionMessageFor(coded(409, "state_conflict")));
+    expect(approvalMessageFor(failure(500, {}))).toBe("Something went wrong (HTTP 500).");
   });
 });

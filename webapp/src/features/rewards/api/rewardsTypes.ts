@@ -310,6 +310,11 @@ export interface RewardsApprovalItem {
   readonly approver: RewardsClaimApprover;
   /** Null until the claim is approved or rejected. */
   readonly decision: RewardsClaimDecision | null;
+  /**
+   * Where an approved claim's coins are; null unless it is approved. The item has no wallet, so a list words the
+   * payment without one.
+   */
+  readonly payment: RewardsClaimPayment | null;
   /** When the claim was sent to its approver. */
   readonly sentAt: string;
   /** Send it back with a decision; a changed claim is refused with 409 `state_conflict`. */
@@ -330,6 +335,12 @@ export interface RewardsApprovalClaim extends RewardsClaim {
   readonly version: number;
   /** True while the claim is waiting and the caller may decide it. */
   readonly canDecide: boolean;
+}
+
+/** POST /approvals/claims/{claimNo}/approval. There is no reason to give. */
+export interface RewardsApproveBody {
+  /** The claim's `version` as the approver opened it. */
+  readonly version: number;
 }
 
 /** POST /approvals/claims/{claimNo}/rejection. */

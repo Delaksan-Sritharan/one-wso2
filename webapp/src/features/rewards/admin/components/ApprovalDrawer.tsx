@@ -28,11 +28,20 @@ import DrawerSection from "@features/rewards/components/DrawerSection";
 import ReasonBox from "@features/rewards/components/ReasonBox";
 import StandingBox from "@features/rewards/components/StandingBox";
 import { formatDate } from "@features/rewards/util/civilDate";
-import { activityPath, dayOf, decidedLine, isClaimNumber, notClaimNumberCopy } from "@features/rewards/util/claimView";
+import {
+  activityPath,
+  asSentence,
+  dayOf,
+  decidedLine,
+  isClaimNumber,
+  notClaimNumberCopy,
+  paymentLine,
+} from "@features/rewards/util/claimView";
 import { errorCodeOf, messageFor } from "@features/rewards/util/rewardsError";
 import { shortAddress } from "@features/rewards/util/wallets";
 import { useApprovalClaim } from "../api/useApprovals";
 import { employeeLabel, routedToLabel, waitingLabel } from "../util/approvalsView";
+import ApproveDialog from "./ApproveDialog";
 import EmployeeName from "./EmployeeName";
 import RejectDialog from "./RejectDialog";
 
@@ -55,10 +64,12 @@ const isOwnClaim = (error: unknown): boolean =>
  * by the activity; the list's own state (its tab, its filters, its scroll) stays under it. Everything in it is
  * text from the backend, shown as text, and the claimant's email is in the body only, never in the tab's title.
  *
- * A waiting claim the reader may decide can be rejected, with a reason, after a question. The answer shows at once.
- * A claim decided, withdrawn or changed first is read again and shown as it is now, with what the backend said of it
- * kept above it until the drawer closes. Either way the box that says where the claim stands takes focus, as the
- * Reject button the reader was on is gone.
+ * A waiting claim the reader may decide can be approved, or rejected with a reason, each after one question. The
+ * answer shows at once; an approval's says where its coins are (on the way, or paid). A claim decided, withdrawn or
+ * changed first is read again and shown as it is now, with what the backend said of it kept above it until the
+ * drawer closes; so is a claim whose approval got no answer (it may have been stored), with words that say it could
+ * not be told. Either way the box that says where the claim stands takes focus, as the button the reader was on is
+ * gone.
  */
 export default function ApprovalDrawer({ claimNo, onClose }: ApprovalDrawerProps): JSX.Element {
   const valid = isClaimNumber(claimNo);
@@ -71,7 +82,7 @@ export default function ApprovalDrawer({ claimNo, onClose }: ApprovalDrawerProps
   const gone = isNotFound(query.error);
   const claim = gone ? undefined : query.data;
   // A claim whose last read failed is not known to be current, so it is not decided on until it is read again.
-  const canReject = claim?.canDecide === true && claim.status === "WAITING" && !query.isError;
+  const canDecide = claim?.canDecide === true && claim.status === "WAITING" && !query.isError;
   // The box that says where the claim stands, which takes focus once a decision has settled.
   const standingRef = useRef<HTMLDivElement>(null);
   const [focusStanding, askFocusStanding] = useState(0);
@@ -79,7 +90,8 @@ export default function ApprovalDrawer({ claimNo, onClose }: ApprovalDrawerProps
     if (focusStanding > 0) standingRef.current?.focus();
   }, [focusStanding]);
   const settled = () => askFocusStanding((n) => n + 1);
-  // The claim the question is about, as the reader opened it: it holds the version the rejection is checked against.
+  // The claim a question is about, as the reader opened it: it holds the version the decision is checked against.
+  const [approving, setApproving] = useState<RewardsApprovalClaim | null>(null);
   const [rejecting, setRejecting] = useState<RewardsApprovalClaim | null>(null);
   // What the backend said when a decision reached it after the claim had changed. It stays until the drawer goes.
   const [conflict, setConflict] = useState<string | null>(null);
@@ -106,7 +118,7 @@ export default function ApprovalDrawer({ claimNo, onClose }: ApprovalDrawerProps
         <ApprovalDetails
           claim={claim}
           standingRef={standingRef}
-          onReject={canReject ? () => setRejecting(claim) : null}
+          decide={canDecide ? { approve: () => setApproving(claim), reject: () => setRejecting(claim) } : null}
         />
       </>
     );
@@ -131,6 +143,17 @@ export default function ApprovalDrawer({ claimNo, onClose }: ApprovalDrawerProps
       onClose={onClose}
     >
       {body}
+      {approving ? (
+        <ApproveDialog
+          claim={approving}
+          onClose={() => setApproving(null)}
+          onApproved={settled}
+          onConflict={(message) => {
+            setConflict(message);
+            settled();
+          }}
+        />
+      ) : null}
       {rejecting ? (
         <RejectDialog
           claim={rejecting}
@@ -150,19 +173,22 @@ export default function ApprovalDrawer({ claimNo, onClose }: ApprovalDrawerProps
 function ApprovalDetails({
   claim,
   standingRef,
-  onReject,
+  decide,
 }: {
   readonly claim: RewardsApprovalClaim;
   readonly standingRef: RefObject<HTMLDivElement | null>;
-  /** Asks to reject the claim; null when the reader may not decide it (now). */
-  readonly onReject: (() => void) | null;
+  /** Asks to approve or to reject the claim; null when the reader may not decide it (now). */
+  readonly decide: { readonly approve: () => void; readonly reject: () => void } | null;
 }): JSX.Element {
   return (
     <>
       <StandingBox status={claim.status} boxRef={standingRef} lines={standingLines(claim)} />
-      {onReject ? (
-        <Box>
-          <Button variant="outlined" color="error" onClick={onReject}>
+      {decide ? (
+        <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
+          <Button variant="contained" color="success" onClick={decide.approve}>
+            Approve
+          </Button>
+          <Button variant="outlined" color="error" onClick={decide.reject}>
             Reject
           </Button>
         </Box>
@@ -181,8 +207,8 @@ function ApprovalDetails({
 
 /**
  * What the box says of where the claim stands: since when, and for how long, a waiting claim has waited; who
- * approved a claim and when; who rejected it, when, and why (the reason is the decision's, not the history's); or
- * when the claimant withdrew it.
+ * approved a claim and when, and where its coins are (on the way, or paid to which wallet and when); who rejected
+ * it, when, and why (the reason is the decision's, not the history's); or when the claimant withdrew it.
  */
 function standingLines(claim: RewardsApprovalClaim): ReactNode[] {
   const { decision } = claim;
@@ -192,8 +218,10 @@ function standingLines(claim: RewardsApprovalClaim): ReactNode[] {
       const waited = waitingLabel(claim.createdAt, new Date()).toLowerCase();
       return [`Waiting for a decision since ${dayOf(claim.createdAt)} (${waited}).`];
     }
-    case "APPROVED":
-      return [decidedLine("Approved", decision)];
+    case "APPROVED": {
+      const payment = paymentLine(claim.payment, claim.coins, { wallet: claim.walletAddress, paidOn: true });
+      return [decidedLine("Approved", decision), ...(payment ? [asSentence(payment)] : [])];
+    }
     case "REJECTED":
       return [
         decidedLine("Rejected", decision),

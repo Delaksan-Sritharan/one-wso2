@@ -3338,6 +3338,12 @@ export const rewardsServiceUrls = {
    * is a 403 `own_claim`.
    */
   approvalClaim: (claimNo: string): string => `${rewardsBackendUrl}/approvals/claims/${encodeURIComponent(claimNo)}`,
+  /**
+   * POST approves a waiting claim the caller may decide, with the version they saw, and makes the first payment
+   * attempt in the same request: it can take about 30 seconds, and it still answers 200 when the payment fails.
+   */
+  approvalApproval: (claimNo: string): string =>
+    `${rewardsBackendUrl}/approvals/claims/${encodeURIComponent(claimNo)}/approval`,
   /** POST rejects a waiting claim the caller may decide, with the version they saw and a reason. */
   approvalRejection: (claimNo: string): string =>
     `${rewardsBackendUrl}/approvals/claims/${encodeURIComponent(claimNo)}/rejection`,

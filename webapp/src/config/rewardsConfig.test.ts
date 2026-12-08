@@ -63,6 +63,8 @@ describe("the Rewards backend", () => {
     expect(c.rewardsServiceUrls.claimWithdrawal("RW-0012")).toBe(`${BASE}/claims/RW-0012/withdrawal`);
     expect(c.rewardsServiceUrls.approvalClaim("RW-0012")).toBe(`${BASE}/approvals/claims/RW-0012`);
     expect(c.rewardsServiceUrls.approvalClaim("RW 1/2")).toBe(`${BASE}/approvals/claims/RW%201%2F2`);
+    expect(c.rewardsServiceUrls.approvalApproval("RW-0012")).toBe(`${BASE}/approvals/claims/RW-0012/approval`);
+    expect(c.rewardsServiceUrls.approvalApproval("RW 1/2")).toBe(`${BASE}/approvals/claims/RW%201%2F2/approval`);
     expect(c.rewardsServiceUrls.approvalRejection("RW-0012")).toBe(`${BASE}/approvals/claims/RW-0012/rejection`);
     expect(c.rewardsServiceUrls.approvalRejection("RW 1/2")).toBe(`${BASE}/approvals/claims/RW%201%2F2/rejection`);
   });
