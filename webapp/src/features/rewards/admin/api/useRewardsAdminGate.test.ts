@@ -195,7 +195,10 @@ describe("useRewardsAdminRailGate", () => {
   it("keeps the rows an answer it holds opens when a later check fails, and reports nothing", () => {
     state.me = { ...state.me, data: approver(), isError: true, error: new Error("gateway timeout") };
     const { result } = renderHook(() => useRewardsAdminRailGate(true));
-    expect(visible(result.current)).toEqual(rows);
+    // The rows this answer opens, as a settled one shows them.
+    const opened = rows.filter((id) => rewardsAdminCanSee(id, rewardsAdminAccess(approver())));
+    expect(opened).toContain(REWARDS_ADMIN_SCREENS.approvals.id);
+    expect(visible(result.current)).toEqual(opened);
     expect(result.current.isResolving).toBe(false);
     expect(result.current.isError).toBe(false);
     expect(result.current.errorMessage).toBeUndefined();
