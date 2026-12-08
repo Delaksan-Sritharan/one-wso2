@@ -57,8 +57,8 @@ export default function TeamQueuePage() {
   const me = useProcurementMe();
   const mine = show === MINE;
   // "Assigned to me" needs the user's email, so it waits for it and the other chips do not.
-  const paging = usePaging();
   const { text, setText, search } = useListSearch();
+  const paging = usePaging(search);
   const queue = useTeamQueue(
     paging.request,
     {
@@ -73,7 +73,7 @@ export default function TeamQueuePage() {
   const identityFailed = mine && !me.data && me.isError;
   // Under "Assigned to me" with no identity yet, the query may still hold the rows of "Assigned", which are not the user's.
   const rows = mine && !me.data ? undefined : queue.data?.items;
-  useStepBackWhenEmpty(paging, rows?.length === 0 && !queue.isPlaceholderData);
+  useStepBackWhenEmpty(paging, rows?.length === 0 && !queue.isFetching);
 
   return (
     <>

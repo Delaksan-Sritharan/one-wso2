@@ -20,10 +20,19 @@ import type { PageRequest } from "../types";
 /** How many rows a page holds until the person picks another size. */
 const DEFAULT_PAGE_SIZE = 15;
 
-/** Which page of a list is open and how many rows a page holds. Another filter or size goes back to the first page. */
-export function usePaging() {
+/**
+ * Which page of a list is open and how many rows a page holds. Another filter or size goes back to the first page.
+ *
+ * @param scope - A value that, once it changes, takes the list back to the first page, such as the committed search
+ */
+export function usePaging(scope?: string) {
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [lastScope, setLastScope] = useState(scope);
+  if (scope !== lastScope) {
+    setLastScope(scope);
+    setPage(0);
+  }
   const request = useMemo<PageRequest>(() => ({ limit: pageSize, offset: page * pageSize }), [page, pageSize]);
   return {
     request,

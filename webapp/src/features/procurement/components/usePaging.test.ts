@@ -15,8 +15,8 @@
 // under the License.
 
 import { describe, expect, it, vi } from "vitest";
-import { renderHook } from "@testing-library/react";
-import { useStepBackWhenEmpty } from "./usePaging";
+import { act, renderHook } from "@testing-library/react";
+import { usePaging, useStepBackWhenEmpty } from "./usePaging";
 
 describe("useStepBackWhenEmpty", () => {
   it("goes back one page when a page after the first has no rows", () => {
@@ -30,5 +30,17 @@ describe("useStepBackWhenEmpty", () => {
     renderHook(() => useStepBackWhenEmpty({ page: 0, goTo }, true));
     renderHook(() => useStepBackWhenEmpty({ page: 2, goTo }, false));
     expect(goTo).not.toHaveBeenCalled();
+  });
+});
+
+describe("usePaging", () => {
+  it("goes back to the first page when its scope changes, and not before", () => {
+    const { result, rerender } = renderHook(({ scope }) => usePaging(scope), { initialProps: { scope: "alex" } });
+    act(() => result.current.goTo(2));
+    rerender({ scope: "alex" });
+    expect(result.current.page).toBe(2);
+    rerender({ scope: "pat" });
+    expect(result.current.page).toBe(0);
+    expect(result.current.request).toEqual({ limit: 15, offset: 0 });
   });
 });

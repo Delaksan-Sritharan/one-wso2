@@ -41,7 +41,7 @@ const CATEGORY_LABEL = { IT: "IT", "NON-IT": "Non-IT", EVENTS: "Marketing & Even
 export default function MyRequestsPage() {
   const paging = usePaging();
   const requests = useMyRequests(paging.request);
-  useStepBackWhenEmpty(paging, Boolean(requests.data) && !requests.isPlaceholderData && requests.data!.items.length === 0);
+  useStepBackWhenEmpty(paging, Boolean(requests.data) && !requests.isFetching && requests.data!.items.length === 0);
   const navigate = useNavigate();
 
   return (

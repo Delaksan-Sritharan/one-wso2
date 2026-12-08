@@ -53,10 +53,10 @@ const FILTERS: { value: RequestStatus | typeof WAITING; label: string }[] = [
 
 export default function ApprovalsPage() {
   const [filter, setFilter] = useState<RequestStatus | typeof WAITING>(WAITING);
-  const paging = usePaging();
   const { text, setText, search } = useListSearch();
+  const paging = usePaging(search);
   const approvals = useApprovals(paging.request, filter === WAITING ? undefined : filter, search);
-  useStepBackWhenEmpty(paging, Boolean(approvals.data) && !approvals.isPlaceholderData && approvals.data!.items.length === 0);
+  useStepBackWhenEmpty(paging, Boolean(approvals.data) && !approvals.isFetching && approvals.data!.items.length === 0);
   const navigate = useNavigate();
 
   return (
