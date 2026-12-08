@@ -16,23 +16,28 @@
 
 import type { ReactNode } from "react";
 import { Box, ListingTable } from "@wso2/oxygen-ui";
+import { opaqueTint } from "./buildTableSx";
 
 // The scrolling shell every Top Line table sits in. A table wider than the space
 // it gets scrolls sideways inside the shell, and a long one scrolls down inside
 // it with its header pinned. The first column is pinned too, so a row can still
 // be named at the far end of a wide table.
 //
-// Ported from the MIS app's `TopLineTable` onto Oxygen's `ListingTable`, as the
-// ARR Dashboard's tables are (ADR 0003).
+// Built on Oxygen's `ListingTable`, as the ARR Dashboard's tables are (ADR 0003).
 
 const MAX_BODY_HEIGHT = 560;
 
-/** Pins a cell to the left edge. Use on the first cell of every row, with its z-index above the body. */
+/**
+ * Pins a cell to the left edge. Use on the first cell of every row. Opaque, because
+ * Oxygen's `background.paper` is translucent and the columns scrolling past would
+ * show through a pinned cell. The header's own first cell raises its z-index above
+ * both sticky axes.
+ */
 export const stickyFirstColumnSx = {
+  ...opaqueTint(),
   position: "sticky",
   left: 0,
   zIndex: 1,
-  backgroundColor: "background.paper",
 } as const;
 
 /** The narrowest a table can be before its figures are cut short: the label column plus room for each data column. */
