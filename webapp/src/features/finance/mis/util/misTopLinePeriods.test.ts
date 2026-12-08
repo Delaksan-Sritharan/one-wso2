@@ -25,7 +25,7 @@ import {
 
 // Every Top Line period is closed: none is read "as of today", so a figure
 // never moves while its period is still open. The expected keys, labels and
-// dates are the MIS app's, from its `topLinePeriods.test.js`.
+// dates are pinned here.
 
 const day = (iso: string): MisCivilDate => {
   const [year, month, date] = iso.split("-").map(Number);

@@ -140,8 +140,8 @@ const stringsOf = (values: unknown): string[] =>
  *
  * The filter menus sort theirs and add the client-side BFSI, which is right for
  * a menu and wrong for a table: Top Line Analysis shows a row per industry, so a
- * sorted list reorders the rows against the MIS app and an added one is a row for
- * an industry no account has.
+ * sorted list reorders the rows and an added one is a row for an industry no
+ * account has.
  */
 export function misServiceTaxonomy(configs: MisAppConfigs | undefined): MisServiceTaxonomy {
   return { industries: stringsOf(configs?.industries), salesRegions: stringsOf(configs?.salesRegions) };
