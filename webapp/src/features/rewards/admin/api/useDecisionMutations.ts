@@ -26,10 +26,11 @@ import { approvalListKeys } from "./useApprovals";
  * reason the employee will see. It never retries by itself: the person decides again, on what they now see.
  *
  * On success the answer, which is the whole claim with its decision and signed file URLs, seeds the claim's detail
- * (`setQueryData`), so the drawer shows the rejection at once and nothing asks for it again; then the three lists
- * are marked stale and refetch behind it, without being waited for, because a decision moves a claim out of My
- * Approvals and All Waiting and into Decided by Me. (An answer with no claim in it cannot seed anything, so then the
- * detail is invalidated too and the mutation waits for its refetch.)
+ * (`setQueryData`, after cancelling any detail request still in flight), so the drawer shows the rejection at once
+ * and nothing asks for it again; then the three lists are marked stale and refetch behind it, without being waited
+ * for, because a decision moves a claim out of My Approvals and All Waiting and into Decided by Me. (An answer with
+ * no claim in it cannot seed anything, so then the detail is invalidated too and the mutation waits for its
+ * refetch.)
  *
  * A refusal that means the claim is not what the drawer shows (409 `already_decided`, `claim_withdrawn` or
  * `state_conflict`, or a 404: it is no longer the reader's) has nothing to put in its place: the detail and the
@@ -49,11 +50,17 @@ export function useRejectClaim(
   const claimKey = key("approvals", "claim", claimNo);
   const refreshClaim = (): Promise<void> => client.invalidateQueries({ queryKey: claimKey });
   return useMutation<RewardsApprovalClaim | null, Error, RewardsRejectBody>({
+    // Never paused for a lost connection: the dialog cannot be closed while the rejection is pending, so a paused one
+    // would hold it on "Rejecting…" until the connection came back. Offline, it fails, and the dialog says so.
+    networkMode: "always",
     mutationFn: async (body) =>
       authedPost<RewardsApprovalClaim>(rewardsServiceUrls.approvalRejection(claimNo), await getToken(), body),
-    onSuccess: (claim) => {
+    onSuccess: async (claim) => {
       refreshLists();
       if (!claim?.claimNo) return refreshClaim();
+      // A claim read sent before the rejection can still be on its way, with the claim as it was. It is cancelled
+      // first, or its late answer would replace the rejected claim and bring the Reject button back.
+      await client.cancelQueries({ queryKey: claimKey });
       client.setQueryData(claimKey, claim);
     },
     onError: (err) => {
