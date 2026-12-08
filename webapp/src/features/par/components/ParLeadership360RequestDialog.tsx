@@ -151,10 +151,12 @@ export default function ParLeadership360RequestDialog({
     () => leaders.slice(round * LEADERS_PER_SEND, (round + 1) * LEADERS_PER_SEND),
     [leaders, round],
   );
+  const [selectedEmail, setSelectedEmail] = useState<string | undefined>(undefined);
   const calendars = useLeadership360CalendarSuggestions(
     cycle.parCycleId,
     roundLeaders.map((l) => l.workEmail),
     open,
+    selectedEmail ?? roundLeaders[0]?.workEmail,
   );
   const participants = useParticipants(cycle.parCycleId, open);
   const thumbnailOf = useEmployeeThumbnails(open);
@@ -166,7 +168,6 @@ export default function ParLeadership360RequestDialog({
   const [excluded, setExcluded] = useState<string[]>([]);
   const [removed, setRemoved] = useState<Record<string, string[]>>({});
   const [added, setAdded] = useState<Record<string, Leadership360Candidate[]>>({});
-  const [selectedEmail, setSelectedEmail] = useState<string | undefined>(undefined);
   const [hideAsked, setHideAsked] = useState(false);
   const [failures, setFailures] = useState<{ name: string; error: string }[]>([]);
   const [roundSent, setRoundSent] = useState(false);

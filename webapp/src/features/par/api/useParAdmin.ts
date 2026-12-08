@@ -14,6 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
+import { useEffect, useRef } from "react";
 import { useQueries, useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { useAsgardeo } from "@asgardeo/react";
 import { authedGet, defaultQueryRetry, HttpError } from "@api/http";
@@ -33,6 +34,7 @@ import type {
   ParTeamSummary,
 } from "./types";
 import type { Leadership360CalendarSuggestions, Leadership360RequestList } from "./leadership360RequestTypes";
+import { createTurnQueue } from "./turnQueue";
 
 function useParBaseline() {
   const { isSignedIn } = useAsgardeo();
@@ -288,27 +290,47 @@ export function useLeadership360RequestList(parCycleId: number | undefined, enab
   });
 }
 
-// Each shown leader's first calendar suggestions, one query per leader, all at once. A calendar read takes about
-// 15 s; one that fails or takes more than 30 s comes back as an error the admin can retry, so it isn't retried
-// here. Kept for 10 minutes, as the backend keeps the calendar read.
+// Leaders' calendars are read two at a time, across the whole app: each read is half a year of a leader's meetings,
+// which the calendar event service holds in memory while it answers, and many at once can overwhelm it. A leader
+// waiting for their turn shows as loading, and no request is sent until a turn frees up. The leader on screen goes
+// next. Leaving a page of leaders, or closing the dialog, drops the ones still waiting.
+const CALENDAR_READS_AT_ONCE = 2;
+const calendarReads = createTurnQueue(CALENDAR_READS_AT_ONCE);
+const calendarReadKey = (parCycleId: number | undefined, leaderEmail: string) =>
+  `${parCycleId}|${leaderEmail.toLowerCase()}`;
+
+// Each shown leader's first calendar suggestions, one query per leader. A calendar read takes about 15 s; one that
+// fails comes back as an error the admin can retry, so it isn't retried here. Kept for 10 minutes, as the backend
+// keeps the calendar read. `onScreenEmail` is the leader whose list is shown.
 export function useLeadership360CalendarSuggestions(
   parCycleId: number | undefined,
   leaderEmails: string[],
   enabled = true,
+  onScreenEmail?: string,
 ) {
   const { isSignedIn, getAccessToken, backendConfigured } = useParBaseline();
+  const onScreen = useRef(onScreenEmail);
+  useEffect(() => {
+    onScreen.current = onScreenEmail;
+    if (onScreenEmail) calendarReads.moveToFront(calendarReadKey(parCycleId, onScreenEmail));
+  }, [parCycleId, onScreenEmail]);
   return useQueries({
     queries: leaderEmails.map((leaderEmail) => ({
       queryKey: ["par-admin-l360-calendar", parCycleId, leaderEmail],
       enabled: enabled && isSignedIn && backendConfigured && Boolean(parCycleId),
-      queryFn: async () => {
-        const accessToken = await getAccessToken();
-        return authedGet<Leadership360CalendarSuggestions>(
-          parServiceUrls.parLeadership360CalendarSuggestions(parCycleId!, leaderEmail),
-          accessToken,
-          digiopsHeaders(),
-        );
-      },
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        calendarReads.run(
+          calendarReadKey(parCycleId, leaderEmail),
+          async () => {
+            const accessToken = await getAccessToken();
+            return authedGet<Leadership360CalendarSuggestions>(
+              parServiceUrls.parLeadership360CalendarSuggestions(parCycleId!, leaderEmail),
+              accessToken,
+              digiopsHeaders(),
+            );
+          },
+          { first: leaderEmail === onScreen.current, signal },
+        ),
       staleTime: 10 * 60 * 1000,
       retry: false,
     })),
