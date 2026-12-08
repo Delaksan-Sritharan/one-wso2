@@ -110,6 +110,7 @@ import EditRiskDialog from "./risk-registers/EditRiskDialog";
 import UpdateAssigneesDialog from "./risk-registers/UpdateAssigneesDialog";
 import ActionPlanDialog from "./risk-registers/ActionPlanDialog";
 import BulkImportDialog from "./risk-registers/BulkImportDialog";
+import ReviewCompletionButton from "./risk-registers/ReviewCompletionButton";
 import type { ActionPlanPayload } from "./risk-registers/ActionPlanDialog";
 import EscalationCommentDialog from "./risk-registers/EscalationCommentDialog";
 import ColumnFilter from "./risk-registers/ColumnFilter";
@@ -1089,6 +1090,7 @@ export default function RiskRegisters(): JSX.Element {
           Risk Registers
         </Typography>
         <Stack direction="row" gap={1} flexWrap="wrap">
+          <ReviewCompletionButton onCompleted={setActionSuccess} />
           {canBulkImport && (
             <Button variant="outlined" size="small" startIcon={<Upload size={16} />} onClick={() => setImportOpen(true)}>
               Import risks
