@@ -65,7 +65,7 @@ export default function TopLineGeoMap({
 
   const share = (arr: number) => (globalArr > 0 ? (arr / globalArr) * 100 : 0);
   const describe = (entry: GeoCountry) =>
-    `${formatCompactUsd(entry.arr)} · ${share(entry.arr).toFixed(1)}% of Global ARR · ${MODEL_LABELS[entry.model]}`;
+    `${formatCompactUsd(entry.arr)} · ${share(entry.arr).toFixed(1)}% of ${region} ARR · ${MODEL_LABELS[entry.model]}`;
 
   return (
     <Box>

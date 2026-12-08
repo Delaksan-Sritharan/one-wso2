@@ -72,6 +72,7 @@ export default function TopLineGeoSpreadTab() {
     [configs.taxonomy.salesRegions],
   );
   const regionLabel = regionOptions.find((option) => option.value === region)?.label ?? region;
+  const scope = region === GLOBAL_REGION ? GLOBAL_REGION : regionLabel;
   const failed = results.filter((result) => result.failed).map((result) => result.period.label);
   const everyPeriodsCountries = useMemo(() => results.map(({ summary }) => summary?.countries ?? []), [results]);
   const nothingToReport = !isLoading && results.every(({ summary }) => summary && summary.total.countries === 0);
@@ -113,6 +114,7 @@ export default function TopLineGeoSpreadTab() {
                 geoSpreadWorkbook({
                   periods: results.map(({ period, summary }) => ({ label: period.label, summary })),
                   region: regionLabel,
+                  scope,
                 })
               }
               filename={() => misExportFilename(["top_line", "customer_geo_spread", misFilenameWord(regionLabel)])}
@@ -136,7 +138,7 @@ export default function TopLineGeoSpreadTab() {
               </Typography>
               {summary ? (
                 <>
-                  <GeoSpreadTable label={period.label} summary={summary} />
+                  <GeoSpreadTable label={period.label} summary={summary} scope={scope} />
                   <Suspense fallback={<Typography variant="caption" color="text.secondary">Loading the map…</Typography>}>
                     <TopLineGeoMap
                       label={period.label}
@@ -177,7 +179,7 @@ const MODEL_TINT = {
   partnerOnly: "action.selected",
 } as const;
 
-function GeoSpreadTable({ label, summary }: { label: string; summary: GeoSpreadSummary }) {
+function GeoSpreadTable({ label, summary, scope }: { label: string; summary: GeoSpreadSummary; scope: string }) {
   return (
     <TopLineTable label={`Customer geo spread, ${label}`} minWidth={0}>
       <ListingTable.Head>
@@ -201,7 +203,7 @@ function GeoSpreadTable({ label, summary }: { label: string; summary: GeoSpreadS
                     {formatCompactUsd(figure.arr)} ARR
                   </Typography>
                   <Typography variant="body2" color="text.secondary">
-                    {figure.share.toFixed(1)}% of Global ARR
+                    {figure.share.toFixed(1)}% of {scope} ARR
                   </Typography>
                 </Stack>
               </ListingTable.Cell>
@@ -215,7 +217,7 @@ function GeoSpreadTable({ label, summary }: { label: string; summary: GeoSpreadS
             <Stack spacing={0.5}>
               <Typography variant="body2">{countryCount(summary.total.countries)}</Typography>
               <Typography variant="body2" sx={{ fontWeight: 700 }}>
-                {formatCompactUsd(summary.total.arr)} Global ARR
+                {formatCompactUsd(summary.total.arr)} {scope} ARR
               </Typography>
             </Stack>
           </ListingTable.Cell>

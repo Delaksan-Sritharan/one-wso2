@@ -26,6 +26,8 @@ import { SALES_MODEL_COLUMNS, type GeoSpreadSummary } from "./topLineGeoSpread";
 export function geoSpreadWorkbook(input: {
   periods: readonly { label: string; summary: GeoSpreadSummary | undefined }[];
   region: string;
+  /** What the totals cover: "Global", or the sales region the cut is narrowed to. */
+  scope: string;
 }): MisWorkbookSpec {
   const sheets = input.periods.flatMap(({ label, summary }) => {
     if (!summary) return [];
@@ -36,7 +38,7 @@ export function geoSpreadWorkbook(input: {
         rows: [
           { cells: [{ value: `${label}, ${input.region}: countries by the sales channels they earn ARR through, in USD.` }] },
           { cells: [] },
-          { bold: true, cells: ["Sales model", "Countries", "ARR", "% of Global ARR"].map((value) => ({ value })) },
+          { bold: true, cells: ["Sales model", "Countries", "ARR", `% of ${input.scope} ARR`].map((value) => ({ value })) },
           ...SALES_MODEL_COLUMNS.map(({ key, label: model }) => ({
             cells: [
               { value: model },
@@ -48,7 +50,7 @@ export function geoSpreadWorkbook(input: {
           {
             bold: true,
             cells: [
-              { value: "Global" },
+              { value: input.scope },
               { value: summary.total.countries, numFmt: MIS_NUMBER_FORMATS.COUNT },
               { value: summary.total.arr, numFmt: MIS_NUMBER_FORMATS.CURRENCY },
               { value: summary.total.arr > 0 ? 1 : 0, numFmt: MIS_NUMBER_FORMATS.PERCENTAGE },

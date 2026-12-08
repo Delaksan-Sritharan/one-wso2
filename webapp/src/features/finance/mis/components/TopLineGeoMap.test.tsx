@@ -84,4 +84,10 @@ describe("TopLineGeoMap", () => {
     const { container } = show("APAC");
     expect(container.querySelectorAll("circle").length).toBeGreaterThan(0);
   });
+
+  it("names the region in a bubble's share once the cut is a region", () => {
+    show("APAC");
+    const titles = Array.from(document.querySelectorAll("title")).map((t) => t.textContent);
+    expect(titles).toContain("Japan · $3.00M · 66.7% of APAC ARR · 100% Direct");
+  });
 });

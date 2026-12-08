@@ -30,6 +30,7 @@ const summary = summarizeGeoSpread([
 const workbook = geoSpreadWorkbook({
   periods: [{ label: "2026 Q3", summary }, { label: "2025 FY", summary: undefined }],
   region: "All Regions",
+  scope: "Global",
 });
 
 describe("geoSpreadWorkbook", () => {
@@ -65,5 +66,13 @@ describe("geoSpreadExportHeading", () => {
     const heading = geoSpreadExportHeading({ periods: [{ label: "2026 Q3" }, { label: "2025 FY" }], region: "EMEA" });
     expect(heading.lines.join("\n")).toContain("2026 Q3, 2025 FY");
     expect(heading.lines.join("\n")).toContain("Sales Region: EMEA");
+  });
+
+  it("names the region, not Global, on the total row and share column of a region cut", () => {
+    const apac = rowsAfterCaption(
+      geoSpreadWorkbook({ periods: [{ label: "2026 Q3", summary }], region: "APAC", scope: "APAC" }).sheets[0].rows,
+    );
+    expect(apac[0].cells.at(-1)?.value).toBe("% of APAC ARR");
+    expect(apac.at(-1)?.cells[0].value).toBe("APAC");
   });
 });

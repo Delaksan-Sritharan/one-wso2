@@ -95,6 +95,16 @@ describe("the Customer Geo Spread tab", () => {
     expect(state.cuts.at(-1)).toEqual({ region: undefined });
   });
 
+  it("labels the shares and the total with the region once a region is chosen, not Global", () => {
+    render(<TopLineGeoSpreadTab />);
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: /sales region/i }));
+    fireEvent.click(screen.getByRole("option", { name: "EMEA" }));
+    const table = screen.getAllByRole("table")[1];
+    expect(within(table).getAllByText(/% of EMEA ARR/).length).toBeGreaterThan(0);
+    expect(within(table).getByText("$5.00M EMEA ARR")).toBeInTheDocument();
+    expect(within(table).queryByText(/Global ARR/)).not.toBeInTheDocument();
+  });
+
   it("draws a table for each period, oldest first", () => {
     render(<TopLineGeoSpreadTab />);
     const tables = screen.getAllByRole("table").map((table) => table.getAttribute("aria-label"));
