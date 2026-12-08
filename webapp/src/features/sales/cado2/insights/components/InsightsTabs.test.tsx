@@ -77,7 +77,7 @@ const reportData: QuoteReport = {
   ...meta, total: 120, page: 1, pageSize: 50, truncated: false,
   rows: [{
     quoteId: 31, quoteNumber: "Q-26-00031", versionNumber: 2, status: "SUBMITTED", accountName: "Northwind", opportunityName: "Renewal",
-    region: "NA", partnerName: null, channel: "DIRECT", dealKind: "RENEWAL", recordTypeName: "Renewal", currency: "EUR", years: 3, tcv: "738000.00", tcvConverted: "820000.00",
+    region: "NA", partnerName: null, channel: "DIRECT", dealKind: "RENEWAL", recordTypeName: "Renewal", currency: "EUR", years: 3, isPrimary: true, tcv: "738000.00", tcvConverted: "820000.00",
     arrConverted: "273333.33", maxDiscretionaryPercent: "12.50", ownerEmail: "rep@wso2.com", createdAt: "2026-10-01T09:00:00Z",
     submittedAt: "2026-10-18T09:00:00Z", approvedAt: null, daysInApproval: 4, waitingOn: ["CFO"],
   }],
@@ -201,9 +201,14 @@ describe("Quote Report (D106)", () => {
     expect(length.getAllByRole("button").map((b) => b.textContent)).toEqual(["Any", "One year", "Multi-year"]);
     await user.click(length.getByRole("button", { name: "Multi-year" }));
     expect(onChange).toHaveBeenCalledWith({ page: 1, contractLength: "MULTI_YEAR" });
-    // Reset these filters clears it too.
+    // D192: primary quotes only, or the others.
+    const primary = within(panel.getByRole("group", { name: "Primary quote" }));
+    expect(primary.getAllByRole("button").map((b) => b.textContent)).toEqual(["All", "Primary", "Not primary"]);
+    await user.click(primary.getByRole("button", { name: "Primary" }));
+    expect(onChange).toHaveBeenCalledWith({ page: 1, primary: "true" });
+    // Reset these filters clears them too.
     await user.click(panel.getByRole("button", { name: "Reset these filters" }));
-    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ contractLength: "", channel: "", page: 1 }));
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ contractLength: "", primary: "", channel: "", page: 1 }));
     await user.click(screen.getByRole("button", { name: "Clear all" }));
     expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ status: "", dealKind: "", size: "", page: 1 }));
   });
@@ -225,6 +230,8 @@ describe("Quote Report (D106)", () => {
     ]);
     // D191: the contract years.
     expect(table.getAllByRole("row")[1]).toHaveTextContent(/Direct3/);
+    // D192: the primary quote, under its number.
+    expect(table.getAllByRole("row")[1]).toHaveTextContent(/^Q-26-00031Version 2Primary/);
     expect(table.getByText("Version 2")).toBeInTheDocument();
     expect(table.getByText("Waiting on CFO")).toBeInTheDocument();
     expect(table.getAllByText("Renewal")).toHaveLength(2); // the deal type, and this test opportunity's name

@@ -41,6 +41,7 @@ export function exportColumns(currency: string): readonly Column[] {
   const money = "#,##0.00";
   return [
     { header: "Quote", width: 14, value: (r) => r.quoteNumber },
+    { header: "Primary", width: 8, value: (r) => (r.isPrimary ? "Yes" : "No") },
     { header: "Version", width: 8, value: (r) => r.versionNumber },
     { header: "Status", width: 12, value: (r) => statusLabel(r.status) },
     { header: "Waiting on", width: 28, value: (r) => r.waitingOn.join(", ") || null },

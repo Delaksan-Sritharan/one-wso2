@@ -33,6 +33,7 @@ import {
 } from "@wso2/oxygen-ui";
 import { DownloadIcon } from "@wso2/oxygen-ui-icons-react";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
+import PrimaryStar from "@features/sales/cado2/components/primary-star/PrimaryStar";
 import StatusChip from "@features/sales/cado2/components/status-chip/StatusChip";
 import { useCado2Toast } from "@features/sales/cado2/components/toast/toastContext";
 import { STATUS_COLOR, STATUS_LABEL } from "@features/sales/cado2/quotes/lifecycle/lifecycle";
@@ -232,6 +233,13 @@ function Row({
           {r.quoteNumber ?? `Quote ${r.quoteId}`}
         </Typography>
         {r.versionNumber > 1 ? <Sub>Version {r.versionNumber}</Sub> : null}
+        {/* D192: the opportunity's primary quote, marked as in the Quotes list. */}
+        {r.isPrimary ? (
+          <Stack direction="row" spacing={0.5} alignItems="center">
+            <PrimaryStar size={12} label="" />
+            <Sub>Primary</Sub>
+          </Stack>
+        ) : null}
       </TableCell>
       <TableCell sx={{ maxWidth: 260 }}>
         <Typography variant="body2" noWrap title={r.accountName ?? undefined}>

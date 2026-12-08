@@ -60,6 +60,13 @@ export const CONTRACT_LENGTHS: readonly { readonly value: ReportContractLength; 
   { value: "MULTI_YEAR", label: "Multi-year" },
 ];
 
+/** D192: each opportunity's primary quote (the one in Salesforce), or the others. */
+export const PRIMARY_CHOICES: readonly { readonly value: "" | "true" | "false"; readonly label: string }[] = [
+  { value: "", label: "All" },
+  { value: "true", label: "Primary" },
+  { value: "false", label: "Not primary" },
+];
+
 export const SIZES: readonly { readonly value: ReportSize; readonly label: string }[] = [
   { value: "", label: "Any size" },
   { value: "0-50000", label: "Under $50K" },
@@ -88,6 +95,7 @@ export const DEFAULT_FILTERS: ReportFilters = {
   dealKind: "",
   channel: "",
   contractLength: "",
+  primary: "",
   waitingOn: "",
   size: "",
   minValue: "",
@@ -117,6 +125,7 @@ export function filtersFromSearch(params: URLSearchParams): ReportFilters {
     dealKind: oneOf(params.get("dealKind"), values(DEAL_KINDS), ""),
     channel: oneOf(params.get("channel"), ["", "DIRECT", "PARTNER"] as const, ""),
     contractLength: oneOf(params.get("contractLength"), values(CONTRACT_LENGTHS), ""),
+    primary: oneOf(params.get("primary"), values(PRIMARY_CHOICES), ""),
     waitingOn: params.get("waitingOn") ?? "",
     size: oneOf(params.get("size"), values(SIZES), ""),
     minValue: params.get("minValue") ?? "",
@@ -189,6 +198,7 @@ export function reportQuery(f: ReportFilters, page: number, pageSize: number, to
   put("dealKinds", f.dealKind);
   put("channel", f.channel);
   put("contractLength", f.contractLength);
+  put("primary", f.primary);
   put("waitingOn", f.waitingOn);
   const { min, max } = sizeRange(f);
   put("minValue", min);
@@ -204,7 +214,7 @@ export function reportQuery(f: ReportFilters, page: number, pageSize: number, to
 /** How many filters are set inside "More filters", for its badge. */
 export function moreFilterCount(f: ReportFilters): number {
   const { min, max } = sizeRange(f);
-  return [f.dealKind, f.channel, f.contractLength, f.waitingOn, min || max].filter(Boolean).length;
+  return [f.dealKind, f.channel, f.contractLength, f.primary, f.waitingOn, min || max].filter(Boolean).length;
 }
 
 const label = <T extends string>(xs: readonly { value: T; label: string }[], v: T) => xs.find((x) => x.value === v)?.label ?? v;
@@ -225,6 +235,7 @@ export function appliedFilters(f: ReportFilters): string[] {
   if (f.dealKind) out.push(label(DEAL_KINDS, f.dealKind));
   if (f.channel) out.push(f.channel === "PARTNER" ? "Partner" : "Direct");
   if (f.contractLength) out.push(label(CONTRACT_LENGTHS, f.contractLength));
+  if (f.primary) out.push(f.primary === "true" ? "Primary quotes" : "Not primary");
   if (f.waitingOn) out.push(`Waiting on ${roleLabel(f.waitingOn)}`);
   const { min, max } = sizeRange(f);
   if (f.size === "custom" && (min || max)) out.push(`${min ? money(min) : "$0"} – ${max ? money(max) : "any"}`);

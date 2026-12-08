@@ -114,6 +114,8 @@ export interface ReportRow {
   readonly currency: string | null;
   /** Contract years (D191); null before the dates are set. */
   readonly years: number | null;
+  /** The opportunity's primary quote, the one synced to Salesforce (D192). */
+  readonly isPrimary: boolean;
   readonly tcv: string;
   readonly tcvConverted: string | null;
   readonly arrConverted: string | null;
@@ -160,6 +162,8 @@ export interface ReportFilters {
   readonly dealKind: ReportDealKind;
   readonly channel: "" | "DIRECT" | "PARTNER";
   readonly contractLength: ReportContractLength;
+  /** D192: primary quotes only, the others only, or both (""). */
+  readonly primary: "" | "true" | "false";
   readonly waitingOn: string;
   readonly size: ReportSize;
   /** A custom deal-size range in USD. */

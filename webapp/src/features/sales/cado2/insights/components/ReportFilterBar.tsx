@@ -37,6 +37,7 @@ import {
   appliedFilters,
   DATE_FIELDS,
   CONTRACT_LENGTHS,
+  PRIMARY_CHOICES,
   DEAL_KINDS,
   DEFAULT_FILTERS,
   moreFilterCount,
@@ -349,6 +350,14 @@ export default function ReportFilterBar({
               onChange={(dateField) => onChange({ dateField })}
               hint="Choose the period (or a custom range) in the top bar."
             />
+            <Segmented
+              tall
+              label="Primary quote"
+              value={f.primary}
+              options={PRIMARY_CHOICES}
+              onChange={(primary) => onChange({ primary })}
+              hint="The primary quote is the one Salesforce shows for its opportunity."
+            />
           </Box>
           <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "center", mt: 2.5, pt: 1.75, borderTop: 1, borderColor: "divider" }}>
             <Link
@@ -356,7 +365,7 @@ export default function ReportFilterBar({
               type="button"
               color="text.secondary"
               onClick={() =>
-                onChange({ dealKind: "", channel: "", contractLength: "", waitingOn: "", size: "", minValue: "", maxValue: "", dateField: DEFAULT_FILTERS.dateField })
+                onChange({ dealKind: "", channel: "", contractLength: "", primary: "", waitingOn: "", size: "", minValue: "", maxValue: "", dateField: DEFAULT_FILTERS.dateField })
               }
             >
               Reset these filters
