@@ -40,7 +40,7 @@ interface EarnPanelProps {
 
 /**
  * What the picked activity pays, who approves it and its yearly limit. A limit that is used up says so in a
- * warning, with the words of frontend-spec 5.5: the form does not send the claim then, and the backend would
+ * warning, in the words of `limit_reached`: the form does not send the claim then, and the backend would
  * refuse it.
  */
 export default function EarnPanel({ activity, me, limit, year, organizerNamed = true }: EarnPanelProps): JSX.Element {

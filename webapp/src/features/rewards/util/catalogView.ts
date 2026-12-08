@@ -65,11 +65,10 @@ export function approverLabel(a: RewardsCatalogActivity): string {
 const PEOPLE_OPS = "People Operations";
 
 /**
- * Who will approve a claim for the activity, as the New Claim form shows it: what the backend will resolve
- * (backend-spec 8.1 step 7) from what HR says about the caller (`/users/me`, frontend-spec 6.2). When HR could
- * not be read the line says who it asks for without naming anyone. A House or an organizer that HR or the form
- * lacks leaves People Operations. A lead HR does not name gives only "Your lead": the backend refuses such a
- * claim with `no_lead`, and a null `leadName` may also be a failed lookup, so the line names no one.
+ * Who will approve a claim for the activity, as the New Claim form shows it, from what HR says about the caller:
+ * the lead by name, the House's organizer or People Operations (People Operations alone when HR names no House), the
+ * organizer named in the form (People Operations when none is named), People Operations, or "Added automatically"
+ * for an activity nobody reviews. When HR could not be read the line says who it asks for without naming anyone.
  *
  * @param a - The picked activity
  * @param me - The caller and what HR says about them
@@ -78,6 +77,7 @@ const PEOPLE_OPS = "People Operations";
 export function approverLine(a: RewardsCatalogActivity, me: RewardsMe, organizerNamed = true): string {
   switch (a.approver) {
     case "LEAD":
+      // A null `leadName` may be a lead HR does not name or a failed lookup, so then the line names no one.
       return me.hrAvailable && me.leadName ? `Your lead, ${me.leadName}` : "Your lead";
     case "HOUSE_OR_PEOPLE_OPS":
       if (!me.hrAvailable) return "Your House organizer or People Operations";

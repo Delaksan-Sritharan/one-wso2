@@ -30,7 +30,7 @@ function renderNotice(onCheckAgain = vi.fn(), checking = false) {
 }
 
 describe("NoWalletNotice", () => {
-  it("says what to do, in the words of frontend-spec 6.2", () => {
+  it("says what to do", () => {
     renderNotice();
     expect(screen.getByRole("heading", { name: "You need a wallet to claim coins" })).toBeInTheDocument();
     expect(

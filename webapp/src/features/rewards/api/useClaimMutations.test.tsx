@@ -16,7 +16,7 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { claim } from "../testing/fixtures";
 import type { RewardsCreateClaim } from "./rewardsTypes";
@@ -133,6 +133,21 @@ describe("useSubmitClaim", () => {
     expect(isStale(client, "limits", 2026)).toBe(false);
   });
 
+  it("goes out at once when the browser is offline, and fails, instead of waiting for a connection", async () => {
+    // A paused send would stay in the shared client after the form is left, and go out on reconnect.
+    onlineManager.setOnline(false);
+    try {
+      authedPost.mockReset().mockRejectedValue(new TypeError("Failed to fetch"));
+      const { result } = renderHook(() => useSubmitClaim(), { wrapper: providerFor(seededClient()) });
+      act(() => result.current.mutate(body));
+      await waitFor(() => expect(result.current.isError).toBe(true));
+      expect(result.current.isPaused).toBe(false);
+      expect(authedPost).toHaveBeenCalledTimes(1);
+    } finally {
+      onlineManager.setOnline(true);
+    }
+  });
+
   it("does not retry a failed send", async () => {
     authedPost.mockReset().mockRejectedValue(new TypeError("Failed to fetch"));
     const { result } = renderHook(() => useSubmitClaim(), { wrapper: providerFor(seededClient()) });
@@ -140,6 +155,28 @@ describe("useSubmitClaim", () => {
       await result.current.mutateAsync(body).catch(() => undefined);
     });
     expect(authedPost).toHaveBeenCalledTimes(1);
+  });
+
+  it("fails like an empty answer on a 2xx whose body is not JSON, so the send counts as possibly stored", async () => {
+    authedPost.mockReset().mockRejectedValue(new HttpError("https://rewards.example/v1/claims", 201, "<html>"));
+    const { result } = renderHook(() => useSubmitClaim(), { wrapper: providerFor(seededClient()) });
+    await act(async () => {
+      await result.current.mutateAsync(body).catch(() => undefined);
+    });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(result.current.error).not.toBeInstanceOf(HttpError);
+    expect(result.current.error?.message).toMatch(/We didn't get a clear answer from Rewards\./);
+  });
+
+  it("leaves a refusal as the HttpError it is", async () => {
+    const refusal = new HttpError("https://rewards.example/v1/claims", 400, "{}");
+    authedPost.mockReset().mockRejectedValue(refusal);
+    const { result } = renderHook(() => useSubmitClaim(), { wrapper: providerFor(seededClient()) });
+    await act(async () => {
+      await result.current.mutateAsync(body).catch(() => undefined);
+    });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(result.current.error).toBe(refusal);
   });
 
   it("fails on an answer that names no claim, so nothing is announced as sent", async () => {

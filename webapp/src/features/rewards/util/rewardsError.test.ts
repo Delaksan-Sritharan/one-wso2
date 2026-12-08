@@ -37,8 +37,7 @@ describe("errorCodeOf", () => {
   });
 });
 
-describe("messageFor: every code in the error copy table", () => {
-  // Frontend spec 5.5, word for word.
+describe("messageFor: the wording of each error code", () => {
   const fixed: ReadonlyArray<readonly [string, string]> = [
     ["date_in_future", "The date cannot be in the future."],
     ["evidence_required", "Add at least one file or link."],
@@ -71,7 +70,7 @@ describe("messageFor: every code in the error copy table", () => {
     ["evidence_not_configured", "File uploads aren't working right now. You can add a link instead."],
     ["evidence_unavailable", "File uploads aren't working right now. You can add a link instead."],
     ["state_conflict", "This claim has already been decided."],
-    // Added after the spec, worded like hr_unavailable.
+    // coins_unavailable and rate_limited use the same retry-in-a-minute wording as hr_unavailable.
     ["coins_unavailable", "We can't check your wallets right now. Try again in a minute."],
     ["rate_limited", "Too many requests. Wait a minute, then try again."],
   ];
