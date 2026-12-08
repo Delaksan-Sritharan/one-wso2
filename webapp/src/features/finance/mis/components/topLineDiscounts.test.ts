@@ -16,6 +16,7 @@
 
 
 import { describe, expect, it } from "vitest";
+import { GLOBAL_REGION } from "./topLineRegionMenus";
 import {
   BOOKING_SECTIONS,
   SECTION_GROUPS,
@@ -82,6 +83,10 @@ describe("buildDiscountSummaryPayload", () => {
       today,
     );
     expect(Object.keys(payload).sort()).toEqual(["endDate", "startDate"]);
+  });
+
+  it("sends no salesRegions for the Global option, whatever that option is called", () => {
+    expect(buildDiscountSummaryPayload(periods, { region: GLOBAL_REGION }, today)).not.toHaveProperty("salesRegions");
   });
 
   it("carries a chosen opportunity type and recurring value through as they are", () => {

@@ -19,6 +19,7 @@ import { pacificCivilDate, type MisCivilDate } from "../util/misPacificTime";
 import { safeNumber } from "../util/misTopLineFigures";
 import { closedYearPeriods, type TopLinePeriodKind } from "../util/misTopLinePeriods";
 import { civilDateKey } from "./topLineDealSize";
+import { GLOBAL_REGION } from "./topLineRegionMenus";
 
 // Discounts Provided: bookings, discount and net bookings per fiscal year and the
 // year in progress. Ported from the MIS app's `discountsProvidedApi.js`.
@@ -206,7 +207,7 @@ export function buildDiscountSummaryPayload(
     ...(opportunityType && opportunityType !== "all" ? { opportunityTypes: [opportunityType] } : {}),
     ...(recurring && recurring !== "all" ? { recurring } : {}),
     ...(salesChannel && salesChannel !== "all" ? { partnerType: salesChannel === "Partner" ? "Channel" : salesChannel } : {}),
-    ...(region && region !== "Global" ? { salesRegions: [region] } : {}),
+    ...(region && region !== GLOBAL_REGION ? { salesRegions: [region] } : {}),
   };
 }
 

@@ -154,4 +154,10 @@ describe("discountsExportHeading", () => {
     expect(heading.lines.join("\n")).toContain("2023 FY, 2024 FY, 2025 FY, 2026 YTD");
     expect(heading.lines.join("\n")).toContain("Opp Type: All · Region: NA");
   });
+
+  it("leaves the units to the PDF's own caption and sets no scale of its own", () => {
+    const heading = discountsExportHeading({ periods, filters: [] });
+    expect(heading.lines[0]).toBe("Bookings and discount by segment");
+    expect(heading).not.toHaveProperty("scale");
+  });
 });

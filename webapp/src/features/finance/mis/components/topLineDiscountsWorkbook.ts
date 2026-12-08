@@ -17,7 +17,6 @@
 
 import { MIS_NUMBER_FORMATS, misSheetName, type MisWorkbookRow, type MisWorkbookSpec } from "../export/misWorkbook";
 import type { MisPdfHeading } from "../export/misPdf";
-import { MIS_SCALES } from "../util/misViewVocabulary";
 import type { DiscountPeriod } from "./topLineDiscounts";
 import type { DiscountRow, DiscountsTableModel } from "./topLineDiscountsTable";
 
@@ -57,14 +56,13 @@ export function discountsWorkbook(input: {
 export function discountsExportHeading(input: {
   periods: readonly DiscountPeriod[];
   filters: readonly string[];
-}): Pick<MisPdfHeading, "title" | "lines" | "scale"> {
+}): Omit<MisPdfHeading, "scale" | "repeatColumns"> {
   return {
     title: "Discounts Provided",
     lines: [
-      "Bookings and discount in USD '000, by segment",
+      "Bookings and discount by segment",
       `Periods: ${input.periods.map((period) => period.label).join(", ")}`,
       input.filters.join(" · "),
     ],
-    scale: MIS_SCALES.THOUSANDS,
   };
 }
