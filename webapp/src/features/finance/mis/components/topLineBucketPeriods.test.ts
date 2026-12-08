@@ -19,8 +19,6 @@ import { describe, expect, it } from "vitest";
 import { ANNUAL_YEARS, QUARTERLY_PERIODS, bucketPeriods, snapshotDatesFor } from "./topLineBucketPeriods";
 import { civilDateKey } from "./topLineDealSize";
 
-// Ported from the MIS app's `arrCustomerBucketsApi.test.js`.
-
 const midQ3 = { year: 2025, month: 7, day: 15 };
 const midQ1 = { year: 2027, month: 1, day: 15 };
 
@@ -70,6 +68,12 @@ describe("snapshotDatesFor", () => {
     const keys = snapshotDatesFor(periods).map((d) => d.key);
     expect(keys).toHaveLength(periods.length + 1);
     expect(keys).toEqual([...keys].sort());
+  });
+
+  it("asks only for each period's own day when told to, with no comparison book or window ends", () => {
+    const periods = bucketPeriods("annual", midQ3);
+    const keys = snapshotDatesFor(periods, { ownDaysOnly: true }).map((d) => d.key);
+    expect(keys).toEqual(periods.map((p) => civilDateKey(p.asOf)).sort());
   });
 
   it("adds the two Moesif window ends when a quarter spans them", () => {

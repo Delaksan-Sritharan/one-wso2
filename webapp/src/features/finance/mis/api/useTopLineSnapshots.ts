@@ -32,7 +32,10 @@ import { useColumnQueries } from "./useColumnQueries";
 // signed-in user, and each day settles on its own: a failed day blanks only
 // itself. The body spells "no filter" one way, so "all" and "" share a book.
 
-/** What a Top Line tab reads off an account. A tab adds the fields it needs here. */
+/**
+ * What a Top Line tab reads off an account: the union of the fields every tab uses, declared
+ * beside the helper that reads them. `employeeCount` is a string on the wire.
+ */
 export type TopLineAccount = TopLineRegionAccount &
   DealSizeAccount &
   GeoAccount & {
@@ -55,6 +58,9 @@ export interface TopLineSnapshot {
 export interface TopLineSnapshotsState {
   snapshots: TopLineSnapshot[];
   isLoading: boolean;
+  /** Every day failed, or the signed-in user could not be identified. */
+  isError: boolean;
+  errorMessage: string;
   /** Asks again for the days that failed, and only those. */
   retry: () => void;
 }
@@ -78,10 +84,21 @@ export function useTopLineSnapshots(
     parse: arrayIn<TopLineAccount>,
   });
 
-  const snapshots = useMemo(
-    () => state.columns.map(({ label, data, isError }) => ({ label, accounts: data, isError })),
-    [state.columns],
-  );
+  const snapshots = useMemo(() => {
+    // An unidentified user has no columns at all. Every day is then reported failed,
+    // so a tab shows its unavailable notice rather than empty tables that read as
+    // "no ARR".
+    if (state.isError && state.columns.length === 0) return labels.map((label) => ({ label, isError: true }));
+    // A day that failed after an earlier success keeps its stale data in the query
+    // cache; the contract is that a failed day carries no accounts.
+    return state.columns.map(({ label, data, isError }) => ({ label, accounts: isError ? undefined : data, isError }));
+  }, [state.columns, state.isError, labels]);
 
-  return { snapshots, isLoading: state.isLoading, retry: state.retry };
+  return {
+    snapshots,
+    isLoading: state.isLoading,
+    isError: state.isError,
+    errorMessage: state.errorMessage,
+    retry: state.retry,
+  };
 }

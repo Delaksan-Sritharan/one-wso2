@@ -25,10 +25,16 @@ import { HttpError } from "@api/http";
 // `misTopLineSnapshotRequest.test.ts`; what is under test here is the sharing,
 // the cache window, and that a failed day blanks only itself.
 
-const signedInAs = { sub: "user-one" };
+const signedInAs: { sub: string; failed: boolean } = { sub: "user-one", failed: false };
+const retryIdentity = vi.fn();
 vi.mock("@asgardeo/react", () => ({ useAsgardeo: () => ({ isSignedIn: true }) }));
 vi.mock("@hooks/useAsgardeoSub", () => ({
-  useAsgardeoSub: () => ({ state: { status: "ready", sub: signedInAs.sub }, retry: () => {} }),
+  useAsgardeoSub: () => ({
+    state: signedInAs.failed
+      ? { status: "error", message: "Could not read your session." }
+      : { status: "ready", sub: signedInAs.sub },
+    retry: retryIdentity,
+  }),
 }));
 vi.mock("@hooks/useAccessToken", () => ({ useAccessToken: () => async () => "token" }));
 vi.mock("@config/apiConfig", () => ({
@@ -65,6 +71,8 @@ beforeEach(() => {
   authedPost.mockClear();
   failing.clear();
   signedInAs.sub = "user-one";
+  signedInAs.failed = false;
+  retryIdentity.mockClear();
 });
 
 describe("a book of accounts", () => {
@@ -153,5 +161,38 @@ describe("a failed day", () => {
     result.current.retry();
     await waitFor(() => expect(result.current.snapshots[1].accounts).toBeDefined());
     expect(authedPost).toHaveBeenCalledTimes(1);
+  });
+
+  it("carries no accounts when a refetch fails after an earlier success", async () => {
+    const client = newClient();
+    const { result } = renderHook(() => useTopLineSnapshots([Y2025]), { wrapper: wrapperFor(client) });
+    await waitFor(() => expect(result.current.snapshots[0].accounts).toBeDefined());
+
+    failing.add("2025-12-31");
+    await client.refetchQueries();
+    await waitFor(() => expect(result.current.snapshots[0].isError).toBe(true));
+    expect(result.current.snapshots[0].accounts).toBeUndefined();
+
+    failing.clear();
+    result.current.retry();
+    await waitFor(() => expect(result.current.snapshots[0].accounts).toBeDefined());
+  });
+});
+
+describe("a user who could not be identified", () => {
+  it("reports every period failed, with the reason and a retry, instead of empty books", () => {
+    signedInAs.failed = true;
+    const { result } = renderHook(() => useTopLineSnapshots([Y2025, Y2024]), {
+      wrapper: wrapperFor(newClient()),
+    });
+    expect(result.current.isError).toBe(true);
+    expect(result.current.errorMessage).toBe("Could not read your session.");
+    expect(result.current.snapshots).toEqual([
+      { label: "2025 FY", isError: true },
+      { label: "2024 FY", isError: true },
+    ]);
+    result.current.retry();
+    expect(retryIdentity).toHaveBeenCalledTimes(1);
+    expect(authedPost).not.toHaveBeenCalled();
   });
 });

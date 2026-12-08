@@ -18,9 +18,9 @@
 // compared row for row. Every period here is closed: none is read "as of today",
 // so a figure never moves while its period is still open.
 //
-// Ported from the MIS app's `topLinePeriods.js`, onto Pacific civil dates rather
-// than the viewer's local `Date`: the year a period lands in is decided in
-// California, and a reader in Colombo has to be shown the same one.
+// Periods are Pacific civil dates, not the viewer's local `Date`: the year a period
+// lands in is decided in California, and a reader in Colombo has to be shown the
+// same one.
 
 import { endOfMonth, endOfYear, pacificCivilDate, type MisCivilDate } from "./misPacificTime";
 
