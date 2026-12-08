@@ -16,6 +16,7 @@
 
 import type { UrlViewCodec } from "@hooks/useUrlViewState";
 import type {
+  RewardsClaimActivity,
   RewardsClaimApprover,
   RewardsClaimDecision,
   RewardsClaimEvent,
@@ -30,6 +31,24 @@ const CLAIM_NUMBER = /^RW-\d{4,}$/;
 /** Whether `value` is a claim number, and so safe to put in a request path or on screen as text. */
 export function isClaimNumber(value: string | null | undefined): value is string {
   return typeof value === "string" && CLAIM_NUMBER.test(value);
+}
+
+/** How much of a claim number that is not one is repeated back, so a long address cannot fill the drawer. */
+const SHOWN_MAX = 40;
+
+/** An address that is not a claim number, as far as a drawer repeats it back: at most 40 characters, then "…". */
+export function shownClaimNo(value: string): string {
+  return value.length > SHOWN_MAX ? `${value.slice(0, SHOWN_MAX)}…` : value;
+}
+
+/** What a claim drawer says when its address is not a claim number: the address, cut short, shown as text. */
+export function notClaimNumberCopy(value: string): string {
+  return `${shownClaimNo(value)} isn't a claim number.`;
+}
+
+/** Where an activity sits, as every claim list and drawer words it: "Learning › Certifications". */
+export function activityPath(activity: Pick<RewardsClaimActivity, "category" | "subcategory">): string {
+  return `${activity.category} › ${activity.subcategory}`;
 }
 
 const STATUS_LABELS: Readonly<Record<RewardsClaimStatus, string>> = {

@@ -16,7 +16,7 @@
 
 import type { UrlViewCodec } from "@hooks/useUrlViewState";
 import type { RewardsApprovalEmployee, RewardsCatalog, RewardsClaimApprover } from "@features/rewards/api/rewardsTypes";
-import { claimableCategories, isCatalogSlug } from "@features/rewards/util/catalogView";
+import { activitiesIn, claimableCategories, isCatalogSlug } from "@features/rewards/util/catalogView";
 import type { ApprovalFilters } from "../api/useApprovals";
 
 /**
@@ -58,9 +58,7 @@ export function resolveApprovalFilters(catalog: RewardsCatalog | undefined, filt
   const category = filters.categoryId ? categories.find((c) => c.id === filters.categoryId) : undefined;
   if (filters.categoryId && !category) return {};
   const inScope = category ? [category] : categories;
-  const activityKnown = inScope.some((c) =>
-    c.subcategories.some((s) => s.activities.some((a) => a.id === filters.activityId)),
-  );
+  const activityKnown = activitiesIn(inScope).some((a) => a.id === filters.activityId);
   return {
     ...(category && { categoryId: category.id }),
     ...(filters.activityId && activityKnown && { activityId: filters.activityId }),

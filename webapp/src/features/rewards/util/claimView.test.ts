@@ -18,6 +18,7 @@ import { describe, expect, it } from "vitest";
 import { claimSummary } from "../testing/fixtures";
 import type { RewardsClaimApprover, RewardsClaimEvent } from "../api/rewardsTypes";
 import {
+  activityPath,
   approverLabel,
   claimsViewCodec,
   dayOf,
@@ -25,9 +26,11 @@ import {
   eventLabel,
   FROM_LIST_STATE,
   isClaimNumber,
+  notClaimNumberCopy,
   openedFromList,
   sentApproverFrom,
   sentState,
+  shownClaimNo,
   STATUS_FILTERS,
   statusLabel,
   waitingFor,
@@ -241,6 +244,29 @@ describe("isClaimNumber", () => {
   it("refuses what is not there", () => {
     expect(isClaimNumber(undefined)).toBe(false);
     expect(isClaimNumber(null)).toBe(false);
+  });
+});
+
+describe("shownClaimNo and notClaimNumberCopy", () => {
+  it("repeats a short address back whole", () => {
+    expect(shownClaimNo("RW-12")).toBe("RW-12");
+    expect(shownClaimNo("x".repeat(40))).toBe("x".repeat(40));
+  });
+
+  it("cuts a long address at 40 characters and says so with an ellipsis", () => {
+    expect(shownClaimNo("x".repeat(41))).toBe(`${"x".repeat(40)}…`);
+    expect(shownClaimNo("y".repeat(500))).toBe(`${"y".repeat(40)}…`);
+  });
+
+  it("words what a drawer says of an address that is not a claim number", () => {
+    expect(notClaimNumberCopy("RW-12")).toBe("RW-12 isn't a claim number.");
+    expect(notClaimNumberCopy("x".repeat(41))).toBe(`${"x".repeat(40)}… isn't a claim number.`);
+  });
+});
+
+describe("activityPath", () => {
+  it("joins the category and the sub-category with a single angle quote", () => {
+    expect(activityPath({ category: "Learning", subcategory: "Certifications" })).toBe("Learning › Certifications");
   });
 });
 

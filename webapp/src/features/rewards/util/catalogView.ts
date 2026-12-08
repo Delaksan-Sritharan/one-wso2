@@ -124,6 +124,11 @@ export function claimableCategories(catalog: RewardsCatalog): readonly RewardsCa
   });
 }
 
+/** Every activity in `categories`, in the catalog's order; the automatic ones are not left out. */
+export function activitiesIn(categories: readonly RewardsCatalogCategory[]): RewardsCatalogActivity[] {
+  return categories.flatMap((c) => c.subcategories.flatMap((s) => s.activities));
+}
+
 /** What the Activities page shows, as its address holds it: slugs, empty for "the first category" and "All". */
 export interface ActivitiesView {
   readonly category: string;

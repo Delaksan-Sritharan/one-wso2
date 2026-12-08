@@ -16,12 +16,8 @@
 
 import type { JSX } from "react";
 import { Box, MenuItem, TextField } from "@wso2/oxygen-ui";
-import type {
-  RewardsCatalog,
-  RewardsCatalogActivity,
-  RewardsCatalogCategory,
-} from "@features/rewards/api/rewardsTypes";
-import { claimableCategories } from "@features/rewards/util/catalogView";
+import type { RewardsCatalog } from "@features/rewards/api/rewardsTypes";
+import { activitiesIn, claimableCategories } from "@features/rewards/util/catalogView";
 import type { ApprovalFilters } from "../api/useApprovals";
 
 interface ApprovalFilterBarProps {
@@ -35,10 +31,6 @@ interface ApprovalFilterBarProps {
 /** Both selects keep their label above their text, so "All categories" reads beside it rather than in its place. */
 const SELECT_SLOTS = { inputLabel: { shrink: true }, select: { displayEmpty: true } } as const;
 
-/** Every activity in `categories`, in the catalog's order. */
-const activitiesOf = (categories: readonly RewardsCatalogCategory[]): RewardsCatalogActivity[] =>
-  categories.flatMap((c) => c.subcategories.flatMap((s) => s.activities));
-
 /**
  * Category and Activity, for My Approvals and All Waiting. Only what a claim can be for is offered (automatic
  * activities left out), and Activity lists the picked category's activities, or every claimable one while no
@@ -47,11 +39,11 @@ const activitiesOf = (categories: readonly RewardsCatalogCategory[]): RewardsCat
 export default function ApprovalFilterBar({ catalog, value, onChange }: ApprovalFilterBarProps): JSX.Element {
   const categories = claimableCategories(catalog);
   const category = categories.find((c) => c.id === value.categoryId);
-  const activities = activitiesOf(category ? [category] : categories);
+  const activities = activitiesIn(category ? [category] : categories);
 
   const pickCategory = (id: string) => {
     const next = categories.find((c) => c.id === id);
-    const stays = activitiesOf(next ? [next] : categories).some((a) => a.id === value.activityId);
+    const stays = activitiesIn(next ? [next] : categories).some((a) => a.id === value.activityId);
     onChange({
       ...(next && { categoryId: next.id }),
       ...(stays && value.activityId && { activityId: value.activityId }),

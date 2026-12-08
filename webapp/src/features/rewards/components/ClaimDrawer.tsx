@@ -23,7 +23,15 @@ import { useClaim } from "../api/useClaims";
 import type { RewardsClaim } from "../api/rewardsTypes";
 import { coinsLabel } from "../util/catalogView";
 import { formatDate } from "../util/civilDate";
-import { approverLabel, dayOf, decidedLine, isClaimNumber, whereItStands } from "../util/claimView";
+import {
+  activityPath,
+  approverLabel,
+  dayOf,
+  decidedLine,
+  isClaimNumber,
+  notClaimNumberCopy,
+  whereItStands,
+} from "../util/claimView";
 import { messageFor } from "../util/rewardsError";
 import { shortAddress } from "../util/wallets";
 import ClaimEvidenceList from "./ClaimEvidenceList";
@@ -34,9 +42,6 @@ import DrawerSection from "./DrawerSection";
 import ReasonBox from "./ReasonBox";
 import StandingBox from "./StandingBox";
 import WithdrawDialog from "./WithdrawDialog";
-
-/** How much of a claim number that is not one is repeated back, so a long address cannot fill the drawer. */
-const SHOWN_MAX = 40;
 
 interface ClaimDrawerProps {
   /** The claim number from the address. Anything that is not "RW-" and four or more digits is told so, unasked. */
@@ -68,11 +73,9 @@ export default function ClaimDrawer({ claimNo, onClose }: ClaimDrawerProps): JSX
   }, [focusStanding]);
   const settled = () => askFocusStanding((n) => n + 1);
 
-  const shown = claimNo.length > SHOWN_MAX ? `${claimNo.slice(0, SHOWN_MAX)}…` : claimNo;
-
   let body: JSX.Element;
   if (!valid) {
-    body = <Alert severity="warning">{shown} isn&apos;t a claim number.</Alert>;
+    body = <Alert severity="warning">{notClaimNumberCopy(claimNo)}</Alert>;
   } else if (claim) {
     body = (
       <>
@@ -107,7 +110,7 @@ export default function ClaimDrawer({ claimNo, onClose }: ClaimDrawerProps): JSX
       claimNo={valid ? claimNo : null}
       status={claim?.status}
       title={claim ? claim.activity.name : "Claim details"}
-      subtitle={claim ? `${claim.activity.category} › ${claim.activity.subcategory}` : null}
+      subtitle={claim ? activityPath(claim.activity) : null}
       onClose={onClose}
     >
       {body}

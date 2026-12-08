@@ -19,7 +19,7 @@ import { Alert, Box, Button, Typography } from "@wso2/oxygen-ui";
 import { HttpError } from "@api/http";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { useDocumentTitle } from "@hooks/useDocumentTitle";
-import type { RewardsApprovalClaim, RewardsApprovalEmployee } from "@features/rewards/api/rewardsTypes";
+import type { RewardsApprovalClaim } from "@features/rewards/api/rewardsTypes";
 import ClaimEvidenceList from "@features/rewards/components/ClaimEvidenceList";
 import ClaimFacts from "@features/rewards/components/ClaimFacts";
 import ClaimHistoryList from "@features/rewards/components/ClaimHistoryList";
@@ -28,15 +28,13 @@ import DrawerSection from "@features/rewards/components/DrawerSection";
 import ReasonBox from "@features/rewards/components/ReasonBox";
 import StandingBox from "@features/rewards/components/StandingBox";
 import { formatDate } from "@features/rewards/util/civilDate";
-import { dayOf, decidedLine, isClaimNumber } from "@features/rewards/util/claimView";
+import { activityPath, dayOf, decidedLine, isClaimNumber, notClaimNumberCopy } from "@features/rewards/util/claimView";
 import { errorCodeOf, messageFor } from "@features/rewards/util/rewardsError";
 import { shortAddress } from "@features/rewards/util/wallets";
 import { useApprovalClaim } from "../api/useApprovals";
 import { employeeLabel, routedToLabel, waitingLabel } from "../util/approvalsView";
+import EmployeeName from "./EmployeeName";
 import RejectDialog from "./RejectDialog";
-
-/** How much of a claim number that is not one is repeated back, so a long address cannot fill the drawer. */
-const SHOWN_MAX = 40;
 
 interface ApprovalDrawerProps {
   /** The claim number from the address. Anything that is not "RW-" and four or more digits is told so, unasked. */
@@ -86,11 +84,9 @@ export default function ApprovalDrawer({ claimNo, onClose }: ApprovalDrawerProps
   // What the backend said when a decision reached it after the claim had changed. It stays until the drawer goes.
   const [conflict, setConflict] = useState<string | null>(null);
 
-  const shown = claimNo.length > SHOWN_MAX ? `${claimNo.slice(0, SHOWN_MAX)}…` : claimNo;
-
   let body: JSX.Element;
   if (!valid) {
-    body = <Alert severity="warning">{shown} isn&apos;t a claim number.</Alert>;
+    body = <Alert severity="warning">{notClaimNumberCopy(claimNo)}</Alert>;
   } else if (gone) {
     // An unknown number and another approver's claim are the same 404, so neither is told apart.
     body = <Alert severity="info">We couldn&apos;t find that claim, or it isn&apos;t one you can review.</Alert>;
@@ -131,7 +127,7 @@ export default function ApprovalDrawer({ claimNo, onClose }: ApprovalDrawerProps
       claimNo={valid ? claimNo : null}
       status={claim?.status}
       title={claim ? claim.activity.name : "Claim details"}
-      subtitle={claim ? `${claim.activity.category} › ${claim.activity.subcategory}` : null}
+      subtitle={claim ? activityPath(claim.activity) : null}
       onClose={onClose}
     >
       {body}
@@ -205,27 +201,10 @@ function standingLines(claim: RewardsApprovalClaim): ReactNode[] {
   }
 }
 
-/** The claimant's name with their email under it as text; with no name, the email alone. */
-function employeeValue(employee: RewardsApprovalEmployee): ReactNode {
-  const label = employeeLabel(employee);
-  return (
-    <>
-      <Box component="span" sx={{ display: "block" }}>
-        {label}
-      </Box>
-      {label !== employee.email ? (
-        <Box component="span" sx={{ display: "block", color: "text.secondary" }}>
-          {employee.email}
-        </Box>
-      ) : null}
-    </>
-  );
-}
-
 /** Who sent it, the coins, the dates, who it was routed to and where the coins go. */
 function factRows(claim: RewardsApprovalClaim): readonly (readonly [string, ReactNode])[] {
   return [
-    ["Employee", employeeValue(claim.employee)],
+    ["Employee", <EmployeeName key="employee" employee={claim.employee} />],
     ["Coins", <strong key="coins">{claim.coins}</strong>],
     ["Date completed", formatDate(claim.dateCompleted)],
     ["Sent", dayOf(claim.createdAt)],

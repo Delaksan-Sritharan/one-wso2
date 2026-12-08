@@ -16,14 +16,17 @@
 
 import type { JSX, ReactNode } from "react";
 import { Link as RouterLink } from "react-router";
-import { Card, Link, Table, TableBody, TableCell, TableHead, TableRow, Typography } from "@wso2/oxygen-ui";
+import { Link, TableBody, TableCell, TableHead, TableRow, Typography } from "@wso2/oxygen-ui";
 import type { RewardsApprovalItem } from "@features/rewards/api/rewardsTypes";
+import ActivityCell from "@features/rewards/components/ActivityCell";
+import ClaimsTableCard from "@features/rewards/components/ClaimsTableCard";
 import ClaimStatusChip from "@features/rewards/components/ClaimStatusChip";
 import ReasonBox from "@features/rewards/components/ReasonBox";
 import { formatDate } from "@features/rewards/util/civilDate";
 import { dayOf, FROM_LIST_STATE } from "@features/rewards/util/claimView";
 import { rewardsAdminPaths, type ApprovalsTab } from "../rewardsAdminItems";
-import { employeeLabel, routedToLabel, waitingLabel } from "../util/approvalsView";
+import { routedToLabel, waitingLabel } from "../util/approvalsView";
+import EmployeeName from "./EmployeeName";
 
 interface ApprovalsTableProps {
   readonly tab: ApprovalsTab;
@@ -71,42 +74,13 @@ const CLAIM: Column = {
 const EMPLOYEE: Column = {
   header: "Employee",
   maxWidth: 260,
-  cell: ({ employee }) => {
-    const label = employeeLabel(employee);
-    return (
-      <>
-        <Typography variant="body2" sx={{ fontWeight: 500 }}>
-          {label}
-        </Typography>
-        {/* With no name the email is the label already. */}
-        {label !== employee.email ? (
-          <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>
-            {employee.email}
-          </Typography>
-        ) : null}
-      </>
-    );
-  },
+  cell: ({ employee }) => <EmployeeName employee={employee} />,
 };
 
 const ACTIVITY: Column = {
   header: "Activity",
   maxWidth: 300,
-  cell: ({ activity, eventName }) => (
-    <>
-      <Typography variant="body2" sx={{ fontWeight: 500 }}>
-        {activity.name}
-      </Typography>
-      <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>
-        {activity.category} › {activity.subcategory}
-      </Typography>
-      {eventName ? (
-        <Typography variant="caption" color="text.secondary" component="div">
-          {eventName}
-        </Typography>
-      ) : null}
-    </>
-  ),
+  cell: ({ activity, eventName }) => <ActivityCell activity={activity} eventName={eventName} />,
 };
 
 const COINS: Column = { header: "Coins", align: "right", bold: true, cell: ({ coins }) => coins };
@@ -170,44 +144,35 @@ export default function ApprovalsTable({ tab, items, search, busy }: ApprovalsTa
   // One moment for every row, so no two rows read the same wait differently.
   const context: RowContext = { tab, search, now: new Date() };
   return (
-    <Card
-      variant="outlined"
-      role="region"
-      aria-label={label}
-      aria-busy={busy}
-      tabIndex={0}
-      sx={{ borderRadius: 1.5, overflowX: "auto", opacity: busy ? 0.6 : 1 }}
-    >
-      <Table size="small" aria-label={label} sx={{ minWidth }}>
-        <TableHead>
-          <TableRow>
+    <ClaimsTableCard label={label} minWidth={minWidth} busy={busy}>
+      <TableHead>
+        <TableRow>
+          {columns.map((c) => (
+            <TableCell key={c.header} align={c.align}>
+              {c.header}
+            </TableCell>
+          ))}
+        </TableRow>
+      </TableHead>
+      <TableBody>
+        {items.map((item) => (
+          <TableRow key={item.claimNo} sx={{ "& > td": { verticalAlign: "top" } }}>
             {columns.map((c) => (
-              <TableCell key={c.header} align={c.align}>
-                {c.header}
+              <TableCell
+                key={c.header}
+                align={c.align}
+                sx={{
+                  ...(c.nowrap && { whiteSpace: "nowrap" }),
+                  ...(c.bold && { fontWeight: 700 }),
+                  ...(c.maxWidth && { maxWidth: c.maxWidth }),
+                }}
+              >
+                {c.cell(item, context)}
               </TableCell>
             ))}
           </TableRow>
-        </TableHead>
-        <TableBody>
-          {items.map((item) => (
-            <TableRow key={item.claimNo} sx={{ "& > td": { verticalAlign: "top" } }}>
-              {columns.map((c) => (
-                <TableCell
-                  key={c.header}
-                  align={c.align}
-                  sx={{
-                    ...(c.nowrap && { whiteSpace: "nowrap" }),
-                    ...(c.bold && { fontWeight: 700 }),
-                    ...(c.maxWidth && { maxWidth: c.maxWidth }),
-                  }}
-                >
-                  {c.cell(item, context)}
-                </TableCell>
-              ))}
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </Card>
+        ))}
+      </TableBody>
+    </ClaimsTableCard>
   );
 }

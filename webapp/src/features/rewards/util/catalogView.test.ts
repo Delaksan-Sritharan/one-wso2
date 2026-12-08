@@ -18,6 +18,7 @@ import { describe, expect, it } from "vitest";
 import type { RewardsApprover, RewardsCatalogActivity } from "../api/rewardsTypes";
 import { activity, automaticActivity, catalog, fullCatalog, hackathonActivity, me } from "../testing/fixtures";
 import {
+  activitiesIn,
   activitiesViewCodec,
   approverLabel,
   approverLine,
@@ -225,6 +226,28 @@ describe("claimableCategories", () => {
 
   it("is empty for an empty catalog", () => {
     expect(claimableCategories(catalog({ categories: [] }))).toEqual([]);
+  });
+});
+
+describe("activitiesIn", () => {
+  it("collects every activity of the categories, in the catalog's order", () => {
+    const { categories } = fullCatalog();
+    const ids = activitiesIn(categories).map((a) => a.id);
+    expect(ids).toHaveLength(16);
+    expect(ids).toEqual(categories.flatMap((c) => c.subcategories.flatMap((s) => s.activities.map((a) => a.id))));
+  });
+
+  it("collects the activities of one category only", () => {
+    const [learning] = catalog().categories;
+    expect(activitiesIn([learning]).map((a) => a.id)).toEqual(["external-certification", "hackathon-win"]);
+  });
+
+  it("holds the automatic activities too, as it does not choose among them", () => {
+    expect(activitiesIn(catalog().categories).map((a) => a.automatic)).toContain(true);
+  });
+
+  it("is empty for no categories", () => {
+    expect(activitiesIn([])).toEqual([]);
   });
 });
 
