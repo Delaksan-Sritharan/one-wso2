@@ -26,8 +26,7 @@ import { fillForRatio, inkForFill, rankRatios } from "./topLineTreemapFill";
 // treemap and never across two. Every cell prints its region, share and value
 // when it is big enough, and always carries the full text as a tooltip.
 //
-// Ported from the MIS app's `RegionTreemap`, which laid cells out with d3-hierarchy;
-// Recharts' Treemap is One's chart library and squarifies the same way.
+// Cells are laid out by Recharts' Treemap, One's chart library.
 
 const HEIGHT = 300;
 const CELL_GAP = 2;
@@ -35,7 +34,14 @@ const CELL_GAP = 2;
 // 16px nothing fits legibly.
 const TWO_LINE_HEIGHT = 34;
 const MIN_LABEL_HEIGHT = 16;
-const MIN_LABEL_WIDTH = 46;
+// A label is drawn only where it fits: 11px bold text runs about 6.5px a character,
+// and the cell keeps a little room either side. A cell too narrow for its label
+// shows no label, and still carries the full text as its tooltip.
+const CHARACTER_WIDTH = 6.5;
+const LABEL_PADDING = 8;
+
+/** The width the text needs, estimated: the SVG is drawn without measuring it. */
+export const textWidth = (text: string): number => text.length * CHARACTER_WIDTH + LABEL_PADDING;
 
 interface DrawnCell extends RegionCell {
   // Recharts reads the fields it is not told about off the datum by name.
@@ -124,7 +130,8 @@ function TreemapCell({ cells, depth, x, y, width, height, index }: Partial<CellB
   if (!cell || x === undefined || y === undefined || width === undefined || height === undefined) return null;
 
   const centre = x + width / 2;
-  const showLabel = height >= MIN_LABEL_HEIGHT && width >= MIN_LABEL_WIDTH;
+  const labelFits = height >= MIN_LABEL_HEIGHT && width >= textWidth(cell.label);
+  const twoLines = labelFits && height >= TWO_LINE_HEIGHT && width >= textWidth(cell.formatted);
   return (
     <g>
       <rect
@@ -134,7 +141,7 @@ function TreemapCell({ cells, depth, x, y, width, height, index }: Partial<CellB
         height={Math.max(0, height - CELL_GAP)}
         fill={cell.fill}
       />
-      {showLabel && (
+      {labelFits && (
         <text
           x={centre}
           y={y + height / 2}
@@ -148,7 +155,7 @@ function TreemapCell({ cells, depth, x, y, width, height, index }: Partial<CellB
           fontSize={11}
           fontWeight={700}
         >
-          {height >= TWO_LINE_HEIGHT ? (
+          {twoLines ? (
             <>
               <tspan x={centre} dy="-0.6em">
                 {cell.label}

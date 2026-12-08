@@ -58,6 +58,19 @@ describe("TopLineRegionTreemap", () => {
     expect(tooltips).toEqual(["EU · 50% · $500", "NA · 40% · $400", "APAC · 10% · $100"]);
   });
 
+  it("labels a cell only where the label fits, and leaves a narrow one to its tooltip", () => {
+    const skewed = [
+      { region: "EU", value: 990, share: 99 },
+      { region: "Unspecified", value: 10, share: 1 },
+    ];
+    const { container } = render(<TopLineRegionTreemap title="t" regions={skewed} formatValue={usd} />);
+    const labels = [...container.querySelectorAll("text")].map((node) => node.textContent);
+    expect(labels.some((text) => text?.includes("EU (99%)"))).toBe(true);
+    expect(labels.some((text) => text?.includes("Unspecified"))).toBe(false);
+    const tooltips = [...container.querySelectorAll("title")].map((node) => node.textContent);
+    expect(tooltips).toContain("Unspecified · 1% · $10");
+  });
+
   it("describes the whole treemap to assistive technology", () => {
     render(<TopLineRegionTreemap title="Group ARR" regions={regions} formatValue={usd} />);
     expect(
