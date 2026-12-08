@@ -26,6 +26,7 @@ const state = vi.hoisted(() => ({
   results: ((): Result => ({ data: { items: [] }, error: null, isLoading: false })) as (params: Record<string, unknown>) => Result,
 }));
 
+vi.mock("./ApprovalFlowSection", () => ({ default: ({ region }: { region?: string }) => <div>approval flow {region}</div> }));
 vi.mock("../../meddpicc/api/useMeddpiccData", () => ({
   isEchoBackendConfigured: () => state.configured,
   useDeals: (params: Record<string, unknown>) => {

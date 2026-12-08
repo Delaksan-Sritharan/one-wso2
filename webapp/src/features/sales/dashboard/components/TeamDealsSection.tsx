@@ -35,6 +35,7 @@ import {
 } from "../util/overviewDeals";
 import { dealListSx, opportunitiesPath, type OpportunitiesFilter } from "../util/dealListLayout";
 import { DealLine, SeeAll, Stat } from "./DealParts";
+import ApprovalFlowSection from "./ApprovalFlowSection";
 import OverviewCard from "./OverviewCard";
 
 const REGION_STORAGE_KEY = "sales-overview-region";
@@ -265,6 +266,7 @@ export function RegionDealsSection({ now }: { now: Date }) {
       {picker}
       {/* Keyed by region so a new region never shows the previous region's deals while it loads. */}
       <RegionDeals key={region} region={region} now={now} />
+      <ApprovalFlowSection key={`approvals-${region}`} region={region} />
     </Stack>
   );
 }
