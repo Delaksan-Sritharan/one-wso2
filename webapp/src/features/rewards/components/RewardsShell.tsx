@@ -86,7 +86,9 @@ function RewardsAccessGate(): JSX.Element {
     );
   }
 
-  if (me.isError) {
+  // A check that fails while an answer is held (a later refresh, which the admin screens ask for) leaves the page as
+  // that answer has it: the error is for when there is no answer at all.
+  if (me.isError && !me.data) {
     return (
       <Box>
         <PageTitle label={NAME} />
