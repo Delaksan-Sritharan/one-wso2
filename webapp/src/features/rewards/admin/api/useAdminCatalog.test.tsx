@@ -16,7 +16,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, focusManager } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { adminCatalog, auditEntry, auditList } from "@features/rewards/testing/fixtures";
 import type { RewardsAuditEntry } from "@features/rewards/api/rewardsTypes";
@@ -102,7 +102,15 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  focusManager.setFocused(undefined);
 });
+
+/** The person leaves the tab and comes back: what the browser's visibility change tells the query client. */
+const comeBack = () =>
+  act(() => {
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+  });
 
 describe("useAdminCatalog", () => {
   it("reads GET /admin/catalog with the access token", async () => {
@@ -154,6 +162,21 @@ describe("useAdminCatalog", () => {
     const second = renderHook(() => useAdminCatalog(), { wrapper: providerFor(client) });
     await waitFor(() => expect(authedGet).toHaveBeenCalledTimes(2));
     second.unmount();
+  });
+
+  it("asks again when the person comes back to the tab, once the answer is 30 seconds old", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    // The app's own client says refetchOnWindowFocus: false, so the hook must ask for it itself.
+    const { result } = renderHook(() => useAdminCatalog(), { wrapper: providerFor(newClient()) });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+    comeBack();
+    await settle();
+    expect(authedGet).toHaveBeenCalledTimes(1);
+
+    vi.setSystemTime(Date.now() + 31_000);
+    comeBack();
+    await waitFor(() => expect(authedGet).toHaveBeenCalledTimes(2));
   });
 
   it("asks nothing while it is not wanted, and reads the tree once it is", async () => {
@@ -357,6 +380,20 @@ describe("useCatalogAudit", () => {
 
     release();
     await waitFor(() => expect(result.current.data?.items.map((e) => e.id)).toEqual([7]));
+  });
+
+  it("asks again when the person comes back to the tab, once the history is 30 seconds old", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const { result } = renderHook(() => useCatalogAudit({}), { wrapper: providerFor(newClient()) });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+    comeBack();
+    await settle();
+    expect(authedGet).toHaveBeenCalledTimes(1);
+
+    vi.setSystemTime(Date.now() + 31_000);
+    comeBack();
+    await waitFor(() => expect(authedGet).toHaveBeenCalledTimes(2));
   });
 
   it("asks again on mount for a history a write invalidated while no page showed it", async () => {

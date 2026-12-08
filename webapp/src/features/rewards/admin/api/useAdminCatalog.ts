@@ -38,11 +38,13 @@ import type { AuditFilter } from "../rewardsAdminItems";
 export const AUDIT_PAGE_SIZE = 50;
 
 /**
- * Other managers write too, so the tree and the history are asked again once they are 30 seconds old, and at once
- * when a write has marked them stale. The app's QueryClient asks nothing again on mount, so both hooks say
- * `refetchOnMount: true` themselves: without it, the screen would show the catalog as it was before the write.
+ * Other managers write too, so the tree and the history count as stale once they are 30 seconds old, and at once
+ * when a write has marked them stale. Stale only matters at a trigger, and the app's QueryClient sets none:
+ * `refetchOnMount` and `refetchOnWindowFocus` are off. So both hooks turn them on themselves. On mount, so a screen
+ * never shows the catalog as it was before a write; on window focus, so a manager who leaves the Catalog open and
+ * comes back sees another manager's change then, not at their own next write, as a conflict.
  */
-const CATALOG_STALE_MS = 30_000;
+const ADMIN_CATALOG_STALE_MS = 30_000;
 
 /** What {@link useAdminCatalog} can be told. */
 interface AdminCatalogOptions {
@@ -65,8 +67,9 @@ export function useAdminCatalog({
     queryKey: key("admin", "catalog"),
     queryFn: async () => authedGet<RewardsAdminCatalog>(rewardsServiceUrls.adminCatalog, await getToken()),
     enabled: ready && enabled,
-    staleTime: CATALOG_STALE_MS,
+    staleTime: ADMIN_CATALOG_STALE_MS,
     refetchOnMount: true,
+    refetchOnWindowFocus: true,
     retry: rewardsRetry,
   });
   return foldIdentityError(query, subState, retryIdentity);
@@ -111,8 +114,9 @@ export function useCatalogAudit(filter: AuditFilter): UseInfiniteQueryResult<Rew
     getNextPageParam: nextOffset,
     select: toView,
     enabled: ready,
-    staleTime: CATALOG_STALE_MS,
+    staleTime: ADMIN_CATALOG_STALE_MS,
     refetchOnMount: true,
+    refetchOnWindowFocus: true,
     retry: rewardsRetry,
   });
   // The folded result spreads the whole query, so `fetchNextPage` and `hasNextPage` come through it.

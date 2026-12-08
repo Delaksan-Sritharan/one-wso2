@@ -360,7 +360,9 @@ describe("claimsForPerspective", () => {
     const claim = claimOf("rewards-admin");
     expect(claim.kind).toBe("sections");
     if (claim.kind === "sections") {
-      expect([...claim.ids]).toEqual(expect.arrayContaining(["rewards-admin", "rewards-admin-approvals", "rewards-admin-catalog"]));
+      expect([...claim.ids]).toEqual(
+        expect.arrayContaining(["rewards-admin", "rewards-admin-approvals", "rewards-admin-catalog"]),
+      );
     }
   });
 
