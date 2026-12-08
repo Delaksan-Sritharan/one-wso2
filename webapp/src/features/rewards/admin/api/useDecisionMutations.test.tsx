@@ -15,7 +15,7 @@
 // under the License.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { RewardsApprovalClaim, RewardsApproveBody, RewardsRejectBody } from "@features/rewards/api/rewardsTypes";
 import { approvalClaim } from "@features/rewards/testing/fixtures";
@@ -280,6 +280,21 @@ describe("useRejectClaim", () => {
     authedPost.mockReset().mockRejectedValue(refusal(503));
     await reject(seededClient());
     expect(authedPost).toHaveBeenCalledTimes(1);
+  });
+
+  it("goes out at once when the browser is offline, and fails, instead of waiting for a connection", async () => {
+    // A paused rejection keeps the dialog on "Rejecting…", which nothing can close, until the connection is back.
+    onlineManager.setOnline(false);
+    try {
+      authedPost.mockReset().mockRejectedValue(new TypeError("Failed to fetch"));
+      const { result } = renderHook(() => useRejectClaim("RW-0012"), { wrapper: providerFor(seededClient()) });
+      act(() => result.current.mutate(body));
+      await waitFor(() => expect(result.current.isError).toBe(true));
+      expect(result.current.isPaused).toBe(false);
+      expect(authedPost).toHaveBeenCalledTimes(1);
+    } finally {
+      onlineManager.setOnline(true);
+    }
   });
 
   describe.each(TOKEN_FAILURES)("when the access token could not be had (%s)", (_name, failure) => {
@@ -562,6 +577,21 @@ describe("useApproveClaim", () => {
     authedPost.mockReset().mockRejectedValue(approveRefusal(500));
     await approve(seededClient());
     expect(authedPost).toHaveBeenCalledTimes(1);
+  });
+
+  it("goes out at once when the browser is offline, and fails, instead of waiting for a connection", async () => {
+    // A paused approval keeps the dialog on "Approving…", which nothing can close, until the connection is back.
+    onlineManager.setOnline(false);
+    try {
+      authedPost.mockReset().mockRejectedValue(new TypeError("Failed to fetch"));
+      const { result } = renderHook(() => useApproveClaim("RW-0012"), { wrapper: providerFor(seededClient()) });
+      act(() => result.current.mutate(approveBody));
+      await waitFor(() => expect(result.current.isError).toBe(true));
+      expect(result.current.isPaused).toBe(false);
+      expect(authedPost).toHaveBeenCalledTimes(1);
+    } finally {
+      onlineManager.setOnline(true);
+    }
   });
 
   describe.each(TOKEN_FAILURES)("when the access token could not be had (%s)", (_name, failure) => {

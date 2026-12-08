@@ -73,6 +73,10 @@ function useDecision<TBody>(
   const claimKey = key("approvals", "claim", claimNo);
   const refreshClaim = (): Promise<void> => client.invalidateQueries({ queryKey: claimKey });
   return useMutation<RewardsApprovalClaim | null, Error, TBody>({
+    // Never paused for a lost connection: the dialog cannot be closed while a decision is pending, so a paused one
+    // would hold it on "Approving…" or "Rejecting…" until the connection came back. Offline, it fails, and the
+    // dialog says so.
+    networkMode: "always",
     mutationFn: async (body) => authedPost<RewardsApprovalClaim>(url, await tokenBeforeSend(getToken), body),
     onSuccess: async (claim) => {
       refreshLists();
