@@ -127,7 +127,7 @@ describe("searchDirectories", () => {
   });
 });
 
-// Rewards' five screens, held back until its flag is on, as the Swag Store's are.
+// Rewards' six screens, held back until its flag is on, as the Swag Store's are.
 describe("Rewards' search entries", () => {
   const rewards = () => DIRECTORY_CATALOG.filter((entry) => entry.category === "Rewards");
 
@@ -137,6 +137,7 @@ describe("Rewards' search entries", () => {
       ["rewards-new-claim", "/rewards/claims/new"],
       ["rewards-claims", "/rewards/claims"],
       ["rewards-approvals", "/people-ops/rewards/approvals"],
+      ["rewards-payments", "/people-ops/rewards/payments"],
       ["rewards-catalog", "/people-ops/rewards/catalog"],
     ]);
     for (const entry of rewards()) {
@@ -149,14 +150,14 @@ describe("Rewards' search entries", () => {
 
   it("is not offered while the flag is off", () => {
     window.config = { ...(originalConfig ?? {}), ONE_WSO2_PREVIEW_FEATURES: {} } as Window["config"];
-    expect(rewards()).toHaveLength(5);
+    expect(rewards()).toHaveLength(6);
     expect(rewards().some((entry) => isDirectoryEntryPermitted(entry))).toBe(false);
     expect(searchDirectories("rewards", ALL_CAPS).map((entry) => entry.category)).not.toContain("Rewards");
   });
 
   it("is offered to every employee once the flag is on", () => {
     window.config = { ...(originalConfig ?? {}), ONE_WSO2_PREVIEW_FEATURES: { rewards: true } } as Window["config"];
-    expect(rewards()).toHaveLength(5);
+    expect(rewards()).toHaveLength(6);
     expect(rewards().every((entry) => isDirectoryEntryPermitted(entry))).toBe(true);
   });
 
@@ -165,6 +166,10 @@ describe("Rewards' search entries", () => {
     ["claim coins", "rewards-new-claim"],
     ["my claims", "rewards-claims"],
     ["rewards approvals", "rewards-approvals"],
+    ["rewards payments", "rewards-payments"],
+    ["failed payments", "rewards-payments"],
+    ["retry payment", "rewards-payments"],
+    ["treasury balance", "rewards-payments"],
     ["rewards catalog", "rewards-catalog"],
     ["manage activities", "rewards-catalog"],
     // An alias, not the title: it must still find Approvals when the wording around Approve is taken out.

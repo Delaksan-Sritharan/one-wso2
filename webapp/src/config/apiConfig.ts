@@ -3347,6 +3347,20 @@ export const rewardsServiceUrls = {
   /** POST rejects a waiting claim the caller may decide, with the version they saw and a reason. */
   approvalRejection: (claimNo: string): string =>
     `${rewardsBackendUrl}/approvals/claims/${encodeURIComponent(claimNo)}/rejection`,
+  /**
+   * The payments of approved claims, for People Operations: `?status=PENDING|FAILED|PAID&limit=&offset=`. With no
+   * status, the open ones (PENDING and FAILED). Anyone else is a 403.
+   */
+  adminPayments: `${rewardsBackendUrl}/admin/payments`,
+  /**
+   * POST `{}` makes one attempt to pay the claim's payment now, and answers 200 with the payment whether it was paid
+   * or failed again. It can take close to a minute. 409 `already_paid` or `payment_in_progress` when it is not
+   * theirs to retry. People Operations only.
+   */
+  adminPaymentRetry: (claimNo: string): string =>
+    `${rewardsBackendUrl}/admin/payments/${encodeURIComponent(claimNo)}/retry`,
+  /** The treasury wallet Rewards pays from, its balance and whether it is low. People Operations only. */
+  adminTreasury: `${rewardsBackendUrl}/admin/treasury`,
   /** The whole catalog for its managers: retired items too, each with its version. Catalog Managers only. */
   adminCatalog: `${rewardsBackendUrl}/admin/catalog`,
   /** The catalog's change history, newest first; `?entityType=&entityId=&limit=&offset=`. Catalog Managers only. */

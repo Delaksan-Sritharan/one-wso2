@@ -46,6 +46,8 @@ export const rewardsAdminPaths = {
    */
   approval: (claimNo: string, tab: ApprovalsTab = "mine"): string =>
     `${approvalsTabPath(tab)}/${encodeURIComponent(claimNo)}`,
+  /** People Operations' payments: the coins owed to approved claims. It is the address the digest email links to. */
+  payments: `${REWARDS_ADMIN_PATH}/payments`,
   /** The catalog manager's screen: the tree of categories, sub-categories and activities. */
   catalog: `${REWARDS_ADMIN_PATH}/catalog`,
   /** The catalog's History, narrowed to one item (`?entityType=ACTIVITY&entityId=fire-marshal`) when given one. */
@@ -80,6 +82,12 @@ export const REWARDS_ADMIN_SCREENS = {
     label: "Approvals",
     path: rewardsAdminPaths.approvals,
     need: "APPROVER",
+  },
+  payments: {
+    id: "rewards-admin-payments",
+    label: "Payments",
+    path: rewardsAdminPaths.payments,
+    need: "PEOPLE_OPS",
   },
   catalog: {
     id: "rewards-admin-catalog",

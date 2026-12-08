@@ -55,6 +55,8 @@ vi.mock("@features/rewards/admin/pages/ApprovalsPage", () => ({
 // The catalog pages have their own tests; here each only needs to say which one it is.
 vi.mock("@features/rewards/admin/pages/CatalogPage", () => ({ default: () => <h1>Catalog page</h1> }));
 vi.mock("@features/rewards/admin/pages/CatalogHistoryPage", () => ({ default: () => <h1>Catalog history page</h1> }));
+// Payments has its own test; here it only needs to say which page it is.
+vi.mock("@features/rewards/admin/pages/PaymentsPage", () => ({ default: () => <h1>Payments page</h1> }));
 // The drawer has its own test; here it only needs to say which claim and tab it was given.
 vi.mock("@features/rewards/admin/components/ApprovalDrawerRoute", () => ({
   default: function ApprovalDrawerRoute({ tab }: { tab: string }) {
@@ -289,5 +291,40 @@ describe("the Rewards admin catalog screens", () => {
     open("/people-ops/rewards/catalog");
     expect(await screen.findByRole("heading", { name: "Catalog page" })).toBeInTheDocument();
     expect(screen.getByTestId("where")).toHaveTextContent(/^\/people-ops\/rewards\/catalog$/);
+  });
+});
+
+describe("the Rewards admin payments screen", () => {
+  it("opens for People Operations, with no redirect", async () => {
+    asPerson({ roles: ["people_ops"] });
+    open("/people-ops/rewards/payments");
+    expect(await screen.findByRole("heading", { name: "Payments page" })).toBeInTheDocument();
+    expect(screen.getByTestId("where")).toHaveTextContent(/^\/people-ops\/rewards\/payments$/);
+  });
+
+  it.each([
+    ["a named approver", { namedApprover: true }],
+    ["a House organizer", { roles: ["house_organizer" as const], organizedHouseIds: [3] }],
+  ])("sends %s from Payments to My Approvals, which is theirs", async (_who, overrides) => {
+    asPerson(overrides);
+    open("/people-ops/rewards/payments");
+    expect(await screen.findByRole("heading", { name: "Approvals page: mine" })).toBeInTheDocument();
+    expect(screen.getByTestId("where")).toHaveTextContent(/^\/people-ops\/rewards\/approvals$/);
+    expect(screen.queryByText(/Payments page/)).toBeNull();
+  });
+
+  it("sends a catalog manager from Payments to the catalog, which is their one screen", async () => {
+    asPerson({ roles: ["catalog_manager"] });
+    open("/people-ops/rewards/payments");
+    expect(await screen.findByRole("heading", { name: "Catalog page" })).toBeInTheDocument();
+    expect(screen.getByTestId("where")).toHaveTextContent(/^\/people-ops\/rewards\/catalog$/);
+    expect(screen.queryByText(/Payments page/)).toBeNull();
+  });
+
+  it("shows a plain employee the notice, not Payments, at the Payments address", () => {
+    asPerson();
+    open("/people-ops/rewards/payments");
+    expect(screen.getByText(NOTICE)).toBeInTheDocument();
+    expect(screen.queryByText(/Payments page/)).toBeNull();
   });
 });
