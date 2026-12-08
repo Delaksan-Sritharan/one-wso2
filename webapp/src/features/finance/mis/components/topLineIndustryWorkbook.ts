@@ -24,6 +24,9 @@ import type { IndustryCell, IndustryColumn, IndustryTableModel, IndustryView } f
 // model the screen draws so the file cannot disagree with it. Numbers stay
 // numbers; the screen's thousands and rounding are presentation.
 
+/** ARR is printed in thousands; a count of accounts is not money and is never scaled. */
+export const industryScale = (view: IndustryView) => (view === "arr" ? MIS_SCALES.THOUSANDS : MIS_SCALES.UNITS);
+
 export const INDUSTRY_VIEW_LABELS: Readonly<Record<IndustryView, string>> = {
   arr: "ARR (USD '000)",
   accounts: "No. of Accounts",
@@ -31,6 +34,11 @@ export const INDUSTRY_VIEW_LABELS: Readonly<Record<IndustryView, string>> = {
 
 const NAME_COLUMN_WIDTH = 34;
 const FIGURE_COLUMN_WIDTH = 14;
+
+// A percent column is named for its period, so a file read by a pivot table or a data
+// frame has no two columns called "%".
+const headerOf = (column: IndustryColumn): string =>
+  column.type === "value" ? column.period.label : `${column.period.label} ${column.label}`;
 
 const numFmtFor = (column: IndustryColumn, view: IndustryView): string =>
   column.type === "value"
@@ -46,7 +54,7 @@ export function industryWorkbook(model: IndustryTableModel, view: IndustryView):
   const rows: MisWorkbookRow[] = [
     { cells: [{ value: view === "arr" ? "ARR by industry, in USD." : "Number of accounts, by industry." }] },
     { cells: [] },
-    { bold: true, cells: [{ value: "Industry" }, ...model.columns.map((column) => ({ value: column.type === "value" ? column.period.label : column.label }))] },
+    { bold: true, cells: [{ value: "Industry" }, ...model.columns.map((column) => ({ value: headerOf(column) }))] },
     ...model.rows.map((row) => ({ cells: [{ value: row.industry }, ...cells(row.cells)] })),
     { bold: true, cells: [{ value: "Total" }, ...cells(model.total)] },
   ];
@@ -67,7 +75,7 @@ export function industryExportHeading(input: {
   view: IndustryView;
   saleType: string;
   region: string;
-}): Pick<MisPdfHeading, "title" | "lines" | "scale"> {
+}): Pick<MisPdfHeading, "title" | "lines" | "unitCaption"> {
   return {
     title: "ARR By Industry",
     lines: [
@@ -75,6 +83,6 @@ export function industryExportHeading(input: {
       `Periods: ${input.periods.map((period) => period.label).join(", ")}`,
       `Sale Type: ${input.saleType} · Region: ${input.region}`,
     ],
-    scale: input.view === "arr" ? MIS_SCALES.THOUSANDS : MIS_SCALES.UNITS,
+    unitCaption: input.view === "arr",
   };
 }

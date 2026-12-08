@@ -19,7 +19,7 @@ import { misWorkbookCsv, rowsAfterCaption } from "../export/misCsv";
 import { MIS_NUMBER_FORMATS } from "../export/misWorkbook";
 import { MIS_SCALES } from "../util/misViewVocabulary";
 import { industryPeriods, industryTableModel, summarizeByIndustry } from "./topLineIndustryTable";
-import { industryExportHeading, industryWorkbook } from "./topLineIndustryWorkbook";
+import { industryExportHeading, industryScale, industryWorkbook } from "./topLineIndustryWorkbook";
 
 // What ARR By Industry writes out. The numbers stay numbers, so Finance can sum
 // them; the screen's thousands and rounding are presentation, not data.
@@ -45,10 +45,10 @@ describe("industryWorkbook", () => {
     expect(sheet.rows[1].cells.every((c) => c.value == null || c.value === "")).toBe(true);
     expect(body[0].cells.map((c) => c.value)).toEqual([
       "Industry",
-      "2023 FY", "%",
-      "2024 FY", "%", "YoY %",
-      "2025 FY", "%", "YoY %",
-      "2026 Q3", "%",
+      "2023 FY", "2023 FY %",
+      "2024 FY", "2024 FY %", "2024 FY YoY %",
+      "2025 FY", "2025 FY %", "2025 FY YoY %",
+      "2026 Q3", "2026 Q3 %",
     ]);
   });
 
@@ -101,7 +101,12 @@ describe("industryExportHeading", () => {
   });
 
   it("prints thousands for ARR and leaves counts alone", () => {
-    expect(industryExportHeading({ periods, view: "arr", saleType: "All", region: "Global" }).scale).toBe(MIS_SCALES.THOUSANDS);
-    expect(industryExportHeading({ periods, view: "accounts", saleType: "All", region: "Global" }).scale).toBe(MIS_SCALES.UNITS);
+    expect(industryScale("arr")).toBe(MIS_SCALES.THOUSANDS);
+    expect(industryScale("accounts")).toBe(MIS_SCALES.UNITS);
+  });
+
+  it("captions units for ARR only, since a count of accounts is not money", () => {
+    expect(industryExportHeading({ periods, view: "arr", saleType: "All", region: "Global" }).unitCaption).toBe(true);
+    expect(industryExportHeading({ periods, view: "accounts", saleType: "All", region: "Global" }).unitCaption).toBe(false);
   });
 });

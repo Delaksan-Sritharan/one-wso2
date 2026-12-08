@@ -31,9 +31,7 @@ import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon } from "@wso2/oxygen-ui-ico
 import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { useMisAppConfigs } from "../api/useMisAppConfigs";
 import { useTopLineSnapshots } from "../api/useTopLineSnapshots";
-import { misExportFilename } from "../export/misExportFilename";
-import { misFilenameWord } from "../export/misExportFilename";
-import { MIS_SCALES } from "../util/misViewVocabulary";
+import { misExportFilename, misFilenameWord } from "../export/misExportFilename";
 import MisExportMenu from "./MisExportMenu";
 import MisSegmentedControl from "./MisSegmentedControl";
 import { analysisSurfaceSx } from "./misLookTokens";
@@ -45,7 +43,7 @@ import {
   type IndustrySort,
   type IndustryView,
 } from "./topLineIndustryTable";
-import { INDUSTRY_VIEW_LABELS, industryExportHeading, industryWorkbook } from "./topLineIndustryWorkbook";
+import { INDUSTRY_VIEW_LABELS, industryExportHeading, industryScale, industryWorkbook } from "./topLineIndustryWorkbook";
 
 // ARR By Industry: yearly ARR (and, outside Q1, the last closed quarter) per
 // industry beside how many accounts sit in each, filtered by Sale Type and
@@ -162,7 +160,7 @@ export default function TopLineIndustry() {
           <Stack direction="row" spacing={1.5} sx={{ alignItems: "center", flexWrap: "wrap" }}>
             <MisSegmentedControl label="View" value={view} options={VIEWS} onChange={setView} />
             <MisExportMenu
-              scale={view === "arr" ? MIS_SCALES.THOUSANDS : MIS_SCALES.UNITS}
+              scale={industryScale(view)}
               heading={() => industryExportHeading({ periods, view, saleType: saleTypeLabel, region })}
               workbook={() => industryWorkbook(model, view)}
               filename={() =>
