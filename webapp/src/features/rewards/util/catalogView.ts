@@ -20,6 +20,7 @@ import type {
   RewardsCatalogActivity,
   RewardsCatalogCategory,
   RewardsCatalogSubcategory,
+  RewardsMe,
 } from "../api/rewardsTypes";
 
 /** "coin" for exactly one, else "coins": "1 coin", "10 coins", "8–10 coins". Takes a number or a range. */
@@ -59,6 +60,36 @@ const APPROVED_BY: Readonly<Record<Exclude<RewardsCatalogActivity["approver"], "
  */
 export function approverLabel(a: RewardsCatalogActivity): string {
   return a.approver === "AUTOMATIC" ? "Added automatically" : APPROVED_BY[a.approver];
+}
+
+const PEOPLE_OPS = "People Operations";
+
+/**
+ * Who will approve a claim for the activity, as the New Claim form shows it, from what HR says about the caller:
+ * the lead by name, the House's organizer or People Operations (People Operations alone when HR names no House), the
+ * organizer named in the form (People Operations when none is named), People Operations, or "Added automatically"
+ * for an activity nobody reviews. When HR could not be read the line says who it asks for without naming anyone.
+ *
+ * @param a - The picked activity
+ * @param me - The caller and what HR says about them
+ * @param organizerNamed - Whether the form names an organizer; blank leaves the claim to People Operations
+ */
+export function approverLine(a: RewardsCatalogActivity, me: RewardsMe, organizerNamed = true): string {
+  switch (a.approver) {
+    case "LEAD":
+      // A null `leadName` may be a lead HR does not name or a failed lookup, so then the line names no one.
+      return me.hrAvailable && me.leadName ? `Your lead, ${me.leadName}` : "Your lead";
+    case "HOUSE_OR_PEOPLE_OPS":
+      if (!me.hrAvailable) return "Your House organizer or People Operations";
+      return me.house?.name ? `The ${me.house.name} organizer or People Operations` : PEOPLE_OPS;
+    case "ORGANIZER":
+    case "ORGANIZER_OR_PEOPLE_OPS":
+      return organizerNamed ? "The organizer you name below" : PEOPLE_OPS;
+    case "PEOPLE_OPS":
+      return PEOPLE_OPS;
+    case "AUTOMATIC":
+      return approverLabel(a);
+  }
 }
 
 /** An activity with the category and sub-category it sits in. */

@@ -48,8 +48,8 @@ vi.mock("../api/useRewardsUserInfo", () => ({
 }));
 // The pages have their own tests; here each only needs to say it rendered.
 vi.mock("../pages/ActivitiesPage", () => ({ default: () => <h1>Activities page</h1> }));
-vi.mock("../pages/NewClaimPage", () => ({ default: () => <h1>New claim page</h1> }));
-vi.mock("../pages/MyClaimsPage", () => ({ default: () => <h1>My claims page</h1> }));
+vi.mock("../pages/NewClaimPage", () => ({ default: () => <h1>New Claim page</h1> }));
+vi.mock("../pages/MyClaimsPage", () => ({ default: () => <h1>My Claims page</h1> }));
 
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter, Routes, useLocation } from "react-router";
@@ -137,19 +137,19 @@ describe("the Rewards routes", () => {
     expect(await screen.findByRole("heading", { name: "Activities page" })).toBeInTheDocument();
   });
 
-  it("opens New claim at claims/new, not as a claim number", async () => {
+  it("opens New Claim at claims/new, not as a claim number", async () => {
     open("/rewards/claims/new");
-    expect(await screen.findByRole("heading", { name: "New claim page" })).toBeInTheDocument();
-    expect(screen.queryByText("My claims page")).toBeNull();
+    expect(await screen.findByRole("heading", { name: "New Claim page" })).toBeInTheDocument();
+    expect(screen.queryByText("My Claims page")).toBeNull();
   });
 
-  it("opens My claims at claims", async () => {
+  it("opens My Claims at claims", async () => {
     open("/rewards/claims");
-    expect(await screen.findByRole("heading", { name: "My claims page" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "My Claims page" })).toBeInTheDocument();
   });
 
-  it("opens My claims, for its drawer, at a claim number", async () => {
+  it("opens My Claims, for its drawer, at a claim number", async () => {
     open("/rewards/claims/RW-0012");
-    expect(await screen.findByRole("heading", { name: "My claims page" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "My Claims page" })).toBeInTheDocument();
   });
 });
