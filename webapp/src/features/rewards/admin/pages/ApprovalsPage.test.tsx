@@ -20,17 +20,19 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { HttpError } from "@api/http";
 import type { RewardsApprovalItem, RewardsMe } from "@features/rewards/api/rewardsTypes";
-import { approvalItem, fullCatalog, me } from "@features/rewards/testing/fixtures";
+import { approvalItem, fullCatalog, me, treasury } from "@features/rewards/testing/fixtures";
 import { dayOf } from "@features/rewards/util/claimView";
 import { APPROVALS_TABS, rewardsAdminPaths, type ApprovalsTab } from "../rewardsAdminItems";
 
 // The hooks have their own tests: here they answer what each case needs, and the page is read through them.
 const hooks = vi.hoisted(() => ({
   useApprovals: vi.fn(),
+  useTreasury: vi.fn(),
   catalog: {} as unknown,
   me: {} as unknown,
 }));
 vi.mock("../api/useApprovals", () => ({ useApprovals: hooks.useApprovals }));
+vi.mock("../api/usePayments", () => ({ useTreasury: hooks.useTreasury }));
 vi.mock("@features/rewards/api/useCatalog", () => ({ useCatalog: () => hooks.catalog }));
 vi.mock("@features/rewards/api/useRewardsUserInfo", () => ({ useRewardsUserInfo: () => hooks.me }));
 
@@ -65,6 +67,16 @@ function answer(items: readonly RewardsApprovalItem[], overrides: Record<string,
 /** Holds the approvals query's answer for the next cases to render. */
 const approvals = (items: readonly RewardsApprovalItem[], overrides: Record<string, unknown> = {}) =>
   hooks.useApprovals.mockReturnValue(answer(items, overrides));
+
+/** What the treasury query answers: a treasury with enough coins, unless a case says otherwise. */
+const treasuryAnswers = (data: ReturnType<typeof treasury> | undefined, overrides: Record<string, unknown> = {}) =>
+  hooks.useTreasury.mockReturnValue({
+    data,
+    isPending: data === undefined,
+    isError: false,
+    error: null,
+    ...overrides,
+  });
 
 const asPerson = (overrides: Partial<RewardsMe>) => {
   hooks.me = { data: me(overrides), isPending: false, isError: false };
@@ -135,11 +147,13 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
   hooks.useApprovals.mockReset();
+  hooks.useTreasury.mockReset();
   refetch.mockReset();
   fetchNextPage.mockReset();
   asPerson({ roles: ["people_ops"] });
   withCatalog();
   approvals([waitingLead, waitingOrganizer]);
+  treasuryAnswers(treasury());
 });
 
 afterEach(() => {
@@ -281,6 +295,41 @@ describe("the Approvals page", () => {
       const yes = within(table).getByRole("link", { name: "RW-0008" }).closest("tr")!;
       expect(within(yes).getByText("Approved")).toBeInTheDocument();
       expect(yes).not.toHaveTextContent("Reason:");
+    });
+
+    it("says under an Approved chip where its coins are, without naming the wallet", () => {
+      const onTheWay = approvalItem({
+        claimNo: "RW-0011",
+        status: "APPROVED",
+        decision: { outcome: "APPROVED", reason: null, byName: "Nimal Perera", at: noon(2026, 12, 5) },
+        payment: { status: "PENDING", paidAt: null },
+      });
+      const paid = approvalItem({
+        claimNo: "RW-0009",
+        status: "APPROVED",
+        coins: 10,
+        decision: { outcome: "APPROVED", reason: null, byName: "Nimal Perera", at: noon(2026, 12, 4) },
+        payment: { status: "PAID", paidAt: noon(2026, 12, 5) },
+      });
+      approvals([onTheWay, paid, approved, rejected]);
+      renderPage("decided");
+      const table = screen.getByRole("table", { name: "Claims you decided" });
+      const rowOf = (claimNo: string) => within(table).getByRole("link", { name: claimNo }).closest("tr")!;
+
+      expect(within(rowOf("RW-0011")).getByText("Approved")).toBeInTheDocument();
+      expect(within(rowOf("RW-0011")).getByText("Coins on the way.")).toBeInTheDocument();
+      expect(within(rowOf("RW-0009")).getByText("Approved")).toBeInTheDocument();
+      expect(within(rowOf("RW-0009")).getByText("10 coins paid.")).toBeInTheDocument();
+      expect(table).not.toHaveTextContent("…");
+      // A claim with no payment (approved before payments, or not approved) says nothing of coins.
+      expect(rowOf("RW-0008")).not.toHaveTextContent(/on the way|coins paid/);
+      expect(rowOf("RW-0007")).not.toHaveTextContent(/on the way|coins paid/);
+    });
+
+    it("says nothing of coins for an approved claim whose payment is not known", () => {
+      approvals([approved]);
+      renderPage("decided");
+      expect(screen.getByRole("table", { name: "Claims you decided" })).not.toHaveTextContent(/on the way|coins paid/);
     });
 
     it("opens a claim over its own tab, carrying the filters and the way back", () => {
@@ -635,6 +684,105 @@ describe("the Approvals page", () => {
       await user.click(within(screen.getByRole("alert")).getByRole("button", { name: "Retry" }));
       expect(fetchNextPage).toHaveBeenCalledTimes(1);
       expect(refetch).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("the low treasury banner", () => {
+    it("warns People Operations with the balance, and links to Payments", () => {
+      treasuryAnswers(treasury({ low: true, balance: "950" }));
+      renderPage();
+      const banner = screen.getByRole("status");
+      expect(banner).toHaveTextContent("The Rewards treasury is running low: 950 coins left.");
+      expect(within(banner).getByRole("link", { name: "See Payments" })).toHaveAttribute(
+        "href",
+        "/people-ops/rewards/payments",
+      );
+    });
+
+    it("warns without a balance when it has none to name", () => {
+      treasuryAnswers(treasury({ low: true, balance: null }));
+      renderPage();
+      expect(screen.getByRole("status")).toHaveTextContent(/^The Rewards treasury is running low\./);
+      expect(screen.getByRole("status")).not.toHaveTextContent("coins left");
+    });
+
+    it("says payments are on hold when the treasury wallet is not Rewards' own, with the same link", () => {
+      treasuryAnswers(treasury({ pinState: "mismatch", balance: null }));
+      renderPage();
+      const banner = screen.getByRole("status");
+      expect(banner).toHaveTextContent(
+        "The treasury wallet doesn't match Rewards' setup, so payments are on hold. Ask the Rewards team to check it.",
+      );
+      expect(within(banner).getByRole("link", { name: "See Payments" })).toHaveAttribute(
+        "href",
+        "/people-ops/rewards/payments",
+      );
+    });
+
+    it("sits between the heading and the tabs, on every tab", () => {
+      treasuryAnswers(treasury({ low: true, balance: "950" }));
+      renderPage("decided");
+      const banner = screen.getByRole("status");
+      const tabs = screen.getByRole("tablist", { name: "Approvals" });
+      const heading = screen.getByRole("heading", { level: 1, name: "Approvals" });
+      expect(heading.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(banner.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it("shows nothing when the treasury has enough coins", () => {
+      renderPage();
+      expect(screen.queryByRole("status")).not.toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "See Payments" })).not.toBeInTheDocument();
+    });
+
+    it("shows nothing when the treasury cannot be read, or has no balance to judge, or could not be checked", () => {
+      treasuryAnswers(undefined, {
+        isPending: false,
+        isError: true,
+        error: new HttpError("/admin/treasury", 503, "{}"),
+      });
+      renderPage();
+      expect(screen.queryByRole("status")).not.toBeInTheDocument();
+      cleanup();
+      // The guard could not check the wallet: payments wait, and the treasury card on Payments says so. The banner
+      // stays for the two things that call for someone to act.
+      treasuryAnswers(treasury({ pinState: "error", balance: null }));
+      renderPage();
+      expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    });
+
+    it("shows nothing while the treasury loads", () => {
+      treasuryAnswers(undefined);
+      renderPage();
+      expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    });
+
+    it("asks for the treasury only for People Operations", () => {
+      renderPage();
+      expect(hooks.useTreasury).toHaveBeenLastCalledWith(true);
+    });
+
+    it("never asks a named approver for the treasury, nor shows them its banner", () => {
+      asPerson({ roles: [], namedApprover: true });
+      treasuryAnswers(treasury({ low: true, balance: "950" }));
+      renderPage();
+      expect(hooks.useTreasury).toHaveBeenCalled();
+      expect(hooks.useTreasury).not.toHaveBeenCalledWith(true);
+      expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    });
+
+    it("never asks a House organizer for the treasury either", () => {
+      asPerson({ roles: ["house_organizer"] });
+      renderPage();
+      expect(hooks.useTreasury).not.toHaveBeenCalledWith(true);
+    });
+
+    it("never asks for it before the caller is known, and shows nothing", () => {
+      hooks.me = { data: undefined, isPending: true, isError: false };
+      treasuryAnswers(treasury({ low: true, balance: "950" }));
+      renderPage();
+      expect(hooks.useTreasury).not.toHaveBeenCalledWith(true);
+      expect(screen.queryByRole("status")).not.toBeInTheDocument();
     });
   });
 });

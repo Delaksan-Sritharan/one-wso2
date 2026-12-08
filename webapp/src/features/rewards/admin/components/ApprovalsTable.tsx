@@ -23,7 +23,7 @@ import ClaimsTableCard from "@features/rewards/components/ClaimsTableCard";
 import ClaimStatusChip from "@features/rewards/components/ClaimStatusChip";
 import ReasonBox from "@features/rewards/components/ReasonBox";
 import { formatDate } from "@features/rewards/util/civilDate";
-import { dayOf, FROM_LIST_STATE } from "@features/rewards/util/claimView";
+import { asSentence, dayOf, FROM_LIST_STATE, paymentLine } from "@features/rewards/util/claimView";
 import { rewardsAdminPaths, type ApprovalsTab } from "../rewardsAdminItems";
 import { routedToLabel, waitingLabel } from "../util/approvalsView";
 import EmployeeName from "./EmployeeName";
@@ -94,19 +94,28 @@ const WAITING: Column = {
 };
 const ROUTED_TO: Column = { header: "Routed to", maxWidth: 240, cell: ({ approver }) => routedToLabel(approver) };
 
+/** Under an Approved chip: where the coins are, worded as the claim's drawer words it, without the wallet. */
 const DECISION: Column = {
   header: "Decision",
   nowrap: true,
-  cell: ({ status, decision }) => (
-    <>
-      <ClaimStatusChip status={status} />
-      {decision ? (
-        <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>
-          {dayOf(decision.at)}
-        </Typography>
-      ) : null}
-    </>
-  ),
+  cell: ({ status, decision, payment, coins }) => {
+    const paymentText = paymentLine(payment, coins);
+    return (
+      <>
+        <ClaimStatusChip status={status} />
+        {decision ? (
+          <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>
+            {dayOf(decision.at)}
+          </Typography>
+        ) : null}
+        {paymentText ? (
+          <Typography variant="caption" color="text.secondary" component="div">
+            {asSentence(paymentText)}
+          </Typography>
+        ) : null}
+      </>
+    );
+  },
 };
 
 const REASON: Column = {

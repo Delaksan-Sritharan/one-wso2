@@ -30,6 +30,7 @@ describe("rewardsAdminPaths", () => {
     expect(REWARDS_ADMIN_PATH).toBe("/people-ops/rewards");
     expect(rewardsAdminPaths.root).toBe("/people-ops/rewards");
     expect(rewardsAdminPaths.approvals).toBe("/people-ops/rewards/approvals");
+    expect(rewardsAdminPaths.payments).toBe("/people-ops/rewards/payments");
     expect(rewardsAdminPaths.catalog).toBe("/people-ops/rewards/catalog");
   });
 
@@ -110,14 +111,23 @@ describe("REWARDS_ADMIN_SCREENS", () => {
     });
   });
 
-  it("lists Catalog after Approvals, for catalog managers", () => {
+  it("lists Payments after Approvals, for People Operations, at the address the digest email links to", () => {
+    expect(REWARDS_ADMIN_SCREENS.payments).toEqual({
+      id: "rewards-admin-payments",
+      label: "Payments",
+      path: "/people-ops/rewards/payments",
+      need: "PEOPLE_OPS",
+    });
+  });
+
+  it("lists Catalog after Payments, for catalog managers", () => {
     expect(REWARDS_ADMIN_SCREENS.catalog).toEqual({
       id: "rewards-admin-catalog",
       label: "Catalog",
       path: "/people-ops/rewards/catalog",
       need: "CATALOG_MANAGER",
     });
-    expect(Object.keys(REWARDS_ADMIN_SCREENS)).toEqual(["approvals", "catalog"]);
+    expect(Object.keys(REWARDS_ADMIN_SCREENS)).toEqual(["approvals", "payments", "catalog"]);
   });
 });
 

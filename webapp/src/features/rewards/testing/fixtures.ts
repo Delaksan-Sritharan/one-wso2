@@ -20,6 +20,7 @@
 import type {
   RewardsAdminActivity,
   RewardsAdminCatalog,
+  RewardsAdminPayment,
   RewardsApprovalClaim,
   RewardsApprovalItem,
   RewardsApprovalList,
@@ -37,6 +38,8 @@ import type {
   RewardsEvidenceUpload,
   RewardsLimit,
   RewardsMe,
+  RewardsPaymentList,
+  RewardsTreasury,
   RewardsWallet,
 } from "../api/rewardsTypes";
 
@@ -349,6 +352,7 @@ export function claimSummary(overrides: Partial<RewardsClaimSummary> = {}): Rewa
     approver: { kind: "LEAD", name: "Nimal Perera", house: null },
     eventName: null,
     decision: null,
+    payment: null,
     createdAt: "2026-12-03T09:30:00Z",
     updatedAt: "2026-12-03T09:30:00Z",
     ...overrides,
@@ -404,7 +408,7 @@ export function evidenceUpload(overrides: Partial<RewardsEvidenceUpload> = {}): 
 
 /** A claim waiting for its lead, as an approver's list shows it. The claimant is a made-up address. */
 export function approvalItem(overrides: Partial<RewardsApprovalItem> = {}): RewardsApprovalItem {
-  const { claimNo, status, activity, coins, dateCompleted, eventName, approver, decision } = claimSummary();
+  const { claimNo, status, activity, coins, dateCompleted, eventName, approver, decision, payment } = claimSummary();
   return {
     claimNo,
     status,
@@ -415,6 +419,7 @@ export function approvalItem(overrides: Partial<RewardsApprovalItem> = {}): Rewa
     eventName,
     approver,
     decision,
+    payment,
     sentAt: "2026-12-03T09:30:00Z",
     version: 1,
     ...overrides,
@@ -596,4 +601,47 @@ export function auditList(
   overrides: Partial<RewardsAuditList> = {},
 ): RewardsAuditList {
   return { items, total: items.length, ...overrides };
+}
+
+/** A payment that failed for want of coins in the treasury, tried twice, as People Operations sees it. */
+export function adminPayment(overrides: Partial<RewardsAdminPayment> = {}): RewardsAdminPayment {
+  return {
+    claimNo: "RW-0012",
+    employee: { name: "Sam Shopper", email: "sam.shopper@example.com" },
+    activityName: claimSummary().activity.name,
+    coins: 10,
+    walletAddress: wallet().walletAddress,
+    reference: "rewards:claim:0192f3a4-0000-7000-8000-0000000000c1",
+    status: "FAILED",
+    failureCode: "insufficient_funds",
+    attempts: 2,
+    nextAttemptAt: "2026-12-04T10:30:00Z",
+    failedSince: "2026-12-04T08:30:00Z",
+    paidAt: null,
+    approvedAt: "2026-12-03T11:00:00Z",
+    approvedByName: "Nimal Perera",
+    ...overrides,
+  };
+}
+
+/** A page of payments, counted to match unless a test says otherwise. */
+export function paymentList(
+  items: readonly RewardsAdminPayment[] = [adminPayment()],
+  overrides: Partial<RewardsPaymentList> = {},
+): RewardsPaymentList {
+  const counts = { PENDING: 0, FAILED: 0, PAID: 0 };
+  for (const item of items) counts[item.status] += 1;
+  return { items, total: items.length, counts, ...overrides };
+}
+
+/** The treasury wallet with enough coins, and the guard's last check confirming it is Rewards' own. */
+export function treasury(overrides: Partial<RewardsTreasury> = {}): RewardsTreasury {
+  return {
+    walletAddress: "0x7265776172647374726561737572790000000001",
+    balance: "4950",
+    lowBalanceThreshold: 1000,
+    low: false,
+    pinState: "ok",
+    ...overrides,
+  };
 }

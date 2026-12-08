@@ -18,6 +18,8 @@
 // claims at a time by offset, and the catalog's change history pages the same way with its own kind of item, so
 // the rules live once.
 
+import { useEffect, useRef } from "react";
+
 /** A page as the backend answers it: the items of the page, and how many the whole list holds. */
 export interface ListPage<T> {
   readonly items: readonly T[];
@@ -131,6 +133,44 @@ export function isSkewed(pages: readonly PageTotals[]): boolean {
   return pages.some(
     (page) => page.total !== newest.total || states.some((state) => page.counts?.[state] !== newest.counts?.[state]),
   );
+}
+
+/**
+ * Reads a skewed list again from the start (see {@link isSkewed}): for a paged list's hook, called with its query.
+ * Only when nothing is on its way and the last read did not fail, so a read that fails is not asked again at once
+ * and is left to Retry.
+ *
+ * Without a `readKey` a read that ends skewed again is read again, and so on while the list keeps changing. With one,
+ * the list is read again once for each key it is given: a key that says what the list is and how many pages of it are
+ * loaded makes that once for each Load more, and a skew that comes back in the read itself waits for the next Load
+ * more or the next refresh. A clean read frees the key to be read again.
+ *
+ * @param query - The list's query, whose view says whether its pages were `skewed`
+ * @param readKey - What a read from the start is for, to make one only once for it; omit it to read again whenever
+ *   the answer is still skewed
+ */
+export function useRereadWhenSkewed(
+  query: {
+    readonly data: { readonly skewed: boolean } | undefined;
+    readonly isFetching: boolean;
+    readonly isError: boolean;
+    readonly refetch: () => unknown;
+  },
+  readKey?: string,
+): void {
+  const { refetch, isFetching, isError } = query;
+  const skewed = query.data?.skewed === true;
+  // The key already read again.
+  const readOf = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!skewed) readOf.current = undefined;
+    if (!skewed || isFetching || isError) return;
+    if (readKey !== undefined) {
+      if (readOf.current === readKey) return;
+      readOf.current = readKey;
+    }
+    void refetch();
+  }, [skewed, isFetching, isError, refetch, readKey]);
 }
 
 /**

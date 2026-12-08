@@ -65,6 +65,8 @@ const approved = claim({
   ...waiting,
   status: "APPROVED",
   decision: { outcome: "APPROVED", reason: null, byName: "Nimal Perera", at: noon(2027, 3, 6) },
+  // No payment yet to speak of (a claim from before payments): the box names the wallet the coins go to.
+  payment: null,
   history: [
     { type: "SUBMITTED", at: at(2027, 3, 3, 9, 5), by: "you" },
     { type: "APPROVED", at: at(2027, 3, 6, 11, 20), by: "Nimal Perera" },
@@ -241,6 +243,53 @@ describe("ClaimDrawer", () => {
       expect(standing()).toHaveTextContent("Approved by Nimal Perera on 6 Mar 2027.");
       expect(standing()).toHaveTextContent("10 coins go to wallet …8F3A.");
       expect(withdrawButton()).not.toBeInTheDocument();
+    });
+
+    it("says the coins are on the way while the payment of an approved claim is pending", async () => {
+      server.claim = { ...approved, payment: { status: "PENDING", paidAt: null } };
+      renderDrawer();
+      await drawer();
+      expect(standing()).toHaveTextContent("Approved by Nimal Perera on 6 Mar 2027.");
+      expect(standing()).toHaveTextContent("Coins on the way.");
+      expect(standing()).not.toHaveTextContent("go to wallet");
+    });
+
+    it("says how many coins were paid, to which wallet and when, once the payment is paid", async () => {
+      server.claim = { ...approved, payment: { status: "PAID", paidAt: noon(2027, 3, 7) } };
+      renderDrawer();
+      await drawer();
+      expect(standing()).toHaveTextContent("Approved by Nimal Perera on 6 Mar 2027.");
+      expect(standing()).toHaveTextContent("10 coins paid to …8F3A on 7 Mar 2027.");
+      expect(standing()).not.toHaveTextContent("go to wallet");
+    });
+
+    it("says only that the claim was paid when the payment carries no time", async () => {
+      server.claim = { ...approved, payment: { status: "PAID", paidAt: null } };
+      renderDrawer();
+      await drawer();
+      expect(standing()).toHaveTextContent("10 coins paid to …8F3A.");
+    });
+
+    it("says 1 coin goes, not 1 coin go, for a claim of one coin with no payment to report", async () => {
+      server.claim = { ...approved, coins: 1 };
+      renderDrawer();
+      await drawer();
+      expect(standing()).toHaveTextContent("1 coin goes to wallet …8F3A.");
+    });
+
+    it("never shows a failed payment to the employee: a status it does not know reads as on the way", async () => {
+      server.claim = { ...approved, payment: { status: "FAILED", paidAt: null } as unknown as RewardsClaim["payment"] };
+      renderDrawer();
+      await drawer();
+      expect(standing()).toHaveTextContent("Coins on the way.");
+      expect(standing()).not.toHaveTextContent(/fail|paid/i);
+    });
+
+    it("says nothing of payment for a claim that was not approved, even one that carries a payment", async () => {
+      server.claim = { ...rejected, payment: { status: "PENDING", paidAt: null } };
+      renderDrawer("RW-0007");
+      await screen.findByRole("dialog", { name: ACTIVITY });
+      expect(standing()).not.toHaveTextContent(/on the way|coins paid/);
     });
 
     it("says who rejected a claim and when, with the reason in a box of its own", async () => {

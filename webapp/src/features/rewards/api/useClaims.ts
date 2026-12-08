@@ -28,7 +28,7 @@ import { authedGet } from "@api/http";
 import { rewardsServiceUrls } from "@config/apiConfig";
 import { foldIdentityError } from "@hooks/useAsgardeoSub";
 import { isClaimNumber } from "../util/claimView";
-import { isSkewed, joinPages, nextOffset, previousOfSubject } from "../util/pagedList";
+import { isSkewed, joinPages, nextOffset, previousOfSubject, useRereadWhenSkewed } from "../util/pagedList";
 import { rewardsRetry } from "../util/rewardsError";
 import { useRewardsBasis, type RewardsKey } from "./rewardsBasis";
 import type {
@@ -108,12 +108,7 @@ export function useClaims(status?: RewardsClaimStatus): UseInfiniteQueryResult<R
     placeholderData: (previous, previousQuery) => previousOfSubject(sub, previous, previousQuery),
     retry: rewardsRetry,
   });
-  const { refetch, isFetching, isError } = query;
-  const skewed = query.data?.skewed === true;
-  useEffect(() => {
-    // Only when nothing is on its way and the last read did not fail, so a read that fails is not asked again at once.
-    if (skewed && !isFetching && !isError) void refetch();
-  }, [skewed, isFetching, isError, refetch]);
+  useRereadWhenSkewed(query);
   // A claim's address opens the list and the claim together. When the claim answers first, `useClaim` finds no list
   // to compare it with; so when the list comes after it, from before a decision, it is compared here, and asked
   // again. Whichever answer comes second does the checking. A list that agrees with the claim asks nothing.

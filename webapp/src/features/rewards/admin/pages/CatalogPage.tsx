@@ -15,12 +15,13 @@
 // under the License.
 
 import { useEffect, useRef, useState, type JSX } from "react";
-import { Alert, Box, Button, FormControlLabel, Skeleton, Switch, Typography } from "@wso2/oxygen-ui";
+import { Alert, Box, Button, FormControlLabel, Switch, Typography } from "@wso2/oxygen-ui";
 import { PlusIcon } from "@wso2/oxygen-ui-icons-react";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { useDocumentTitle } from "@hooks/useDocumentTitle";
 import { useUrlViewState } from "@hooks/useUrlViewState";
 import type { RewardsCatalogKind } from "@features/rewards/api/rewardsTypes";
+import ListLoading from "@features/rewards/components/ListLoading";
 import { messageFor } from "@features/rewards/util/rewardsError";
 import { useAdminCatalog } from "../api/useAdminCatalog";
 import { useCatalogAction } from "../api/useCatalogMutations";
@@ -147,7 +148,7 @@ export default function CatalogPage(): JSX.Element {
 
   let body: JSX.Element;
   if (catalog.isPending) {
-    body = <Loading />;
+    body = <ListLoading label="Loading the catalog" rowHeight={96} />;
   } else if (!data) {
     body = (
       <ErrorNotice onRetry={() => void catalog.refetch()} retrying={catalog.isFetching}>
@@ -227,22 +228,6 @@ export default function CatalogPage(): JSX.Element {
       {body}
       {form ? <FormDialog target={form.target} onClose={closeForm} /> : null}
       {asked ? <CatalogConfirmDialog action={asked.action} node={asked.node} onClose={closeAsked} /> : null}
-    </Box>
-  );
-}
-
-/** Placeholders shaped like a few categories. */
-function Loading(): JSX.Element {
-  return (
-    <Box
-      role="status"
-      aria-busy="true"
-      aria-label="Loading the catalog"
-      sx={{ display: "flex", flexDirection: "column", gap: 2 }}
-    >
-      {Array.from({ length: 3 }, (_, i) => (
-        <Skeleton key={i} variant="rounded" height={96} />
-      ))}
     </Box>
   );
 }

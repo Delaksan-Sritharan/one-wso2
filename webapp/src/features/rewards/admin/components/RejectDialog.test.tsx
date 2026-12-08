@@ -21,9 +21,10 @@ import type { RewardsApprovalClaim } from "@features/rewards/api/rewardsTypes";
 import { approvalClaim } from "@features/rewards/testing/fixtures";
 
 const http = vi.hoisted(() => ({ authedPost: vi.fn() }));
+const token = vi.hoisted(() => ({ get: vi.fn<() => Promise<string>>() }));
 
 vi.mock("@asgardeo/react", () => ({ useAsgardeo: () => ({ isSignedIn: true }) }));
-vi.mock("@hooks/useAccessToken", () => ({ useAccessToken: () => async () => "token" }));
+vi.mock("@hooks/useAccessToken", () => ({ useAccessToken: () => token.get }));
 vi.mock("@hooks/useAsgardeoSub", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@hooks/useAsgardeoSub")>()),
   useAsgardeoSub: () => ({ state: { status: "ready", sub: "nimal" }, retry: vi.fn() }),
@@ -90,6 +91,7 @@ const outsideOfDialog = (): Element => {
 };
 
 beforeEach(() => {
+  token.get.mockReset().mockResolvedValue("token");
   http.authedPost.mockReset().mockResolvedValue(rejected);
 });
 
@@ -450,6 +452,24 @@ describe("RejectDialog", () => {
       expect(await within(dialog()).findByText("You can't decide your own claim.")).toBeInTheDocument();
       expect(onClose).not.toHaveBeenCalled();
       expect(onConflict).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["a missing access token", () => new Error("No access_token available from Asgardeo")],
+      ["a token refresh that could not reach the identity provider", () => new TypeError("Failed to fetch")],
+    ])("shows the failure of the token step as it is when %s, sends nothing, and stays", async (_name, error) => {
+      token.get.mockRejectedValueOnce(error());
+      const { user, onClose, onConflict } = renderDialog();
+      await user.type(field(), "Not job-related");
+      await user.click(rejectButton());
+
+      const words = error().message;
+      expect(await within(dialog()).findByText(words)).toBeInTheDocument();
+      expect(http.authedPost).not.toHaveBeenCalled();
+      expect(onClose).not.toHaveBeenCalled();
+      expect(onConflict).not.toHaveBeenCalled();
+      expect(rejectButton()).toBeEnabled();
+      expect(cancelButton()).toBeEnabled();
     });
 
     it("clears the message when the reason is edited", async () => {

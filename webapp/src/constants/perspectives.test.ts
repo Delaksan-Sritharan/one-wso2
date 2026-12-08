@@ -730,9 +730,11 @@ describe("the Rewards perspective", () => {
     expect(group).toMatchObject({ label: "Rewards", alwaysGroup: true });
     expect(group?.children?.map((c) => [c.id, c.label, c.path])).toEqual([
       ["rewards-admin-approvals", "Approvals", "/people-ops/rewards/approvals"],
+      ["rewards-admin-payments", "Payments", "/people-ops/rewards/payments"],
       ["rewards-admin-catalog", "Catalog", "/people-ops/rewards/catalog"],
     ]);
     expect(on.findPerspectiveByPath("/people-ops/rewards/approvals/RW-0012")?.key).toBe("people");
+    expect(on.findPerspectiveByPath("/people-ops/rewards/payments")?.key).toBe("people");
     expect(on.findPerspectiveByPath("/people-ops/rewards/catalog/history")?.key).toBe("people");
   });
 });

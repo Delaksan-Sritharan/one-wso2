@@ -14,14 +14,15 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useEffect, useRef } from "react";
 import {
   useInfiniteQuery,
   useQuery,
+  useQueryClient,
   type InfiniteData,
   type UseInfiniteQueryResult,
   type UseQueryResult,
 } from "@tanstack/react-query";
+import { useCallback, useEffect, useRef } from "react";
 import { authedGet } from "@api/http";
 import { rewardsServiceUrls } from "@config/apiConfig";
 import { foldIdentityError } from "@hooks/useAsgardeoSub";
@@ -39,6 +40,7 @@ import {
   joinPages,
   nextOffsetOverlapping,
   previousOfSubject,
+  useRereadWhenSkewed,
 } from "@features/rewards/util/pagedList";
 import { rewardsRetry } from "@features/rewards/util/rewardsError";
 import type { ApprovalsTab } from "../rewardsAdminItems";
@@ -138,22 +140,8 @@ export function useApprovals(
       previousQuery?.queryKey[3] === tab ? previousOfSubject(sub, previous, previousQuery) : undefined,
     retry: rewardsRetry,
   });
-  const { refetch, isFetching, isError } = query;
-  const skewed = query.data?.skewed === true;
-  const pages = query.data?.pages ?? 0;
-  // The read from the start that was already made for this list at this many pages.
-  const rereadOf = useRef<string | undefined>(undefined);
-  useEffect(() => {
-    // A clean read frees the next skew to be read again.
-    if (!skewed) rereadOf.current = undefined;
-    // Only when nothing is on its way and the last read did not fail, so a read that fails is not asked again at once.
-    if (!skewed || isFetching || isError) return;
-    // Once for each Load more: a skew that comes back in the read itself waits for the next one, or the next refresh.
-    const read = `${list}/${pages}`;
-    if (rereadOf.current === read) return;
-    rereadOf.current = read;
-    void refetch();
-  }, [skewed, isFetching, isError, refetch, list, pages]);
+  // Once for each Load more: a skew that comes back in the read itself waits for the next one, or the next refresh.
+  useRereadWhenSkewed(query, `${list}/${query.data?.pages ?? 0}`);
   // The folded result spreads the whole query, so `fetchNextPage` and `hasNextPage` come through it.
   return foldIdentityError(query, subState, retryIdentity) as UseInfiniteQueryResult<RewardsApprovalsView, Error>;
 }
@@ -181,6 +169,36 @@ export function useApprovalClaim(claimNo: string | undefined): UseQueryResult<Re
     retry: rewardsRetry,
   });
   return foldIdentityError(query, subState, retryIdentity);
+}
+
+/**
+ * How long after an approval the drawer asks for the claim once more. An approval answers with the claim's payment
+ * PENDING, and the backend's retry job pays it every 30 seconds, so by now the claim most likely reads PAID.
+ */
+export const PAYOUT_REREAD_MS = 45_000;
+
+/**
+ * Asks for one claim once more, {@link PAYOUT_REREAD_MS} after the function it returns is called: the drawer calls it
+ * when an approval has gone through, so a claim that was answered "coins on the way" turns to paid without a reload.
+ * Decided by Me is marked stale with it, as its row for the claim says the same thing. A second call starts the wait
+ * again. Nothing is asked once the component has unmounted (the drawer is closed) or been given another claim: the
+ * timer goes with it.
+ *
+ * @param claimNo - The claim to read again, such as "RW-0012"
+ */
+export function useRereadClaimAfterPayout(claimNo: string): () => void {
+  const { key } = useRewardsBasis();
+  const client = useQueryClient();
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), [claimNo]);
+  return useCallback(() => {
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      void client.invalidateQueries({ queryKey: key("approvals", "claim", claimNo) });
+      // The row under the approved claim in Decided by Me says where its coins are, so it turns paid with the drawer.
+      void client.invalidateQueries({ queryKey: key("approvals", "decided") });
+    }, PAYOUT_REREAD_MS);
+  }, [client, key, claimNo]);
 }
 
 /**

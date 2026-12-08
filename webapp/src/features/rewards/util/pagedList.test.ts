@@ -14,7 +14,8 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { renderHook } from "@testing-library/react";
 import {
   hasGap,
   isSkewed,
@@ -23,6 +24,7 @@ import {
   nextOffset,
   nextOffsetOverlapping,
   previousOfSubject,
+  useRereadWhenSkewed,
 } from "./pagedList";
 
 const page = (numbers: readonly string[], total = numbers.length) => ({
@@ -252,5 +254,88 @@ describe("previousOfSubject", () => {
   it("has nothing when there was no earlier query", () => {
     expect(previousOfSubject("user-1", undefined, undefined)).toBeUndefined();
     expect(previousOfSubject("user-1", previous, undefined)).toBeUndefined();
+  });
+});
+
+describe("useRereadWhenSkewed", () => {
+  const idle = { isFetching: false, isError: false };
+
+  it("reads the list again when its pages were read from different lists and nothing is on its way", () => {
+    const refetch = vi.fn();
+    renderHook(() => useRereadWhenSkewed({ data: { skewed: true }, ...idle, refetch }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads it once, not on every render, while the answer stays skewed", () => {
+    const refetch = vi.fn();
+    const { rerender } = renderHook(() => useRereadWhenSkewed({ data: { skewed: true }, ...idle, refetch }));
+    rerender();
+    rerender();
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits for the read that is on its way to end, then reads again if the answer is still skewed", () => {
+    const refetch = vi.fn();
+    const { rerender } = renderHook(
+      ({ isFetching }) => useRereadWhenSkewed({ data: { skewed: true }, isFetching, isError: false, refetch }),
+      { initialProps: { isFetching: true } },
+    );
+    expect(refetch).not.toHaveBeenCalled();
+    rerender({ isFetching: false });
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  describe("given a key for the read", () => {
+    const skewed = { data: { skewed: true }, isFetching: false, isError: false };
+
+    it("reads the list again once for the key, however often the answer comes back skewed", () => {
+      const refetch = vi.fn();
+      const { rerender } = renderHook(
+        ({ isFetching }) => useRereadWhenSkewed({ ...skewed, isFetching, refetch }, "all/2"),
+        { initialProps: { isFetching: false } },
+      );
+      expect(refetch).toHaveBeenCalledTimes(1);
+      rerender({ isFetching: true });
+      rerender({ isFetching: false });
+      rerender({ isFetching: true });
+      rerender({ isFetching: false });
+      expect(refetch).toHaveBeenCalledTimes(1);
+    });
+
+    it("reads it again for another key, such as the next Load more", () => {
+      const refetch = vi.fn();
+      const { rerender } = renderHook(({ key }) => useRereadWhenSkewed({ ...skewed, refetch }, key), {
+        initialProps: { key: "all/2" },
+      });
+      rerender({ key: "all/3" });
+      expect(refetch).toHaveBeenCalledTimes(2);
+      rerender({ key: "other/3" });
+      expect(refetch).toHaveBeenCalledTimes(3);
+    });
+
+    it("reads it again for the same key once a read has come out clean", () => {
+      const refetch = vi.fn();
+      const { rerender } = renderHook(({ data }) => useRereadWhenSkewed({ ...skewed, data, refetch }, "all/2"), {
+        initialProps: { data: { skewed: true } },
+      });
+      rerender({ data: { skewed: false } });
+      rerender({ data: { skewed: true } });
+      expect(refetch).toHaveBeenCalledTimes(2);
+    });
+
+    it("still waits for the read on its way, and leaves a failed read to Retry", () => {
+      const refetch = vi.fn();
+      renderHook(() => useRereadWhenSkewed({ ...skewed, isFetching: true, refetch }, "all/2"));
+      renderHook(() => useRereadWhenSkewed({ ...skewed, isError: true, refetch }, "all/2"));
+      expect(refetch).not.toHaveBeenCalled();
+    });
+  });
+
+  it("leaves a read that failed to Retry, and a list that is not skewed alone", () => {
+    const refetch = vi.fn();
+    renderHook(() => useRereadWhenSkewed({ data: { skewed: true }, isFetching: false, isError: true, refetch }));
+    renderHook(() => useRereadWhenSkewed({ data: { skewed: false }, ...idle, refetch }));
+    renderHook(() => useRereadWhenSkewed({ data: undefined, ...idle, refetch }));
+    expect(refetch).not.toHaveBeenCalled();
   });
 });

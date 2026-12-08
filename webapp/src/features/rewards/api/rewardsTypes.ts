@@ -198,6 +198,16 @@ export interface RewardsClaimDecision {
   readonly at: string;
 }
 
+/**
+ * Where an approved claim's coins are, as the employee and the approver see it. A payment that failed is PENDING
+ * here too: the coins are on the way until People Operations has dealt with it, so FAILED never reaches these routes.
+ */
+export interface RewardsClaimPayment {
+  readonly status: "PENDING" | "PAID";
+  /** When the coins arrived; null while PENDING. */
+  readonly paidAt: string | null;
+}
+
 /** One file attached to a claim. */
 export interface RewardsClaimEvidence {
   readonly id: string;
@@ -235,6 +245,8 @@ export interface RewardsClaimSummary {
   readonly eventName: string | null;
   /** Null until the claim is approved or rejected. */
   readonly decision: RewardsClaimDecision | null;
+  /** Null unless the claim is APPROVED. */
+  readonly payment: RewardsClaimPayment | null;
   readonly createdAt: string;
   readonly updatedAt: string;
 }
@@ -298,6 +310,11 @@ export interface RewardsApprovalItem {
   readonly approver: RewardsClaimApprover;
   /** Null until the claim is approved or rejected. */
   readonly decision: RewardsClaimDecision | null;
+  /**
+   * Where an approved claim's coins are; null unless it is approved. The item has no wallet, so a list words the
+   * payment without one.
+   */
+  readonly payment: RewardsClaimPayment | null;
   /** When the claim was sent to its approver. */
   readonly sentAt: string;
   /** Send it back with a decision; a changed claim is refused with 409 `state_conflict`. */
@@ -320,6 +337,12 @@ export interface RewardsApprovalClaim extends RewardsClaim {
   readonly canDecide: boolean;
 }
 
+/** POST /approvals/claims/{claimNo}/approval. There is no reason to give. */
+export interface RewardsApproveBody {
+  /** The claim's `version` as the approver opened it. */
+  readonly version: number;
+}
+
 /** POST /approvals/claims/{claimNo}/rejection. */
 export interface RewardsRejectBody {
   /** The claim's `version` as the approver opened it. */
@@ -327,6 +350,91 @@ export interface RewardsRejectBody {
   /** One to 500 characters after trimming. */
   readonly reason: string;
 }
+
+/**
+ * Where a claim's payment stands, as People Operations sees it. A payment is PENDING until its first attempt ends,
+ * then PAID or FAILED. (The employee and the approver never see FAILED: see {@link RewardsClaimPayment}.)
+ */
+export type RewardsPaymentStatus = "PENDING" | "PAID" | "FAILED";
+
+/** Why the last attempt to pay did not go through. Never what the coin service answered. */
+export type RewardsPaymentFailure =
+  | "insufficient_funds"
+  | "wallet_not_found"
+  | "treasury_mismatch"
+  | "treasury_unavailable"
+  | "not_registered"
+  | "reference_conflict"
+  | "service_unavailable"
+  | "rejected";
+
+/** A payment as People Operations sees it (GET /admin/payments). The wallet that paid is not returned. */
+export interface RewardsAdminPayment {
+  /** "RW-" and at least four digits. */
+  readonly claimNo: string;
+  /** The claimant. The email is theirs and reaches approver and People Operations routes only. */
+  readonly employee: RewardsApprovalEmployee;
+  readonly activityName: string;
+  /** Whole coins. */
+  readonly coins: number;
+  /** The wallet the claim named, which the coins go to. */
+  readonly walletAddress: string;
+  /** The transfer's caller reference; one claim is never paid twice under it. Not for display. */
+  readonly reference: string;
+  readonly status: RewardsPaymentStatus;
+  /** Why the last attempt failed. Set exactly while `status` is FAILED, null otherwise. */
+  readonly failureCode: RewardsPaymentFailure | null;
+  /** The attempts that ended. */
+  readonly attempts: number;
+  /**
+   * When the payout tries it again by itself, which a Retry sets to about now; null when none is planned (only a
+   * person retries it). It says nothing about whether a payment is being sent right now: a Retry made while one is
+   * answers 409 `payment_in_progress`.
+   */
+  readonly nextAttemptAt: string | null;
+  /** When the current run of failures began; null unless FAILED. */
+  readonly failedSince: string | null;
+  /** When it was paid; null unless PAID. */
+  readonly paidAt: string | null;
+  readonly approvedAt: string;
+  /** Who approved the claim, as the token named them; null when it gave no name. */
+  readonly approvedByName: string | null;
+}
+
+/** How many payments there are in each status. All three are always present. */
+export type RewardsPaymentCounts = Readonly<Record<RewardsPaymentStatus, number>>;
+
+/** GET /admin/payments: a page of payments. Open ones, oldest first, unless narrowed; paid ones newest first. */
+export interface RewardsPaymentList {
+  readonly items: readonly RewardsAdminPayment[];
+  /** Payments in the list before paging. */
+  readonly total: number;
+  /** The payments in each status, whatever the list is narrowed to. */
+  readonly counts: RewardsPaymentCounts;
+}
+
+/** What the treasury guard last found out about the wallet Rewards pays from. */
+export type RewardsTreasuryPinState = "ok" | "mismatch" | "error" | "unknown";
+
+/** GET /admin/treasury: the wallet Rewards pays from, and whether it can cover what is owed. */
+export interface RewardsTreasury {
+  /** The pinned treasury wallet. */
+  readonly walletAddress: string;
+  /** A decimal string; null unless `pinState` is ok and the coin service reports the pinned wallet. */
+  readonly balance: string | null;
+  /** Whole coins; 0 turns the warning off. */
+  readonly lowBalanceThreshold: number;
+  /** The balance is under the threshold; false while `balance` is null. */
+  readonly low: boolean;
+  /** `mismatch` and `error` pause payments. */
+  readonly pinState: RewardsTreasuryPinState;
+}
+
+/**
+ * The `errorCode`s of a Retry that was refused (409): the payment was paid already, or the retry job is sending it
+ * right now. Neither changes the payment.
+ */
+export type RewardsRetryRefusal = "already_paid" | "payment_in_progress";
 
 /** The kinds of item the catalog holds, as the change history names them. */
 export type RewardsCatalogKind = "CATEGORY" | "SUBCATEGORY" | "ACTIVITY";

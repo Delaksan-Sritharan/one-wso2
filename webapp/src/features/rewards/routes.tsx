@@ -32,6 +32,7 @@ const ClaimDrawerRoute = lazy(() => import("./components/ClaimDrawerRoute"));
 const ApprovalsPage = lazy(() => import("./admin/pages/ApprovalsPage"));
 // The approval drawer is not a page either: it opens over an Approvals tab, with no skeleton of its own.
 const ApprovalDrawerRoute = lazy(() => import("./admin/components/ApprovalDrawerRoute"));
+const PaymentsPage = lazy(() => import("./admin/pages/PaymentsPage"));
 const CatalogPage = lazy(() => import("./admin/pages/CatalogPage"));
 const CatalogHistoryPage = lazy(() => import("./admin/pages/CatalogHistoryPage"));
 
@@ -83,6 +84,9 @@ const withinAdmin = (path: string): string => path.slice(`${REWARDS_ADMIN_PATH}/
  * role check, and the backend's email link (`approvals/{claimNo}`) opens the claim over My Approvals. A tab's name
  * is a static segment, so it wins over `:claimNo` at the Approvals address.
  *
+ * Payments is for People Operations alone: it is where the coins owed to approved claims are chased, and the address
+ * the backend's digest email links to.
+ *
  * The catalog is for catalog managers, and its History is a route of its own beneath it, so the tab has an address.
  */
 export const rewardsAdminRoutes = (
@@ -105,6 +109,10 @@ export const rewardsAdminRoutes = (
           />
         </Route>
       ))}
+      <Route
+        path={withinAdmin(rewardsAdminPaths.payments)}
+        element={<RewardsAdminRequires need="PEOPLE_OPS">{deferred(<PaymentsPage />)}</RewardsAdminRequires>}
+      />
       <Route
         path={withinAdmin(rewardsAdminPaths.catalog)}
         element={<RewardsAdminRequires need="CATALOG_MANAGER">{deferred(<CatalogPage />)}</RewardsAdminRequires>}

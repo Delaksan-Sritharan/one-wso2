@@ -21,15 +21,17 @@ import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { useDocumentTitle } from "@hooks/useDocumentTitle";
 import { useClaim } from "../api/useClaims";
 import type { RewardsClaim } from "../api/rewardsTypes";
-import { coinsLabel } from "../util/catalogView";
 import { formatDate } from "../util/civilDate";
 import {
   activityPath,
   approverLabel,
+  asSentence,
+  coinsGoTo,
   dayOf,
   decidedLine,
   isClaimNumber,
   notClaimNumberCopy,
+  paymentLine,
   whereItStands,
 } from "../util/claimView";
 import { messageFor } from "../util/rewardsError";
@@ -162,8 +164,9 @@ function ClaimDetails({
 }
 
 /**
- * What the box says of where the claim stands: who a waiting claim waits for; who approved a claim, when, and the
- * wallet its coins go to; who rejected it, when, and why; or when the caller withdrew it.
+ * What the box says of where the claim stands: who a waiting claim waits for; who approved a claim, when, and where
+ * its coins are (on the way, or paid to which wallet and when); who rejected it, when, and why; or when the caller
+ * withdrew it.
  */
 function standingLines(claim: RewardsClaim): ReactNode[] {
   const { decision } = claim;
@@ -172,11 +175,17 @@ function standingLines(claim: RewardsClaim): ReactNode[] {
     case "WAITING":
       lines.push(`${whereItStands(claim)}.`);
       break;
-    case "APPROVED":
+    case "APPROVED": {
       lines.push(decidedLine("Approved", decision));
-      // Payment arrives with the approver side. Until then the box names the wallet the coins are going to.
-      lines.push(`${coinsLabel(claim.coins)} go to wallet ${shortAddress(claim.walletAddress)}.`);
+      const paymentText = paymentLine(claim.payment, claim.coins, { wallet: claim.walletAddress, paidOn: true });
+      // A claim with no payment to report names the wallet its coins go to.
+      lines.push(
+        paymentText
+          ? asSentence(paymentText)
+          : `${coinsGoTo(claim.coins)} wallet ${shortAddress(claim.walletAddress)}.`,
+      );
       break;
+    }
     case "REJECTED":
       lines.push(decidedLine("Rejected", decision));
       if (decision?.reason) lines.push(<ReasonBox reason={decision.reason} />);
