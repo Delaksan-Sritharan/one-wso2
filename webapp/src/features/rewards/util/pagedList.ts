@@ -65,6 +65,32 @@ export function nextOffset<T extends { claimNo: string }>(
   return last.items.length > 0 && loaded < last.total ? loaded : undefined;
 }
 
+/**
+ * The offset of the next page for a list that pages with an overlap of one claim: the page is asked from the last
+ * claim loaded, not after it, so it can show that it carries on from where the page before ended (see
+ * {@link hasGap}). Each page after the first repeats that claim, which `joinPages` shows once. A page that brought no
+ * claim of its own ends the list, whatever the total says. For a query's `getNextPageParam`.
+ */
+export function nextOffsetOverlapping<T extends { claimNo: string }>(
+  last: ClaimPage<T>,
+  pages: readonly { readonly items: readonly T[] }[],
+): number | undefined {
+  const loaded = pages.reduce((n, page) => n + page.items.length, 0) - (pages.length - 1);
+  const brought = pages.length > 1 ? last.items.length - 1 : last.items.length;
+  return brought > 0 && loaded < last.total ? loaded - 1 : undefined;
+}
+
+/**
+ * Whether pages asked for with {@link nextOffsetOverlapping} do not join up: a page must start with the claim the
+ * page before it ended on. When it starts with another (or has none), claims left or arrived between the two reads
+ * and the page began somewhere else than where it was asked to, so the claims between were never read. A skip like
+ * that can leave the totals as they were (one claim left and another arrived), which only this sees. The list is
+ * read again from the start.
+ */
+export function hasGap(pages: readonly { readonly items: readonly { readonly claimNo: string }[] }[]): boolean {
+  return pages.some((page, i) => i > 0 && page.items[0]?.claimNo !== pages[i - 1].items.at(-1)?.claimNo);
+}
+
 /** What a page says of the list it was read from: how many it holds, and, where it reports them, how many per state. */
 export interface PageTotals {
   readonly total: number;
@@ -76,7 +102,8 @@ export interface PageTotals {
  * pages that disagree were read either side of a change: a claim that left the list moved every later claim up one
  * place, so the claim on the page boundary was never asked for, and one that arrived moved them down. The offset
  * cannot tell, so the list is read again from the start. Pages that agree can still have shifted (a claim left and
- * another arrived), which `joinPages` copes with by showing a repeat once.
+ * another arrived, and the totals are as they were): a list that reports no counts pages with an overlap, and
+ * {@link hasGap} sees that.
  */
 export function isSkewed(pages: readonly PageTotals[]): boolean {
   const newest = pages[pages.length - 1];

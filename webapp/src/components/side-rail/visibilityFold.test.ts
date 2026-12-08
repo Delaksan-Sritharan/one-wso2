@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   AMPLIFY_CURRENT_POSTS_ITEM_ID,
   AMPLIFY_ADMIN_ITEM_IDS,
@@ -320,22 +320,27 @@ describe("foldVisibility", () => {
 });
 
 describe("claimsForPerspective", () => {
-  it("includes Finance MIS on Finance with no preview config", () => {
-    const previous = window.config;
-    window.config = { ...(previous ?? {}), ONE_WSO2_PREVIEW_FEATURES: {} } as Window["config"];
-    expect(claimsForPerspective("finance")).toContain("mis");
-    expect(claimsForPerspective("me")).not.toContain("mis");
+  // Each test sets the preview flags it needs; whatever it did, the page's own config comes back for the next test.
+  let previous: Window["config"];
+  beforeEach(() => {
+    previous = window.config;
+  });
+  afterEach(() => {
     window.config = previous;
   });
 
+  it("includes Finance MIS on Finance with no preview config", () => {
+    window.config = { ...(previous ?? {}), ONE_WSO2_PREVIEW_FEATURES: {} } as Window["config"];
+    expect(claimsForPerspective("finance")).toContain("mis");
+    expect(claimsForPerspective("me")).not.toContain("mis");
+  });
+
   it("asks the Swag Store admin gate on People Ops only while the store is switched on", () => {
-    const previous = window.config;
     window.config = { ...(previous ?? {}), ONE_WSO2_PREVIEW_FEATURES: { swagStore: true } } as Window["config"];
     expect(claimsForPerspective("people")).toContain("swag-store-admin");
     expect(claimsForPerspective("me")).not.toContain("swag-store-admin");
     window.config = { ...(previous ?? {}), ONE_WSO2_PREVIEW_FEATURES: {} } as Window["config"];
     expect(claimsForPerspective("people")).not.toContain("swag-store-admin");
-    window.config = previous;
   });
 
   it("claims the Swag Store admin group and every one of its rows", () => {
@@ -347,13 +352,11 @@ describe("claimsForPerspective", () => {
   });
 
   it("asks the Rewards admin gate on People Ops only while Rewards is switched on", () => {
-    const previous = window.config;
     window.config = { ...(previous ?? {}), ONE_WSO2_PREVIEW_FEATURES: { rewards: true } } as Window["config"];
     expect(claimsForPerspective("people")).toContain("rewards-admin");
     expect(claimsForPerspective("me")).not.toContain("rewards-admin");
     window.config = { ...(previous ?? {}), ONE_WSO2_PREVIEW_FEATURES: {} } as Window["config"];
     expect(claimsForPerspective("people")).not.toContain("rewards-admin");
-    window.config = previous;
   });
 
   it("claims the Rewards admin group and every one of its rows", () => {

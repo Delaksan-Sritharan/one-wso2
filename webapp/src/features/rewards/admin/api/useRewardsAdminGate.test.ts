@@ -16,6 +16,7 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook } from "@testing-library/react";
+import { HttpError } from "@api/http";
 import type { RewardsMe } from "@features/rewards/api/rewardsTypes";
 import { me } from "@features/rewards/testing/fixtures";
 import { REWARDS_ADMIN_GROUP_ID, REWARDS_ADMIN_SCREENS } from "../rewardsAdminItems";
@@ -189,6 +190,39 @@ describe("useRewardsAdminRailGate", () => {
     expect(result.current.errorMessage).toBe("gateway timeout");
     result.current.retry();
     expect(state.refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("takes Rewards' refusal of someone outside WSO2 as an answer of no access, not as a failed check", () => {
+    const refusal = new HttpError("/users/me", 403, JSON.stringify({ message: "m", errorCode: "not_wso2" }));
+    // Even an earlier answer that opened rows does not keep them once Rewards says the person is outside WSO2.
+    state.me = { ...state.me, data: approver(), isError: true, error: refusal };
+    const { result } = renderHook(() => useRewardsAdminRailGate(true));
+    expect(visible(result.current)).toEqual([]);
+    expect(result.current.isResolving).toBe(false);
+    expect(result.current.isError).toBe(false);
+    expect(result.current.errorMessage).toBeUndefined();
+    // There is nothing to retry, so the visibility answer carries no error for the rail to fold into a failed perspective.
+    const answer = rewardsAdminVisibility(result.current);
+    expect(answer.error).toBeUndefined();
+    expect(answer.canSee(REWARDS_ADMIN_GROUP_ID)).toBe(false);
+  });
+
+  it.each([
+    [
+      "a 403 that is not the outside-WSO2 refusal",
+      new HttpError("/users/me", 403, JSON.stringify({ message: "Forbidden" })),
+    ],
+    [
+      "a 503 that carries the outside-WSO2 code",
+      new HttpError("/users/me", 503, JSON.stringify({ errorCode: "not_wso2" })),
+    ],
+    ["a request that never got an answer", new Error("Failed to fetch")],
+  ])("still reports %s as a failed check", (_, error) => {
+    state.me = { ...state.me, isError: true, error };
+    const { result } = renderHook(() => useRewardsAdminRailGate(true));
+    expect(visible(result.current)).toEqual([]);
+    expect(result.current.isError).toBe(true);
+    expect(result.current.errorMessage).toBeTruthy();
   });
 
   it("with no backend URL every row stays, and nothing is resolving or failed", () => {

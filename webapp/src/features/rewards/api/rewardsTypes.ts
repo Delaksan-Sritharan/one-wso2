@@ -214,8 +214,8 @@ export interface RewardsClaimEvidence {
 export interface RewardsClaimEvent {
   readonly type: "SUBMITTED" | "WITHDRAWN" | "APPROVED" | "REJECTED";
   readonly at: string;
-  /** "you" for the caller, else the person's name. */
-  readonly by: string;
+  /** "you" for the caller, else the person's name; null when the token carried none, as with `employee.name`. */
+  readonly by: string | null;
 }
 
 /** A claim as a list shows it: no note, evidence, links or history. */

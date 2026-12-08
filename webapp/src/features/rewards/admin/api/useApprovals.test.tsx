@@ -174,10 +174,10 @@ describe("useApprovals", () => {
     authedGet.mockResolvedValue(list);
     const { result } = renderHook(() => useApprovals("mine"), { wrapper: providerFor(newClient()) });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(result.current.data).toEqual({ items: list.items, total: 7, skewed: false });
+    expect(result.current.data).toEqual({ items: list.items, total: 7, skewed: false, pages: 1 });
   });
 
-  it("asks for the next page at the offset of the claims it already has", async () => {
+  it("asks for the next page one claim early, so the page can show it starts where the last one ended", async () => {
     serve(items(120));
     const { result } = renderHook(() => useApprovals("mine", FILTERS), { wrapper: providerFor(newClient()) });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
@@ -188,18 +188,21 @@ describe("useApprovals", () => {
       await result.current.fetchNextPage();
     });
     expect(authedGet).toHaveBeenLastCalledWith(
-      `${BASE}/queue?categoryId=learning&activityId=external-certification&limit=50&offset=50`,
+      `${BASE}/queue?categoryId=learning&activityId=external-certification&limit=50&offset=49`,
       "access-token",
     );
-    await waitFor(() => expect(result.current.data?.items).toHaveLength(100));
+    // RW-0050 comes again, and is shown once.
+    await waitFor(() => expect(result.current.data?.items).toHaveLength(99));
+    expect(result.current.data?.items[49].claimNo).toBe("RW-0050");
     expect(result.current.data?.items[50].claimNo).toBe("RW-0051");
 
     await act(async () => {
       await result.current.fetchNextPage();
     });
-    expect(authedGet.mock.lastCall?.[0]).toMatch(/offset=100$/);
+    expect(authedGet.mock.lastCall?.[0]).toMatch(/offset=98$/);
     await waitFor(() => expect(result.current.data?.items).toHaveLength(120));
     expect(result.current.hasNextPage).toBe(false);
+    expect(authedGet).toHaveBeenCalledTimes(3);
   });
 
   it("has no next page when every claim is already here", async () => {
@@ -254,6 +257,85 @@ describe("useApprovals", () => {
       expect(result.current.hasNextPage).toBe(false);
     });
 
+    it("reads the pages again when one claim left and another arrived, though the total did not change", async () => {
+      // All Waiting holds sixty claims, oldest first, and the first fifty are shown.
+      const server = { all: items(60) };
+      serveFrom(server);
+      const { result } = renderHook(() => useApprovals("waiting"), { wrapper: providerFor(newClient()) });
+      await waitFor(() => expect(result.current.data?.items).toHaveLength(50));
+
+      // RW-0010 is decided and RW-0061 is sent: sixty claims still, but RW-0051 moved onto the first page.
+      server.all = [...server.all.filter((c) => c.claimNo !== "RW-0010"), ...items(1, 61)];
+      await act(async () => {
+        await result.current.fetchNextPage();
+      });
+      await waitFor(() => expect(numbersOf(result.current.data)).not.toContain("RW-0010"));
+      expect(numbersOf(result.current.data)).toEqual(server.all.map((c) => c.claimNo));
+      expect(result.current.data?.total).toBe(60);
+      expect(result.current.hasNextPage).toBe(false);
+    });
+
+    it("reads them again at most once for each Load more, however busy the list is", async () => {
+      // Every read finds the list one claim shorter at its start, so every read is skewed again. The answers take a
+      // moment, as a network's do, so the page draws a read in flight before it ends.
+      const server = { all: items(300) };
+      authedGet.mockImplementation(async (url: string) => {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        server.all = server.all.slice(1);
+        const params = new URLSearchParams(url.split("?")[1]);
+        return pageOf(server.all, Number(params.get("offset")), Number(params.get("limit")));
+      });
+      const quiet = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 150)));
+      const { result } = renderHook(() => useApprovals("waiting"), { wrapper: providerFor(newClient()) });
+      await waitFor(() => expect(result.current.data?.items).toHaveLength(50));
+
+      // Load more: the second page, then one read of both pages from the start, which is skewed again and is left.
+      await act(async () => {
+        await result.current.fetchNextPage();
+      });
+      await quiet();
+      expect(authedGet).toHaveBeenCalledTimes(4);
+      expect(result.current.data?.skewed).toBe(true);
+
+      // The next Load more is a new user action: the third page, then one read of all three pages.
+      await act(async () => {
+        await result.current.fetchNextPage();
+      });
+      await quiet();
+      expect(authedGet).toHaveBeenCalledTimes(8);
+    });
+
+    it("reads them again for a later skew, once a read has come out clean", async () => {
+      const server = { all: items(60) };
+      serveFrom(server);
+      const { result } = renderHook(() => useApprovals("waiting"), { wrapper: providerFor(newClient()) });
+      await waitFor(() => expect(result.current.data?.items).toHaveLength(50));
+
+      // The first skew is read again, and that read is clean.
+      server.all = server.all.filter((c) => c.claimNo !== "RW-0005");
+      await act(async () => {
+        await result.current.fetchNextPage();
+      });
+      await waitFor(() => {
+        expect(result.current.data?.skewed).toBe(false);
+        expect(result.current.isFetching).toBe(false);
+      });
+      const asked = authedGet.mock.calls.length;
+
+      // A refresh of the two pages meets a decision between them, so it is skewed too: it is read again once more.
+      authedGet.mockImplementationOnce(async () => {
+        const answer = pageOf(server.all, 0, 50);
+        server.all = server.all.filter((c) => c.claimNo !== "RW-0006");
+        return answer;
+      });
+      await act(async () => {
+        await result.current.refetch();
+      });
+      await waitFor(() => expect(numbersOf(result.current.data)).not.toContain("RW-0006"));
+      expect(numbersOf(result.current.data)).toEqual(server.all.map((c) => c.claimNo));
+      expect(authedGet.mock.calls.length - asked).toBe(4);
+    });
+
     it("reads nothing again when the pages agree", async () => {
       serve(items(60));
       const { result } = renderHook(() => useApprovals("mine"), { wrapper: providerFor(newClient()) });
@@ -274,7 +356,7 @@ describe("useApprovals", () => {
 
       // The second page answers, and shows the list changed; the read from the start that follows is refused.
       server.all = server.all.filter((c) => c.claimNo !== "RW-0005");
-      authedGet.mockImplementationOnce(async () => pageOf(server.all, 50, 50));
+      authedGet.mockImplementationOnce(async () => pageOf(server.all, 49, 50));
       authedGet.mockRejectedValueOnce(new HttpError(`${BASE}/queue`, 403, "{}"));
       await act(async () => {
         await result.current.fetchNextPage();
@@ -332,7 +414,7 @@ describe("useApprovals", () => {
     await act(async () => {
       await result.current.fetchNextPage();
     });
-    await waitFor(() => expect(result.current.data?.items).toHaveLength(100));
+    await waitFor(() => expect(result.current.data?.items).toHaveLength(99));
 
     rerender({ filters: { categoryId: "learning" } });
     await waitFor(() =>

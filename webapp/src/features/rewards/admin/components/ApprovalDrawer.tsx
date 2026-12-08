@@ -57,8 +57,9 @@ const isOwnClaim = (error: unknown): boolean =>
  *
  * A waiting claim the reader may decide can be rejected, with a reason, after a question. The answer shows at once.
  * A claim decided, withdrawn or changed first is read again and shown as it is now, with what the backend said of it
- * kept above it until the drawer closes. Either way the box that says where the claim stands takes focus, as the
- * Reject button the reader was on is gone.
+ * kept above it until the drawer closes. A claim that is no longer the reader's (a 404) says so, with the same
+ * message above it. Either way the box that says where the claim stands takes focus (the notice, when there is no
+ * claim), as the Reject button the reader was on is gone.
  */
 export default function ApprovalDrawer({ claimNo, onClose }: ApprovalDrawerProps): JSX.Element {
   const valid = isClaimNumber(claimNo);
@@ -72,32 +73,44 @@ export default function ApprovalDrawer({ claimNo, onClose }: ApprovalDrawerProps
   const claim = gone ? undefined : query.data;
   // A claim whose last read failed is not known to be current, so it is not decided on until it is read again.
   const canReject = claim?.canDecide === true && claim.status === "WAITING" && !query.isError;
-  // The box that says where the claim stands, which takes focus once a decision has settled.
+  // The box that says where the claim stands, which takes focus once a decision has settled; or, when the claim is
+  // gone, the notice that says so, as there is no box then.
   const standingRef = useRef<HTMLDivElement>(null);
+  const goneRef = useRef<HTMLDivElement>(null);
   const [focusStanding, askFocusStanding] = useState(0);
   useEffect(() => {
-    if (focusStanding > 0) standingRef.current?.focus();
-  }, [focusStanding]);
+    if (focusStanding > 0) (gone ? goneRef : standingRef).current?.focus();
+  }, [focusStanding, gone]);
   const settled = () => askFocusStanding((n) => n + 1);
   // The claim the question is about, as the reader opened it: it holds the version the rejection is checked against.
   const [rejecting, setRejecting] = useState<RewardsApprovalClaim | null>(null);
   // What the backend said when a decision reached it after the claim had changed. It stays until the drawer goes.
   const [conflict, setConflict] = useState<string | null>(null);
 
+  const conflictNotice = conflict ? (
+    <Alert severity="info" onClose={() => setConflict(null)} closeText="Dismiss">
+      {conflict}
+    </Alert>
+  ) : null;
+
   let body: JSX.Element;
   if (!valid) {
     body = <Alert severity="warning">{notClaimNumberCopy(claimNo)}</Alert>;
   } else if (gone) {
-    // An unknown number and another approver's claim are the same 404, so neither is told apart.
-    body = <Alert severity="info">We couldn&apos;t find that claim, or it isn&apos;t one you can review.</Alert>;
+    // An unknown number and another approver's claim are the same 404, so neither is told apart. The notice is
+    // focusable, for focus to land on once a decision's 404 has taken the dialog and the Reject button away.
+    body = (
+      <>
+        {conflictNotice}
+        <Alert severity="info" ref={goneRef} tabIndex={-1}>
+          We couldn&apos;t find that claim, or it isn&apos;t one you can review.
+        </Alert>
+      </>
+    );
   } else if (claim) {
     body = (
       <>
-        {conflict ? (
-          <Alert severity="info" onClose={() => setConflict(null)} closeText="Dismiss">
-            {conflict}
-          </Alert>
-        ) : null}
+        {conflictNotice}
         {query.isError ? (
           <ErrorNotice onRetry={() => void query.refetch()} retrying={query.isFetching}>
             Couldn&apos;t refresh this claim. {messageFor(query.error)}
