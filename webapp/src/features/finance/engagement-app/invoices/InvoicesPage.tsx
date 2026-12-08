@@ -239,6 +239,7 @@ function PaymentsList({ queue }: { queue: boolean }): JSX.Element {
   const filters: FilterDef[] = [
     { key: "netsuiteStatus", label: "NetSuite Status", type: "select", options: ["Pushed", "Pending"].map(pair) },
     { key: "convertedCurrency", label: "Converted Currency", type: "multi", options: (ref.data?.currencies ?? []).map(pair) },
+    { key: "traveller", label: "Traveller's Email", type: "person" },
   ];
   const payments = usePerDiemPayments(queue ? { tab: "push", ...list.paramsFor() } : { tab: "all", ...list.paramsFor(filters) });
   const rows = payments.data?.items ?? [];

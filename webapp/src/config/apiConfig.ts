@@ -2762,7 +2762,7 @@ export const engagementServiceUrls = {
   userInfo: ea("/user-info"),
   referenceData: ea("/reference-data"),
   orgStructure: ea("/org-structure"),
-  accounts: (search: string): string => ea("/accounts", { search, limit: 8 }),
+  accounts: (search: string, limit = 8): string => ea("/accounts", { search, limit }),
   accountOpportunities: (accountId: string, engagementTypeId?: number): string =>
     ea(`/accounts/${encodeSegment(accountId)}/opportunities`, { engagementTypeId }),
   campaigns: (search: string): string => ea("/campaigns", { search, limit: 20 }),

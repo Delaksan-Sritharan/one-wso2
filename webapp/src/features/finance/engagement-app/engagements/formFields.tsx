@@ -36,9 +36,9 @@ import {
 import { LockIcon, PlusIcon, XIcon } from "@wso2/oxygen-ui-icons-react";
 import { useDebouncedValue } from "@hooks/useDebouncedValue";
 import type { Campaign, ReferenceData, SalesforceAccount } from "../api/engagementTypes";
-import { useAccounts, useCampaigns } from "../api/useEngagementApi";
+import { ACCOUNT_SEARCH_LIMIT, useAccounts, useCampaigns } from "../api/useEngagementApi";
 import { TABLE_HEAD_SX } from "../components/eaStyles";
-import SearchSelect from "../components/SearchSelect";
+import SearchSelect, { SEARCHABLE_FROM } from "../components/SearchSelect";
 import { CAMPAIGN_NONE, isNoCampaign } from "../model/campaign";
 import { emptyFunding, type FundingRow } from "../model/engagementForm";
 
@@ -62,7 +62,7 @@ export function LabelWithLock({ label, lock, title }: { label: string; lock?: bo
   );
 }
 
-/** A plain select over string options. */
+/** A select over string options; searchable (type to find) when the list is long, or when `searchable` says so. */
 export function SelectField({
   label,
   value,
@@ -86,11 +86,22 @@ export function SelectField({
   lock?: boolean;
   lockTitle?: string;
   placeholder?: string;
-  /** Type to find an option, for a long list (countries, sub regions). */
+  /** Type to find an option. Left out, a list of more than eight options is searchable and a short one is a plain select; `false` keeps a long list plain. */
   searchable?: boolean;
 }): JSX.Element {
-  if (searchable) {
-    return <SearchSelect label={<LabelWithLock label={label} lock={lock} title={lockTitle} />} value={value} options={options} onChange={onChange} required={required} disabled={disabled} error={error} />;
+  if (searchable ?? options.length > SEARCHABLE_FROM) {
+    return (
+      <SearchSelect
+        label={<LabelWithLock label={label} lock={lock} title={lockTitle} />}
+        value={value}
+        options={options}
+        onChange={onChange}
+        required={required}
+        disabled={disabled}
+        error={error}
+        placeholder={placeholder}
+      />
+    );
   }
   return (
     <TextField
@@ -123,7 +134,7 @@ export function SelectField({
   );
 }
 
-/** The Salesforce account, searched as you type (from two letters) against the synced accounts, instead of loading every account before the list shows. */
+/** The Salesforce account, searched as you type (from one letter) against the synced accounts, instead of loading every account before the list shows. */
 export function AccountSearchField({
   value,
   onPick,
@@ -136,7 +147,8 @@ export function AccountSearchField({
   const [text, setText] = useState(value?.name ?? "");
   const q = useDebouncedValue(text, 250);
   const accounts = useAccounts(q);
-  const options = q.trim().length >= 2 ? (accounts.data ?? []) : [];
+  const options = q.trim().length >= 1 ? (accounts.data ?? []) : [];
+  const capped = options.length >= ACCOUNT_SEARCH_LIMIT;
   return (
     <Autocomplete
       size="small"
@@ -150,7 +162,7 @@ export function AccountSearchField({
       filterOptions={(x) => x}
       loading={accounts.isFetching}
       noOptionsText={
-        q.trim().length < 2 ? "Type at least 2 letters to search" : accounts.isError ? "Couldn't search Salesforce accounts" : `No account matches “${q.trim()}”`
+        q.trim().length < 1 ? "Type to search" : accounts.isError ? "Couldn't search Salesforce accounts" : `No account matches “${q.trim()}”`
       }
       renderOption={(props, o) => (
         <li {...props} key={o.id}>
@@ -167,9 +179,9 @@ export function AccountSearchField({
           {...params}
           required
           label="Account"
-          placeholder="Type at least 2 letters to search"
+          placeholder="Type to search"
           error={Boolean(error)}
-          helperText={error}
+          helperText={error ?? (capped && !value ? `Showing the first ${ACCOUNT_SEARCH_LIMIT} — type more to narrow` : undefined)}
           slotProps={{
             input: {
               ...params.InputProps,

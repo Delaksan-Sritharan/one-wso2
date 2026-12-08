@@ -19,6 +19,9 @@ import { Autocomplete, TextField } from "@wso2/oxygen-ui";
 
 type Option = string | readonly [string, string];
 
+/** More options than this and a select becomes searchable by itself: a menu that long is slow to scroll. */
+export const SEARCHABLE_FROM = 8;
+
 /** A select you can type into: for long lists (countries, time zones, sub regions), where scrolling a menu is slow. Options are values or [value, label] pairs. */
 export default function SearchSelect({
   label,
@@ -29,6 +32,7 @@ export default function SearchSelect({
   disabled,
   error,
   helperText,
+  placeholder,
 }: {
   readonly label: ReactNode;
   readonly value: string;
@@ -39,6 +43,8 @@ export default function SearchSelect({
   /** A message under the field, shown as an error. */
   readonly error?: string;
   readonly helperText?: string;
+  /** Shown in the empty box, as a plain select's placeholder item would be. */
+  readonly placeholder?: string;
 }): JSX.Element {
   const pairs = options.map((o) => (typeof o === "string" ? ([o, o] as const) : o));
   return (
@@ -51,7 +57,17 @@ export default function SearchSelect({
       getOptionLabel={(o) => o[1]}
       isOptionEqualToValue={(a, b) => a[0] === b[0]}
       onChange={(_, v) => onChange(v?.[0] ?? "")}
-      renderInput={(params) => <TextField {...params} label={label} required={required} error={Boolean(error)} helperText={error ?? helperText} />}
+      renderInput={(params) => (
+        <TextField
+          {...params}
+          label={label}
+          required={required}
+          placeholder={placeholder}
+          error={Boolean(error)}
+          helperText={error ?? helperText}
+          slotProps={placeholder ? { inputLabel: { ...params.InputLabelProps, shrink: true } } : undefined}
+        />
+      )}
     />
   );
 }

@@ -20,6 +20,7 @@ import type { TravelRequestSummary, UserInfo } from "../api/engagementTypes";
 const state = {
   info: undefined as UserInfo | undefined,
   calls: [] as Record<string, unknown>[],
+  freshEnabled: undefined as boolean | undefined,
 };
 
 vi.mock("../search/GlobalSearch", () => ({ default: () => null }));
@@ -28,9 +29,12 @@ vi.mock("../api/useEngagementUserInfo", async () => {
   return { useEngagementAccess: () => engagementAccess(state.info), useEngagementUserInfo: () => ({ data: state.info }) };
 });
 vi.mock("../api/useEngagementApi", () => ({
-  useTravelRequests: (params: Record<string, unknown>) => {
+  useTravelRequests: (params: Record<string, unknown>, enabled?: boolean) => {
     // The short New block above In Progress is its own call; keep it empty.
-    if (params.segment === "new") return { data: { items: [], total: 0, counts: {} }, isPending: false, isError: false };
+    if (params.segment === "new") {
+      state.freshEnabled = enabled;
+      return { data: { items: [], total: 0, counts: {} }, isPending: false, isError: false };
+    }
     state.calls.push(params);
     return { data: { items: [trip], total: 60, counts: {} }, isPending: false, isError: false, isPlaceholderData: false };
   },
@@ -71,6 +75,7 @@ const last = () => state.calls[state.calls.length - 1];
 beforeEach(() => {
   state.info = { email: "t@wso2.com", allocations: { privileges: [] }, travel: { privileges: [1, 2] } };
   state.calls = [];
+  state.freshEnabled = undefined;
 });
 
 describe("Travels sorting", () => {
@@ -110,5 +115,22 @@ describe("Travels sorting", () => {
   it("keeps the sort when the search changes", () => {
     draw("?sort=destination&q=colombo");
     expect(last()).toMatchObject({ sort: "destination", search: "colombo" });
+  });
+});
+
+describe("Travels traveller filter", () => {
+  it("sends the Traveller's Email from the address as one `traveller` parameter", () => {
+    draw("?traveller=a%40wso2.com");
+    expect(last()).toMatchObject({ traveller: "a@wso2.com" });
+  });
+
+  it("leaves out the unfiltered New block while a filter narrows the list", () => {
+    draw("?traveller=a%40wso2.com");
+    expect(state.freshEnabled).toBe(false);
+  });
+
+  it("loads the New block when no filter or search is set", () => {
+    draw();
+    expect(state.freshEnabled).toBe(true);
   });
 });

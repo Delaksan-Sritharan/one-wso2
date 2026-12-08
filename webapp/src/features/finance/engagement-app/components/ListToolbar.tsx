@@ -33,14 +33,16 @@ import { FilterIcon, SearchIcon } from "@wso2/oxygen-ui-icons-react";
 import { dialogPaperSx } from "@components/confirmation-dialog/dialogPaperSx";
 import type { ListView } from "../model/useListView";
 import { EA_SCOPE_SX } from "./eaStyles";
-import { FilterDate, FilterInput, FilterSelect } from "./FilterFields";
+import { FilterAccount, FilterDate, FilterInput, FilterSelect } from "./FilterFields";
+import PersonPicker from "./PersonPicker";
 import { fmtDate } from "../model/format";
 
 /** A filter the dialog offers. Options are [value, label] pairs. */
 export interface FilterDef {
   readonly key: string;
   readonly label: string;
-  readonly type: "select" | "multi" | "date";
+  /** `person` is one employee, picked by search and kept as their email; `account` is one Salesforce account, picked by search and kept as its name. */
+  readonly type: "select" | "multi" | "date" | "person" | "account";
   readonly options?: readonly (readonly [string, string])[];
 }
 
@@ -116,6 +118,7 @@ export default function ListToolbar({
 
 function describe(f: FilterDef, value: string): string {
   if (f.type === "date") return fmtDate(value);
+  if (f.type === "person" || f.type === "account") return value;
   const labels = value.split(",").map((v) => f.options?.find((o) => o[0] === v)?.[1] ?? v);
   return labels.length > 2 ? `${labels.slice(0, 2).join(", ")} +${labels.length - 2}` : labels.join(", ");
 }
@@ -206,6 +209,19 @@ function FilterDialog({
                 renderInput={(params) => <FilterInput params={params} label={f.label} />}
                 sx={{ gridColumn: "1 / -1" }}
               />
+            ) : f.type === "account" ? (
+              <Box key={f.key} sx={{ gridColumn: fullRow.has(f.key) ? "1 / -1" : undefined }}>
+                <FilterAccount label={f.label} value={draft[f.key] ?? ""} onChange={(v) => set(f.key, v)} />
+              </Box>
+            ) : f.type === "person" ? (
+              <Box key={f.key} sx={{ gridColumn: fullRow.has(f.key) ? "1 / -1" : undefined }}>
+                <PersonPicker
+                  label={f.label}
+                  placeholder="Any"
+                  value={draft[f.key] ? { email: draft[f.key], name: "" } : null}
+                  onChange={(p) => set(f.key, p?.email ?? "")}
+                />
+              </Box>
             ) : (
               <Box key={f.key} sx={{ gridColumn: fullRow.has(f.key) ? "1 / -1" : undefined }}>
                 <FilterSelect label={f.label} value={draft[f.key] ?? ""} options={f.options ?? []} onChange={(v) => set(f.key, v)} />
