@@ -16,7 +16,16 @@
 
 import { describe, expect, it } from "vitest";
 import type { DealFlag, DealSummary } from "../../meddpicc/types";
-import { closingSoonDeals, dealsNeedingAttention, isoDate, isoDateAfter, summariseDeals } from "./overviewDeals";
+import {
+  closingSoonDeals,
+  dealsByOwner,
+  dealsByRegion,
+  dealsNeedingAttention,
+  isoDate,
+  isoDateAfter,
+  mostCommonRegion,
+  summariseDeals,
+} from "./overviewDeals";
 
 const NOW = new Date(2026, 11, 7, 10, 0);
 const flag = (code: DealFlag["code"]): DealFlag => ({ code, title: code, detail: "", nextStep: "" });
@@ -93,5 +102,63 @@ describe("summariseDeals", () => {
   });
   it("is all zeros for no deals", () => {
     expect(summariseDeals([], NOW)).toEqual({ open: 0, needingAttention: 0, withProposals: 0, closingSoon: 0 });
+  });
+});
+
+describe("mostCommonRegion", () => {
+  it("is the region of most open deals, ignoring closed deals and breaking ties alphabetically", () => {
+    const deals = [
+      deal("a", { salesRegion: "NA" }),
+      deal("b", { salesRegion: "EU" }),
+      deal("c", { salesRegion: "NA", isClosed: true }),
+      deal("d", { salesRegion: "NA", isClosed: true }),
+      deal("e"),
+    ];
+    expect(mostCommonRegion(deals)).toBe("EU");
+    expect(mostCommonRegion([deal("x", { salesRegion: "APAC" }), deal("y", { salesRegion: "APAC" }), ...deals])).toBe("APAC");
+  });
+  it("is null when no open deal has a region", () => {
+    expect(mostCommonRegion([deal("a"), deal("b", { salesRegion: "EU", isClosed: true })])).toBeNull();
+    expect(mostCommonRegion([])).toBeNull();
+  });
+});
+
+describe("dealsByOwner", () => {
+  it("counts each owner's open deals, flags, proposals, close dates, value per currency and latest call", () => {
+    const deals = [
+      deal("a", { ownerEmail: "Ann@x.com", ownerName: "Ann", amount: 100, currencyIsoCode: "USD", flags: [flag("GONE_QUIET")], pendingCount: 1, closeDate: "2026-12-15", lastCallAt: "2026-12-01T10:00:00Z" }),
+      deal("b", { ownerEmail: "ann@x.com", ownerName: "Ann", amount: 50, currencyIsoCode: "EUR", lastCallAt: "2026-12-05T10:00:00Z" }),
+      deal("c", { ownerEmail: "bob@x.com", ownerName: "Bob", amount: 25, currencyIsoCode: "USD" }),
+      deal("d", { ownerEmail: "bob@x.com", ownerName: "Bob", amount: 25, currencyIsoCode: "USD" }),
+      deal("e", { ownerEmail: "bob@x.com", ownerName: "Bob", isClosed: true }),
+      deal("f"),
+    ];
+    const rows = dealsByOwner(deals, NOW);
+    expect(rows.map((r) => [r.label, r.open])).toEqual([["Ann", 2], ["Bob", 2], ["No owner", 1]]);
+    expect(rows[0]).toMatchObject({ flagged: 1, withProposals: 1, closingSoon: 1, value: { USD: 100, EUR: 50 }, lastCallAt: "2026-12-05T10:00:00Z" });
+    expect(rows[1].value).toEqual({ USD: 50 });
+  });
+});
+
+describe("dealsByOwner without emails", () => {
+  it("keeps differently named owners with no email in separate rows", () => {
+    const rows = dealsByOwner(
+      [deal("a", { ownerName: "Cy", ownerEmail: null, amount: 10, currencyIsoCode: "USD" }), deal("b", { ownerName: "Di", ownerEmail: null, amount: 20, currencyIsoCode: "USD" })],
+      NOW,
+    );
+    expect(rows.map((r) => [r.label, r.open, r.value.USD]).sort()).toEqual([["Cy", 1, 10], ["Di", 1, 20]]);
+  });
+});
+
+describe("dealsByRegion", () => {
+  it("groups open deals by region with the deals that have none last by count", () => {
+    const deals = [
+      deal("a", { salesRegion: "EU" }),
+      deal("b", { salesRegion: "APAC" }),
+      deal("c", { salesRegion: "APAC" }),
+      deal("d"),
+      deal("e", { salesRegion: "EU", isClosed: true }),
+    ];
+    expect(dealsByRegion(deals, NOW).map((r) => [r.label, r.open])).toEqual([["APAC", 2], ["EU", 1], ["No region", 1]]);
   });
 });

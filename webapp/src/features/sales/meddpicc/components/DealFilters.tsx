@@ -29,11 +29,9 @@ import {
 } from "@wso2/oxygen-ui";
 import { SearchIcon, XIcon } from "@wso2/oxygen-ui-icons-react";
 import ScopeSwitch from "../../components/ScopeSwitch";
+import { SALES_REGIONS } from "../util/salesRegions";
 
 const ALL = "__all__";
-
-/** The Sales Regions an account can be in (Account.Sales_Regions__c). */
-const SALES_REGIONS = ["EU", "APAC", "ME", "LATAM", "AFRICA", "NA"];
 
 /** Whose deals: the signed-in user's own, or everyone's. */
 export type DealScope = "mine" | "all";
