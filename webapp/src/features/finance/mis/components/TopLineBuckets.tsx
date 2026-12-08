@@ -14,8 +14,281 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { Typography } from "@wso2/oxygen-ui";
+
+import { useMemo, useState } from "react";
+import { useSearchParams } from "react-router";
+import {
+  Card,
+  LinearProgress,
+  ListingTable,
+  Stack,
+  Typography,
+} from "@wso2/oxygen-ui";
+import ErrorNotice from "@components/error-notice/ErrorNotice";
+import { useMisAppConfigs } from "../api/useMisAppConfigs";
+import { useTopLineSnapshots } from "../api/useTopLineSnapshots";
+import { misExportFilename, misFilenameWord } from "../export/misExportFilename";
+import MisExportMenu from "./MisExportMenu";
+import { ALL_SUB_REGIONS, GLOBAL_REGION, plainOptions as plain, useRegionMenus } from "./topLineRegionMenus";
+import TopLineSelectFilter from "./TopLineSelectFilter";
+import MisSegmentedControl from "./MisSegmentedControl";
+import { analysisSurfaceSx } from "./misLookTokens";
+import TopLineTable, { stickyFirstColumnSx, tableMinWidth } from "./TopLineTable";
+import { BUCKET_VIEWS, bucketPeriods, snapshotDatesFor, type BucketView } from "./topLineBucketPeriods";
+import {
+  ALL_CUSTOMER_SIZES,
+  BUCKET_VALUE_MODES,
+  bucketsTableModel,
+  netMovementModel,
+  summarizeBucketPeriods,
+  type BucketRow,
+  type BucketValueMode,
+} from "./topLineBucketsTable";
+import { bucketsExportHeading, bucketsWorkbook } from "./topLineBucketsWorkbook";
+import {
+  ARR_CATEGORIES,
+  EMPLOYEE_BUCKETS,
+  MEASURE_FIELD,
+  SALE_TYPE_OPTIONS,
+  type ArrCategory,
+  type SaleTypeValue,
+} from "./topLineDealSize";
+
+// ARR Customer Buckets: for each ARR Category, how ARR and the customers behind it
+// break down by contract size across the last four years or eight quarters.
+// Ported from the MIS app's `ArrCustomerBuckets`.
+//
+// Only the View, Region and Sub Region ask for different books. Sale Type and
+// Customer Size are read out of the books already fetched, so changing either
+// costs no request.
+
+const CATEGORY_OPTIONS = ARR_CATEGORIES.map((value) => ({ value, label: value }));
+
+const isBucketView = (value: string | null): value is BucketView => BUCKET_VIEWS.some((view) => view.value === value);
+
+/**
+ * The View lives in the URL (`?view=`), so the Summary card's link, a reload, a
+ * shared link and Back all agree with the toggle. A URL without one, as the tab
+ * bar links to, keeps the view already chosen.
+ */
+function useBucketView(): [BucketView, (next: BucketView) => void] {
+  const [params, setParams] = useSearchParams();
+  const requested = params.get("view");
+  const [remembered, setRemembered] = useState<BucketView>("annual");
+  if (isBucketView(requested) && requested !== remembered) setRemembered(requested);
+  const view = isBucketView(requested) ? requested : remembered;
+
+  const setView = (next: BucketView) => {
+    setRemembered(next);
+    setParams((current) => new URLSearchParams({ ...Object.fromEntries(current), view: next }), { replace: true });
+  };
+  return [view, setView];
+}
 
 export default function TopLineBuckets() {
-  return <Typography color="text.secondary">ARR Customer Buckets is not available yet.</Typography>;
+  const [view, setView] = useBucketView();
+  const [category, setCategory] = useState<ArrCategory>("Exit");
+  const [region, setRegion] = useState(GLOBAL_REGION);
+  const [subRegion, setSubRegion] = useState(ALL_SUB_REGIONS);
+  const [customerSize, setCustomerSize] = useState(ALL_CUSTOMER_SIZES);
+  const [saleType, setSaleType] = useState<SaleTypeValue>("ALL_BU");
+  const [valueMode, setValueMode] = useState<BucketValueMode>("absolute");
+
+  // Read once per view: a value that moved mid-session would re-key every request at midnight Pacific.
+  const periods = useMemo(() => bucketPeriods(view), [view]);
+  const dates = useMemo(() => snapshotDatesFor(periods), [periods]);
+  const snapshotPeriods = useMemo(() => dates.map(({ key, date }) => ({ label: key, asOf: date })), [dates]);
+
+  const configs = useMisAppConfigs();
+  const { snapshots, isLoading, retry } = useTopLineSnapshots(snapshotPeriods, {
+    region: region === GLOBAL_REGION ? undefined : region,
+    subRegion: subRegion === ALL_SUB_REGIONS ? undefined : subRegion,
+  });
+
+  const books = useMemo(
+    () => Object.fromEntries(snapshots.map((snapshot) => [snapshot.label, snapshot.accounts])),
+    [snapshots],
+  );
+
+  const { regionOptions, subRegionOptions } = useRegionMenus({ snapshots, isLoading, region, subRegion });
+
+  const summaries = useMemo(
+    () => summarizeBucketPeriods({ periods, books, measureField: MEASURE_FIELD[saleType] }),
+    [periods, books, saleType],
+  );
+  const table = useMemo(
+    () => bucketsTableModel({ periods, summaries, category, customerSize, valueMode, view }),
+    [periods, summaries, category, customerSize, valueMode, view],
+  );
+  const movement = useMemo(() => netMovementModel(periods, summaries), [periods, summaries]);
+
+  const failedDays = snapshots.filter((snapshot) => snapshot.isError).map((snapshot) => snapshot.label);
+  const saleTypeLabel = SALE_TYPE_OPTIONS.find((option) => option.value === saleType)?.label ?? saleType;
+  const filterWords = [
+    `Region: ${region}`,
+    `Sub Region: ${subRegion}`,
+    `Customer Size: ${customerSize}`,
+    `Sale Type: ${saleTypeLabel}`,
+  ];
+  const minWidth = tableMinWidth(periods.length);
+
+  return (
+    <Stack spacing={2}>
+      {isLoading && <LinearProgress />}
+      {failedDays.length > 0 && (
+        <ErrorNotice onRetry={retry}>Data unavailable for {failedDays.join(", ")}.</ErrorNotice>
+      )}
+      {configs.isError && (
+        <ErrorNotice onRetry={configs.retry}>Couldn&apos;t load the region lists. {configs.errorMessage}</ErrorNotice>
+      )}
+
+      <Card sx={(theme) => ({ ...analysisSurfaceSx(theme), p: 2 })}>
+        <Stack
+          direction={{ xs: "column", md: "row" }}
+          spacing={2}
+          sx={{ justifyContent: "space-between", alignItems: { xs: "stretch", md: "center" }, mb: 2 }}
+        >
+          <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: "wrap" }}>
+            <TopLineSelectFilter
+              id="top-line-buckets-region"
+              label="Region"
+              value={region}
+              options={plain(regionOptions)}
+              onChange={(next) => {
+                setRegion(next);
+                setSubRegion(ALL_SUB_REGIONS);
+              }}
+            />
+            <TopLineSelectFilter
+              id="top-line-buckets-sub-region"
+              label="Sub Region"
+              value={subRegion}
+              options={plain(subRegionOptions)}
+              onChange={setSubRegion}
+            />
+            <TopLineSelectFilter
+              id="top-line-buckets-customer-size"
+              label="Customer Size"
+              value={customerSize}
+              options={[{ value: ALL_CUSTOMER_SIZES, label: ALL_CUSTOMER_SIZES }, ...EMPLOYEE_BUCKETS.map(({ key, label }) => ({ value: key, label }))]}
+              onChange={setCustomerSize}
+            />
+            <TopLineSelectFilter
+              id="top-line-buckets-sale-type"
+              label="Sale Type"
+              value={saleType}
+              options={SALE_TYPE_OPTIONS}
+              onChange={(next) => setSaleType(next as SaleTypeValue)}
+            />
+          </Stack>
+
+          <Stack direction="row" spacing={1.5} sx={{ alignItems: "center", flexWrap: "wrap" }}>
+            <MisSegmentedControl label="View" value={view} options={BUCKET_VIEWS} onChange={setView} />
+            <MisSegmentedControl label="Value" value={valueMode} options={BUCKET_VALUE_MODES} onChange={setValueMode} />
+            <MisExportMenu
+              scale="thousands"
+              heading={() => bucketsExportHeading({ periods, category, filters: filterWords })}
+              workbook={() => bucketsWorkbook({ table, movement, valueMode, category })}
+              filename={() =>
+                misExportFilename([
+                  "top_line",
+                  "arr_customer_buckets",
+                  misFilenameWord(view),
+                  misFilenameWord(category),
+                  misFilenameWord(region),
+                  misFilenameWord(saleTypeLabel),
+                ])
+              }
+            />
+          </Stack>
+        </Stack>
+
+        <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 1 }}>
+          {valueMode === "percent"
+            ? "Every band shows its share of that period's total for the measure it sits in."
+            : "ARR in USD '000, by contract size, across the periods below."}{" "}
+          The sheet&apos;s LTV row is omitted here: its formula could not be reproduced from this data.
+        </Typography>
+
+        <MisSegmentedControl label="Category" value={category} options={CATEGORY_OPTIONS} onChange={setCategory} />
+
+        <Stack spacing={3}>
+          <TopLineTable label={`${category} by ARR band`} minWidth={minWidth}>
+            <ListingTable.Head>
+              <ListingTable.Row>
+                <ListingTable.Cell scope="col" sx={{ ...stickyFirstColumnSx, zIndex: 3 }}>
+                  ARR Band
+                </ListingTable.Cell>
+                {periods.map((period) => (
+                  <ListingTable.Cell key={period.key} scope="col" align="right">
+                    {period.label}
+                  </ListingTable.Cell>
+                ))}
+              </ListingTable.Row>
+            </ListingTable.Head>
+            <ListingTable.Body>
+              {table.sections.map((section) => (
+                <SectionRows key={section.title} title={section.title} rows={section.rows} columns={periods.length} />
+              ))}
+            </ListingTable.Body>
+          </TopLineTable>
+
+          <TopLineTable label="Net ARR Movement" minWidth={minWidth}>
+            <ListingTable.Head>
+              <ListingTable.Row>
+                <ListingTable.Cell scope="col" sx={{ ...stickyFirstColumnSx, zIndex: 3 }}>
+                  ARR in $&apos;000&apos;
+                </ListingTable.Cell>
+                {periods.map((period) => (
+                  <ListingTable.Cell key={period.key} scope="col" align="right">
+                    {period.label}
+                  </ListingTable.Cell>
+                ))}
+              </ListingTable.Row>
+            </ListingTable.Head>
+            <ListingTable.Body>
+              {movement.rows.map((row) => (
+                <FigureRow key={row.label} row={{ ...row, kind: row.kind === "total" ? "total" : "band" }} />
+              ))}
+            </ListingTable.Body>
+          </TopLineTable>
+        </Stack>
+      </Card>
+    </Stack>
+  );
+}
+
+function SectionRows({ title, rows, columns }: { title: string; rows: readonly BucketRow[]; columns: number }) {
+  return (
+    <>
+      <ListingTable.Row>
+        <ListingTable.Cell colSpan={columns + 1} sx={{ ...stickyFirstColumnSx, fontWeight: 700 }}>
+          {title}
+        </ListingTable.Cell>
+      </ListingTable.Row>
+      {rows.map((row) => (
+        <FigureRow key={row.label} row={row} />
+      ))}
+    </>
+  );
+}
+
+function FigureRow({ row }: { row: BucketRow }) {
+  const bold = row.kind === "total";
+  return (
+    <ListingTable.Row>
+      <ListingTable.Cell scope="row" sx={{ ...stickyFirstColumnSx, fontWeight: bold ? 700 : undefined }}>
+        {row.label}
+      </ListingTable.Cell>
+      {row.cells.map((cell, index) => (
+        <ListingTable.Cell
+          key={index}
+          align="right"
+          sx={{ fontWeight: bold ? 700 : undefined, color: row.kind === "yoy" ? "text.secondary" : undefined }}
+        >
+          {cell.text}
+        </ListingTable.Cell>
+      ))}
+    </ListingTable.Row>
+  );
 }
