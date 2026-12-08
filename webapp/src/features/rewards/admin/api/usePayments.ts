@@ -64,8 +64,33 @@ const PAYMENTS_STALE_MS = 30_000;
  */
 export const PAYMENTS_REFRESH_MS = 30_000;
 
+/** How many beats in a row must fail before {@link usePayments} gives the failure: one is a blip. */
+const BEATS_BEFORE_FAILURE = 2;
+
 /** The treasury's balance moves with every payment, but it is a read of another service's wallet: a minute will do. */
 const TREASURY_STALE_MS = 60_000;
+
+/** How the beats of one list are going: the beats in a row that have failed, and the latest failure. */
+interface BeatRecord {
+  readonly missed: number;
+  readonly error: Error | null;
+}
+
+/** No beat has failed, or a read has succeeded since. */
+const NO_BEAT_FAILED: BeatRecord = { missed: 0, error: null };
+
+/** The payments' list as a query gives it. */
+type PaymentsListQuery = UseInfiniteQueryResult<RewardsPaymentsView, Error>;
+
+/** What {@link usePayments} gives: the query, and how the beats behind it are going. */
+export type RewardsPaymentsQuery = PaymentsListQuery & {
+  /**
+   * The failure of the beats once {@link BEATS_BEFORE_FAILURE} in a row have failed, or null: the list on screen is
+   * then as it was some time ago, and nothing else says so. Cleared by the next beat that succeeds, or by any read
+   * of the list that does.
+   */
+  readonly pollError: Error | null;
+};
 
 /** Every payment loaded so far for one list, with the totals the newest page reported. */
 export interface RewardsPaymentsView {
@@ -103,16 +128,20 @@ function toView(data: InfiniteData<RewardsPaymentList, number>): RewardsPayments
  * for every page again would be one for each page, in turn, for as long as the tab stays open. The first page says
  * the counts and the top of the list as they are now. If it also says the list has changed (its totals or counts
  * differ from those of the pages after it), those pages were read either side of the change, so the list is read
- * again from the start, once, as it is when a change comes between two pages. A beat that fails says nothing: the
- * next one asks again, and what the person asked for (Load more, a Retry, an approval elsewhere) is read in full.
- * The cache key starts with `key("admin", "payments")`, which an approval and a Retry mark stale.
+ * again from the start, once, as it is when a change comes between two pages. A beat that fails is not the list's
+ * error, and the next one asks again; but once two in a row have failed, `pollError` gives the latest failure, so
+ * the page can say the payments it shows may be out of date. The next beat that succeeds clears it, and so does any
+ * read of the list that does (a Retry, say); a beat that is not asked, because a read is on its way, counts as
+ * neither. What the person asked for (Load more, a Retry, an approval elsewhere) is read in full, and fails as the
+ * list. The cache key starts with `key("admin", "payments")`, which an approval and a Retry mark stale.
  *
  * @param status - Only the payments in this status; omit for the open ones
  */
-export function usePayments(status?: RewardsPaymentStatus): UseInfiniteQueryResult<RewardsPaymentsView, Error> {
+export function usePayments(status?: RewardsPaymentStatus): RewardsPaymentsQuery {
   const { getToken, ready, key, sub, subState, retryIdentity } = useRewardsBasis();
   const client = useQueryClient();
   const queryKey = key("admin", "payments", status ?? "open");
+  const beatKey = key("admin", "payments-first-page", status ?? "open");
   const readPage = async (offset: number): Promise<RewardsPaymentList> => {
     const params = new URLSearchParams();
     if (status) params.set("status", status);
@@ -123,7 +152,12 @@ export function usePayments(status?: RewardsPaymentStatus): UseInfiniteQueryResu
   const query = useInfiniteQuery<RewardsPaymentList, Error, RewardsPaymentsView, RewardsKey, number>({
     queryKey,
     initialPageParam: 0,
-    queryFn: async ({ pageParam }) => readPage(pageParam),
+    queryFn: async ({ pageParam }) => {
+      const page = await readPage(pageParam);
+      // The backend answered, so whatever the beats have missed is over.
+      if ((client.getQueryData<BeatRecord>(beatKey)?.missed ?? 0) > 0) client.setQueryData(beatKey, NO_BEAT_FAILED);
+      return page;
+    },
     getNextPageParam: nextOffset,
     select: toView,
     enabled: ready,
@@ -133,20 +167,27 @@ export function usePayments(status?: RewardsPaymentStatus): UseInfiniteQueryResu
     retry: rewardsRetry,
   });
   // The beat. Its key is not under `key("admin", "payments")`, so an approval or a Retry that marks the payments
-  // stale does not ask for the first page a second time; and it holds no answer of its own (`initialData`, never
-  // stale), so it asks nothing on mount, only on the beat. What it reads goes to the list's own cache.
-  useQuery<null, Error>({
-    queryKey: key("admin", "payments-first-page", status ?? "open"),
+  // stale does not ask for the first page a second time; and it holds no answer of its own but how it is going
+  // (`initialData`, never stale), so it asks nothing on mount, only on the beat. What it reads goes to the list's own
+  // cache. A failed beat is kept as a count, not thrown: it is the page's to say, once it has happened twice.
+  const beat = useQuery<BeatRecord, Error>({
+    queryKey: beatKey,
     queryFn: async () => {
+      const record = (): BeatRecord => client.getQueryData<BeatRecord>(beatKey) ?? NO_BEAT_FAILED;
       // Not while a read of the list is on its way, whoever asked for it: it would be put over by that read.
-      if (client.isFetching({ queryKey, exact: true }) > 0) return null;
-      const first = await readPage(0);
-      client.setQueryData<InfiniteData<RewardsPaymentList, number>>(queryKey, (held) =>
-        held ? { ...held, pages: [first, ...held.pages.slice(1)] } : held,
-      );
-      return null;
+      if (client.isFetching({ queryKey, exact: true }) > 0) return record();
+      try {
+        const first = await readPage(0);
+        client.setQueryData<InfiniteData<RewardsPaymentList, number>>(queryKey, (held) =>
+          held ? { ...held, pages: [first, ...held.pages.slice(1)] } : held,
+        );
+        return NO_BEAT_FAILED;
+      } catch (error) {
+        // Counted from what the cache holds after the wait: a read of the list that succeeded meanwhile cleared it.
+        return { missed: record().missed + 1, error: error instanceof Error ? error : new Error(String(error)) };
+      }
     },
-    initialData: null,
+    initialData: NO_BEAT_FAILED,
     staleTime: Infinity,
     enabled: ready && query.data !== undefined && !query.isPlaceholderData,
     refetchInterval: PAYMENTS_REFRESH_MS,
@@ -156,7 +197,8 @@ export function usePayments(status?: RewardsPaymentStatus): UseInfiniteQueryResu
   });
   useRereadWhenSkewed(query);
   // The folded result spreads the whole query, so `fetchNextPage` and `hasNextPage` come through it.
-  return foldIdentityError(query, subState, retryIdentity) as UseInfiniteQueryResult<RewardsPaymentsView, Error>;
+  const folded = foldIdentityError(query, subState, retryIdentity) as PaymentsListQuery;
+  return { ...folded, pollError: beat.data.missed >= BEATS_BEFORE_FAILURE ? beat.data.error : null };
 }
 
 /**

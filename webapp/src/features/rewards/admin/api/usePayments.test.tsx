@@ -484,6 +484,126 @@ describe("usePayments", () => {
       });
     });
 
+    describe("when the beats fail", () => {
+      const down = () => new HttpError(PAYMENTS, 503, "{}");
+
+      /** Shown, loaded and quiet: two payments on screen, no beat asked for yet. */
+      async function shown() {
+        vi.useFakeTimers();
+        const hook = renderHook(() => usePayments(), { wrapper: providerFor(newClient()) });
+        await elapse(0);
+        expect(hook.result.current.isSuccess).toBe(true);
+        expect(hook.result.current.pollError).toBeNull();
+        authedGet.mockClear();
+        return hook;
+      }
+
+      it("says nothing of one failed beat, and gives the failure once two in a row have failed", async () => {
+        const { result } = await shown();
+        const failure = down();
+        authedGet.mockRejectedValue(failure);
+
+        await elapse(30_000);
+        expect(authedGet).toHaveBeenCalledTimes(1);
+        expect(result.current.pollError).toBeNull();
+
+        await elapse(30_000);
+        expect(authedGet).toHaveBeenCalledTimes(2);
+        expect(result.current.pollError).toBe(failure);
+        // What is on screen stays, and the list itself has not failed: the beats say so, not the list.
+        expect(result.current.isError).toBe(false);
+        expect(result.current.data?.items).toHaveLength(2);
+      });
+
+      it("clears it on the next beat that succeeds", async () => {
+        const { result } = await shown();
+        authedGet.mockRejectedValue(down());
+        await elapse(60_000);
+        expect(result.current.pollError).not.toBeNull();
+
+        authedGet.mockReset().mockResolvedValue(paymentList(payments(3), { total: 3 }));
+        await elapse(30_000);
+        expect(result.current.pollError).toBeNull();
+        expect(result.current.data?.items).toHaveLength(3);
+      });
+
+      it("counts beats in a row: one that succeeds between two failures starts the count again", async () => {
+        const { result } = await shown();
+        authedGet
+          .mockRejectedValueOnce(down())
+          .mockResolvedValueOnce(paymentList(payments(2)))
+          .mockRejectedValue(down());
+        await elapse(90_000);
+        expect(authedGet).toHaveBeenCalledTimes(3);
+        expect(result.current.pollError).toBeNull();
+
+        await elapse(30_000);
+        expect(authedGet).toHaveBeenCalledTimes(4);
+        expect(result.current.pollError).not.toBeNull();
+      });
+
+      it("clears it when a read the person asked for succeeds, without waiting for the next beat", async () => {
+        const { result } = await shown();
+        authedGet.mockRejectedValue(down());
+        await elapse(60_000);
+        expect(result.current.pollError).not.toBeNull();
+
+        authedGet.mockReset().mockResolvedValue(paymentList(payments(2)));
+        await act(async () => {
+          await result.current.refetch();
+        });
+        await elapse(0);
+        expect(result.current.pollError).toBeNull();
+      });
+
+      it("does not count a beat that was not asked because a read was on its way", async () => {
+        const { result } = await shown();
+        authedGet.mockRejectedValue(down());
+        await elapse(30_000);
+        expect(authedGet).toHaveBeenCalledTimes(1);
+
+        // A read of the person's own is slow, and ends in a refusal (which is not read again): it clears nothing,
+        // and the beat that comes while it is on its way asks nothing, so it counts as neither a failure nor a
+        // success.
+        let release: () => void = () => {};
+        const gate = new Promise<void>((resolve) => (release = resolve));
+        authedGet.mockReset().mockImplementationOnce(async () => {
+          await gate;
+          throw new HttpError(PAYMENTS, 403, "{}");
+        });
+        act(() => {
+          void result.current.refetch();
+        });
+        await elapse(0);
+        await elapse(30_000);
+        expect(authedGet).toHaveBeenCalledTimes(1);
+        await act(async () => release());
+        await elapse(0);
+
+        authedGet.mockRejectedValue(down());
+        await elapse(30_000);
+        expect(result.current.pollError).not.toBeNull();
+      });
+
+      it("starts the count again for another list", async () => {
+        vi.useFakeTimers();
+        const { result, rerender } = renderHook(({ status }) => usePayments(status), {
+          initialProps: { status: undefined as RewardsPaymentStatus | undefined },
+          wrapper: providerFor(newClient()),
+        });
+        await elapse(0);
+        authedGet.mockRejectedValue(down());
+        await elapse(60_000);
+        expect(result.current.pollError).not.toBeNull();
+
+        authedGet.mockReset().mockResolvedValue(paymentList(payments(1)));
+        rerender({ status: "FAILED" });
+        await elapse(0);
+        expect(result.current.isSuccess).toBe(true);
+        expect(result.current.pollError).toBeNull();
+      });
+    });
+
     it("stops asking once it is no longer shown", async () => {
       vi.useFakeTimers();
       const { unmount } = renderHook(() => usePayments(), { wrapper: providerFor(newClient()) });

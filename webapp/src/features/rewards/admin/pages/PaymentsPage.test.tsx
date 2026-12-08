@@ -71,6 +71,7 @@ function answer(
     hasNextPage: false,
     isFetchingNextPage: false,
     isFetchNextPageError: false,
+    pollError: null,
     fetchNextPage,
     refetch,
     ...overrides,
@@ -895,6 +896,33 @@ describe("the Payments page", () => {
       await user.click(within(notice).getByRole("button", { name: "Retry" }));
       expect(refetch).toHaveBeenCalledTimes(1);
       expect(fetchNextPage).not.toHaveBeenCalled();
+    });
+
+    it("says the payments may be out of date when the background reads keep failing, and Retry reads again", async () => {
+      payments([failedFunds], undefined, { pollError: new HttpError("/admin/payments", 503, "{}") });
+      const user = renderPage();
+      const notice = screen.getByRole("alert");
+      expect(notice).toHaveTextContent("Couldn't refresh the payments.");
+      expect(screen.getByRole("link", { name: "RW-0012" })).toBeInTheDocument();
+      await user.click(within(notice).getByRole("button", { name: "Retry" }));
+      expect(refetch).toHaveBeenCalledTimes(1);
+      expect(fetchNextPage).not.toHaveBeenCalled();
+    });
+
+    it("shows no notice while the background reads are well", () => {
+      payments([failedFunds]);
+      renderPage();
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
+
+    it("shows one notice, the list's own, when both the list and the background reads have failed", () => {
+      payments([failedFunds], undefined, {
+        isError: true,
+        error: new HttpError("/admin/payments", 503, "{}"),
+        pollError: new HttpError("/admin/payments", 503, "{}"),
+      });
+      renderPage();
+      expect(screen.getAllByRole("alert")).toHaveLength(1);
     });
 
     it("keeps the payments it has when the next page fails, and Retry asks for that page", async () => {

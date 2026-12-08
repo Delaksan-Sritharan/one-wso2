@@ -90,8 +90,10 @@ export default function PaymentsPage(): JSX.Element {
       </ErrorNotice>
     );
   } else {
-    // A failed refresh or next page keeps what was loaded, and says so above it.
+    // A failed refresh or next page keeps what was loaded, and says so above it. So do the 30-second reads once two in
+    // a row have failed: nothing else says that what is shown may be out of date. The list's own failure comes first.
     const retryLoadMore = payments.hasNextPage && payments.isFetchNextPageError;
+    const refreshError = payments.isError ? payments.error : payments.pollError;
     body = (
       <>
         <FilterChips
@@ -105,13 +107,13 @@ export default function PaymentsPage(): JSX.Element {
           selected={view.status}
           onSelect={(status) => setView({ status })}
         />
-        {payments.isError ? (
+        {refreshError ? (
           <ErrorNotice
             onRetry={() => reread.ask(() => (retryLoadMore ? payments.fetchNextPage() : payments.refetch()))}
             retrying={reread.asked}
           >
             {retryLoadMore ? "Couldn't load more payments." : "Couldn't refresh the payments."}{" "}
-            {messageFor(payments.error)}
+            {messageFor(refreshError)}
           </ErrorNotice>
         ) : null}
         {data.items.length === 0 ? (
