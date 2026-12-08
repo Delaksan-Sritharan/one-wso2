@@ -113,16 +113,21 @@ export function auditFieldLabel(key: string): string {
   return Object.hasOwn(FIELD_LABELS, known) ? FIELD_LABELS[known] : fieldLabel(key);
 }
 
+/** Whether a field holds no value: null, missing, or an empty string (a caption that was never written). */
+const holdsNoValue = (value: unknown): boolean => value === null || value === undefined || value === "";
+
 /**
- * A field's value as text: "none" for null (a field the item does not have) and for an empty string (a caption that
- * was never written), "on" and "off" for a flag, a number or a string as it is, and anything else as JSON. The
- * approver is worded as the form's Approver options word it, so "PEOPLE_OPS" reads "People Operations".
+ * A field's value as text: "none" for a field that holds no value (null, missing or an empty string), `"none"` in
+ * quotes for the word itself, so the two never read alike, "on" and "off" for a flag, a number or a string as it
+ * is, and anything else as JSON. The approver is worded as the form's Approver options word it, so "PEOPLE_OPS"
+ * reads "People Operations".
  *
  * @param value - What the entry holds for the field
  * @param key - The field's key, for the fields that are worded by what they are
  */
 export function valueText(value: unknown, key?: string): string {
-  if (value === null || value === undefined || value === "") return "none";
+  if (holdsNoValue(value)) return "none";
+  if (value === "none") return '"none"';
   if (typeof value === "boolean") return value ? "on" : "off";
   if (typeof value === "string" && key !== undefined && camelKey(key) === "approver") {
     return approverOptionLabel(value as RewardsApprover);
@@ -139,6 +144,17 @@ export interface AuditChange {
 }
 
 /**
+ * Whether a field holds the same value on both sides of a change, judged on the values themselves and not on their
+ * text: an empty caption and the word "none" word alike, and are not the same. A field with no value (null, missing
+ * or an empty string) is the same as another with none; a structure is the same when it writes the same.
+ */
+function sameValue(was: unknown, now: unknown): boolean {
+  if (holdsNoValue(was) || holdsNoValue(now)) return holdsNoValue(was) && holdsNoValue(now);
+  if (typeof was === "object" || typeof now === "object") return JSON.stringify(was) === JSON.stringify(now);
+  return was === now;
+}
+
+/**
  * The fields a change altered. A create has no earlier state and a delete no later one, so they list none. The
  * item's own `active` and `sortOrder` are fields too, as the backend stores them: a retire shows "Active: on → off"
  * and a move shows the places. Fields come in the order the entry holds them, those of the later state first.
@@ -147,8 +163,9 @@ export function auditChanges(entry: RewardsAuditEntry): AuditChange[] {
   const { before, after } = entry;
   if (!before || !after) return [];
   const keys = [...new Set([...Object.keys(after), ...Object.keys(before)])];
-  return keys.flatMap((key) => {
-    const [was, now] = [valueText(before[key], key), valueText(after[key], key)];
-    return was === now ? [] : [{ field: auditFieldLabel(key), before: was, after: now }];
-  });
+  return keys.flatMap((key) =>
+    sameValue(before[key], after[key])
+      ? []
+      : [{ field: auditFieldLabel(key), before: valueText(before[key], key), after: valueText(after[key], key) }],
+  );
 }

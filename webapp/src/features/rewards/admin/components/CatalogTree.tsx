@@ -18,6 +18,7 @@ import { useId, useImperativeHandle, useRef, type JSX, type Ref } from "react";
 import { Box, Button, Card, CardContent, Chip, Typography } from "@wso2/oxygen-ui";
 import { PlusIcon } from "@wso2/oxygen-ui-icons-react";
 import CoinBadge from "@features/rewards/components/CoinBadge";
+import type { RewardsCatalogKind } from "@features/rewards/api/rewardsTypes";
 import { limitLabel } from "@features/rewards/util/catalogView";
 import {
   addBlock,
@@ -32,8 +33,11 @@ import CatalogItemMenu, { type CatalogMenuAction } from "./CatalogItemMenu";
 
 /** What the page can ask of the tree: to put focus on an item's menu button, which only the tree can find. */
 export interface CatalogTreeHandle {
-  /** Focuses the menu button of the item with this id. False when no such row is on screen (or it is held). */
-  readonly focusMenu: (id: string) => boolean;
+  /**
+   * Focuses the menu button of the item of this kind and id: an id is unique only within a kind, so a category and
+   * a sub-category can share one. False when no such row is on screen (or it is held).
+   */
+  readonly focusMenu: (kind: RewardsCatalogKind, id: string) => boolean;
 }
 
 interface CatalogTreeProps {
@@ -52,9 +56,12 @@ interface CatalogTreeProps {
 /** What the rows below the tree share: whether the menus are held, and where each menu's button is kept. */
 interface MenuProps {
   readonly busy: boolean;
-  /** The `ref` of an item's menu button. */
-  readonly buttonRef: (id: string) => (button: HTMLButtonElement | null) => void;
+  /** The `ref` of the menu button of the item of this kind and id. */
+  readonly buttonRef: (kind: RewardsCatalogKind, id: string) => (button: HTMLButtonElement | null) => void;
 }
+
+/** What the tree keeps a menu button by: the kind with the id, as an id is unique only within a kind. */
+const menuKey = (kind: RewardsCatalogKind, id: string): string => `${kind}:${id}`;
 
 /** A retired row is greyed, and says so in a word as well: grey alone is no signal. */
 const retiredColor = (node: CatalogNode): string => (node.active ? "text.primary" : "text.secondary");
@@ -70,10 +77,12 @@ interface AddButtonProps {
   readonly accessibleName: string;
   /** Why nothing can be added, or null. It shows beside the disabled button, which cannot show it on its own. */
   readonly reason: string | null;
+  /** A move is under way: nothing is added until it has settled. */
+  readonly busy: boolean;
   readonly onClick: () => void;
 }
 
-function AddButton({ label, accessibleName, reason, onClick }: AddButtonProps): JSX.Element {
+function AddButton({ label, accessibleName, reason, busy, onClick }: AddButtonProps): JSX.Element {
   const reasonId = useId();
   return (
     <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1.5 }}>
@@ -82,7 +91,7 @@ function AddButton({ label, accessibleName, reason, onClick }: AddButtonProps): 
         startIcon={<PlusIcon size={14} aria-hidden="true" />}
         aria-label={accessibleName}
         aria-describedby={reason ? reasonId : undefined}
-        disabled={reason !== null}
+        disabled={busy || reason !== null}
         onClick={onClick}
       >
         {label}
@@ -146,7 +155,7 @@ function ActivityLine({
         node={node}
         place={place}
         disabled={menu.busy}
-        buttonRef={menu.buttonRef(node.id)}
+        buttonRef={menu.buttonRef(node.kind, node.id)}
         onEdit={() =>
           onForm({ kind: "ACTIVITY", subcategory: { id: subcategory.id, name: subcategory.name }, item: activity })
         }
@@ -181,7 +190,7 @@ function SubcategoryBlock({
             node={node}
             place={place}
             disabled={menu.busy}
-            buttonRef={menu.buttonRef(node.id)}
+            buttonRef={menu.buttonRef(node.kind, node.id)}
             onEdit={() => onForm({ kind: "SUBCATEGORY", item: subcategory })}
             onAction={(action) => onAction(action, node)}
           />
@@ -209,6 +218,7 @@ function SubcategoryBlock({
         label="Add activity"
         accessibleName={`Add activity to ${subcategory.name}`}
         reason={addBlock(node)}
+        busy={menu.busy}
         onClick={() => onForm({ kind: "ACTIVITY", subcategory: { id: subcategory.id, name: subcategory.name } })}
       />
     </Box>
@@ -218,24 +228,25 @@ function SubcategoryBlock({
 /**
  * The catalog as a tree of outlined cards: a card per category, with its sub-categories and their activities
  * inside. Every row has its menu; a retired row is greyed and chipped "Retired". Under a retired category or
- * sub-category "Add …" is disabled and says why. While `busy` (a move is under way) every menu is held, so no
- * edit, retire or delete is begun on a version the move is about to change, and the tree is `aria-busy`.
+ * sub-category "Add …" is disabled and says why. While `busy` (a move is under way) every menu and every "Add …" is
+ * held, so no edit, retire, delete or add is begun on a version the move is about to change, and the tree is
+ * `aria-busy`.
  *
- * The tree keeps each menu's button by its item's id and hands the page a {@link CatalogTreeHandle} to focus one:
- * a row that moved, or whose neighbour's removal took its place, loses the focus its button had.
+ * The tree keeps each menu's button by its item's kind and id and hands the page a {@link CatalogTreeHandle} to
+ * focus one: a row that moved, or whose neighbour's removal took its place, loses the focus its button had.
  */
 export default function CatalogTree({ rows, onForm, onAction, busy, ref }: CatalogTreeProps): JSX.Element {
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   const menu: MenuProps = {
     busy,
-    buttonRef: (id) => (button) => {
-      if (button) buttons.current.set(id, button);
-      else buttons.current.delete(id);
+    buttonRef: (kind, id) => (button) => {
+      if (button) buttons.current.set(menuKey(kind, id), button);
+      else buttons.current.delete(menuKey(kind, id));
     },
   };
   useImperativeHandle(ref, () => ({
-    focusMenu: (id) => {
-      const button = buttons.current.get(id);
+    focusMenu: (kind, id) => {
+      const button = buttons.current.get(menuKey(kind, id));
       if (!button || button.disabled) return false;
       button.focus();
       return true;
@@ -264,7 +275,7 @@ export default function CatalogTree({ rows, onForm, onAction, busy, ref }: Catal
                 node={node}
                 place={place}
                 disabled={busy}
-                buttonRef={menu.buttonRef(node.id)}
+                buttonRef={menu.buttonRef(node.kind, node.id)}
                 onEdit={() => onForm({ kind: "CATEGORY", item: category })}
                 onAction={(action) => onAction(action, node)}
               />
@@ -287,6 +298,7 @@ export default function CatalogTree({ rows, onForm, onAction, busy, ref }: Catal
               label="Add sub-category"
               accessibleName={`Add sub-category to ${category.name}`}
               reason={addBlock(node)}
+              busy={busy}
               onClick={() => onForm({ kind: "SUBCATEGORY", categoryId: category.id })}
             />
           </CardContent>

@@ -16,6 +16,7 @@
 
 import { describe, expect, it } from "vitest";
 import {
+  type AuditFilter,
   APPROVALS_TABS,
   REWARDS_ADMIN_GROUP_ID,
   REWARDS_ADMIN_ITEM_IDS,
@@ -64,13 +65,23 @@ describe("rewardsAdminPaths.catalogHistory", () => {
     );
   });
 
-  it("narrows it to one kind, or to an id of any kind, when only one is given", () => {
-    expect(rewardsAdminPaths.catalogHistory({ entityType: "CATEGORY" })).toBe(
-      "/people-ops/rewards/catalog/history?entityType=CATEGORY",
+  it("takes a kind and an id together, or neither: the page reads a filter of one as none", () => {
+    const filter = (value: AuditFilter) => value;
+    // The compiler is the test: each @ts-expect-error fails `tsc -b` if the line below it starts to compile.
+    // @ts-expect-error a kind alone is no filter
+    filter({ entityType: "CATEGORY" });
+    // @ts-expect-error an id alone is no filter
+    filter({ entityId: "safety" });
+    // @ts-expect-error the History's link takes the same: a kind alone
+    rewardsAdminPaths.catalogHistory({ entityType: "CATEGORY" });
+    // @ts-expect-error the History's link takes the same: an id alone
+    rewardsAdminPaths.catalogHistory({ entityId: "safety" });
+
+    // What does compile: both, or neither.
+    expect(rewardsAdminPaths.catalogHistory(filter({ entityType: "CATEGORY", entityId: "safety" }))).toBe(
+      "/people-ops/rewards/catalog/history?entityType=CATEGORY&entityId=safety",
     );
-    expect(rewardsAdminPaths.catalogHistory({ entityId: "safety" })).toBe(
-      "/people-ops/rewards/catalog/history?entityId=safety",
-    );
+    expect(rewardsAdminPaths.catalogHistory(filter({}))).toBe("/people-ops/rewards/catalog/history");
   });
 });
 

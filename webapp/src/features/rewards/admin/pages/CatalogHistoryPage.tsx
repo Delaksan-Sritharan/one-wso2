@@ -136,7 +136,9 @@ export default function CatalogHistoryPage(): JSX.Element {
           <Button
             variant="outlined"
             onClick={() => void audit.fetchNextPage()}
-            disabled={audit.isFetchingNextPage}
+            // Held for a read of the pages already loaded too: a next page asked for meanwhile would cancel it and
+            // join pages that are about to be replaced, and a change newer than them would never be shown.
+            disabled={audit.isFetching}
             sx={{ alignSelf: "center" }}
           >
             {audit.isFetchingNextPage ? "Loading…" : "Load more"}

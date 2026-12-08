@@ -15,7 +15,7 @@
 // under the License.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { HttpError } from "@api/http";
@@ -204,6 +204,19 @@ describe("the Catalog History page", () => {
       ]);
     });
 
+    it("lists a caption changed from empty to the word none, which an empty Details cell would hide", () => {
+      history([
+        change({
+          entityType: "CATEGORY",
+          before: { name: "Safety", caption: "" },
+          after: { name: "Safety", caption: "none" },
+        }),
+      ]);
+      renderPage();
+      const lines = within(within(rowAt("5 Dec 2026, 10:15")).getAllByRole("cell")[4]).getAllByRole("listitem");
+      expect(lines.map((l) => l.textContent)).toEqual(['Caption: none → "none"']);
+    });
+
     it("has no details for a create or a delete, which change no field", () => {
       history([created]);
       renderPage();
@@ -361,9 +374,26 @@ describe("the Catalog History page", () => {
     });
 
     it("says it is loading, and cannot be pressed again, while the next page loads", () => {
-      history([edited], { hasNextPage: true, isFetchingNextPage: true });
+      history([edited], { hasNextPage: true, isFetching: true, isFetchingNextPage: true });
       renderPage();
       expect(screen.getByRole("button", { name: "Loading…" })).toBeDisabled();
+    });
+
+    it("cannot be pressed while the history is read again in the background, and keeps its words", () => {
+      // A next page asked for now would cancel that read and be added to pages that are about to be replaced.
+      history([edited], { hasNextPage: true, isFetching: true, isFetchingNextPage: false });
+      renderPage();
+      const button = screen.getByRole("button", { name: "Load more" });
+      expect(button).toBeDisabled();
+      fireEvent.click(button);
+      expect(fetchNextPage).not.toHaveBeenCalled();
+    });
+
+    it("can be pressed again once the background read is done", async () => {
+      history([edited], { hasNextPage: true, isFetching: false });
+      const user = renderPage();
+      await user.click(screen.getByRole("button", { name: "Load more" }));
+      expect(fetchNextPage).toHaveBeenCalledTimes(1);
     });
   });
 

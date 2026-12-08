@@ -254,16 +254,6 @@ describe("useCatalogAudit", () => {
     expect(authedGet).toHaveBeenCalledWith(`${AUDIT}?limit=50&offset=0`, "access-token");
   });
 
-  it("sends one filter without the other", async () => {
-    const kind = renderHook(() => useCatalogAudit({ entityType: "CATEGORY" }), { wrapper: providerFor(newClient()) });
-    await waitFor(() => expect(kind.result.current.isSuccess).toBe(true));
-    expect(authedGet).toHaveBeenLastCalledWith(`${AUDIT}?entityType=CATEGORY&limit=50&offset=0`, "access-token");
-
-    const id = renderHook(() => useCatalogAudit({ entityId: "safety" }), { wrapper: providerFor(newClient()) });
-    await waitFor(() => expect(id.result.current.isSuccess).toBe(true));
-    expect(authedGet).toHaveBeenLastCalledWith(`${AUDIT}?entityId=safety&limit=50&offset=0`, "access-token");
-  });
-
   it("gives the changes and the total", async () => {
     const list = auditList(entries(2), { total: 7 });
     authedGet.mockResolvedValue(list);
@@ -274,7 +264,7 @@ describe("useCatalogAudit", () => {
 
   it("asks for the next page at the offset of the changes it already has", async () => {
     serve(entries(120));
-    const { result } = renderHook(() => useCatalogAudit({ entityType: "ACTIVITY" }), {
+    const { result } = renderHook(() => useCatalogAudit({ entityType: "ACTIVITY", entityId: "fire-marshal" }), {
       wrapper: providerFor(newClient()),
     });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
@@ -284,7 +274,10 @@ describe("useCatalogAudit", () => {
     await act(async () => {
       await result.current.fetchNextPage();
     });
-    expect(authedGet).toHaveBeenLastCalledWith(`${AUDIT}?entityType=ACTIVITY&limit=50&offset=50`, "access-token");
+    expect(authedGet).toHaveBeenLastCalledWith(
+      `${AUDIT}?entityType=ACTIVITY&entityId=fire-marshal&limit=50&offset=50`,
+      "access-token",
+    );
     await waitFor(() => expect(result.current.data?.items).toHaveLength(100));
     expect(result.current.data?.items[50].id).toBe(150);
 
@@ -322,12 +315,16 @@ describe("useCatalogAudit", () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it("is cached per subject, kind and item, with 'all' and '' for the parts not given", async () => {
+  it("is cached per subject, kind and item, with 'all' and '' for a history with no filter", async () => {
     const client = newClient();
     const hooks = [
       renderHook(() => useCatalogAudit({}), { wrapper: providerFor(client) }),
-      renderHook(() => useCatalogAudit({ entityType: "CATEGORY" }), { wrapper: providerFor(client) }),
-      renderHook(() => useCatalogAudit({ entityId: "safety" }), { wrapper: providerFor(client) }),
+      renderHook(() => useCatalogAudit({ entityType: "CATEGORY", entityId: "safety" }), {
+        wrapper: providerFor(client),
+      }),
+      renderHook(() => useCatalogAudit({ entityType: "SUBCATEGORY", entityId: "safety" }), {
+        wrapper: providerFor(client),
+      }),
       renderHook(() => useCatalogAudit({ entityType: "ACTIVITY", entityId: "fire-marshal" }), {
         wrapper: providerFor(client),
       }),
@@ -336,8 +333,9 @@ describe("useCatalogAudit", () => {
     const cache = client.getQueryCache();
     const audit = (...parts: string[]) => ["rewards", "user-1", "admin", "catalog-audit", ...parts];
     expect(cache.find({ queryKey: audit("all", ""), exact: true })).toBeDefined();
-    expect(cache.find({ queryKey: audit("CATEGORY", ""), exact: true })).toBeDefined();
-    expect(cache.find({ queryKey: audit("all", "safety"), exact: true })).toBeDefined();
+    // A category and a sub-category may share an id, so the kind keeps their histories apart.
+    expect(cache.find({ queryKey: audit("CATEGORY", "safety"), exact: true })).toBeDefined();
+    expect(cache.find({ queryKey: audit("SUBCATEGORY", "safety"), exact: true })).toBeDefined();
     expect(cache.find({ queryKey: audit("ACTIVITY", "fire-marshal"), exact: true })).toBeDefined();
     expect(authedGet).toHaveBeenCalledTimes(4);
   });
@@ -355,7 +353,7 @@ describe("useCatalogAudit", () => {
 
   it("starts another item at offset 0 and never shows the earlier item's changes in its place", async () => {
     serve(entries(120));
-    const { result, rerender } = renderHook(({ entityId }) => useCatalogAudit({ entityId }), {
+    const { result, rerender } = renderHook(({ entityId }) => useCatalogAudit({ entityType: "ACTIVITY", entityId }), {
       initialProps: { entityId: "fire-marshal" },
       wrapper: providerFor(newClient()),
     });
@@ -373,7 +371,10 @@ describe("useCatalogAudit", () => {
     });
     rerender({ entityId: "safety" });
     await waitFor(() =>
-      expect(authedGet).toHaveBeenLastCalledWith(`${AUDIT}?entityId=safety&limit=50&offset=0`, "access-token"),
+      expect(authedGet).toHaveBeenLastCalledWith(
+        `${AUDIT}?entityType=ACTIVITY&entityId=safety&limit=50&offset=0`,
+        "access-token",
+      ),
     );
     expect(result.current.data).toBeUndefined();
     expect(result.current.isPending).toBe(true);

@@ -235,6 +235,18 @@ export function parentIdOf(
 }
 
 /**
+ * The kind of the row an item sits in: a category for a sub-category, a sub-category for an activity, and none for a
+ * category. With its id (see {@link parentIdOf}) it names the parent, as an id is unique only within a kind.
+ *
+ * @param kind - What the item is
+ */
+export function parentKindOf(kind: RewardsCatalogKind): RewardsCatalogKind | undefined {
+  if (kind === "SUBCATEGORY") return "CATEGORY";
+  if (kind === "ACTIVITY") return "SUBCATEGORY";
+  return undefined;
+}
+
+/**
  * The name of the item of this kind and id in the tree, or undefined when it is not there (one that was deleted, or
  * an id of another kind). It names an item the History has no change for: a seeded item has none until it is edited.
  *

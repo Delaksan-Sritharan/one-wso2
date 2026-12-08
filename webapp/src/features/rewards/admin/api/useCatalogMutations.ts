@@ -45,6 +45,29 @@ function isStaleWrite(err: unknown): boolean {
 }
 
 /**
+ * How long a write that has been answered waits for the catalog to be read again before it settles anyway. The
+ * reads are not given a time of their own: a page that asked for the tree shows its failure or its stall in its own
+ * way, and a read whose retry waits for the connection to return has no time to give. It is the write that must not
+ * be held: the dialog that sent it, or the menus held for a move, would stay shut behind a read that never answers.
+ */
+export const CATALOG_REFRESH_WAIT_MS = 5_000;
+
+/**
+ * Settles when `work` has, or after `ms`, whichever comes first, and never fails: what `work` is for is not this
+ * caller's to answer. The timer goes when `work` is done first.
+ */
+function settledWithin(work: Promise<unknown>, ms: number): Promise<void> {
+  return new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    const done = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    work.then(done, done);
+  });
+}
+
+/**
  * The shape of every catalog write: send it with the access token, never retry it, and read the catalog again
  * when it succeeded or was refused as stale.
  *
@@ -54,19 +77,23 @@ function isStaleWrite(err: unknown): boolean {
  *
  * The tree, the history and M1's catalog (the claim form's) are marked stale, so what the write changed is read
  * again wherever it is shown, and the mutation settles once they have been, so a page never shows the old tree
- * beside the answer. Nothing else is touched. The answer to a write holds no children, so it seeds nothing.
+ * beside the answer. It does not wait for ever: a read that stalls, or that pauses for a lost connection, holds
+ * the write open for {@link CATALOG_REFRESH_WAIT_MS} at most, then the write settles with its own answer and the
+ * read goes on by itself. Nothing else is touched. The answer to a write holds no children, so it seeds nothing.
  * Refetching does not fail the write: a read that fails shows on the page that asked for it.
  */
 function useCatalogWrite<D, V>(send: (vars: V, token: string) => Promise<D>): UseMutationResult<D, Error, V> {
   const { getToken, key } = useRewardsBasis();
   const client = useQueryClient();
-  const refresh = async (): Promise<void> => {
-    await Promise.all([
-      client.invalidateQueries({ queryKey: key("admin", "catalog") }),
-      client.invalidateQueries({ queryKey: key("admin", "catalog-audit") }),
-      client.invalidateQueries({ queryKey: key("catalog") }),
-    ]);
-  };
+  const refresh = (): Promise<void> =>
+    settledWithin(
+      Promise.all([
+        client.invalidateQueries({ queryKey: key("admin", "catalog") }),
+        client.invalidateQueries({ queryKey: key("admin", "catalog-audit") }),
+        client.invalidateQueries({ queryKey: key("catalog") }),
+      ]),
+      CATALOG_REFRESH_WAIT_MS,
+    );
   return useMutation<D, Error, V>({
     networkMode: "always",
     retry: false,

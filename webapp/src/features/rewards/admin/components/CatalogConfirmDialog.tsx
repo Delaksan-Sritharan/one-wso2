@@ -34,6 +34,18 @@ const TEXT: Readonly<Record<CatalogConfirmAction, string>> = {
   delete: "No claim has used it, so it is removed for good. This can't be undone.",
 };
 
+/**
+ * What the question says. Only a delete reads by the kind of item: an activity can have been claimed, so what lets
+ * it go is that no claim has used it; a category or sub-category cannot be claimed, so what lets it go is that it is
+ * empty (the menu offers the delete of nothing else).
+ */
+function textFor(action: CatalogConfirmAction, kind: CatalogNode["kind"]): string {
+  if (action === "delete" && kind !== "ACTIVITY") {
+    return "It is empty, so it is removed for good. This can't be undone.";
+  }
+  return TEXT[action];
+}
+
 const LABEL: Readonly<Record<CatalogConfirmAction, string>> = {
   retire: "Retire",
   restore: "Restore",
@@ -123,7 +135,7 @@ export default function CatalogConfirmDialog({ action, node, onClose }: CatalogC
         <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
           {send.isError ? <CatalogSaveAlert error={send.error} onClose={onClose} /> : null}
           <Typography id={textId} variant="body2" color="text.secondary">
-            {TEXT[action]}
+            {textFor(action, opened.kind)}
           </Typography>
         </Box>
       </DialogContent>

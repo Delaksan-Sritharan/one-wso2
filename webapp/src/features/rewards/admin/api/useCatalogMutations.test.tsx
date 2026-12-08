@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import {
   onlineManager,
@@ -54,9 +54,14 @@ vi.mock("@config/apiConfig", async (importOriginal) => ({
 }));
 
 const { HttpError } = await import("@api/http");
-const { CATALOG_SEGMENT, useCatalogAction, useSaveActivity, useSaveCategory, useSaveSubcategory } = await import(
-  "./useCatalogMutations"
-);
+const {
+  CATALOG_REFRESH_WAIT_MS,
+  CATALOG_SEGMENT,
+  useCatalogAction,
+  useSaveActivity,
+  useSaveCategory,
+  useSaveSubcategory,
+} = await import("./useCatalogMutations");
 
 const TREE_KEY = ["rewards", "user-1", "admin", "catalog"];
 const AUDIT_KEY = ["rewards", "user-1", "admin", "catalog-audit", "all", ""];
@@ -471,6 +476,116 @@ describe.each(WRITES)("after %s", (_name, run) => {
     await act(async () => release());
     await done;
     expect(settledAt).toBe(true);
+    stop();
+  });
+});
+
+describe("a read of the catalog that does not answer", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    onlineManager.setOnline(true);
+  });
+
+  /** Starts a write the way a page would, and tells whether it has settled. */
+  function startDelete(client: QueryClient) {
+    const { result } = renderHook(() => useCatalogAction(), { wrapper: providerFor(client) });
+    const state = { settled: false };
+    act(() => {
+      void result.current
+        .mutateAsync({ kind: "ACTIVITY", id: "fire-marshal", version: 0, action: "delete" })
+        .then(() => (state.settled = true));
+    });
+    return { result, state };
+  }
+  const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+
+  it("lets a write that went through settle after a few seconds when the read of the tree stalls", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const client = seededClient();
+    const { fetchTree, stop } = watchTree(client, () => new Promise(() => {}));
+    const { result, state } = startDelete(client);
+
+    await advance(CATALOG_REFRESH_WAIT_MS - 1);
+    expect(fetchTree).toHaveBeenCalledTimes(1);
+    expect(state.settled).toBe(false);
+    expect(result.current.isPending).toBe(true);
+
+    await advance(1);
+    expect(state.settled).toBe(true);
+    await advance(10);
+    expect(result.current.isSuccess).toBe(true);
+    // The completed write is not sent again, and the tree is still marked to be read.
+    expect(authedDelete).toHaveBeenCalledTimes(1);
+    expect(isStale(client, TREE_KEY)).toBe(true);
+    stop();
+  });
+
+  it("settles a refused-as-stale write after a few seconds too, with the refusal as its error", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const conflict = versionConflict();
+    failWith(conflict);
+    const client = seededClient();
+    const { stop } = watchTree(client, () => new Promise(() => {}));
+    const { result } = renderHook(() => useCatalogAction(), { wrapper: providerFor(client) });
+    act(() => {
+      void result.current
+        .mutateAsync({ kind: "ACTIVITY", id: "fire-marshal", version: 0, action: "retire" })
+        .catch(() => undefined);
+    });
+    await advance(CATALOG_REFRESH_WAIT_MS - 1);
+    expect(result.current.isPending).toBe(true);
+    await advance(1);
+    await advance(10);
+    expect(result.current.error).toBe(conflict);
+    stop();
+  });
+
+  it("lets a write settle after a few seconds when the connection drops and the read pauses", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const client = seededClient();
+    // The read goes out online, fails as the connection drops, and its retry waits for the connection to return.
+    const fetchTree = vi
+      .fn<() => Promise<unknown>>()
+      .mockImplementationOnce(async () => {
+        onlineManager.setOnline(false);
+        throw new TypeError("Failed to fetch");
+      })
+      .mockResolvedValue(adminCatalog());
+    const observer = new QueryObserver(client, {
+      queryKey: TREE_KEY,
+      queryFn: fetchTree,
+      staleTime: 60_000,
+      retry: 1,
+      retryDelay: 0,
+    });
+    const stop = observer.subscribe(() => {});
+    const { result, state } = startDelete(client);
+
+    await advance(CATALOG_REFRESH_WAIT_MS - 1);
+    expect(fetchTree).toHaveBeenCalledTimes(1);
+    expect(client.getQueryState(TREE_KEY)?.fetchStatus).toBe("paused");
+    expect(state.settled).toBe(false);
+
+    await advance(1);
+    expect(state.settled).toBe(true);
+    await advance(10);
+    expect(result.current.isPending).toBe(false);
+    expect(authedDelete).toHaveBeenCalledTimes(1);
+    // The read was paused, not dropped: it goes on once the connection is back.
+    act(() => onlineManager.setOnline(true));
+    await advance(10);
+    expect(fetchTree).toHaveBeenCalledTimes(2);
+    expect(authedDelete).toHaveBeenCalledTimes(1);
+    stop();
+  });
+
+  it("does not wait the few seconds out when the read answers sooner", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const client = seededClient();
+    const { stop } = watchTree(client, async () => adminCatalog());
+    const { state } = startDelete(client);
+    await advance(0);
+    expect(state.settled).toBe(true);
     stop();
   });
 });
