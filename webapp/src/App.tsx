@@ -1317,7 +1317,8 @@ export default function App() {
                   </Suspense>
                 }
               />
-              {/* Admin Panel, for Flight Deck admins. */}
+              {/* Admin, for Flight Deck admins: the Admin row's address forwards to the editor. */}
+              <Route path="sales/admin-panel" element={<Navigate to="/sales/admin-panel/flight-deck-editor" replace />} />
               <Route
                 path="sales/admin-panel/flight-deck-editor"
                 element={

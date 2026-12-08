@@ -17,6 +17,7 @@ import ScrollToTop from "../components/ScrollToTop";
 import { useState } from "react";
 import { Alert, Box, Button, Skeleton, Snackbar, Stack, Tab, Tabs, Typography } from "@wso2/oxygen-ui";
 import { LayoutDashboardIcon } from "@wso2/oxygen-ui-icons-react";
+import AdminScreensNav from "../admin/AdminScreensNav";
 import { useFlightDeckBasis } from "../api/useFlightDeckHome";
 import AdminLibraryTab from "../admin/AdminLibraryTab";
 import PagesAdminTab from "../admin/PagesAdminTab";
@@ -51,6 +52,7 @@ export default function FlightDeckAdminPage() {
   } else {
     body = (
       <>
+        <AdminScreensNav />
         <Tabs value={tab} onChange={(_, v: TabId) => setTab(v)} aria-label="Flight Deck" variant="scrollable" scrollButtons="auto" sx={{ mb: 3, borderBottom: 1, borderColor: "divider" }}>
           <Tab value="layout" label="Flight Deck layout" />
           <Tab value="content" label="Content" />
