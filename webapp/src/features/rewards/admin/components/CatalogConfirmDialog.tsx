@@ -51,7 +51,7 @@ interface CatalogConfirmDialogProps {
   readonly action: CatalogConfirmAction;
   /** The item, as the manager read it: its `version` is what the write is checked against. */
   readonly node: CatalogNode;
-  /** Called when the dialog should go: Cancel, a click outside, Escape, a finished write, a missing item or Reload. */
+  /** Called when the dialog should go: Cancel, a click outside, Escape, a finished write, Reload or Close. */
   readonly onClose: () => void;
 }
 
@@ -65,14 +65,18 @@ interface CatalogConfirmDialogProps {
  * the action is pressed, not read from the render: a second press or a click outside can come before the dialog has
  * drawn the first.
  *
- * A write that went through closes it, once the tree has been read again (the hook settles after that). So does a
- * 404, since the item is gone and the tree was read again. A stale version (409 `version_conflict`) shows the server's
- * message with a Reload that reads the tree again and closes; the action waits for it, since it would only send the
- * same stale version. Any other refusal stays here in an alert, in the form's words for a rule (a child, a claim, a
- * retired parent) or the server's own, with the action ready: a busy catalog (503) is tried again with a press.
+ * A write that went through closes it, once the tree has been read again (the hook settles after that). A 404 does
+ * not close it silently: the item is gone, and a manager who pressed Retire or Restore of something that just
+ * vanished is told so, in the catalog's one wording for it, with a Close (the tree was read again by the write, so
+ * there is nothing to reload); a Delete is told too, though its goal is met, so every action answers a 404 the same
+ * way. A stale version (409 `version_conflict`) shows the server's message with a Reload that reads the tree again
+ * and closes. In both the action waits, since it would only be refused again. Any other refusal stays here in an
+ * alert, in the form's words for a rule (a child, a claim, a retired parent) or the server's own, with the action
+ * ready: a busy catalog (503) is tried again with a press. The alert is first in the dialog and takes focus.
  */
 export default function CatalogConfirmDialog({ action, node, onClose }: CatalogConfirmDialogProps): JSX.Element {
   const titleId = useId();
+  const textId = useId();
   const send = useCatalogAction();
   // What was opened. Its version is read once, here.
   const [opened] = useState(node);
@@ -80,9 +84,8 @@ export default function CatalogConfirmDialog({ action, node, onClose }: CatalogC
   const inFlight = useRef(false);
 
   const pending = send.isPending;
-  const stale = send.isError && isVersionConflict(send.error);
-  // A missing item closes the dialog at once, so it has nothing to say to it.
-  const failed = send.isError && !isNotFound(send.error);
+  // The action would only be refused again: the item changed (Reload answers) or is gone (Close does).
+  const blocked = send.isError && (isVersionConflict(send.error) || isNotFound(send.error));
 
   // Cancel, Escape and a click outside all end here, so none of them can close the dialog on a request in flight.
   const close = () => {
@@ -90,15 +93,12 @@ export default function CatalogConfirmDialog({ action, node, onClose }: CatalogC
   };
 
   const confirm = () => {
-    if (inFlight.current || stale) return;
+    if (inFlight.current || blocked) return;
     inFlight.current = true;
     send.mutate(
       { kind: opened.kind, id: opened.id, version: opened.version, action },
       {
         onSuccess: onClose,
-        onError: (err) => {
-          if (isNotFound(err)) onClose();
-        },
         onSettled: () => {
           inFlight.current = false;
         },
@@ -113,6 +113,7 @@ export default function CatalogConfirmDialog({ action, node, onClose }: CatalogC
       maxWidth="xs"
       fullWidth
       aria-labelledby={titleId}
+      aria-describedby={textId}
       slotProps={{ paper: { sx: dialogPaperSx } }}
     >
       <DialogTitle id={titleId} component="h2">
@@ -120,10 +121,10 @@ export default function CatalogConfirmDialog({ action, node, onClose }: CatalogC
       </DialogTitle>
       <DialogContent>
         <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
-          <Typography variant="body2" color="text.secondary">
+          {send.isError ? <CatalogSaveAlert error={send.error} onClose={onClose} /> : null}
+          <Typography id={textId} variant="body2" color="text.secondary">
             {TEXT[action]}
           </Typography>
-          {failed ? <CatalogSaveAlert error={send.error} onReloaded={onClose} /> : null}
         </Box>
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2 }}>
@@ -134,7 +135,7 @@ export default function CatalogConfirmDialog({ action, node, onClose }: CatalogC
           variant="contained"
           color={action === "delete" ? "error" : "primary"}
           onClick={confirm}
-          disabled={pending || stale}
+          disabled={pending || blocked}
         >
           {pending ? PENDING_LABEL[action] : LABEL[action]}
         </Button>

@@ -40,7 +40,7 @@ vi.mock("@api/http", async (importOriginal) => ({
 
 import { HttpError } from "@api/http";
 import { rewardsServiceUrls } from "@config/apiConfig";
-import { CATALOG_COPY } from "../util/catalogForm";
+import { CATALOG_COPY, CATALOG_GONE } from "../util/catalogForm";
 import type { CatalogNode } from "../util/catalogTree";
 import CatalogConfirmDialog from "./CatalogConfirmDialog";
 
@@ -107,7 +107,10 @@ const outsideOfDialog = (): Element => {
   return containers[containers.length - 1];
 };
 /** The alert of the dialog itself. */
-const dialogAlert = () => dialog().querySelector(".MuiAlert-root");
+const dialogAlert = () => dialog().querySelector<HTMLElement>(".MuiAlert-root");
+/** Whether `first` comes before `second` in the document: what a reader meets first. */
+const precedes = (first: Element | null, second: Element): boolean =>
+  first !== null && Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
 
 beforeEach(() => {
   http.authedPost.mockReset().mockResolvedValue(null);
@@ -142,6 +145,21 @@ describe("CatalogConfirmDialog", () => {
       expect(cancelButton()).toBeEnabled();
       expect(confirmButton()).toHaveTextContent(new RegExp(`^${button}$`));
       expect(confirmButton()).toBeEnabled();
+    });
+
+    it.each([
+      ["retire", "Employees stop seeing it within 5 minutes."],
+      ["restore", "Employees see it again within 5 minutes."],
+      ["delete", "This can't be undone."],
+    ] as const)("announces what %s does with its question, as the dialog's description", (action, text) => {
+      renderDialog(action);
+      expect(dialog()).toHaveAccessibleDescription(expect.stringContaining(text));
+    });
+
+    it("opens with focus held by the dialog, not left on the page behind it", () => {
+      renderDialog("delete");
+      // The modal's own container takes it, which is the dialog's paper's parent.
+      expect(document.activeElement?.closest(".MuiDialog-root")).toBe(dialog().closest(".MuiDialog-root"));
     });
 
     it("sends nothing on its own", () => {
@@ -361,6 +379,7 @@ describe("CatalogConfirmDialog", () => {
       expect(onClose).not.toHaveBeenCalled();
       expect(within(dialog()).queryByRole("button", { name: "Reload" })).not.toBeInTheDocument();
       expect(confirmButton()).toBeEnabled();
+      await waitFor(() => expect(dialogAlert()).toHaveFocus());
 
       await user.click(confirmButton());
       await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
@@ -370,12 +389,55 @@ describe("CatalogConfirmDialog", () => {
   });
 
   describe("an item that is gone", () => {
-    it("reads the tree again and closes on a 404, as it does for a stale version", async () => {
-      http.authedDelete.mockReset().mockRejectedValue(failure(404, "Not found."));
-      const { user, onClose, invalidate } = renderDialog("delete");
-      await user.click(confirmButton());
-      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    // The backend's real 404: a generic router message with no code. The dialog never shows it.
+    const NOT_FOUND = "The requested resource was not found!";
+
+    async function gone(action: Action, node: CatalogNode = fireMarshal) {
+      writeOf(action).mockReset().mockRejectedValue(failure(404, NOT_FOUND));
+      const view = renderDialog(action, node);
+      await view.user.click(confirmButton());
+      await within(dialog()).findByText(CATALOG_GONE);
+      return view;
+    }
+
+    it.each(["retire", "restore", "delete"] as const)(
+      "says in the catalog's words that it no longer exists on a %s, never the server's, and stays open",
+      async (action) => {
+        const { onClose } = await gone(action);
+        expect(dialogAlert()).toHaveTextContent(CATALOG_GONE);
+        expect(dialog()).not.toHaveTextContent(NOT_FOUND);
+        expect(onClose).not.toHaveBeenCalled();
+        expect(writeOf(action)).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it("holds the action, since it could only be refused again, and offers Close and Cancel", async () => {
+      await gone("retire");
+      expect(confirmButton()).toBeDisabled();
+      expect(within(dialog()).queryByRole("button", { name: "Reload" })).not.toBeInTheDocument();
+      expect(within(dialog()).getByRole("button", { name: "Close" })).toBeEnabled();
+      expect(cancelButton()).toBeEnabled();
+    });
+
+    it("has read the tree again already, so its Close button only closes", async () => {
+      const { user, onClose, invalidate } = await gone("delete");
       expect(invalidate).toHaveBeenCalledWith({ queryKey: TREE_KEY });
+      invalidate.mockClear();
+      await user.click(within(dialog()).getByRole("button", { name: "Close" }));
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(invalidate).not.toHaveBeenCalled();
+    });
+
+    it("puts the alert first, above the question's text, and takes focus to it", async () => {
+      await gone("retire");
+      expect(precedes(dialogAlert(), within(dialog()).getByText(/^Employees stop seeing it/))).toBe(true);
+      await waitFor(() => expect(dialogAlert()).toHaveFocus());
+    });
+
+    it("keeps the question as the dialog's description, not the alert", async () => {
+      await gone("delete");
+      expect(dialog()).toHaveAccessibleDescription(expect.stringContaining("This can't be undone."));
+      expect(dialog()).not.toHaveAccessibleDescription(expect.stringContaining(CATALOG_GONE));
     });
   });
 

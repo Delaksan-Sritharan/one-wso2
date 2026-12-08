@@ -65,7 +65,7 @@ vi.mock("../api/useCatalogMutations", async (importOriginal) => {
 import { HttpError } from "@api/http";
 import { rewardsServiceUrls } from "@config/apiConfig";
 import { rewardsAdminPaths } from "../rewardsAdminItems";
-import { CATALOG_COPY } from "../util/catalogForm";
+import { CATALOG_COPY, CATALOG_GONE } from "../util/catalogForm";
 import CatalogPage from "./CatalogPage";
 
 const refetch = vi.fn();
@@ -352,13 +352,15 @@ describe("the Catalog page", () => {
       }
     });
 
-    it("a move refused for a deleted item shows the server's message in the page, with no Reload", async () => {
-      http.authedPost.mockRejectedValue(failure(404, "Not found."));
+    it("a move refused for a deleted item says so in the catalog's words, not the server's", async () => {
+      // The backend's real 404: a generic router message with no code.
+      http.authedPost.mockRejectedValue(failure(404, "The requested resource was not found!"));
       const user = renderPage();
       await openMenu(user, "Learning");
       await user.click(menuItem("Move down"));
       const alert = await screen.findByRole("alert");
-      expect(alert).toHaveTextContent("Not found.");
+      expect(alert).toHaveTextContent(CATALOG_GONE);
+      expect(alert).not.toHaveTextContent("The requested resource was not found!");
       expect(within(alert).queryByRole("button", { name: "Reload" })).not.toBeInTheDocument();
     });
 
@@ -522,6 +524,28 @@ describe("the Catalog page", () => {
       await user.click(screen.getByRole("button", { name: "New category" }));
       await user.click(await screen.findByRole("button", { name: "Cancel" }));
       await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    });
+
+    it("opens a form with focus on its Name, and gives focus back to the button that opened it on Cancel", async () => {
+      const user = renderPage();
+      const opener = screen.getByRole("button", { name: "Add activity to Safety" });
+      await user.click(opener);
+      const dialog = await screen.findByRole("dialog", { name: "New Activity" });
+      expect(within(dialog).getByRole("textbox", { name: /^Name/ })).toHaveFocus();
+
+      await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(opener).toHaveFocus();
+    });
+
+    it("gives focus back to the button that opened New category on Escape", async () => {
+      const user = renderPage();
+      const opener = screen.getByRole("button", { name: "New category" });
+      await user.click(opener);
+      await screen.findByRole("dialog", { name: "New Category" });
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(opener).toHaveFocus();
     });
   });
 

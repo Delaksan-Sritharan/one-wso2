@@ -21,6 +21,7 @@ import {
   APPROVER_OPTIONS,
   CAPTION_MAX,
   CATALOG_COPY,
+  CATALOG_GONE,
   COINS_MAX,
   HINT_MAX,
   LIMIT_TEXT_MAX,
@@ -452,9 +453,17 @@ describe("catalogMessageFor", () => {
   });
 
   it("shows the server's message for a body with no code", () => {
-    expect(catalogMessageFor(failure(404, { message: "The requested resource was not found!" }))).toBe(
-      "The requested resource was not found!",
+    expect(catalogMessageFor(failure(500, { message: "Something broke on our side." }))).toBe(
+      "Something broke on our side.",
     );
+  });
+
+  it("says the item is gone for every 404, in the catalog's words and never the server's", () => {
+    expect(CATALOG_GONE).toBe("This item no longer exists. Someone may have deleted it.");
+    // The backend's real 404 body: a generic router message, with no code.
+    expect(catalogMessageFor(failure(404, { message: "The requested resource was not found!" }))).toBe(CATALOG_GONE);
+    expect(catalogMessageFor(coded(404, "something_new", "Words from a newer backend."))).toBe(CATALOG_GONE);
+    expect(catalogMessageFor(failure(404, "<html>not found</html>"))).toBe(CATALOG_GONE);
   });
 
   it("falls back to messageFor: M1's wording for a code with no message, a status line for a body with neither", () => {

@@ -42,7 +42,7 @@ vi.mock("@api/http", async (importOriginal) => ({
 
 import { HttpError } from "@api/http";
 import { rewardsServiceUrls } from "@config/apiConfig";
-import { CATALOG_COPY } from "../util/catalogForm";
+import { CATALOG_COPY, CATALOG_GONE } from "../util/catalogForm";
 import CatalogGroupFormDialog from "./CatalogGroupFormDialog";
 
 const TREE_KEY = ["rewards", "nimal", "admin", "catalog"];
@@ -99,7 +99,10 @@ const outsideOfDialog = (): Element => {
   return containers[containers.length - 1];
 };
 /** The alert of the dialog itself, not a field's message (which is announced as an alert too). */
-const dialogAlert = () => dialog().querySelector(".MuiAlert-root");
+const dialogAlert = () => dialog().querySelector<HTMLElement>(".MuiAlert-root");
+/** Whether `first` comes before `second` in the document: what a reader meets first. */
+const precedes = (first: Element | null, second: Element): boolean =>
+  first !== null && Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
 
 beforeEach(() => {
   http.authedPost.mockReset().mockResolvedValue(learning);
@@ -133,6 +136,11 @@ describe("CatalogGroupFormDialog", () => {
       renderDialog({ kind: "SUBCATEGORY", categoryId: "workplace" });
       expect(nameField()).toBeRequired();
       expect(within(dialog()).queryByRole("textbox", { name: /^Caption/ })).not.toBeInTheDocument();
+    });
+
+    it("opens with focus on Name", () => {
+      renderDialog({ kind: "CATEGORY" });
+      expect(nameField()).toHaveFocus();
     });
 
     it("closes with Cancel, Escape and a click outside, without sending anything", async () => {
@@ -395,12 +403,66 @@ describe("CatalogGroupFormDialog", () => {
       expect(http.authedPost).toHaveBeenCalledTimes(2);
     });
 
-    it("shows the server's message for a 404, in the alert, and stays open", async () => {
-      http.authedPut.mockReset().mockRejectedValue(failure(404, "The requested resource was not found!"));
-      const { user, onClose } = renderDialog({ kind: "SUBCATEGORY", item: safety });
+    it("puts the alert first in the dialog and takes focus to it, with the input kept", async () => {
+      http.authedPost
+        .mockReset()
+        .mockRejectedValue(failure(503, "The catalog is busy. Try again in a moment.", "catalog_busy"));
+      const { user } = renderDialog({ kind: "CATEGORY" });
+      await user.type(nameField(), "Wellbeing");
       await user.click(saveButton());
-      await within(dialog()).findByText("The requested resource was not found!");
+
+      await within(dialog()).findByText("The catalog is busy. Try again in a moment.");
+      expect(precedes(dialogAlert(), nameField())).toBe(true);
+      await waitFor(() => expect(dialogAlert()).toHaveFocus());
+      expect(nameField()).toHaveValue("Wellbeing");
+    });
+  });
+
+  describe("an item that was deleted since it was opened", () => {
+    // The backend's real 404: a generic router message with no code. The dialog never shows it.
+    const NOT_FOUND = "The requested resource was not found!";
+
+    async function gone(shown: Shown) {
+      http.authedPut.mockReset().mockRejectedValue(failure(404, NOT_FOUND));
+      http.authedPost.mockReset().mockRejectedValue(failure(404, NOT_FOUND));
+      const view = renderDialog(shown);
+      if (!shown.item) await view.user.type(nameField(), "First aid");
+      await view.user.click(saveButton());
+      await within(dialog()).findByText(CATALOG_GONE);
+      return view;
+    }
+
+    it("says in the catalog's words that it no longer exists, never the server's, and disables Save", async () => {
+      const { onClose } = await gone({ kind: "SUBCATEGORY", item: safety });
+      expect(dialogAlert()).toHaveTextContent(CATALOG_GONE);
+      expect(dialog()).not.toHaveTextContent(NOT_FOUND);
+      expect(saveButton()).toBeDisabled();
+      expect(within(dialog()).queryByRole("button", { name: "Reload" })).not.toBeInTheDocument();
       expect(onClose).not.toHaveBeenCalled();
+      expect(http.authedPut).toHaveBeenCalledTimes(1);
+    });
+
+    it("says the same for an add whose category is gone, and takes focus to the alert", async () => {
+      await gone({ kind: "SUBCATEGORY", categoryId: "workplace" });
+      expect(saveButton()).toBeDisabled();
+      expect(precedes(dialogAlert(), nameField())).toBe(true);
+      await waitFor(() => expect(dialogAlert()).toHaveFocus());
+    });
+
+    it("has read the tree again already, so its Close button only closes", async () => {
+      const { user, onClose, invalidate } = await gone({ kind: "CATEGORY", item: learning });
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: TREE_KEY });
+      invalidate.mockClear();
+      await user.click(within(dialog()).getByRole("button", { name: "Close" }));
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(invalidate).not.toHaveBeenCalled();
+    });
+
+    it("keeps Save disabled when a field is edited: the item is still gone", async () => {
+      const { user } = await gone({ kind: "CATEGORY", item: learning });
+      await user.type(nameField(), "x");
+      expect(saveButton()).toBeDisabled();
+      expect(http.authedPut).toHaveBeenCalledTimes(1);
     });
   });
 

@@ -57,7 +57,7 @@ interface ActivityFormDialogProps {
   readonly subcategory: { readonly id: string; readonly name: string };
   /** The activity to edit, as the manager read it, or undefined to add one. */
   readonly activity?: RewardsAdminActivity;
-  /** Called when the dialog should go: Cancel, a click outside, Escape, a saved activity, or Reload. */
+  /** Called when the dialog should go: Cancel, a click outside, Escape, a saved activity, Reload or Close. */
   readonly onClose: () => void;
 }
 
@@ -73,7 +73,9 @@ interface ActivityFormDialogProps {
  * is checked against the version the manager opened it at, kept as it was then even if the tree behind the dialog
  * is read again: if another change got in first, the server's message shows with Reload, which reads the tree
  * again, closes the dialog and drops the edit. Save waits for it, since it would only send the same stale
- * version. Any other refusal, a busy catalog (503) included, shows in an alert with the form as it was typed.
+ * version. If the activity (or its sub-category) was deleted meanwhile (404), the catalog's words say it no longer
+ * exists, with a Close, and Save waits for that too. Any other refusal, a busy catalog (503) included, shows in an
+ * alert with the form as it was typed. The alert is first in the dialog and takes focus.
  */
 export default function ActivityFormDialog({ subcategory, activity, onClose }: ActivityFormDialogProps): JSX.Element {
   const titleId = useId();
@@ -84,7 +86,7 @@ export default function ActivityFormDialog({ subcategory, activity, onClose }: A
   const [opened] = useState(activity);
   const [values, setValues] = useState(() => activityFormValuesOf(activity));
   const form = useCatalogFormDialog({ save, kind: "ACTIVITY", fieldOrder: FIELD_ORDER, onClose });
-  const { pending, stale, refusal, attempted, refOf, close } = form;
+  const { pending, blocked, refusal, attempted, refOf, close } = form;
   const problems = attempted ? checkActivityForm(values) : {};
   const problemOf = (field: keyof ActivityFormValues): string | undefined =>
     problems[field] ?? (refusal?.field === field ? refusal.message : undefined);
@@ -127,6 +129,7 @@ export default function ActivityFormDialog({ subcategory, activity, onClose }: A
       </DialogTitle>
       <DialogContent>
         <Box sx={{ display: "flex", flexDirection: "column", gap: 2, pt: 1 }}>
+          {save.isError && !refusal ? <CatalogSaveAlert error={save.error} onClose={onClose} /> : null}
           <Typography variant="body2" color="text.secondary">
             Sub-category: {subcategory.name}
           </Typography>
@@ -219,14 +222,13 @@ export default function ActivityFormDialog({ subcategory, activity, onClose }: A
             />
             <FormHelperText id={hackathonHelpId}>{HACKATHON_HELP}</FormHelperText>
           </Box>
-          {save.isError && !refusal ? <CatalogSaveAlert error={save.error} onReloaded={onClose} /> : null}
         </Box>
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2 }}>
         <Button onClick={close} disabled={pending}>
           Cancel
         </Button>
-        <Button type="submit" variant="contained" disabled={pending || stale}>
+        <Button type="submit" variant="contained" disabled={pending || blocked}>
           {pending ? "Saving…" : "Save"}
         </Button>
       </DialogActions>

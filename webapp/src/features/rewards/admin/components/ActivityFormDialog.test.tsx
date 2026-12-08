@@ -42,7 +42,7 @@ vi.mock("@api/http", async (importOriginal) => ({
 
 import { HttpError } from "@api/http";
 import { rewardsServiceUrls } from "@config/apiConfig";
-import { CATALOG_COPY } from "../util/catalogForm";
+import { CATALOG_COPY, CATALOG_GONE } from "../util/catalogForm";
 import ActivityFormDialog from "./ActivityFormDialog";
 
 const SUBCATEGORY = { id: "safety", name: "Safety" };
@@ -102,7 +102,10 @@ const outsideOfDialog = (): Element => {
   return containers[containers.length - 1];
 };
 /** The alert of the dialog itself, not a field's message (which is announced as an alert too). */
-const dialogAlert = () => dialog().querySelector(".MuiAlert-root");
+const dialogAlert = () => dialog().querySelector<HTMLElement>(".MuiAlert-root");
+/** Whether `first` comes before `second` in the document: what a reader meets first. */
+const precedes = (first: Element | null, second: Element): boolean =>
+  first !== null && Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
 
 /** Puts text in a field in one step: typing it key by key re-draws the whole dialog for each key. */
 async function fill(user: ReturnType<typeof userEvent.setup>, field: HTMLElement, text: string) {
@@ -190,6 +193,11 @@ describe("ActivityFormDialog", () => {
     it("starts with no approver picked", () => {
       renderDialog();
       expect(approverShown()).toBe("");
+    });
+
+    it("opens with focus on Name", () => {
+      renderDialog();
+      expect(nameField()).toHaveFocus();
     });
 
     it("sends nothing on its own", () => {
@@ -505,6 +513,17 @@ describe("ActivityFormDialog", () => {
       await user.click(saveButton());
       await waitFor(() => expect(approverField()).toHaveAttribute("aria-invalid", "true"));
       expect(dialog()).toHaveTextContent(CATALOG_COPY.approver_not_allowed);
+      expect(approverField()).toHaveAccessibleDescription(CATALOG_COPY.approver_not_allowed);
+    });
+
+    it("describes the Approver select by its rule once Save is pressed with none picked", async () => {
+      const { user } = renderDialog();
+      await fill(user, nameField(), "Fire warden");
+      await fill(user, coinsField(), "8");
+      await user.click(saveButton());
+      await waitFor(() => expect(approverField()).toHaveAttribute("aria-invalid", "true"));
+      expect(approverField()).toHaveAccessibleDescription(CATALOG_COPY.approver_not_allowed);
+      expect(approverField()).toHaveFocus();
     });
   });
 
@@ -546,6 +565,53 @@ describe("ActivityFormDialog", () => {
       const { user } = await conflict();
       await user.type(coinsField(), "0");
       expect(within(dialog()).getByRole("button", { name: "Reload" })).toBeInTheDocument();
+    });
+  });
+
+  describe("an activity that was deleted since it was opened", () => {
+    // The backend's real 404: a generic router message with no code. The dialog never shows it.
+    const NOT_FOUND = "The requested resource was not found!";
+
+    async function gone(existing?: RewardsAdminActivity) {
+      http.authedPut.mockReset().mockRejectedValue(failure(404, NOT_FOUND));
+      http.authedPost.mockReset().mockRejectedValue(failure(404, NOT_FOUND));
+      const view = renderDialog(existing);
+      if (!existing) await fillValid(view.user);
+      await view.user.click(saveButton());
+      await within(dialog()).findByText(CATALOG_GONE);
+      return view;
+    }
+
+    it("says in the catalog's words that it no longer exists, never the server's, and disables Save", async () => {
+      const { onClose } = await gone(adminActivity({ version: 3 }));
+      expect(dialogAlert()).toHaveTextContent(CATALOG_GONE);
+      expect(dialog()).not.toHaveTextContent(NOT_FOUND);
+      expect(saveButton()).toBeDisabled();
+      expect(within(dialog()).queryByRole("button", { name: "Reload" })).not.toBeInTheDocument();
+      expect(onClose).not.toHaveBeenCalled();
+      expect(http.authedPut).toHaveBeenCalledTimes(1);
+    });
+
+    it("says the same for an add whose sub-category is gone, keeping what was typed", async () => {
+      await gone();
+      expect(saveButton()).toBeDisabled();
+      expect(nameField()).toHaveValue("Fire warden");
+      expect(http.authedPost).toHaveBeenCalledTimes(1);
+    });
+
+    it("has read the tree again already, so its Close button only closes", async () => {
+      const { user, onClose, invalidate } = await gone(adminActivity({ version: 3 }));
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: TREE_KEY });
+      invalidate.mockClear();
+      await user.click(within(dialog()).getByRole("button", { name: "Close" }));
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(invalidate).not.toHaveBeenCalled();
+    });
+
+    it("puts the alert first and takes focus to it", async () => {
+      await gone(adminActivity({ version: 3 }));
+      expect(precedes(dialogAlert(), nameField())).toBe(true);
+      await waitFor(() => expect(dialogAlert()).toHaveFocus());
     });
   });
 
@@ -594,6 +660,21 @@ describe("ActivityFormDialog", () => {
       await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
       expect(http.authedPost).toHaveBeenCalledTimes(2);
       expect(http.authedPost.mock.calls[1][2]).toEqual(http.authedPost.mock.calls[0][2]);
+    });
+
+    it("puts the alert first, above the fields and the hackathon switch, and takes focus to it", async () => {
+      http.authedPost
+        .mockReset()
+        .mockRejectedValue(failure(503, "The catalog is busy. Try again in a moment.", "catalog_busy"));
+      const { user } = renderDialog();
+      await fillValid(user);
+      await user.click(saveButton());
+
+      await within(dialog()).findByText("The catalog is busy. Try again in a moment.");
+      expect(precedes(dialogAlert(), nameField())).toBe(true);
+      expect(precedes(dialogAlert(), hackathonSwitch())).toBe(true);
+      await waitFor(() => expect(dialogAlert()).toHaveFocus());
+      expect(nameField()).toHaveValue("Fire warden");
     });
 
     it("shows the server's message for a refusal with no code, never the raw body", async () => {

@@ -14,43 +14,59 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import type { JSX } from "react";
+import { useEffect, useRef, type JSX } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Alert, Button } from "@wso2/oxygen-ui";
 import { useRewardsBasis } from "@features/rewards/api/rewardsBasis";
-import { catalogMessageFor, isVersionConflict } from "../util/catalogForm";
+import { catalogMessageFor, isNotFound, isVersionConflict } from "../util/catalogForm";
 
 interface CatalogSaveAlertProps {
   /** What the write failed with. */
   readonly error: unknown;
-  /** Called, just after the tree is read again, for a stale version's Reload: the dialog closes and the edit goes. */
-  readonly onReloaded: () => void;
+  /**
+   * Called when the alert's button has been pressed and the dialog should go: Reload of a stale version (just after
+   * the tree is read again, the unsaved edit dropped) or Close of an item that is gone.
+   */
+  readonly onClose: () => void;
 }
 
 /**
- * A refused catalog write, in the words of {@link catalogMessageFor}. When the item changed since it was read (409
- * `version_conflict`) it carries a Reload button, which reads the tree again and hands over to `onReloaded`:
- * the unsaved edit is dropped, not merged, since it was made on a version that is gone. The write has already
- * marked the tree stale, so this is the second read, and the way to a third when the first failed.
+ * A refused catalog write, in the words of {@link catalogMessageFor}. It is the first thing in its dialog and takes
+ * focus when it appears, so the refusal is read where it happened, not found below a scrolled form. When the item
+ * changed since it was read (409 `version_conflict`) it carries a Reload button, which reads the tree again and
+ * hands over to `onClose`: the unsaved edit is dropped, not merged, since it was made on a version that is gone.
+ * When the item is gone (404) it carries a Close button, which only hands over: the tree has no more to say. In
+ * both the write has already marked the tree stale, so Reload is the second read, and the way to a third when the
+ * first failed.
  */
-export default function CatalogSaveAlert({ error, onReloaded }: CatalogSaveAlertProps): JSX.Element {
+export default function CatalogSaveAlert({ error, onClose }: CatalogSaveAlertProps): JSX.Element {
   const client = useQueryClient();
   const { key } = useRewardsBasis();
+  const alert = useRef<HTMLDivElement>(null);
+  // The alert is mounted when a write is refused, so once is each time.
+  useEffect(() => {
+    alert.current?.focus();
+  }, []);
   const reload = () => {
     void client.invalidateQueries({ queryKey: key("admin", "catalog") });
-    onReloaded();
+    onClose();
   };
+  let action: JSX.Element | undefined;
+  if (isVersionConflict(error)) {
+    action = (
+      <Button color="inherit" size="small" onClick={reload}>
+        Reload
+      </Button>
+    );
+  } else if (isNotFound(error)) {
+    action = (
+      <Button color="inherit" size="small" onClick={onClose}>
+        Close
+      </Button>
+    );
+  }
   return (
-    <Alert
-      severity="error"
-      action={
-        isVersionConflict(error) ? (
-          <Button color="inherit" size="small" onClick={reload}>
-            Reload
-          </Button>
-        ) : undefined
-      }
-    >
+    <Alert ref={alert} tabIndex={-1} severity="error" action={action}>
       {catalogMessageFor(error)}
     </Alert>
   );

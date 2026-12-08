@@ -92,6 +92,13 @@ export const CATALOG_COPY = {
   automatic_activity: "Tenure activities are added automatically and can't be changed here.",
 } as const satisfies Readonly<Record<string, string>>;
 
+/**
+ * What every catalog screen says of a 404 on a write: the item (or the one it goes into) is gone. The backend's own
+ * 404 is a generic router message with no code, so it is never shown: this is the catalog's one wording for it, in the
+ * form dialogs, the confirm dialog and the page's alert for a move alike.
+ */
+export const CATALOG_GONE = "This item no longer exists. Someone may have deleted it.";
+
 /** What the form says of a name that is too long: the number is the kind's. */
 export function nameTooLongCopy(kind: RewardsCatalogKind): string {
   return `Keep the name to ${NAME_MAX[kind]} characters or fewer.`;
@@ -270,18 +277,23 @@ export function isVersionConflict(err: unknown): boolean {
   return err instanceof HttpError && err.status === 409 && errorCodeOf(err) === "version_conflict";
 }
 
-/** Whether a failed write found nothing: a 404, the item having been deleted since it was read. */
+/**
+ * Whether a failed write found nothing: a 404, the item (or the one it goes into) having been deleted since it was
+ * read. A catalog write means nothing else by it.
+ */
 export function isNotFound(err: unknown): boolean {
   return err instanceof HttpError && err.status === 404;
 }
 
 /**
- * What to tell a catalog manager about a refused write: the form's own words for the codes in
- * {@link CATALOG_COPY}, the server's own message for every other code (`version_conflict`, `catalog_busy`, a
- * code of a newer backend), and for a failure with no message, `messageFor`'s wording. `name_too_long` is the
- * server's too: its number depends on a kind this error does not carry, and the dialogs show it on the field.
+ * What to tell a catalog manager about a refused write: {@link CATALOG_GONE} for any 404 (the backend's own words for
+ * it are a generic router message, and carry no code), the form's own words for the codes in {@link CATALOG_COPY},
+ * the server's own message for every other code (`version_conflict`, `catalog_busy`, a code of a newer backend), and
+ * for a failure with no message, `messageFor`'s wording. `name_too_long` is the server's too: its number depends on
+ * a kind this error does not carry, and the dialogs show it on the field.
  */
 export function catalogMessageFor(err: unknown): string {
+  if (isNotFound(err)) return CATALOG_GONE;
   const code = errorCodeOf(err);
   if (code !== undefined && Object.hasOwn(CATALOG_COPY, code)) return CATALOG_COPY[code as keyof typeof CATALOG_COPY];
   return serverMessage(err) ?? messageFor(err);

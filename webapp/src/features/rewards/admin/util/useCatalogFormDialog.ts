@@ -17,7 +17,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { dialogPaperSx } from "@components/confirmation-dialog/dialogPaperSx";
 import type { RewardsCatalogKind } from "@features/rewards/api/rewardsTypes";
-import { fieldRefusalOf, isVersionConflict, type CatalogFieldRefusal } from "./catalogForm";
+import { fieldRefusalOf, isNotFound, isVersionConflict, type CatalogFieldRefusal } from "./catalogForm";
 
 /**
  * The dialog's paper is the form, with the app's opaque paper. `noValidate` is a form attribute the slot's types do
@@ -59,8 +59,11 @@ interface CatalogFormDialogOptions<F extends string> {
 export interface CatalogFormDialog<F extends string> {
   /** Whether the request is in flight. */
   readonly pending: boolean;
-  /** Whether the item changed since it was opened (409 `version_conflict`): Save waits for Reload. */
-  readonly stale: boolean;
+  /**
+   * Whether Save would only be refused again: the item changed since it was opened (409 `version_conflict`, which
+   * Reload answers) or is gone (404, which Close answers). Save waits, and nothing more is sent.
+   */
+  readonly blocked: boolean;
   /** The field the backend refused the last save on, with the form's words for it. */
   readonly refusal: CatalogFieldRefusal | undefined;
   /** Whether Save has been pressed: from then on the form is checked as it is typed. */
@@ -72,7 +75,7 @@ export interface CatalogFormDialog<F extends string> {
   /** Called when a field is edited, any field of the form: a refusal of that very field is answered by editing it. */
   readonly edited: (field: string) => void;
   /**
-   * The form's `onSubmit`. It sends nothing while a request is in flight or the dialog is stale; it checks the
+   * The form's `onSubmit`. It sends nothing while a request is in flight or the dialog is blocked; it checks the
    * form, taking focus to the first field that is wrong; and only then calls `send`, with the callbacks that close
    * the dialog on success and release it once the write settles.
    */
@@ -102,7 +105,7 @@ export function useCatalogFormDialog<F extends string>({
   const inFlight = useRef(false);
 
   const pending = save.isPending;
-  const stale = save.isError && isVersionConflict(save.error);
+  const blocked = save.isError && (isVersionConflict(save.error) || isNotFound(save.error));
   const refusal = fieldRefusalOf(save.error, kind);
 
   // A field the backend refused is read from the field, so the reader is taken to it.
@@ -126,7 +129,7 @@ export function useCatalogFormDialog<F extends string>({
 
   const submit: CatalogFormDialog<F>["submit"] = (event, check, send) => {
     event.preventDefault();
-    if (inFlight.current || stale) return;
+    if (inFlight.current || blocked) return;
     setAttempted(true);
     const found = check();
     const first = fieldOrder.find((field) => found[field]);
@@ -143,5 +146,5 @@ export function useCatalogFormDialog<F extends string>({
     });
   };
 
-  return { pending, stale, refusal, attempted, refOf, close, edited, submit };
+  return { pending, blocked, refusal, attempted, refOf, close, edited, submit };
 }

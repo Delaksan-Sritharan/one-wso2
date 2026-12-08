@@ -31,7 +31,7 @@ const FIELD_ORDER = ["name", "caption"] as const;
  * under), or the sub-category to edit. An edit names no parent: an item never changes parent.
  */
 type CatalogGroupFormDialogProps = {
-  /** Called when the dialog should go: Cancel, a click outside, Escape, a saved item, or Reload. */
+  /** Called when the dialog should go: Cancel, a click outside, Escape, a saved item, Reload or Close. */
   readonly onClose: () => void;
 } & (
   | { readonly kind: "CATEGORY"; readonly item?: RewardsAdminCategory; readonly categoryId?: undefined }
@@ -55,9 +55,9 @@ function valuesOf(item: RewardsAdminCategory | RewardsAdminSubcategory | undefin
  * it is open, so each opening starts from the item as it was read then. It behaves as {@link ActivityFormDialog}
  * does: checked after the first Save and then as it is typed, a refused field shown on the field, every field
  * held and nothing able to close it while the request is in flight, a stale version answered with the server's
- * message and a Reload that reads the tree again, closes and drops the edit, any other refusal (a busy catalog
- * included) in an alert with the input kept. An edit sends the version it was opened at, kept as it was then even
- * if the tree behind the dialog is read again.
+ * message and a Reload that reads the tree again, closes and drops the edit, a deleted item (404) answered with
+ * the catalog's words and a Close, any other refusal (a busy catalog included) in an alert with the input kept.
+ * An edit sends the version it was opened at, kept as it was then even if the tree behind the dialog is read again.
  */
 export default function CatalogGroupFormDialog(props: CatalogGroupFormDialogProps): JSX.Element {
   const { kind, onClose } = props;
@@ -70,7 +70,7 @@ export default function CatalogGroupFormDialog(props: CatalogGroupFormDialogProp
   const [opened] = useState(props);
   const [values, setValues] = useState(() => valuesOf(opened.item));
   const form = useCatalogFormDialog({ save, kind, fieldOrder: FIELD_ORDER, onClose });
-  const { pending, stale, refusal, attempted, refOf, close } = form;
+  const { pending, blocked, refusal, attempted, refOf, close } = form;
   const problems = attempted ? checkGroupForm(kind, values) : {};
   const problemOf = (field: keyof GroupFormValues): string | undefined =>
     problems[field] ?? (refusal?.field === field ? refusal.message : undefined);
@@ -122,6 +122,7 @@ export default function CatalogGroupFormDialog(props: CatalogGroupFormDialogProp
       </DialogTitle>
       <DialogContent>
         <Box sx={{ display: "flex", flexDirection: "column", gap: 2, pt: 1 }}>
+          {save.isError && !refusal ? <CatalogSaveAlert error={save.error} onClose={onClose} /> : null}
           <TextField
             label="Name"
             required
@@ -146,14 +147,13 @@ export default function CatalogGroupFormDialog(props: CatalogGroupFormDialogProp
               inputRef={refOf("caption")}
             />
           ) : null}
-          {save.isError && !refusal ? <CatalogSaveAlert error={save.error} onReloaded={onClose} /> : null}
         </Box>
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2 }}>
         <Button onClick={close} disabled={pending}>
           Cancel
         </Button>
-        <Button type="submit" variant="contained" disabled={pending || stale}>
+        <Button type="submit" variant="contained" disabled={pending || blocked}>
           {pending ? "Saving…" : "Save"}
         </Button>
       </DialogActions>
