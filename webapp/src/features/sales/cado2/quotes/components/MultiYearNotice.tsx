@@ -22,14 +22,16 @@ import { useFeatureFlags } from "@features/sales/cado2/quotes/api/useQuoteApi";
  * The multi-year notice: shown only for two or more years, and only while
  * the CPQ backend turns it on (CPQ_MULTI_YEAR_NOTICE, read from GET
  * /feature-flags; D193), in the backend's wording (CPQ_MULTI_YEAR_NOTICE_TEXT).
- * Hidden while that loads or fails.
+ * Hidden while that loads or fails, a failed re-read included (its earlier
+ * answer isn't trusted). Named for screen readers by its title, or its
+ * message without one.
  */
 export default function MultiYearNotice({ yearCount, sx }: { yearCount: number; sx?: SxProps<Theme> }): JSX.Element | null {
   const flags = useFeatureFlags();
   const notice = flags.data?.multiYearNotice;
-  if (yearCount < 2 || !notice?.message) return null;
+  if (yearCount < 2 || flags.isError || !notice?.message) return null;
   return (
-    <Alert severity="warning" aria-label="Multi-year deal" sx={sx}>
+    <Alert severity="warning" aria-label={notice.title || notice.message} sx={sx}>
       {notice.title ? <AlertTitle>{notice.title}</AlertTitle> : null}
       {notice.message}
     </Alert>

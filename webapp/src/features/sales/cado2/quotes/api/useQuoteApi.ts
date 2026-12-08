@@ -247,9 +247,13 @@ export function useCurrencies(enabled = true) {
   return useAuthedQuery<string[]>(["currencies"], enabled ? cado2ServiceUrls.currencies : null);
 }
 
-/** Temporary switches set on the CPQ backend per environment, e.g. the multi-year notice (D193). */
+/**
+ * Temporary switches set on the CPQ backend per environment, e.g. the
+ * multi-year notice (D193). Read again each time a page opens ("live"), so a
+ * switch turned on or off shows without reloading the app.
+ */
 export function useFeatureFlags() {
-  return useAuthedQuery<FeatureFlags>(["feature-flags"], cado2ServiceUrls.featureFlags);
+  return useAuthedQuery<FeatureFlags>(["feature-flags"], cado2ServiceUrls.featureFlags, "live");
 }
 
 /** The quote rules shown ahead of time, e.g. the validity period. */
