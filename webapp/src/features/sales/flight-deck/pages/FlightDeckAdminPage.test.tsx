@@ -131,6 +131,11 @@ afterEach(() => {
 });
 
 describe("who sees the screen", () => {
+  it("links an admin to the Smart Search Index from the editor", () => {
+    renderPage();
+    expect(screen.getByRole("link", { name: "Smart Search Index" })).toHaveAttribute("href", "/sales/admin-panel/smart-search-index");
+  });
+
   it("shows it to a Flight Deck admin", () => {
     renderPage();
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Flight Deck Editor");

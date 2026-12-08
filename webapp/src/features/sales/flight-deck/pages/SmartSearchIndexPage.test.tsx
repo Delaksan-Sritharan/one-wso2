@@ -40,6 +40,11 @@ describe("the Smart Search Index page", () => {
     expect(screen.getByText("The unindexed tab")).toBeInTheDocument();
   });
 
+  it("links an admin back to the Flight Deck Editor", () => {
+    render(<MemoryRouter><SmartSearchIndexPage /></MemoryRouter>);
+    expect(screen.getByRole("link", { name: "Flight Deck Editor" })).toHaveAttribute("href", "/sales/admin-panel/flight-deck-editor");
+  });
+
   it("switches to Index Existing Content and back", async () => {
     const user = userEvent.setup();
     render(<MemoryRouter><SmartSearchIndexPage /></MemoryRouter>);

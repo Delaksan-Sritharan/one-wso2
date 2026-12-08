@@ -15,7 +15,8 @@
 // under the License.
 
 import { render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes } from "react-router";
 import { describe, expect, it } from "vitest";
 import AdminScreensNav from "./AdminScreensNav";
 
@@ -32,5 +33,19 @@ describe("AdminScreensNav", () => {
     expect(screen.getByRole("link", { name: "Flight Deck Editor" })).toHaveAttribute("href", "/sales/admin-panel/flight-deck-editor");
     expect(screen.getByRole("link", { name: "Smart Search Index" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("link", { name: "Flight Deck Editor" })).not.toHaveAttribute("aria-current");
+  });
+
+  it("moves to the other screen when its link is chosen", async () => {
+    render(
+      <MemoryRouter initialEntries={["/sales/admin-panel/flight-deck-editor"]}>
+        <AdminScreensNav />
+        <Routes>
+          <Route path="/sales/admin-panel/smart-search-index" element={<div>index screen</div>} />
+          <Route path="*" element={<div>other</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await userEvent.click(screen.getByRole("link", { name: "Smart Search Index" }));
+    expect(screen.getByText("index screen")).toBeInTheDocument();
   });
 });
