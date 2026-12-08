@@ -270,12 +270,13 @@ describe("ParSelfReviewForm", () => {
     expect(screen.getByText(/Impact this cycle is too long/)).toBeInTheDocument();
   });
 
-  it("shows how long an answer is only once it's near its limit, formatting not counted", () => {
+  it("shows how long each answer is from the start, formatting not counted", () => {
     vi.useFakeTimers();
     show("DRAFT");
+    expect(screen.getAllByText("0 of 10,000 characters")).toHaveLength(2);
     const impact = screen.getByRole("textbox", { name: "Impact this cycle" });
-    fireEvent.change(impact, { target: { value: `<p><strong>${"x".repeat(8999)}</strong></p>` } });
-    expect(screen.queryByText(/of 10,000 characters/)).not.toBeInTheDocument();
+    fireEvent.change(impact, { target: { value: "<p><strong>Shipped</strong> it</p>" } });
+    expect(screen.getByText("10 of 10,000 characters")).toBeInTheDocument();
     fireEvent.change(impact, { target: { value: `<p><strong>${"x".repeat(10000)}</strong></p>` } });
     expect(screen.getByText("10,000 of 10,000 characters")).toBeInTheDocument();
     act(() => vi.advanceTimersByTime(1500));

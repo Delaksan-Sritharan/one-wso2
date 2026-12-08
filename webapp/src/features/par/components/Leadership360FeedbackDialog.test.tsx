@@ -206,6 +206,24 @@ describe("Leadership360FeedbackDialog", () => {
     expect(screen.getByRole("button", { name: "5 of 5" })).toBeEnabled();
   });
 
+  it("shows how long the written feedback is from the start, and neither saves nor submits it over the limit", () => {
+    vi.useFakeTimers();
+    try {
+      renderDialog();
+      expect(screen.getByText("0 of 10,000 characters")).toBeInTheDocument();
+      const box = screen.getByRole("textbox", { name: "Anything else?" });
+      expect(box).not.toHaveAttribute("maxlength");
+      fireEvent.change(box, { target: { value: "x".repeat(10001) } });
+      expect(screen.getByText("Too long by 1 character. Shorten it to save.")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Submit" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Save draft" })).toBeDisabled();
+      act(() => vi.advanceTimersByTime(6000));
+      expect(draftMutateAsync).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("keeps an anonymous draft in this browser only", () => {
     renderDialog();
     fireEvent.click(anonymousOption());

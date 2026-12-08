@@ -84,6 +84,9 @@ import { MIN_360_RESPONSES } from "../api/review360Types";
 import ParLead360Evidence, { ParLead360Guidance } from "./ParLead360Evidence";
 import { useRedrawAt } from "../hooks/useRedrawAt";
 import ParLead360Suggestion from "./ParLead360Suggestion";
+import ParTextLimit from "./ParTextLimit";
+import { useParTextMaxLength } from "../api/useParTextMaxLength";
+import { isTextRefused } from "../util/textLimit";
 
 type SpecialRatingUi = "NONE" | "TOP5P" | "TOP20P";
 
@@ -254,6 +257,12 @@ export default function ParLeadReviewPanel({
   const savedLead360Summary = decodeParComment(parRatingData?.parLead360Summary);
   const summaryToSave = isEmptyHtml(lead360Summary) ? "" : lead360Summary;
   const summaryDirty = summaryShown && !readOnly && summaryToSave.trim() !== savedLead360Summary.trim();
+  // Every text has the backend's one limit. One over it, or with too much formatting, would be refused, so it isn't
+  // saved or shared until it's shortened.
+  const textMaxLength = useParTextMaxLength();
+  const leadCommentRefused = isTextRefused(leadComment, textMaxLength);
+  const summaryRefused = summaryShown && isTextRefused(lead360Summary, textMaxLength);
+  const adminCommentRefused = isTextRefused(adminComment, textMaxLength);
   // Saved before the rest of the lead's feedback, so sharing right after an
   // edit doesn't leave the summary behind (once shared it can't change).
   const saveSummaryIfChanged = () =>
@@ -404,7 +413,7 @@ export default function ParLeadReviewPanel({
 
   useEffect(() => {
     // No autosave in admin mode.
-    if (!parRatingData || readOnly || isAdminView) return;
+    if (!parRatingData || readOnly || isAdminView || leadCommentRefused) return;
     if (isEmptyHtml(leadComment) || leadComment.trim() === savedLeadComment.trim()) return;
     if (ratingUpdate.isPending) return;
     const timer = window.setTimeout(() => {
@@ -425,7 +434,7 @@ export default function ParLeadReviewPanel({
 
   // The 360° summary autosaves on its own, like the comment.
   useEffect(() => {
-    if (!parRatingData || readOnly || isAdminView || !summaryDirty || saveSummary.isPending) return;
+    if (!parRatingData || readOnly || isAdminView || !summaryDirty || saveSummary.isPending || summaryRefused) return;
     const timer = window.setTimeout(() => {
       saveSummary.mutate(summaryToSave ? encodeParComment(summaryToSave) : "", {
         onSuccess: () => {
@@ -515,12 +524,15 @@ export default function ParLeadReviewPanel({
   const employeeShared =
     parRatingData.parEmployeeStatus === "SHARED" || parRatingData.parEmployeeStatus === "SHARED_BLOCKED";
   const employeeReady = isAdminView || employeeShared || selfReviewClosed;
-  const canSaveDraft = !readOnly && !editingClosed && !ratingUpdate.isPending && !saveSummary.isPending && dirty;
+  const textRefused = leadCommentRefused || summaryRefused;
+  const canSaveDraft =
+    !readOnly && !editingClosed && !ratingUpdate.isPending && !saveSummary.isPending && dirty && !textRefused;
   const canShare =
     !readOnly &&
     !editingClosed &&
     !ratingUpdate.isPending &&
     !saveSummary.isPending &&
+    !textRefused &&
     employeeReady &&
     !shareWaits &&
     Boolean(shownRating) &&
@@ -650,10 +662,15 @@ export default function ParLeadReviewPanel({
                     disabled={selfReviewMissed}
                   />
                 )}
-                {autoSaved && (
-                  <Typography variant="caption" color="text.secondary" sx={{ position: "absolute", bottom: -20, left: 0 }}>
-                    Draft Saved
-                  </Typography>
+                {!readOnly && (
+                  <Box sx={{ display: "flex", justifyContent: "space-between", gap: 1 }}>
+                    <ParTextLimit value={leadComment} limit={textMaxLength} />
+                    {autoSaved && (
+                      <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5 }}>
+                        Draft Saved
+                      </Typography>
+                    )}
+                  </Box>
                 )}
               </Box>
 
@@ -698,6 +715,7 @@ export default function ParLeadReviewPanel({
                       }
                       onAcceptSuggestion={summaryEmpty && suggestion.data ? takeSuggestion : undefined}
                     />
+                    <ParTextLimit value={lead360Summary} limit={textMaxLength} />
                     {allFeedbackIn && responses.isError && !responses.data && (
                       // Without the count, nothing says whether there's a suggestion.
                       <Box sx={{ mt: 1 }}>
@@ -1054,11 +1072,18 @@ export default function ParLeadReviewPanel({
                 )
               ) : (
                 <Stack spacing={1.5}>
-                  <ParRichTextField value={adminComment} onChange={setAdminComment} placeholder="Enter your comment here" />
+                  <Box>
+                    <ParRichTextField
+                      value={adminComment}
+                      onChange={setAdminComment}
+                      placeholder="Enter your comment here"
+                    />
+                    <ParTextLimit value={adminComment} limit={textMaxLength} />
+                  </Box>
                   <Box sx={{ display: "flex", justifyContent: "flex-end" }}>
                     <Button
                       variant="outlined"
-                      disabled={!adminCommentDirty || ratingUpdate.isPending}
+                      disabled={!adminCommentDirty || ratingUpdate.isPending || adminCommentRefused}
                       onClick={saveAdminComment}
                     >
                       Save comment
