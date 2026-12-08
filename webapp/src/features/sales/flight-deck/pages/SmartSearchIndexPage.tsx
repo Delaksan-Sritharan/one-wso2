@@ -16,6 +16,7 @@
 import { useState } from "react";
 import { Alert, Box, Button, Skeleton, Stack, Tab, Tabs, Typography } from "@wso2/oxygen-ui";
 import { DatabaseIcon } from "@wso2/oxygen-ui-icons-react";
+import AdminScreensNav from "../admin/AdminScreensNav";
 import { useFlightDeckBasis } from "../api/useFlightDeckHome";
 import IndexExistingTab from "../admin/IndexExistingTab";
 import UnindexedContentTab from "../admin/UnindexedContentTab";
@@ -44,6 +45,7 @@ export default function SmartSearchIndexPage() {
   } else {
     body = (
       <>
+        <AdminScreensNav />
         <Tabs value={tab} onChange={(_, v: TabId) => setTab(v)} aria-label="Smart Search Index" sx={{ mb: 3, borderBottom: 1, borderColor: "divider" }}>
           <Tab value="unindexed" label="Unindexed Content" />
           <Tab value="existing" label="Index Existing Content" />

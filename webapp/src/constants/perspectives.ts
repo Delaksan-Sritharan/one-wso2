@@ -97,7 +97,7 @@ import { UMT_DOCUMENTATION_ITEM_ID, openUmtDocumentation } from "@features/umt/l
 import { SMART_SEARCH_LIBRARY_PATH } from "@features/sales/smartSearch/smartSearchPaths";
 import { ECHO_STATS_PATH, SALES_DASHBOARD_PATH } from "@features/sales/util/salesPaths";
 import { SALES_FLIGHT_DECK_HOME_PATH, SALES_FLIGHT_DECK_LIBRARY_PATH } from "@features/sales/flight-deck/flightDeckPaths";
-import { FLIGHT_DECK_ADMIN_GROUP_ID, FLIGHT_DECK_EDITOR_ID, FLIGHT_DECK_INSIGHTS_ID, FLIGHT_DECK_SEARCH_INDEX_ID, SALES_ADMIN_EDITOR_PATH, SALES_ADMIN_INSIGHTS_PATH, SALES_ADMIN_SEARCH_INDEX_PATH } from "@features/sales/flight-deck/admin/adminPaths";
+import { FLIGHT_DECK_ADMIN_GROUP_ID, FLIGHT_DECK_ADMIN_ROW_ID, FLIGHT_DECK_EDITOR_ID, FLIGHT_DECK_INSIGHTS_ID, FLIGHT_DECK_SEARCH_INDEX_ID, SALES_ADMIN_EDITOR_PATH, SALES_ADMIN_INSIGHTS_PATH, SALES_ADMIN_PATH, SALES_ADMIN_SEARCH_INDEX_PATH } from "@features/sales/flight-deck/admin/adminPaths";
 import { REWARDS_ADMIN_GROUP_ID, REWARDS_ADMIN_SCREENS } from "@features/rewards/admin/rewardsAdminItems";
 import { rewardsPaths } from "@features/rewards/rewardsPaths";
 import { swagStorePaths } from "@features/swag-store/swagStorePaths";
@@ -824,21 +824,20 @@ const SALES_DASHBOARD_ROW: PerspectiveSection = {
   path: SALES_DASHBOARD_PATH,
 };
 
-// Opportunities and Echo's screens under one group, while the `salesDashboard` flag is on: the
-// day-to-day sales work, apart from Flight Deck's content. Gated like the Echo group it replaces.
-const SALES_OPERATIONS_SECTION: PerspectiveSection = {
-  id: "sales-operations",
-  label: "Operations",
-  icon: ActivityIcon,
-  alwaysGroup: true,
-  children: [SALES_OPPORTUNITIES_ROW, SALES_CALLS_ROW, SALES_ECHO_STATS_ROW],
+// Echo's group while the `salesDashboard` flag is on: Calls and, for admins, its numbers, which
+// this menu calls Insights. Opportunities is a row of its own above it. The ids are the ones the
+// group and its rows always had, so the Sales gate still decides all of them.
+const SALES_ECHO_INSIGHTS_ROW: PerspectiveSection = { ...SALES_ECHO_STATS_ROW, label: "Insights" };
+const SALES_ECHO_GROUP: PerspectiveSection = {
+  ...SALES_ECHO_SECTION,
+  children: [SALES_CALLS_ROW, SALES_ECHO_INSIGHTS_ROW],
 };
 
 // Flight Deck's Library: Smart Search over Flight Deck's content. No `requires`, and not in
 // SALES_ITEM_IDS: it is not gated by the ONE_WSO2_REVOPS_BACKEND_URL backend that gates Calls and
 // Deals. The ONE_WSO2_SMART_SEARCH_BACKEND_URL backend decides what each caller may see. A group even
 // with one screen, so the rail names both the product and the screen.
-const SALES_FLIGHT_DECK_SECTION: PerspectiveSection = {
+const SALES_FLIGHT_DECK_BASE: PerspectiveSection = {
   id: "sales-flight-deck",
   label: "Flight Deck",
   icon: SalesFlightDeckLogoIcon,
@@ -847,6 +846,18 @@ const SALES_FLIGHT_DECK_SECTION: PerspectiveSection = {
     { id: "sales-flight-deck-home", label: "Home", icon: HouseIcon, path: SALES_FLIGHT_DECK_HOME_PATH },
     { id: "sales-flight-deck-library", label: "Library", icon: LibraryIcon, path: SALES_FLIGHT_DECK_LIBRARY_PATH },
     { id: "sales-library", label: "Ask Sales", icon: BookOpenIcon, path: SMART_SEARCH_LIBRARY_PATH },
+  ],
+};
+
+// With the `salesDashboard` flag on, Flight Deck's Insights and Admin are rows of its own group
+// rather than a separate Admin Panel group. Admin opens the editor; the editor and the Smart
+// Search index are screens beneath its address. Who sees each is still the Flight Deck admin gate.
+const SALES_FLIGHT_DECK_WITH_ADMIN: PerspectiveSection = {
+  ...SALES_FLIGHT_DECK_BASE,
+  children: [
+    ...(SALES_FLIGHT_DECK_BASE.children ?? []),
+    { id: FLIGHT_DECK_INSIGHTS_ID, label: "Insights", icon: ChartColumnIcon, path: SALES_ADMIN_INSIGHTS_PATH },
+    { id: FLIGHT_DECK_ADMIN_ROW_ID, label: "Admin", icon: SettingsIcon, path: SALES_ADMIN_PATH },
   ],
 };
 
@@ -875,16 +886,27 @@ const SALES_ENABLEMENT_SECTION: PerspectiveSection = {
   ],
 };
 
-const SALES_SECTIONS: PerspectiveSection[] = [
-  ...(isPreviewEnabled("salesDashboard")
-    ? [SALES_DASHBOARD_ROW, SALES_OPERATIONS_SECTION]
-    : [SALES_OPPORTUNITIES_ROW, SALES_ECHO_SECTION]),
-  ...(isPreviewEnabled("flightDeck") ? [SALES_FLIGHT_DECK_SECTION, SALES_ENABLEMENT_SECTION] : [SALES_PITSTOP_SECTION]),
-  // CadO2 answers to its own backend (CADO2_ITEM_IDS, the `cado2` adapter).
-  // With the flag off the group doesn't exist, so nothing asks that backend.
-  // Its group shows CADO2's own logo, as Echo's does (D101).
-  ...(isPreviewEnabled("quickquote") ? appsToSections(CADO2_APPS).map((s) => ({ ...s, icon: Cado2LogoIcon })) : []),
-];
+// CadO2 answers to its own backend (CADO2_ITEM_IDS, the `cado2` adapter).
+// With the flag off the group doesn't exist, so nothing asks that backend.
+// Its group shows CADO2's own logo, as Echo's does (D101).
+const cado2Sections = (): PerspectiveSection[] =>
+  isPreviewEnabled("quickquote") ? appsToSections(CADO2_APPS).map((s) => ({ ...s, icon: Cado2LogoIcon })) : [];
+
+const SALES_SECTIONS: PerspectiveSection[] = isPreviewEnabled("salesDashboard")
+  ? [
+      // Overview, Opportunities, Echo, Flight Deck, then CadO2 (below).
+      SALES_DASHBOARD_ROW,
+      SALES_OPPORTUNITIES_ROW,
+      SALES_ECHO_GROUP,
+      ...(isPreviewEnabled("flightDeck") ? [SALES_FLIGHT_DECK_WITH_ADMIN] : [SALES_PITSTOP_SECTION]),
+      ...cado2Sections(),
+    ]
+  : [
+      SALES_OPPORTUNITIES_ROW,
+      SALES_ECHO_SECTION,
+      ...(isPreviewEnabled("flightDeck") ? [SALES_FLIGHT_DECK_BASE, SALES_ENABLEMENT_SECTION] : [SALES_PITSTOP_SECTION]),
+      ...cado2Sections(),
+    ];
 
 /**
  * Sales rail ids, which the rail must route through useSalesRailGate rather than `requires`
@@ -896,18 +918,14 @@ const SALES_SECTIONS: PerspectiveSection[] = [
  * id no adapter claims falls through to the capability check, and a group with no `requires`
  * would pass it for everyone.
  *
- * Opportunities and Echo's rows (the Operations group and its rows, with the `salesDashboard` flag on): CadO2's rows sit in the same perspective but belong to its
+ * Opportunities and Echo's rows (the same ids whichever shape the rail has): CadO2's rows sit in the same perspective but belong to its
  * own adapter, and two adapters claiming one id is a test failure (claimConflicts).
  */
-export const SALES_ITEM_IDS: ReadonlySet<string> = new Set(
-  isPreviewEnabled("salesDashboard")
-    ? [SALES_OPERATIONS_SECTION.id, ...(SALES_OPERATIONS_SECTION.children ?? []).map((child) => child.id)]
-    : [
-        SALES_OPPORTUNITIES_ROW.id,
-        SALES_ECHO_SECTION.id,
-        ...(SALES_ECHO_SECTION.children ?? []).map((child) => child.id),
-      ],
-);
+export const SALES_ITEM_IDS: ReadonlySet<string> = new Set([
+  SALES_OPPORTUNITIES_ROW.id,
+  SALES_ECHO_SECTION.id,
+  ...(SALES_ECHO_SECTION.children ?? []).map((child) => child.id),
+]);
 
 export interface PerspectiveDef {
   key: string;
