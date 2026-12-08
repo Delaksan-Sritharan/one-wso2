@@ -37,7 +37,6 @@ vi.mock("@config/apiConfig", () => ({
 }));
 vi.mock("@features/my/util/digiopsHeaders", () => ({ digiopsHeaders: () => ({}) }));
 
-const views = await import("./refreshParViews");
 const { useRequestReviewers, useOfferToReview, useSubmitReview } = await import("./usePar360");
 const {
   useSaveParRating,
@@ -52,15 +51,53 @@ const { useLeadRatingUpdate, useRefreshAfterRatingUpdates } = await import("./us
 const { useSubmitReviewForm } = await import("./useReview360");
 const { useShareSelfReview } = await import("./useSelfReview");
 
+// What each kind of change must refresh, written out here rather than taken from refreshParViews.ts: a screen's copy
+// dropped from a list there then fails a test here.
+const REQUEST_VIEWS = [
+  "par-360-reviewers",
+  "par-360-review-requests",
+  "par-360-review",
+  "par-review-form",
+  "par-admin-rejected-reviews",
+  "par-admin-l360-requests",
+  "par-team-details",
+  "par-additional-reports",
+  "par-report-levels",
+];
+const PAR_VIEWS = [
+  "par-teams",
+  "par-team-details",
+  "par-additional-reports",
+  "par-report-levels",
+  "par-admin-teams",
+  "par-admin-all-ratings",
+];
+const CYCLE_VIEWS = [
+  "par-admin-cycles",
+  "par-cycles-open",
+  "par-cycles-closed",
+  "par-all-closed-cycles",
+  "leadership360-current-survey",
+  "leadership360-surveys",
+];
+const PARTICIPANT_VIEWS = ["par-admin-participants", "par-360-participants", "par-admin-l360-requests"];
+const QUOTA_VIEWS = [
+  "par-admin-special-rating-groups",
+  "par-admin-quota-groups",
+  "par-special-rating-allocations",
+  "par-teams",
+  "par-admin-teams",
+];
+
 const CYCLE = 7;
 const OTHER_CYCLE = 8;
 const ANA = "ana@example.com";
 
 const cycleScoped = [
-  ...views.VIEWS_OF_360_REQUESTS,
-  ...views.VIEWS_OF_PARS,
-  ...views.VIEWS_OF_PARTICIPANTS,
-  ...views.VIEWS_OF_QUOTAS,
+  ...REQUEST_VIEWS,
+  ...PAR_VIEWS,
+  ...PARTICIPANT_VIEWS,
+  ...QUOTA_VIEWS,
   "par-rating",
   "par-360-review",
   "par-review-form",
@@ -83,7 +120,7 @@ beforeEach(() => {
     qc.setQueryData(key(view, CYCLE), {});
     qc.setQueryData(key(view, OTHER_CYCLE), {});
   }
-  for (const view of views.VIEWS_OF_CYCLES) qc.setQueryData([view, "any"], {});
+  for (const view of CYCLE_VIEWS) qc.setQueryData([view, "any"], {});
   qc.setQueryData(["leadership360-my-feedback", 3], {});
   for (const k of untouched) qc.setQueryData(k, {});
 });
@@ -97,7 +134,7 @@ function expectOnlyThisCycle(expected: readonly string[]) {
 }
 
 describe("a change to 360° requests refreshes every screen's copy of the cycle's requests", () => {
-  const requestViews = views.VIEWS_OF_360_REQUESTS;
+  const requestViews = REQUEST_VIEWS;
 
   it("after a lead or employee asks reviewers", async () => {
     await hook(() => useRequestReviewers(CYCLE, ANA)).mutateAsync({ reviewerEmails: ["ben@example.com"] } as never);
@@ -139,7 +176,7 @@ describe("a change to 360° requests refreshes every screen's copy of the cycle'
 });
 
 describe("a change to PARs refreshes the employee's PAR and every screen's copy of the cycle's PARs", () => {
-  const parViews = [...views.VIEWS_OF_PARS, "par-rating"];
+  const parViews = [...PAR_VIEWS, "par-rating"];
 
   it("after a lead or PAR admin updates a PAR", async () => {
     await hook(() => useLeadRatingUpdate(CYCLE)).mutateAsync({ employeeEmail: ANA, parRatingId: 1, payload: {} });
@@ -173,12 +210,12 @@ describe("a change to PARs refreshes the employee's PAR and every screen's copy 
 describe("other changes", () => {
   it("a synced employee refreshes the cycle's PARs, their own, and who is in the cycle", async () => {
     await hook(() => useSyncEmployee(CYCLE)).mutateAsync(ANA);
-    expectOnlyThisCycle([...views.VIEWS_OF_PARS, ...views.VIEWS_OF_PARTICIPANTS, "par-rating"]);
+    expectOnlyThisCycle([...PAR_VIEWS, ...PARTICIPANT_VIEWS, "par-rating"]);
   });
 
   it("new quota groups refresh the groups, each lead's quotas and the slots left", async () => {
     await hook(() => usePostAdminQuotaGroups(CYCLE)).mutateAsync({ parSpecialRatingGroups: [], specialRatingQuotas: [] });
-    expectOnlyThisCycle(views.VIEWS_OF_QUOTAS);
+    expectOnlyThisCycle(QUOTA_VIEWS);
   });
 
   it.each([
@@ -186,8 +223,8 @@ describe("other changes", () => {
     ["changed", () => hook(() => useUpdateParCycle(CYCLE)).mutateAsync({} as never)],
   ])("a cycle %s refreshes the cycles and, in every cycle, the PARs and who is in it", async (_what, change) => {
     await change();
-    for (const view of views.VIEWS_OF_CYCLES) expect(stale([view, "any"])).toBe(true);
-    const everyCycle = sorted([...views.VIEWS_OF_PARS, ...views.VIEWS_OF_PARTICIPANTS, "par-rating"]);
+    for (const view of CYCLE_VIEWS) expect(stale([view, "any"])).toBe(true);
+    const everyCycle = sorted([...PAR_VIEWS, ...PARTICIPANT_VIEWS, "par-rating"]);
     expect(sorted(staleViews(CYCLE))).toEqual(everyCycle);
     expect(sorted(staleViews(OTHER_CYCLE))).toEqual(everyCycle);
     for (const k of untouched) expect(stale(k)).toBe(false);

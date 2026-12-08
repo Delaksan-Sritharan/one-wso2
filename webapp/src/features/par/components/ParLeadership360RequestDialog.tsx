@@ -109,11 +109,16 @@ function buildLeaderList(
     caption: `${leader.directReportsInGroups ? "Others who report" : "Report"} to ${firstName}`,
     people: leader.directReports.filter((p) => !isRemoved(p)),
   });
+  // The list is read afresh each time the dialog opens, while calendar suggestions are kept for 10 minutes: someone the
+  // list says was asked since is marked asked wherever they show, so they aren't counted or sent.
+  const askedNow = new Set((leader.othersAsked ?? []).filter((p) => p.alreadyAsked).map((p) => lower(p.workEmail)));
+  const markAsked = (p: Leadership360Candidate) =>
+    !p.alreadyAsked && askedNow.has(lower(p.workEmail)) ? { ...p, alreadyAsked: true } : p;
   const addedEmails = added.map((p) => lower(p.workEmail));
   // Someone added by hand stays in Added, even when the calendar suggests them too.
-  const calendarPeople = (calendar?.data?.people ?? []).filter(
-    (p) => !isRemoved(p) && !addedEmails.includes(lower(p.workEmail)),
-  );
+  const calendarPeople = (calendar?.data?.people ?? [])
+    .filter((p) => !isRemoved(p) && !addedEmails.includes(lower(p.workEmail)))
+    .map(markAsked);
   sections.push({
     key: "calendar",
     title: "Calendar suggestions",
@@ -121,7 +126,7 @@ function buildLeaderList(
     people: calendarPeople,
   });
   if (added.length > 0) {
-    sections.push({ key: "added", title: "Added", people: added });
+    sections.push({ key: "added", title: "Added", people: added.map(markAsked) });
   }
   // Everyone else already asked about the leader (someone added by hand and sent, say), unless listed above: someone
   // the calendar suggests stays there, marked.

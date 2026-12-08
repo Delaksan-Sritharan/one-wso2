@@ -293,6 +293,23 @@ describe("ParLeadership360RequestDialog", () => {
     expect(screen.getByRole("option", { name: /Tara Quinn/ })).toBeInTheDocument();
   });
 
+  it("marks someone the calendar suggests as asked when the list, read afresh, says they were asked since", async () => {
+    const user = userEvent.setup();
+    // Amara's calendar suggestions were read before Aiden was asked; her list, read again, has him as asked.
+    listed = [{ ...leaders[0], othersAsked: [person("Aiden Clarke", true)] }, ...leaders.slice(1)];
+    render(<ParLeadership360RequestDialog open cycle={cycle} onClose={() => {}} />);
+    const calendarSection = section(/Calendar suggestions/);
+    expect(within(calendarSection).getByText("Aiden Clarke")).toBeInTheDocument();
+    expect(within(calendarSection).getAllByText("Already asked")).toHaveLength(2);
+    expect(screen.queryByRole("region", { name: /^Already asked/ })).not.toBeInTheDocument();
+    // Amara: Elena and Grace; the nine others: one direct report each. Aiden isn't counted.
+    expect(screen.getByText("11 requests for 10 leaders")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Send Requests" }));
+    const sent = mutate.mock.calls[0][0] as { leaderEmail: string; reviewerEmails: string[] }[];
+    expect(sent[0]).toEqual({ leaderEmail: "amara@example.com", reviewerEmails: ["elena@example.com", "grace@example.com"] });
+  });
+
   it("has no Already asked section for a leader with nobody else asked, or from a backend that doesn't list them", () => {
     listed = [{ ...leaders[0], othersAsked: [] }, ...leaders.slice(1)];
     render(<ParLeadership360RequestDialog open cycle={cycle} onClose={() => {}} />);
