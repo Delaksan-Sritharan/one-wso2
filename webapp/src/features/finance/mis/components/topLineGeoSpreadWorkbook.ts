@@ -15,13 +15,14 @@
 // under the License.
 
 
-import { MIS_NUMBER_FORMATS, misSheetName, type MisWorkbookSpec } from "../export/misWorkbook";
+import { MIS_NUMBER_FORMATS, misSheetName, type MisWorkbookRow, type MisWorkbookSpec } from "../export/misWorkbook";
 import type { MisPdfHeading } from "../export/misPdf";
 import { MIS_SCALES } from "../util/misViewVocabulary";
 import { SALES_MODEL_COLUMNS, type GeoSpreadSummary } from "./topLineGeoSpread";
 
-// What Customer Geo Spread writes to CSV, Excel and PDF: one sheet per period that
-// loaded, a row per sales model and a Global row. Numbers stay numbers.
+// What Customer Geo Spread writes to CSV, Excel and PDF: one sheet, since CSV and PDF
+// carry only the first. A Period column names each block: a row per sales model and a
+// total row for every period that loaded. Numbers stay numbers.
 
 export function geoSpreadWorkbook(input: {
   periods: readonly { label: string; summary: GeoSpreadSummary | undefined }[];
@@ -29,38 +30,48 @@ export function geoSpreadWorkbook(input: {
   /** What the totals cover: "Global", or the sales region the cut is narrowed to. */
   scope: string;
 }): MisWorkbookSpec {
-  const sheets = input.periods.flatMap(({ label, summary }) => {
-    if (!summary) return [];
-    return [
+  const loaded = input.periods.flatMap(({ label, summary }) => (summary ? [{ label, summary }] : []));
+  if (loaded.length === 0) return { sheets: [] };
+
+  const periodRows = ({ label, summary }: { label: string; summary: GeoSpreadSummary }): MisWorkbookRow[] => [
+    ...SALES_MODEL_COLUMNS.map(({ key, label: model }) => ({
+      cells: [
+        { value: label },
+        { value: model },
+        { value: summary.byModel[key].countries, numFmt: MIS_NUMBER_FORMATS.COUNT },
+        { value: summary.byModel[key].arr, numFmt: MIS_NUMBER_FORMATS.CURRENCY },
+        { value: summary.byModel[key].share / 100, numFmt: MIS_NUMBER_FORMATS.PERCENTAGE },
+      ],
+    })),
+    {
+      bold: true,
+      cells: [
+        { value: label },
+        { value: input.scope },
+        { value: summary.total.countries, numFmt: MIS_NUMBER_FORMATS.COUNT },
+        { value: summary.total.arr, numFmt: MIS_NUMBER_FORMATS.CURRENCY },
+        { value: summary.total.arr > 0 ? 1 : 0, numFmt: MIS_NUMBER_FORMATS.PERCENTAGE },
+      ],
+    },
+  ];
+
+  return {
+    sheets: [
       {
-        name: misSheetName(label),
-        columns: [{ width: 32 }, { width: 12 }, { width: 16 }, { width: 18 }],
+        name: misSheetName("Customer Geo Spread"),
+        columns: [{ width: 12 }, { width: 32 }, { width: 12 }, { width: 16 }, { width: 18 }],
         rows: [
-          { cells: [{ value: `${label}, ${input.region}: countries by the sales channels they earn ARR through, in USD.` }] },
+          { cells: [{ value: `${input.region}: countries by the sales channels they earn ARR through, in USD.` }] },
           { cells: [] },
-          { bold: true, cells: ["Sales model", "Countries", "ARR", `% of ${input.scope} ARR`].map((value) => ({ value })) },
-          ...SALES_MODEL_COLUMNS.map(({ key, label: model }) => ({
-            cells: [
-              { value: model },
-              { value: summary.byModel[key].countries, numFmt: MIS_NUMBER_FORMATS.COUNT },
-              { value: summary.byModel[key].arr, numFmt: MIS_NUMBER_FORMATS.CURRENCY },
-              { value: summary.byModel[key].share / 100, numFmt: MIS_NUMBER_FORMATS.PERCENTAGE },
-            ],
-          })),
           {
             bold: true,
-            cells: [
-              { value: input.scope },
-              { value: summary.total.countries, numFmt: MIS_NUMBER_FORMATS.COUNT },
-              { value: summary.total.arr, numFmt: MIS_NUMBER_FORMATS.CURRENCY },
-              { value: summary.total.arr > 0 ? 1 : 0, numFmt: MIS_NUMBER_FORMATS.PERCENTAGE },
-            ],
+            cells: ["Period", "Sales model", "Countries", "ARR", `% of ${input.scope} ARR`].map((value) => ({ value })),
           },
+          ...loaded.flatMap(periodRows),
         ],
       },
-    ];
-  });
-  return { sheets };
+    ],
+  };
 }
 
 export function geoSpreadExportHeading(input: {
