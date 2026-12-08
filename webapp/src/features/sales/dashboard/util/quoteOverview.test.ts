@@ -39,6 +39,16 @@ describe("expiringQuotes", () => {
   });
 });
 
+describe("expiringQuotes across time zones", () => {
+  it("counts days in UTC, as the quote lifecycle does", () => {
+    // 02:00 on 8 December in Colombo is still 7 December in UTC, so a quote expiring on the 7th has not lapsed.
+    const early = new Date("2026-12-07T20:30:00Z");
+    expect(expiringQuotes([quote(1, { status: "APPROVED", expiryDate: "2026-12-07" })], early).map((q) => q.id)).toEqual([1]);
+    const next = new Date("2026-12-08T00:30:00Z");
+    expect(expiringQuotes([quote(1, { status: "APPROVED", expiryDate: "2026-12-07" })], next)).toEqual([]);
+  });
+});
+
 describe("summariseQuotes", () => {
   it("counts drafts, quotes in approval, returned quotes and expiring quotes", () => {
     expect(summariseQuotes(quotes, NOW)).toEqual({ drafts: 1, inApproval: 2, returned: 2, expiringSoon: 3 });

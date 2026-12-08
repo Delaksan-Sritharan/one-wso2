@@ -16,11 +16,10 @@
 
 import { Alert, Box, Link, Skeleton, Stack, Typography } from "@wso2/oxygen-ui";
 import { Link as RouterLink } from "react-router";
-import { isCado2BackendConfigured } from "@config/apiConfig";
-import { cado2Access, useCado2Me } from "../../cado2/api/useCado2Me";
 import { cado2Paths } from "../../cado2/cado2Paths";
 import { useApprovalOperations } from "../../cado2/insights/api/useInsights";
 import { describeError, isForbidden } from "../../util/salesError";
+import { useApprovalFlowAccess } from "../util/useApprovalFlowAccess";
 import { Stat } from "./DealParts";
 import OverviewCard from "./OverviewCard";
 
@@ -31,7 +30,8 @@ function ApprovalFlowCard({ region }: { region: string }) {
   if (query.isLoading || !query.data) return <Skeleton variant="rectangular" height={120} sx={{ borderRadius: 1.5 }} aria-label="Loading quote approvals" />;
 
   const ops = query.data;
-  const to = cado2Paths.insights("operations");
+  // Approval operations reads the region from its address, so a region view opens that region.
+  const to = cado2Paths.insights("operations", region ? new URLSearchParams({ region }).toString() : "");
   const where = region ? `in ${region}` : "everywhere";
   return (
     <OverviewCard
@@ -64,8 +64,7 @@ function ApprovalFlowCard({ region }: { region: string }) {
  * service is not configured or switched off.
  */
 export default function ApprovalFlowSection({ region = "" }: { region?: string }) {
-  const me = useCado2Me();
-  if (!isCado2BackendConfigured() || !me.data || !cado2Access(me.data).canViewInsights) return null;
+  if (!useApprovalFlowAccess()) return null;
   return (
     <Stack>
       <ApprovalFlowCard region={region} />

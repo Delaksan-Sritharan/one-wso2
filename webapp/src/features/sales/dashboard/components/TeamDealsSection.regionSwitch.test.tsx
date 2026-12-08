@@ -25,6 +25,7 @@ import type { DealSummary } from "../../meddpicc/types";
 const client = vi.hoisted(() => ({ deals: vi.fn() }));
 
 vi.mock("./ApprovalFlowSection", () => ({ default: () => null }));
+vi.mock("../util/useApprovalFlowAccess", () => ({ useApprovalFlowAccess: () => false }));
 vi.mock("@asgardeo/react", () => ({ useAsgardeo: () => ({ isSignedIn: true }) }));
 vi.mock("@hooks/useAccessToken", () => ({ useAccessToken: () => async () => "token" }));
 vi.mock("@hooks/useAsgardeoSub", () => ({

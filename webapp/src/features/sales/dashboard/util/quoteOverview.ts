@@ -15,7 +15,7 @@
 // under the License.
 
 import type { QuoteListItem } from "../../cado2/quotes/api/quoteTypes";
-import { isoDate, isoDateAfter } from "./overviewDeals";
+import { expiryFor } from "../../cado2/quotes/form/draftForm";
 
 /** How far ahead an expiry date counts as "expiring soon". */
 export const QUOTE_EXPIRY_DAYS = 30;
@@ -34,8 +34,9 @@ const expiryDay = (quote: QuoteListItem) => quote.expiryDate?.slice(0, 10) ?? nu
 
 /** Quotes (not closed or recalled) that expire from today to `QUOTE_EXPIRY_DAYS` ahead, soonest first. */
 export function expiringQuotes(quotes: readonly QuoteListItem[], now: Date): QuoteListItem[] {
-  const today = isoDate(now);
-  const last = isoDateAfter(now, QUOTE_EXPIRY_DAYS);
+  // Quote expiry dates are UTC days, as the quote lifecycle counts them.
+  const today = expiryFor(now, 0);
+  const last = expiryFor(now, QUOTE_EXPIRY_DAYS);
   return quotes
     .filter((quote) => {
       const day = expiryDay(quote);

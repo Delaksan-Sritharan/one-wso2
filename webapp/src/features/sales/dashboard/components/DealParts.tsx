@@ -24,9 +24,9 @@ import { dealPath } from "../../util/salesPaths";
 import { OPPORTUNITIES_PATH } from "../util/dealListLayout";
 import { OVERVIEW_LIST_LIMIT } from "../util/overviewDeals";
 
-/** A headline number; with `to` the whole tile opens the deals it counts. */
+/** A headline number; with `to` the whole tile is a link to the records it counts. */
 export function Stat({ label, value, to }: { label: string; value: number; to?: string }) {
-  const link = to && value > 0 ? { component: RouterLink, to, "aria-label": `${value} ${label}: see the deals` } : {};
+  const link = to && value > 0 ? { component: RouterLink, to, "aria-label": `${value} ${label}` } : {};
   return (
     <Box
       {...link}

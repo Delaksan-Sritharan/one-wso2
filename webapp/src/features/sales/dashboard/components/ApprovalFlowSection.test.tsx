@@ -70,6 +70,8 @@ describe("ApprovalFlowSection", () => {
     wrap("EU");
     expect(state.regions).toEqual(["EU"]);
     expect(screen.getByText("Quote approvals in EU")).toBeInTheDocument();
+    // Approval operations opens on the same region.
+    expect(screen.getByRole("link", { name: "Approval operations" })).toHaveAttribute("href", "/sales/quickquote/insights/operations?region=EU");
   });
 
   it("says when nothing waits", () => {

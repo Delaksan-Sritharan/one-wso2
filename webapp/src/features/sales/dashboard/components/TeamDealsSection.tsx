@@ -35,6 +35,7 @@ import {
 } from "../util/overviewDeals";
 import { dealListSx, opportunitiesPath, type OpportunitiesFilter } from "../util/dealListLayout";
 import { DealLine, SeeAll, Stat } from "./DealParts";
+import { useApprovalFlowAccess } from "../util/useApprovalFlowAccess";
 import ApprovalFlowSection from "./ApprovalFlowSection";
 import OverviewCard from "./OverviewCard";
 
@@ -220,8 +221,11 @@ export function RegionDealsSection({ now }: { now: Date }) {
   const [chosen, setChosen] = useState<string | null>(readStoredRegion);
   // Shares its cache entry with My deals, so switching views asks once.
   const mine = useDeals({ search: null, owner: null, stage: null, hideClosed: true, mine: true, region: null });
-  const region = chosen ?? mostCommonRegion(mine.data?.items ?? []);
-  if (!configured || isForbidden(mine.error)) return null;
+  // The quote approvals in a region do not depend on the Echo backend, so they stay when it is off or refuses.
+  const approvals = useApprovalFlowAccess();
+  const dealsAvailable = configured && !isForbidden(mine.error);
+  const region = chosen ?? (dealsAvailable ? mostCommonRegion(mine.data?.items ?? []) : null);
+  if (!dealsAvailable && !approvals) return null;
 
   const picker = (
     <TextField
@@ -245,11 +249,15 @@ export function RegionDealsSection({ now }: { now: Date }) {
 
   // Without a region the deals call would list every region, so wait for one to be known.
   if (region === null) {
-    if (mine.isLoading) return <Loading />;
+    if (dealsAvailable && mine.isLoading) return <Loading />;
     return (
       <Stack spacing={2}>
         {picker}
-        {mine.error ? (
+        {!dealsAvailable ? (
+          <Typography variant="body2" color="text.secondary">
+            Pick the region to see its quote approvals.
+          </Typography>
+        ) : mine.error ? (
           <Alert severity="error">
             Your deals did not load, so no region could be chosen for you. {describeError(mine.error)} Pick a region to continue.
           </Alert>
@@ -265,7 +273,7 @@ export function RegionDealsSection({ now }: { now: Date }) {
     <Stack spacing={2}>
       {picker}
       {/* Keyed by region so a new region never shows the previous region's deals while it loads. */}
-      <RegionDeals key={region} region={region} now={now} />
+      {dealsAvailable ? <RegionDeals key={region} region={region} now={now} /> : null}
       <ApprovalFlowSection key={`approvals-${region}`} region={region} />
     </Stack>
   );
