@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { PageRequest } from "../types";
 
 /** How many rows a page holds until the person picks another size. */
@@ -36,4 +36,11 @@ export function usePaging() {
     },
     reset: () => setPage(0),
   };
+}
+
+/** Goes back a page when the open page, loaded fresh, has no rows left, for example after its last request was decided. */
+export function useStepBackWhenEmpty({ page, goTo }: { page: number; goTo: (page: number) => void }, empty: boolean) {
+  useEffect(() => {
+    if (empty && page > 0) goTo(page - 1);
+  }, [empty, page, goTo]);
 }

@@ -34,7 +34,7 @@ import FilterChips from "../../components/FilterChips";
 import ListPager from "../../components/ListPager";
 import ListSearch from "../../components/ListSearch";
 import { useListSearch } from "../../components/useListSearch";
-import { usePaging } from "../../components/usePaging";
+import { usePaging, useStepBackWhenEmpty } from "../../components/usePaging";
 import { RequestStatusChip } from "../../components/ProcurementChips";
 import { useProcurementMe, useTeamQueue } from "../../api/useProcurement";
 import { workspacePaths } from "../workspacePaths";
@@ -73,6 +73,7 @@ export default function TeamQueuePage() {
   const identityFailed = mine && !me.data && me.isError;
   // Under "Assigned to me" with no identity yet, the query may still hold the rows of "Assigned", which are not the user's.
   const rows = mine && !me.data ? undefined : queue.data?.items;
+  useStepBackWhenEmpty(paging, rows?.length === 0 && !queue.isPlaceholderData);
 
   return (
     <>

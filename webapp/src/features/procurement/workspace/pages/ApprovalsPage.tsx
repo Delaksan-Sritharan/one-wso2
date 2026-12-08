@@ -34,7 +34,7 @@ import FilterChips from "../../components/FilterChips";
 import ListPager from "../../components/ListPager";
 import ListSearch from "../../components/ListSearch";
 import { useListSearch } from "../../components/useListSearch";
-import { usePaging } from "../../components/usePaging";
+import { usePaging, useStepBackWhenEmpty } from "../../components/usePaging";
 import { RequestStatusChip } from "../../components/ProcurementChips";
 import { useApprovals } from "../../api/useProcurement";
 import { formatDate } from "../../procurementFormat";
@@ -56,6 +56,7 @@ export default function ApprovalsPage() {
   const paging = usePaging();
   const { text, setText, search } = useListSearch();
   const approvals = useApprovals(paging.request, filter === WAITING ? undefined : filter, search);
+  useStepBackWhenEmpty(paging, Boolean(approvals.data) && !approvals.isPlaceholderData && approvals.data!.items.length === 0);
   const navigate = useNavigate();
 
   return (
