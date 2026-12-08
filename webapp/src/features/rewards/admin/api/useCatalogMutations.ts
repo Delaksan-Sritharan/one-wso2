@@ -76,12 +76,14 @@ function useCatalogWrite<D, V>(send: (vars: V, token: string) => Promise<D>): Us
   });
 }
 
-/** Add a category (no `id`), or replace one's fields (the `id` and the `version` the manager read). */
-export interface SaveCategory {
-  readonly id?: string;
-  readonly version?: number;
-  readonly input: RewardsCategoryInput;
-}
+/**
+ * Add a category (no `id`), or replace one's fields (its `id` and the `version` the manager read). It is a union
+ * on `id`, so an edit that names no version does not compile: the backend would refuse it, and an edit is never
+ * sent without the version it was read at.
+ */
+export type SaveCategory =
+  | { readonly id?: undefined; readonly input: RewardsCategoryInput }
+  | { readonly id: string; readonly version: number; readonly input: RewardsCategoryInput };
 
 /**
  * Add a category at the end of the shelf (POST /admin/categories), or replace the name and caption of one (PUT
@@ -89,23 +91,24 @@ export interface SaveCategory {
  * `version_conflict`). The answer is the category, with no children; the tree is read again.
  */
 export function useSaveCategory(): UseMutationResult<RewardsAdminCategory | null, Error, SaveCategory> {
-  return useCatalogWrite<RewardsAdminCategory | null, SaveCategory>(({ id, version, input }, token) =>
-    id === undefined
-      ? authedPost<RewardsAdminCategory>(rewardsServiceUrls.adminCategories, token, input)
-      : authedPut<RewardsAdminCategory>(rewardsServiceUrls.adminCatalogItem("categories", id), token, {
-          version,
-          ...input,
+  return useCatalogWrite<RewardsAdminCategory | null, SaveCategory>((vars, token) =>
+    vars.id === undefined
+      ? authedPost<RewardsAdminCategory>(rewardsServiceUrls.adminCategories, token, vars.input)
+      : authedPut<RewardsAdminCategory>(rewardsServiceUrls.adminCatalogItem("categories", vars.id), token, {
+          version: vars.version,
+          ...vars.input,
         }),
   );
 }
 
-/** Add a sub-category under `categoryId` (no `id`), or replace one's name. A sub-category never changes parent. */
-export interface SaveSubcategory {
-  readonly id?: string;
-  readonly categoryId?: string;
-  readonly version?: number;
-  readonly input: RewardsSubcategoryInput;
-}
+/**
+ * Add a sub-category under `categoryId` (no `id`), or replace one's name (its `id` and the `version` the manager
+ * read). A sub-category never changes parent, so an edit names none: the backend refuses a body that does. A union
+ * on `id`, so a create with no category, or an edit with no version, does not compile.
+ */
+export type SaveSubcategory =
+  | { readonly id?: undefined; readonly categoryId: string; readonly input: RewardsSubcategoryInput }
+  | { readonly id: string; readonly version: number; readonly input: RewardsSubcategoryInput };
 
 /**
  * Add a sub-category at the end of its category (POST /admin/subcategories, naming the category), or replace the
@@ -113,24 +116,27 @@ export interface SaveSubcategory {
  * with no children.
  */
 export function useSaveSubcategory(): UseMutationResult<RewardsAdminSubcategory | null, Error, SaveSubcategory> {
-  return useCatalogWrite<RewardsAdminSubcategory | null, SaveSubcategory>(
-    ({ id, categoryId, version, input }, token) =>
-      id === undefined
-        ? authedPost<RewardsAdminSubcategory>(rewardsServiceUrls.adminSubcategories, token, { categoryId, ...input })
-        : authedPut<RewardsAdminSubcategory>(rewardsServiceUrls.adminCatalogItem("subcategories", id), token, {
-            version,
-            ...input,
-          }),
+  return useCatalogWrite<RewardsAdminSubcategory | null, SaveSubcategory>((vars, token) =>
+    vars.id === undefined
+      ? authedPost<RewardsAdminSubcategory>(rewardsServiceUrls.adminSubcategories, token, {
+          categoryId: vars.categoryId,
+          ...vars.input,
+        })
+      : authedPut<RewardsAdminSubcategory>(rewardsServiceUrls.adminCatalogItem("subcategories", vars.id), token, {
+          version: vars.version,
+          ...vars.input,
+        }),
   );
 }
 
-/** Add an activity under `subcategoryId` (no `id`), or replace every field of one. An activity never changes parent. */
-export interface SaveActivity {
-  readonly id?: string;
-  readonly subcategoryId?: string;
-  readonly version?: number;
-  readonly input: RewardsActivityInput;
-}
+/**
+ * Add an activity under `subcategoryId` (no `id`), or replace every field of one (its `id` and the `version` the
+ * manager read). An activity never changes parent, so an edit names none. A union on `id`, so a create with no
+ * sub-category, or an edit with no version, does not compile.
+ */
+export type SaveActivity =
+  | { readonly id?: undefined; readonly subcategoryId: string; readonly input: RewardsActivityInput }
+  | { readonly id: string; readonly version: number; readonly input: RewardsActivityInput };
 
 /**
  * Add an activity at the end of its sub-category (POST /admin/activities, naming the sub-category), or replace
@@ -139,14 +145,16 @@ export interface SaveActivity {
  * the activity as it is now.
  */
 export function useSaveActivity(): UseMutationResult<RewardsAdminActivity | null, Error, SaveActivity> {
-  return useCatalogWrite<RewardsAdminActivity | null, SaveActivity>(
-    ({ id, subcategoryId, version, input }, token) =>
-      id === undefined
-        ? authedPost<RewardsAdminActivity>(rewardsServiceUrls.adminActivities, token, { subcategoryId, ...input })
-        : authedPut<RewardsAdminActivity>(rewardsServiceUrls.adminCatalogItem("activities", id), token, {
-            version,
-            ...input,
-          }),
+  return useCatalogWrite<RewardsAdminActivity | null, SaveActivity>((vars, token) =>
+    vars.id === undefined
+      ? authedPost<RewardsAdminActivity>(rewardsServiceUrls.adminActivities, token, {
+          subcategoryId: vars.subcategoryId,
+          ...vars.input,
+        })
+      : authedPut<RewardsAdminActivity>(rewardsServiceUrls.adminCatalogItem("activities", vars.id), token, {
+          version: vars.version,
+          ...vars.input,
+        }),
   );
 }
 

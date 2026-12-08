@@ -26,6 +26,7 @@ import {
 import type { ReactNode } from "react";
 import type { RewardsActivityInput, RewardsCatalogKind } from "@features/rewards/api/rewardsTypes";
 import { adminCatalog } from "@features/rewards/testing/fixtures";
+import type { SaveActivity, SaveCategory, SaveSubcategory } from "./useCatalogMutations";
 
 const authedPost = vi.fn();
 const authedPut = vi.fn();
@@ -124,6 +125,38 @@ describe("CATALOG_SEGMENT", () => {
   });
 });
 
+describe("the save shapes", () => {
+  // The compiler is the test: each @ts-expect-error fails `tsc -b` if the line below it starts to compile.
+  it("do not compile a create with no parent, or an edit with no version", () => {
+    const category = (vars: SaveCategory) => vars;
+    const subcategory = (vars: SaveSubcategory) => vars;
+    const activity = (vars: SaveActivity) => vars;
+
+    // @ts-expect-error an edit names the version it read
+    category({ id: "learning", input: { name: "Learn", caption: "" } });
+    // @ts-expect-error an edit names the version it read
+    subcategory({ id: "safety", input: { name: "Safety" } });
+    // @ts-expect-error an edit names the version it read
+    activity({ id: "fire-marshal", input: activityInput });
+    // @ts-expect-error a new sub-category names its category
+    subcategory({ input: { name: "Safety" } });
+    // @ts-expect-error a new activity names its sub-category
+    activity({ input: activityInput });
+    // @ts-expect-error an edit names no parent: an item never changes parent
+    subcategory({ id: "safety", version: 1, categoryId: "workplace", input: { name: "Safety" } });
+    // @ts-expect-error an edit names no parent: an item never changes parent
+    activity({ id: "fire-marshal", version: 0, subcategoryId: "safety", input: activityInput });
+
+    // What does compile: a create with its parent, an edit with its version.
+    category({ input: { name: "Learn", caption: "" } });
+    category({ id: "learning", version: 0, input: { name: "Learn", caption: "" } });
+    subcategory({ categoryId: "workplace", input: { name: "Safety" } });
+    subcategory({ id: "safety", version: 1, input: { name: "Safety" } });
+    activity({ subcategoryId: "safety", input: activityInput });
+    activity({ id: "fire-marshal", version: 0, input: activityInput });
+  });
+});
+
 describe("useSaveCategory", () => {
   it("adds a category with POST /admin/categories, with the name and caption, and gives the answer back", async () => {
     const created = { id: "wellbeing", name: "Wellbeing", caption: "Steps and sleep", version: 1 };
@@ -173,12 +206,7 @@ describe("useSaveSubcategory", () => {
   it("edits a sub-category with PUT /admin/subcategories/{id}, with its version and no parent", async () => {
     const { result } = renderHook(() => useSaveSubcategory(), { wrapper: providerFor(seededClient()) });
     await act(async () => {
-      await result.current.mutateAsync({
-        id: "safety",
-        categoryId: "workplace",
-        version: 1,
-        input: { name: "Safety at work" },
-      });
+      await result.current.mutateAsync({ id: "safety", version: 1, input: { name: "Safety at work" } });
     });
     expect(authedPut).toHaveBeenCalledWith(expect.stringMatching(/\/admin\/subcategories\/safety$/), "access-token", {
       version: 1,
@@ -228,7 +256,6 @@ describe("useSaveActivity", () => {
     await act(async () => {
       await result.current.mutateAsync({
         id: "fire-marshal",
-        subcategoryId: "safety",
         version: 0,
         input: { ...activityInput, name: "Fire marshal", coins: 7 },
       });
