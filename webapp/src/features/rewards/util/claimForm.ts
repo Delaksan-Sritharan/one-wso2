@@ -98,7 +98,9 @@ export function isValidHttpsLink(link: string): boolean {
   const scheme = /^https:\/\//i.exec(text);
   if (!scheme) return false;
   const authority = text.slice(scheme[0].length).split(/[/?#]/, 1)[0];
-  if (authority === "" || authority.includes("@") || /\s/.test(authority)) return false;
+  // A browser reads a backslash in the authority as a slash and keeps what comes before it as the host; the backend
+  // refuses the link as typed.
+  if (authority === "" || authority.includes("@") || authority.includes("\\") || /\s/.test(authority)) return false;
   try {
     return new URL(text).hostname !== "";
   } catch {

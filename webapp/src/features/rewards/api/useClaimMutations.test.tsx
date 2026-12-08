@@ -187,6 +187,49 @@ describe("useSubmitClaim", () => {
     });
     await waitFor(() => expect(result.current.isError).toBe(true));
   });
+
+  describe("an answer that names a claim but lacks what the form reads", () => {
+    /** The sent claim with one field dropped, as a JSON body that left it out. */
+    const without = (field: keyof typeof sent): unknown =>
+      Object.fromEntries(Object.entries(sent).filter(([key]) => key !== field));
+    const cases: Array<[string, unknown]> = [
+      ["has no evidence list", without("evidence")],
+      ["has an evidence list that is not an array", { ...sent, evidence: "none" }],
+      ["has a file in its evidence that is not an object", { ...sent, evidence: [null] }],
+      ["has a file in its evidence with no id", { ...sent, evidence: [{}] }],
+      ["has no activity", without("activity")],
+      ["has no links list", without("links")],
+      ["has a claim number that is not text", { ...sent, claimNo: 12 }],
+      ["is only a claim number", { claimNo: "RW-0012" }],
+    ];
+
+    it.each(cases)(
+      "fails like an empty answer when it %s, so the send counts as possibly stored",
+      async (_name, answer) => {
+        authedPost.mockReset().mockResolvedValue(answer);
+        const client = seededClient();
+        const { result } = renderHook(() => useSubmitClaim(), { wrapper: providerFor(client) });
+        await act(async () => {
+          await result.current.mutateAsync(body).catch(() => undefined);
+        });
+        await waitFor(() => expect(result.current.isError).toBe(true));
+        expect(result.current.error).not.toBeInstanceOf(HttpError);
+        expect(result.current.error?.message).toMatch(/We didn't get a clear answer from Rewards\./);
+        expect(isStale(client, "claims", { status: "" })).toBe(false);
+      },
+    );
+
+    it("still succeeds for a claim with no files and no links", async () => {
+      const bare = claim({ claimNo: "RW-0013", evidence: [], links: [] });
+      authedPost.mockReset().mockResolvedValue(bare);
+      const { result } = renderHook(() => useSubmitClaim(), { wrapper: providerFor(seededClient()) });
+      let answer: unknown;
+      await act(async () => {
+        answer = await result.current.mutateAsync(body);
+      });
+      expect(answer).toBe(bare);
+    });
+  });
 });
 
 describe("useWithdrawClaim", () => {

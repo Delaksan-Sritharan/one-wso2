@@ -281,8 +281,10 @@ describe("resolveSelection", () => {
     expect(resolveSelection(categories, { category: "learning", sub: "nope" }).subcategory).toBeUndefined();
     // A real sub-category, but of another category.
     expect(resolveSelection(categories, { category: "learning", sub: "house-roles" }).subcategory).toBeUndefined();
-    // A sub-category with no category falls back with it.
+    // With no category the first one is used, and the sub-category is looked up in it: "hackathons" is not in House.
     expect(resolveSelection(categories, { category: "", sub: "hackathons" }).subcategory).toBeUndefined();
+    // One that House holds is found there, whatever the address says about the category.
+    expect(resolveSelection(categories, { category: "", sub: "house-roles" }).subcategory?.id).toBe("house-roles");
   });
 
   it("selects nothing when there are no categories", () => {
