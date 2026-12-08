@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { JSX } from "react";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -423,6 +423,50 @@ describe("ProductsStep (Products & Pricing)", () => {
     await user.click(year2.getByRole("button", { name: "Delete Year 2" }));
     expect(screen.queryByRole("region", { name: "Year 2" })).toBeNull();
     expect(screen.getByRole("button", { name: "Add Year 2" })).toBeEnabled();
+  });
+
+  // 2026-12-08: between Year 1 and Year 2, while ONE_WSO2_CADO2_MULTI_YEAR_NOTICE is on.
+  describe("multi-year notice", () => {
+    const original = window.config;
+    const notices = () => screen.queryAllByRole("alert", { name: "Multi-year deal" });
+    const setNotice = (on: boolean) => {
+      window.config = { ...(original ?? {}), ONE_WSO2_CADO2_MULTI_YEAR_NOTICE: on } as Window["config"];
+    };
+    afterEach(() => {
+      window.config = original;
+    });
+
+    it("shows once before Year 2, stays with the years folded, and goes with Year 2", async () => {
+      setNotice(true);
+      const user = userEvent.setup();
+      render(<Harness values={{ lines: [{ ...line("WSO2 Gateway", "SUBSCRIPTION"), recurring: true }] }} />);
+      expect(notices()).toHaveLength(0);
+
+      await user.click(screen.getByRole("button", { name: "Add Year 2" }));
+      expect(notices()).toHaveLength(1);
+      const [notice] = notices();
+      const year2Toggle = screen.getByRole("button", { name: /^Year 2, (fold|unfold)$/ });
+      expect(notice.compareDocumentPosition(year2Toggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(notice.compareDocumentPosition(screen.getByRole("button", { name: /^Year 1, (fold|unfold)$/ })) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+
+      await user.click(screen.getByRole("button", { name: "Year 1, fold" }));
+      await user.click(screen.getByRole("button", { name: "Year 2, fold" }));
+      expect(screen.getByRole("button", { name: "Year 1, unfold" })).toBeInTheDocument();
+      expect(notices()).toHaveLength(1);
+
+      await user.click(screen.getByRole("button", { name: "Delete Year 2" }));
+      expect(screen.queryByRole("region", { name: "Year 2" })).toBeNull();
+      expect(notices()).toHaveLength(0);
+    });
+
+    it("shows nothing while the setting is off", async () => {
+      setNotice(false);
+      const user = userEvent.setup();
+      render(<Harness values={{ lines: [{ ...line("WSO2 Gateway", "SUBSCRIPTION"), recurring: true }] }} />);
+      await user.click(screen.getByRole("button", { name: "Add Year 2" }));
+      expect(screen.getByRole("region", { name: "Year 2" })).toBeInTheDocument();
+      expect(notices()).toHaveLength(0);
+    });
   });
 
   // A quote always has Year 1: the only year can't be deleted, empty or not.

@@ -2451,6 +2451,14 @@ export function isCado2BackendConfigured(): boolean {
   return Boolean(cado2BackendUrl);
 }
 
+// CadO2's multi-year notice: while on, a quote of two or more years tells the
+// user to contact RevOps and Deal Desk first. Read on each call so an
+// environment can turn it on or off in config.js. Off when unset.
+export function isCado2MultiYearNoticeOn(): boolean {
+  const v: unknown = window.config?.ONE_WSO2_CADO2_MULTI_YEAR_NOTICE;
+  return v === true || v === "true";
+}
+
 const encodeSegment = (value: string | number): string => encodeURIComponent(String(value));
 
 // Procurement — Me → Procurement, purchase requests through to Procurement
