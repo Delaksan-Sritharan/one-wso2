@@ -104,6 +104,14 @@ describe("the Rewards access ladder", () => {
     expect(screen.queryByText("Nothing here for you yet")).toBeNull();
   });
 
+  it("keeps the page when a later check fails, as the answer it already holds still stands", async () => {
+    state.me = { ...state.me, data: me(), isError: true, error: new HttpError("/users/me", 503, "{}") };
+    open("/rewards/activities");
+    expect(await screen.findByRole("heading", { name: "Activities page" })).toBeInTheDocument();
+    expect(screen.queryByText(/Couldn't check your Rewards access/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+  });
+
   it("treats a gateway 403 with no Rewards code as a failure, not a denial", () => {
     state.me = { ...state.me, data: undefined, isError: true, error: new HttpError("/users/me", 403, "Forbidden") };
     open("/rewards");

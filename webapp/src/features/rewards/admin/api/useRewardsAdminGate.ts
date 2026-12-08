@@ -68,7 +68,7 @@ export interface RewardsAdminRailGate {
   canSee: (itemId: string) => boolean;
   /** Rewards' /users/me is in flight. Never true while the check is off or unconfigured. */
   isResolving: boolean;
-  /** The access check itself failed; reported as "couldn't check", never as "no access". */
+  /** The first access check failed, with no answer to stand on; reported as "couldn't check", never as "no access". */
   isError: boolean;
   /** Why the check failed, for the rail to show. Set only when `isError` is. */
   errorMessage: string | undefined;
@@ -80,7 +80,9 @@ export interface RewardsAdminRailGate {
  * Hidden while Rewards' /users/me is in flight, so rows never flash in for
  * someone without a role, and when the check failed (failing closed, reported
  * through isError). A 403 `not_wso2` is no failure: it answers that the person
- * has no Rewards rows, so the rows stay hidden and nothing is reported. With no
+ * has no Rewards rows, so the rows stay hidden and nothing is reported. Neither
+ * is a refresh that fails while an answer is held: that answer keeps its rows.
+ * With no
  * backend URL every row stays: there is nothing to ask, and each page explains
  * what is missing.
  *
@@ -94,7 +96,8 @@ export function useRewardsAdminRailGate(enabled: boolean): RewardsAdminRailGate 
   // Rewards' refusal of someone outside WSO2 is an answer, as RewardsShell takes it: no Rewards rows, and nothing
   // to retry, so it is not a failed check.
   const outside = active && me.isError && isOutsideWso2(me.error);
-  const failed = active && me.isError && !outside;
+  // Nor is a later check that fails while an answer is held: the answer stands, and the error is for a first check.
+  const failed = active && me.isError && !outside && !me.data;
   const access = rewardsAdminAccess(me.data);
   return {
     canSee: (itemId) => {
