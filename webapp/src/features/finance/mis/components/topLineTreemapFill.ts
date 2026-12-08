@@ -14,8 +14,10 @@
 // specific language governing permissions and limitations
 // under the License.
 
+import { contrastRatio, parseColor } from "@utils/contrastText";
+
 // The treemap's fills: green at the period's largest region through a pale middle
-// to red at its smallest. Ported from the MIS app's `RegionTreemap`.
+// to red at its smallest.
 //
 // Colour encodes rank here, not region identity, and not the raw value: region
 // ARR is heavily skewed, so scaling by value crushes everything below the leader
@@ -29,37 +31,12 @@ export const MAGNITUDE_RAMP = ["#008300", "#1baf7a", "#E3BEAE", "#D78A71", "#CB4
 const DARK_INK = "#0f172a";
 const LIGHT_INK = "#ffffff";
 
-interface Rgb {
-  r: number;
-  g: number;
-  b: number;
-}
+type Rgb = NonNullable<ReturnType<typeof parseColor>>;
 
-const hexToRgb = (hex: string): Rgb => {
-  const value = hex.replace("#", "");
-  return {
-    r: parseInt(value.slice(0, 2), 16),
-    g: parseInt(value.slice(2, 4), 16),
-    b: parseInt(value.slice(4, 6), 16),
-  };
-};
+const rgbOf = (colour: string): Rgb => parseColor(colour) ?? { r: 0, g: 0, b: 0 };
 
 const toHexPair = (channel: number): string => channel.toString(16).padStart(2, "0");
 const rgbToHex = ({ r, g, b }: Rgb): string => `#${toHexPair(r)}${toHexPair(g)}${toHexPair(b)}`;
-
-const relativeLuminance = (hex: string): number => {
-  const { r, g, b } = hexToRgb(hex);
-  const linear = (channel: number) => {
-    const c = channel / 255;
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
-};
-
-const contrastRatio = (a: string, b: string): number => {
-  const [lighter, darker] = [relativeLuminance(a), relativeLuminance(b)].sort((x, y) => y - x);
-  return (lighter + 0.05) / (darker + 0.05);
-};
 
 /** A colour off the ramp, blended between its stops. 0 is the largest, 1 the smallest; outside that is clamped. */
 export function fillForRatio(ratio: number): string {
@@ -68,8 +45,8 @@ export function fillForRatio(ratio: number): string {
   const lower = Math.floor(scaled);
   const upper = Math.min(MAGNITUDE_RAMP.length - 1, lower + 1);
   const weight = scaled - lower;
-  const from = hexToRgb(MAGNITUDE_RAMP[lower]);
-  const to = hexToRgb(MAGNITUDE_RAMP[upper]);
+  const from = rgbOf(MAGNITUDE_RAMP[lower]);
+  const to = rgbOf(MAGNITUDE_RAMP[upper]);
   return rgbToHex({
     r: Math.round(from.r + (to.r - from.r) * weight),
     g: Math.round(from.g + (to.g - from.g) * weight),
@@ -79,7 +56,8 @@ export function fillForRatio(ratio: number): string {
 
 /** The label ink for a fill, and the halo in the other ink so it stays legible either side of the crossover. */
 export function inkForFill(fill: string): { ink: string; halo: string } {
-  return contrastRatio(fill, DARK_INK) >= contrastRatio(fill, LIGHT_INK)
+  const background = rgbOf(fill);
+  return contrastRatio(background, rgbOf(DARK_INK)) >= contrastRatio(background, rgbOf(LIGHT_INK))
     ? { ink: DARK_INK, halo: LIGHT_INK }
     : { ink: LIGHT_INK, halo: DARK_INK };
 }
