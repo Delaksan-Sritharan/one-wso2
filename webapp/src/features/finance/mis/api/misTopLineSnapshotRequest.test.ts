@@ -28,7 +28,7 @@ describe("topLineSnapshotRequest", () => {
     expect(topLineSnapshotRequest(DAY)).toEqual({ arrType: "Total ARR", endDate: "2025-12-31" });
   });
 
-  it.each([undefined, "", "all", "All", "ALL"])("leaves out a cut written as %j", (none) => {
+  it.each([undefined, "", "all", "All", "ALL", "Global", "global"])("leaves out a cut written as %j", (none) => {
     expect(topLineSnapshotRequest(DAY, { partnerType: none, region: none, subRegion: none })).toEqual({
       arrType: "Total ARR",
       endDate: "2025-12-31",

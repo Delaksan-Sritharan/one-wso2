@@ -28,9 +28,6 @@ import {
 } from "./topLineBucketsTable";
 import { MEASURE_FIELD, type DealSizeAccount } from "./topLineDealSize";
 
-// Ported from the MIS app's `arrCustomerBucketsApi.test.js` and the arithmetic
-// inside `ArrCustomerBuckets.test.js`.
-
 const today = { year: 2026, month: 10, day: 13 };
 const periods = bucketPeriods("annual", today); // 2022 – 2025
 
@@ -62,6 +59,45 @@ const model = (summaries: PeriodSummaries[], over: Partial<Parameters<typeof buc
 
 const row = (m: ReturnType<typeof model>, section: number, label: string) =>
   m.sections[section].rows.find((r) => r.label === label)!;
+
+describe("summarizeBucketPeriods when a Moesif window book is missing", () => {
+  const withMoesif = (windowEnd: boolean) => ({
+    ...booksOf({ "2021-12-31": 300_000, "2022-12-31": 300_000, "2023-12-31": 300_000, "2024-12-31": 200_000, "2025-12-31": 250_000 }),
+    "2025-04-01": [{ id: "a1", employeeCount: "11-50", arrGrandTotal: 0, moesifBuTotal: 0 }],
+    ...(windowEnd ? { "2025-06-30": [{ id: "a1", employeeCount: "11-50", arrGrandTotal: 230_000, moesifBuTotal: 30_000 }] } : {}),
+  });
+  const summaries = (windowEnd: boolean) =>
+    summarizeBucketPeriods({ periods, books: withMoesif(windowEnd), measureField: MEASURE_FIELD.ALL_BU });
+  const fy2025 = periods.findIndex((period) => period.asOf.year === 2025);
+
+  it("leaves New, Acquired and Expansion unavailable for a period that spans the window", () => {
+    const [fy] = summaries(false).slice(fy2025);
+    expect(fy.New).toBeUndefined();
+    expect(fy.Acquired).toBeUndefined();
+    expect(fy.Expansion).toBeUndefined();
+  });
+
+  it("keeps Exit, Reduction, Lost and the periods clear of the window", () => {
+    const all = summaries(false);
+    expect(all[fy2025].Exit).toBeDefined();
+    expect(all[fy2025].Reduction).toBeDefined();
+    expect(all[fy2025].Lost).toBeDefined();
+    expect(all[fy2025 - 1].New).toBeDefined();
+  });
+
+  it("shows the figures once the window book arrives", () => {
+    expect(summaries(true)[fy2025].Expansion).toBeDefined();
+  });
+
+  it("does not need the window books for the Software measure", () => {
+    const software = summarizeBucketPeriods({
+      periods,
+      books: withMoesif(false),
+      measureField: MEASURE_FIELD.ALL_SOFTWARE,
+    });
+    expect(software[fy2025].Expansion).toBeDefined();
+  });
+});
 
 describe("summarizeBucketPeriods", () => {
   it("leaves a category out when the book it compares to did not load", () => {

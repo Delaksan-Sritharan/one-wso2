@@ -36,8 +36,10 @@ export interface TopLineSnapshotRequest {
   subRegions?: string[];
 }
 
+const UNFILTERED = new Set(["all", "global"]);
+
 const chosen = (value: string | undefined): string | undefined =>
-  !value || value.toLowerCase() === "all" ? undefined : value;
+  !value || UNFILTERED.has(value.toLowerCase()) ? undefined : value;
 
 export function topLineSnapshotRequest(asOf: MisCivilDate, cut: TopLineCut = {}): TopLineSnapshotRequest {
   const partnerType = chosen(cut.partnerType);

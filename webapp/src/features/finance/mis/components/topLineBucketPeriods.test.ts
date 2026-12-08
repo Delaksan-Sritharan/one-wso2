@@ -19,8 +19,6 @@ import { describe, expect, it } from "vitest";
 import { ANNUAL_YEARS, QUARTERLY_PERIODS, bucketPeriods, snapshotDatesFor } from "./topLineBucketPeriods";
 import { civilDateKey } from "./topLineDealSize";
 
-// Ported from the MIS app's `arrCustomerBucketsApi.test.js`.
-
 const midQ3 = { year: 2025, month: 7, day: 15 };
 const midQ1 = { year: 2027, month: 1, day: 15 };
 
