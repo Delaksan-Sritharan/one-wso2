@@ -25,8 +25,10 @@ import { isMisArrConfigured, misArrServiceUrls } from "@config/apiConfig";
 import {
   EMPTY_MIS_FILTER_OPTIONS,
   misFilterOptions,
+  misServiceTaxonomy,
   type MisAppConfigs,
   type MisFilterOptions,
+  type MisServiceTaxonomy,
 } from "./misAppConfigs";
 
 // `GET /app-configs` — the one call behind every menu on the filter bar.
@@ -52,6 +54,8 @@ const ONE_HOUR = 60 * 60 * 1000;
 export interface MisAppConfigsState {
   /** Always a complete set of menus; empty ones before the call has answered. */
   options: MisFilterOptions;
+  /** The industries and sales regions in the service's own order, for a table rather than a menu. */
+  taxonomy: MisServiceTaxonomy;
   /**
    * Whether Portfolio exists — `productsUsageEnabled`, the one field on this
    * response that is not a menu.
@@ -108,8 +112,14 @@ export function useMisAppConfigs(enabled = true): MisAppConfigsState {
     [folded.data],
   );
 
+  const taxonomy = useMemo(
+    () => misServiceTaxonomy(isConfigsBody(folded.data) ? folded.data : undefined),
+    [folded.data],
+  );
+
   return {
     options,
+    taxonomy,
     // `=== true`, not truthiness. The backend declares a boolean, so a string
     // or a number here means the body is not the one it claims to be — and the
     // question being answered is "may this screen exist", where the only safe

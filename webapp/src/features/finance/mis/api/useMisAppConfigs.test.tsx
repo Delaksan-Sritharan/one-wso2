@@ -241,3 +241,13 @@ describe("the Portfolio flag", () => {
     expect(result.current.analysisEnabled).toBe(false);
   });
 });
+
+describe("the service's own order", () => {
+  it("is offered beside the sorted menus, as the service listed it", async () => {
+    answer.value = { industries: ["Utilities", "Retail"], salesRegions: ["NA", "EU"] };
+    const { result } = renderConfigs();
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.taxonomy).toEqual({ industries: ["Utilities", "Retail"], salesRegions: ["NA", "EU"] });
+    expect(result.current.options.salesRegions).toEqual(["EU", "NA"]);
+  });
+});
