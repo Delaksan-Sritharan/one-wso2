@@ -921,6 +921,21 @@ export interface AuditEvent {
   readonly metadata: Record<string, unknown> | null;
 }
 
+/** GET /feature-flags: temporary switches set on the CPQ backend per environment (D193). */
+export interface FeatureFlags {
+  /**
+   * The notice on a quote of two or more years (CPQ_MULTI_YEAR_NOTICE), worded
+   * on the backend (CPQ_MULTI_YEAR_NOTICE_TEXT); null while it is off.
+   */
+  readonly multiYearNotice: Notice | null;
+}
+
+/** A notice's wording from the backend: a bold title ("" for none) and its message. */
+export interface Notice {
+  readonly title: string;
+  readonly message: string;
+}
+
 /** GET /quote-settings. */
 export interface QuoteSettings {
   /** Expiry = submission date (UTC) + this many days. */
