@@ -18,8 +18,7 @@
 import { formatCompactUsd, type GeoCountry } from "./topLineGeoSpread";
 
 // The map's arithmetic apart from the geometry library: how big a bubble is, which
-// countries cannot be placed, and the box a region zooms to. Ported from the MIS
-// app's `CustomerGeoMap`.
+// countries cannot be placed, and the box a region zooms to.
 
 /** A 2:1 plate carrée box, the shape an equirectangular world wants. */
 export const VIEW_WIDTH = 800;
@@ -27,8 +26,10 @@ export const VIEW_HEIGHT = 400;
 export const MAX_RADIUS = 26;
 /** Small enough to read as a dot, big enough to hover. */
 export const MIN_RADIUS = 2.5;
-/** Margin so a region's edge bubbles and coastline are not cropped by the SVG. */
-export const ZOOM_MARGIN = 24;
+/** The paper-coloured ring drawn round each bubble. */
+export const BUBBLE_STROKE = 1.5;
+/** Margin so the largest bubble, ring included, still fits when its country sits on the fitted edge. */
+export const ZOOM_MARGIN = MAX_RADIUS + BUBBLE_STROKE;
 /**
  * A region's fitted extent never shrinks below this half-span in degrees, so one or
  * two customer countries still zoom to a neighbourhood rather than a single point

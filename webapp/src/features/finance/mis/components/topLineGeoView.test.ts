@@ -16,7 +16,7 @@
 
 
 import { describe, expect, it } from "vitest";
-import { VIEW_HEIGHT, VIEW_WIDTH, ZOOM_MARGIN } from "./topLineGeoBubbles";
+import { BUBBLE_STROKE, MAX_RADIUS, VIEW_HEIGHT, VIEW_WIDTH, ZOOM_MARGIN } from "./topLineGeoBubbles";
 import { resolveCountryPoint } from "./topLineCountryPoint";
 import { buildMapView } from "./topLineGeoView";
 
@@ -51,6 +51,13 @@ describe("buildMapView", () => {
     const world = buildMapView("Global", []);
     const span = (view: typeof zoomed) => view.projection([140, 36])![0] - view.projection([127, 36])![0];
     expect(span(zoomed)).toBeGreaterThan(span(world) * 5);
+  });
+
+  it("leaves room for the largest bubble and its ring at the fitted edge", () => {
+    expect(ZOOM_MARGIN).toBeGreaterThanOrEqual(MAX_RADIUS + BUBBLE_STROKE);
+    const { projection } = buildMapView("APAC", [[{ country: "Japan" }, { country: "India" }]]);
+    const [x] = projection(resolveCountryPoint("Japan") as [number, number])!;
+    expect(x + MAX_RADIUS + BUBBLE_STROKE).toBeLessThanOrEqual(VIEW_WIDTH + 1);
   });
 
   it("keeps the fitted countries inside the margin", () => {
