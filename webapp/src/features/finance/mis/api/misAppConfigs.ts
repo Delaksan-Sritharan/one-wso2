@@ -52,6 +52,7 @@ export interface MisAppConfigs {
   helpEmail?: string;
   /** Whether the Portfolio screen is on. Ticket 13's, not this module's. */
   productsUsageEnabled?: boolean;
+  discountsProvidedEnabled?: boolean;
 }
 
 /**

@@ -67,6 +67,11 @@ export interface MisAppConfigsState {
    * confirmed `false`. See MisArrAnalysisPage.
    */
   analysisEnabled: boolean;
+  /**
+   * Whether the service has switched Discounts Provided on, `=== true` for the same
+   * reason as `analysisEnabled`. Who sees the tab is the gate's question, not this.
+   */
+  discountsProvidedEnabled: boolean;
   /** True until the call has resolved one way or the other. */
   isLoading: boolean;
   isError: boolean;
@@ -125,6 +130,7 @@ export function useMisAppConfigs(enabled = true): MisAppConfigsState {
     // question being answered is "may this screen exist", where the only safe
     // reading of an unrecognised answer is no.
     analysisEnabled: isConfigsBody(folded.data) && folded.data.productsUsageEnabled === true,
+    discountsProvidedEnabled: isConfigsBody(folded.data) && folded.data.discountsProvidedEnabled === true,
     // Pending counts as loading whenever there is a backend this hook means to
     // ask, which is `useMisGate`'s rule for `isResolving`. Not `fetchStatus`:
     // useAsgardeoSub starts at "loading" on every mount, and until it resolves

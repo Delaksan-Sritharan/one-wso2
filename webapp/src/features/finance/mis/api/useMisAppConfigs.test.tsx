@@ -251,3 +251,28 @@ describe("the service's own order", () => {
     expect(result.current.options.salesRegions).toEqual(["EU", "NA"]);
   });
 });
+
+// Discounts Provided is off unless the service says exactly `true`; anything else,
+// including a flag that has not arrived, leaves it off.
+describe("the Discounts Provided flag", () => {
+  it("is on only when the backend says true", async () => {
+    answer.value = { discountsProvidedEnabled: true };
+    const { result } = renderConfigs();
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.discountsProvidedEnabled).toBe(true);
+  });
+
+  it.each([false, "true", 1, null])("is off for %s", async (value) => {
+    answer.value = { discountsProvidedEnabled: value };
+    const { result } = renderConfigs(newClient());
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.discountsProvidedEnabled).toBe(false);
+  });
+
+  it("is off when the field is missing, or the body is not a body", async () => {
+    answer.value = "<html>gateway</html>";
+    const { result } = renderConfigs();
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.discountsProvidedEnabled).toBe(false);
+  });
+});

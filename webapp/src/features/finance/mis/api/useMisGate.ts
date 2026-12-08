@@ -50,12 +50,22 @@ import { MIS_PRIVILEGE, misHasPrivilege } from "./misTypes";
  */
 const ANALYSIS_ITEM_ID = "mis-analysis";
 
+/**
+ * The Discounts Provided tab of Top Line Analysis. Off until the service says
+ * `discountsProvidedEnabled === true` AND the reader holds its own privilege, 456:
+ * the same two conditions the standalone applies, and both live here for the reason
+ * `ANALYSIS_ITEM_ID` explains. The service remains the authority and refuses the
+ * endpoint to anyone outside its role list.
+ */
+const DISCOUNTS_ITEM_ID = "mis-top-line-discounts";
+
 const PRIVILEGE_BY_SCREEN: Readonly<Record<string, number>> = {
   "mis-arr-build": MIS_PRIVILEGE.ARR_DASHBOARD,
   "mis-qrr-build": MIS_PRIVILEGE.ARR_DASHBOARD,
   "mis-mrr-build": MIS_PRIVILEGE.ARR_DASHBOARD,
   [ANALYSIS_ITEM_ID]: MIS_PRIVILEGE.ARR_DASHBOARD,
   "mis-top-line": MIS_PRIVILEGE.TOP_LINE_ANALYSIS,
+  [DISCOUNTS_ITEM_ID]: MIS_PRIVILEGE.DISCOUNTS_PROVIDED,
 };
 
 export interface MisGate {
@@ -88,7 +98,7 @@ export function useMisGate(enabled = true): MisGate {
   const userInfo = useMisUserInfo(enabled);
   // The same `enabled`, so a perspective with no MIS in it fetches neither.
   // React Query dedupes this with the copy every MIS screen already asks for.
-  const { analysisEnabled } = useMisAppConfigs(enabled);
+  const { analysisEnabled, discountsProvidedEnabled } = useMisAppConfigs(enabled);
 
   const canSee = (itemId: string): boolean => {
     const privilege = PRIVILEGE_BY_SCREEN[itemId];
@@ -99,6 +109,7 @@ export function useMisGate(enabled = true): MisGate {
     // The flag closes this screen whatever the reader holds, and reaches this
     // screen alone, never the Builds beside it.
     if (itemId === ANALYSIS_ITEM_ID) return held && analysisEnabled;
+    if (itemId === DISCOUNTS_ITEM_ID) return held && discountsProvidedEnabled;
     return held;
   };
 

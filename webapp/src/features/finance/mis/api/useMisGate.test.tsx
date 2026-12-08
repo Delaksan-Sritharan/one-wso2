@@ -40,11 +40,16 @@ const state = {
   // every test but the flag's own is about privileges, and a flag left off
   // would make Portfolio fail those for the wrong reason.
   analysisEnabled: true,
+  // `discountsProvidedEnabled` from the same call. Off by default: the tab is off until the service turns it on.
+  discountsProvidedEnabled: false,
 };
 
 vi.mock("@config/apiConfig", () => ({ isMisArrConfigured: () => state.configured }));
 vi.mock("./useMisAppConfigs", () => ({
-  useMisAppConfigs: () => ({ analysisEnabled: state.analysisEnabled }),
+  useMisAppConfigs: () => ({
+    analysisEnabled: state.analysisEnabled,
+    discountsProvidedEnabled: state.discountsProvidedEnabled,
+  }),
 }));
 
 vi.mock("./useMisUserInfo", () => ({
@@ -72,6 +77,7 @@ const gate = () => renderHook(() => useMisGate()).result.current;
 const ARR = 987;
 const FLASH = 789;
 const TOP_LINE = 654;
+const DISCOUNTS = 456;
 
 beforeEach(() => {
   state.privileges = [];
@@ -79,6 +85,7 @@ beforeEach(() => {
   state.isError = false;
   state.configured = true;
   state.analysisEnabled = true;
+  state.discountsProvidedEnabled = false;
 });
 
 describe("the ARR privilege", () => {
@@ -124,6 +131,38 @@ describe("the Top Line privilege", () => {
     state.privileges = [TOP_LINE];
     state.analysisEnabled = false;
     expect(gate().canSee("mis-top-line")).toBe(true);
+  });
+});
+
+// Discounts Provided is a Top Line tab that exists only while the service switches
+// it on AND the person holds its own privilege. Neither alone is enough, and the
+// ARR and Top Line privileges do not open it.
+describe("the Discounts Provided tab", () => {
+  const sees = () => gate().canSee("mis-top-line-discounts");
+
+  it("is off when the flag is off, even for someone holding 456", () => {
+    state.privileges = [TOP_LINE, DISCOUNTS];
+    state.discountsProvidedEnabled = false;
+    expect(sees()).toBe(false);
+  });
+
+  it("is off when the flag is on but 456 is not held", () => {
+    state.privileges = [TOP_LINE, ARR];
+    state.discountsProvidedEnabled = true;
+    expect(sees()).toBe(false);
+  });
+
+  it("is on only when the flag is on and 456 is held", () => {
+    state.privileges = [TOP_LINE, DISCOUNTS];
+    state.discountsProvidedEnabled = true;
+    expect(sees()).toBe(true);
+  });
+
+  it("is not opened by 456 alone for the other screens", () => {
+    state.privileges = [DISCOUNTS];
+    state.discountsProvidedEnabled = true;
+    expect(gate().canSee("mis-top-line")).toBe(false);
+    expect(gate().canSee("mis-arr-build")).toBe(false);
   });
 });
 

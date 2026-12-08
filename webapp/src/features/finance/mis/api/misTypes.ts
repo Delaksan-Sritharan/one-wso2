@@ -40,6 +40,8 @@
 export const MIS_PRIVILEGE = {
   ARR_DASHBOARD: 987,
   TOP_LINE_ANALYSIS: 654,
+  // The Discounts Provided tab of Top Line Analysis: held on top of 654, and only used while the service switches the tab on.
+  DISCOUNTS_PROVIDED: 456,
 } as const;
 
 // The /user-info body. The Ballerina record declares the five strings as

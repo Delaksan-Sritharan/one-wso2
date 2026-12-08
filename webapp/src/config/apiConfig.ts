@@ -3114,6 +3114,10 @@ export const misArrServiceUrls = {
   // endpoint as the drill-down dialog's `/arr-summary/customers`, despite both
   // returning customers — this one is the table's rows.
   accounts: `${misArrBackendUrl}/accounts`,
+  // Bookings, discount and net bookings by placement year, for Top Line's Discounts
+  // Provided tab. The service refuses it to anyone outside its role list and while the
+  // tab is switched off, so a 403 or 404 here is an answer, not an absence of data.
+  discountSummary: `${misArrBackendUrl}/opportunities/discount-summary`,
   // The customers behind ONE figure in a Build — the drill-down dialog. Takes
   // the clicked row and column in its body, so one call per opened figure.
   drillDownCustomers: `${misArrBackendUrl}/arr-summary/customers`,
