@@ -27,10 +27,10 @@ export const HOME_USAGE_TIMEOUT_MS = 10_000;
 
 export type UsageTarget = { kind: "routeId" | "sectionId" | "contentId"; id: number };
 
-/** What Home shows from a page, section or content, asked fresh each time a delete dialog opens. Off while `target` is null. */
+/** What Home shows from a page, section or content, asked fresh each time a delete dialog opens. Off while `target` is null. `isPending` is true only while the check is really running. */
 export function useHomeUsage(target: UsageTarget | null) {
   const { getAccessToken, userSub, ready } = useFlightDeckBasis();
-  return useQuery<string[]>({
+  const query = useQuery<string[]>({
     queryKey: [ROOT, userSub, "home-usage", target?.kind, target?.id],
     enabled: ready && target !== null,
     staleTime: 0,
@@ -41,4 +41,6 @@ export function useHomeUsage(target: UsageTarget | null) {
       return Array.isArray(answer?.items) ? answer.items.filter((x): x is string => typeof x === "string") : [];
     },
   });
+  // A query that is switched off is also "pending", but nothing is being checked, so it must not hold the Delete button.
+  return { ...query, isPending: query.isPending && query.fetchStatus !== "idle" };
 }

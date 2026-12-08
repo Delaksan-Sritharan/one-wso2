@@ -57,4 +57,16 @@ describe("asking what Home would lose", () => {
     renderHook(() => useHomeUsage(null), { wrapper });
     expect(mocks.get).not.toHaveBeenCalled();
   });
+
+  it("is not pending while the check is switched off, so a delete button is not held for nothing", () => {
+    const { result } = renderHook(() => useHomeUsage(null), { wrapper });
+    expect(result.current.isPending).toBe(false);
+  });
+
+  it("is pending while the check really runs", async () => {
+    mocks.get.mockReturnValue(new Promise(() => {}));
+    const { result } = renderHook(() => useHomeUsage({ kind: "routeId", id: 7 }), { wrapper });
+    await waitFor(() => expect(mocks.get).toHaveBeenCalled());
+    expect(result.current.isPending).toBe(true);
+  });
 });
