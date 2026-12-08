@@ -33,6 +33,7 @@ import {
   checkActivityForm,
   checkGroupForm,
   fieldRefusalOf,
+  isNotFound,
   isVersionConflict,
   toActivityInput,
   toCategoryInput,
@@ -392,6 +393,17 @@ describe("isVersionConflict", () => {
     expect(isVersionConflict(coded(409, "parent_retired"))).toBe(false);
     expect(isVersionConflict(coded(400, "version_conflict"))).toBe(false);
     expect(isVersionConflict(new Error("version_conflict"))).toBe(false);
+  });
+});
+
+describe("isNotFound", () => {
+  it("is true for a 404, whatever its body, and for nothing else", () => {
+    expect(isNotFound(failure(404, { message: "Not found." }))).toBe(true);
+    expect(isNotFound(failure(404, "not json"))).toBe(true);
+    expect(isNotFound(coded(409, "version_conflict"))).toBe(false);
+    expect(isNotFound(failure(503, { message: "Busy." }))).toBe(false);
+    expect(isNotFound(new Error("404"))).toBe(false);
+    expect(isNotFound(undefined)).toBe(false);
   });
 });
 

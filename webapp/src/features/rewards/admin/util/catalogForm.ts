@@ -270,6 +270,11 @@ export function isVersionConflict(err: unknown): boolean {
   return err instanceof HttpError && err.status === 409 && errorCodeOf(err) === "version_conflict";
 }
 
+/** Whether a failed write found nothing: a 404, the item having been deleted since it was read. */
+export function isNotFound(err: unknown): boolean {
+  return err instanceof HttpError && err.status === 404;
+}
+
 /**
  * What to tell a catalog manager about a refused write: the form's own words for the codes in
  * {@link CATALOG_COPY}, the server's own message for every other code (`version_conflict`, `catalog_busy`, a
