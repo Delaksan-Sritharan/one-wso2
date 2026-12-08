@@ -109,6 +109,13 @@ describe("TeamQueuePage", () => {
     await waitFor(() => expect(asked).toHaveBeenLastCalledWith({ status: undefined, assignee: undefined, search: "pat" }, true));
   });
 
+  it("asks for the rejected requests under Rejected", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(screen.getByRole("button", { name: "Rejected" }));
+    expect(asked).toHaveBeenLastCalledWith({ status: "rejected", assignee: undefined, search: undefined }, true);
+  });
+
   it("waits for who the user is before asking for Assigned to me, and does not wait for the other chips", async () => {
     identity.value = { data: undefined, isPending: true, isError: false, refetch: identity.refetch };
     const user = userEvent.setup();

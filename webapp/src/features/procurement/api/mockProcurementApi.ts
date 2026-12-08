@@ -630,7 +630,12 @@ function buildMockProcurementApi(user: Person): ProcurementApi {
     listTeamQueue: async (page, { status, priority, assignee, search } = {}) =>
       toPage(
         [...requests, ...toApprove, ...forTeam]
-          .filter((r) => (r.status === "approved" || r.status === "assigned") && (!status || r.status === status) && (!priority || r.priority === priority))
+          .filter(
+            (r) =>
+              (r.status === "approved" || r.status === "assigned" || r.status === status) &&
+              (!status || r.status === status) &&
+              (!priority || r.priority === priority),
+          )
           .filter((r) => matchesSearch([r.reference, r.title, r.requester.name, r.requester.email, r.assignee], search))
           .filter((r) => !assignee || r.assignee.toLowerCase() === assignee.toLowerCase())
           .sort((a, b) => urgencyRank(a.priority) - urgencyRank(b.priority))

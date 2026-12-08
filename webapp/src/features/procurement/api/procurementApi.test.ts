@@ -493,6 +493,12 @@ describe("the Procurement backend adapter", () => {
     expect(asked()).toEqual(["/procurement/requests?limit=16&search=pr-2026%2000008", "/approvals?limit=16&search=alex%20m"]);
   });
 
+  it("asks the queue for the rejected requests", async () => {
+    answers["/procurement/requests?limit=16&status=REJECTED"] = [];
+    await api().listTeamQueue(PAGE, { status: "rejected" });
+    expect(asked()).toEqual(["/procurement/requests?limit=16&status=REJECTED"]);
+  });
+
   it("reads one page of the queue, narrowed by priority", async () => {
     await api().listTeamQueue(PAGE, { status: "assigned", priority: "P1" });
     expect(asked()).toEqual(["/procurement/requests?limit=16&status=ASSIGNED&priority=P1"]);

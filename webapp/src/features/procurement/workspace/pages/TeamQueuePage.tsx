@@ -43,12 +43,13 @@ import type { RequestStatus } from "../../types";
 const CATEGORY_LABEL = { IT: "IT", "NON-IT": "Non-IT", EVENTS: "Marketing & Events" } as const;
 const ALL = "all";
 const MINE = "mine";
-type QueueView = typeof ALL | "approved" | "assigned" | typeof MINE;
+type QueueView = typeof ALL | "approved" | "assigned" | "rejected" | typeof MINE;
 const SHOWS: { value: QueueView; label: string }[] = [
   { value: ALL, label: "All" },
   { value: "approved", label: "Waiting to be assigned" },
   { value: "assigned", label: "Assigned" },
   { value: MINE, label: "Assigned to me" },
+  { value: "rejected", label: "Rejected" },
 ];
 
 export default function TeamQueuePage() {

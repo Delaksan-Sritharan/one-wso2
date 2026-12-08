@@ -142,6 +142,14 @@ describe("the Procurement sample data", () => {
     await expect(api.decideRequest("approval-1", { decision: "approved", comment: "", disclaimerAccepted: true })).rejects.toThrow(/not waiting/);
   });
 
+  it("keeps rejected requests out of the queue until they are asked for", async () => {
+    const api = createMockProcurementApi(user);
+    expect((await api.listTeamQueue(ALL)).items.map((r) => r.status)).not.toContain("rejected");
+    const rejected = (await api.listTeamQueue(ALL, { status: "rejected" })).items;
+    expect(rejected.length).toBeGreaterThan(0);
+    expect(rejected.every((r) => r.status === "rejected")).toBe(true);
+  });
+
   it("narrows the queue and the approvals by a search text", async () => {
     const api = createMockProcurementApi(user);
     const [first] = (await api.listTeamQueue(ALL)).items;
