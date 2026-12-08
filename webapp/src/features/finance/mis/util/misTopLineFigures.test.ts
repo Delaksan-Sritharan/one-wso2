@@ -24,8 +24,7 @@ import {
   yearOverYear,
 } from "./misTopLineFigures";
 
-// The number formats every Top Line table shares, from the MIS app's
-// `topLineFormat.js` and `topLineShared.js`.
+// The number formats every Top Line table shares.
 
 describe("formatArrThousands", () => {
   it("writes dollars in thousands", () => {
@@ -38,8 +37,15 @@ describe("formatArrThousands", () => {
 
   // The dash is for nothing, not for a value that rounds to it: a small
   // Reduction would otherwise vanish.
-  it("shows a negative amount that rounds to nothing as nothing, but one that does not as itself", () => {
+  it("keeps a nonzero amount that rounds to nothing visible, with its sign", () => {
+    expect(formatArrThousands(-499)).toBe("-$0");
+    expect(formatArrThousands(499)).toBe("$0");
     expect(formatArrThousands(-5_000)).toBe("-$5");
+  });
+
+  it("rounds a half away from zero on both sides", () => {
+    expect(formatArrThousands(1_500)).toBe("$2");
+    expect(formatArrThousands(-1_500)).toBe("-$2");
   });
 });
 
