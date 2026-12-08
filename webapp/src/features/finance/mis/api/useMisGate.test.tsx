@@ -71,6 +71,7 @@ const gate = () => renderHook(() => useMisGate()).result.current;
 
 const ARR = 987;
 const FLASH = 789;
+const TOP_LINE = 654;
 
 beforeEach(() => {
   state.privileges = [];
@@ -92,6 +93,37 @@ describe("the ARR privilege", () => {
   it("does not open the Flash Dashboard", () => {
     state.privileges = [ARR];
     expect(gate().canSee("mis-flash")).toBe(false);
+  });
+});
+
+// Each MIS screen answers to its own privilege, as in the MIS app: the ARR one
+// opens the ARR Dashboard and Portfolio, the Top Line one opens Top Line
+// Analysis, and a person may hold either alone.
+describe("the Top Line privilege", () => {
+  it("opens Top Line Analysis and nothing of the ARR screens", () => {
+    state.privileges = [TOP_LINE];
+    expect(gate().canSee("mis-top-line")).toBe(true);
+    expect(gate().canSee("mis-arr-build")).toBe(false);
+    expect(gate().canSee("mis-analysis")).toBe(false);
+  });
+
+  it("is not opened by the ARR privilege alone", () => {
+    state.privileges = [ARR];
+    expect(gate().canSee("mis-top-line")).toBe(false);
+    expect(gate().canSee("mis-arr-build")).toBe(true);
+  });
+
+  it("opens all three screens for someone who holds both", () => {
+    state.privileges = [ARR, TOP_LINE];
+    for (const id of ["mis-arr-build", "mis-analysis", "mis-top-line"]) {
+      expect(gate().canSee(id), id).toBe(true);
+    }
+  });
+
+  it("is not opened by Portfolio's flag being off or on", () => {
+    state.privileges = [TOP_LINE];
+    state.analysisEnabled = false;
+    expect(gate().canSee("mis-top-line")).toBe(true);
   });
 });
 
@@ -165,7 +197,7 @@ describe("an id outside the MIS registry", () => {
   });
 
   it("is not something any registered MIS screen quietly became", () => {
-    state.privileges = [ARR];
+    state.privileges = [ARR, TOP_LINE];
     for (const id of MIS_ITEM_IDS) {
       expect(gate().canSee(id), `${id} is in the registry but refused by useMisGate`).toBe(true);
     }
