@@ -15,17 +15,166 @@
 // under the License.
 
 import type { JSX } from "react";
-import { Box } from "@wso2/oxygen-ui";
-import { PageTitle } from "@components/perspective-landing/PerspectiveLanding";
+import { Link as RouterLink } from "react-router";
+import { Box, Button, Link, Skeleton, TableBody, TableCell, TableHead, TableRow, Typography } from "@wso2/oxygen-ui";
+import ErrorNotice from "@components/error-notice/ErrorNotice";
+import { useDocumentTitle } from "@hooks/useDocumentTitle";
+import { useUrlViewState } from "@hooks/useUrlViewState";
+import type { RewardsAuditEntry } from "@features/rewards/api/rewardsTypes";
+import ClaimsTableCard from "@features/rewards/components/ClaimsTableCard";
+import { formatInstant } from "@features/rewards/util/civilDate";
+import { messageFor } from "@features/rewards/util/rewardsError";
+import { useCatalogAudit } from "../api/useAdminCatalog";
+import CatalogTabs from "../components/CatalogTabs";
+import { rewardsAdminPaths } from "../rewardsAdminItems";
+import { actionLabel, auditChanges, auditFilterCodec, auditItemName } from "../util/auditView";
+import { kindLabel } from "../util/catalogTree";
+
+const COLUMNS = ["When", "Who", "Item", "Change", "Details"] as const;
+
+/** One change as a row. Its item is named as the change left it, and its details are the fields it altered. */
+function ChangeRow({ entry }: { readonly entry: RewardsAuditEntry }): JSX.Element {
+  const changes = auditChanges(entry);
+  return (
+    <TableRow sx={{ "& > td": { verticalAlign: "top" } }}>
+      <TableCell sx={{ whiteSpace: "nowrap" }}>{formatInstant(entry.at)}</TableCell>
+      <TableCell sx={{ maxWidth: 240, wordBreak: "break-word" }}>
+        {entry.actorName?.trim() || entry.actorEmail}
+      </TableCell>
+      <TableCell sx={{ maxWidth: 280 }}>
+        <Typography variant="caption" color="text.secondary" component="div">
+          {kindLabel(entry.entityType)}
+        </Typography>
+        <Typography variant="body2" sx={{ fontWeight: 500, wordBreak: "break-word" }}>
+          {auditItemName(entry)}
+        </Typography>
+      </TableCell>
+      <TableCell sx={{ whiteSpace: "nowrap" }}>{actionLabel(entry.action)}</TableCell>
+      <TableCell sx={{ maxWidth: 360, wordBreak: "break-word" }}>
+        {changes.length > 0 ? (
+          <Box component="ul" sx={{ listStyle: "none", m: 0, p: 0 }}>
+            {changes.map(({ field, before, after }) => (
+              <Typography key={field} variant="body2" component="li">
+                {`${field}: ${before} → ${after}`}
+              </Typography>
+            ))}
+          </Box>
+        ) : null}
+      </TableCell>
+    </TableRow>
+  );
+}
 
 /**
- * The Catalog screen's History tab: the changes made to the catalog. The list arrives in a later task; this holds
- * the route's place until then.
+ * `/people-ops/rewards/catalog/history`: every change to the catalog, newest first, for Catalog Managers: when, who,
+ * which item, what was done, and the fields it altered. `?entityType=ACTIVITY&entityId=fire-marshal` narrows it to
+ * one item (an item's menu links there), and "Show all changes" leaves the filter. Fifty are listed at a time;
+ * Load more asks for the next fifty.
  */
 export default function CatalogHistoryPage(): JSX.Element {
+  useDocumentTitle("Catalog History · Rewards");
+  // The filter is checked here, by the codec, before the backend is asked: a bad address reads as none.
+  const { view: filter } = useUrlViewState(auditFilterCodec);
+  const audit = useCatalogAudit(filter);
+  const data = audit.data;
+
+  let body: JSX.Element;
+  if (audit.isPending) {
+    body = <Loading />;
+  } else if (!data) {
+    body = (
+      <ErrorNotice onRetry={() => void audit.refetch()} retrying={audit.isFetching}>
+        Couldn&apos;t load the history. {messageFor(audit.error)}
+      </ErrorNotice>
+    );
+  } else {
+    // A failed refresh or next page keeps what was loaded, and says so above it.
+    const retryLoadMore = audit.hasNextPage && audit.isFetchNextPageError;
+    body = (
+      <>
+        {audit.isError ? (
+          <ErrorNotice
+            onRetry={() => void (retryLoadMore ? audit.fetchNextPage() : audit.refetch())}
+            retrying={audit.isFetching}
+          >
+            {retryLoadMore ? "Couldn't load more changes." : "Couldn't refresh the history."} {messageFor(audit.error)}
+          </ErrorNotice>
+        ) : null}
+        {data.items.length === 0 ? (
+          <Typography color="text.secondary" sx={{ py: 3, textAlign: "center" }}>
+            No changes yet.
+          </Typography>
+        ) : (
+          <ClaimsTableCard label="Catalog changes" minWidth={900} busy={false}>
+            <TableHead>
+              <TableRow>
+                {COLUMNS.map((column) => (
+                  <TableCell key={column}>{column}</TableCell>
+                ))}
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {data.items.map((entry) => (
+                <ChangeRow key={entry.id} entry={entry} />
+              ))}
+            </TableBody>
+          </ClaimsTableCard>
+        )}
+        {audit.hasNextPage ? (
+          <Button
+            variant="outlined"
+            onClick={() => void audit.fetchNextPage()}
+            disabled={audit.isFetchingNextPage}
+            sx={{ alignSelf: "center" }}
+          >
+            {audit.isFetchingNextPage ? "Loading…" : "Load more"}
+          </Button>
+        ) : null}
+      </>
+    );
+  }
+
   return (
-    <Box>
-      <PageTitle label="Catalog" />
+    <Box sx={{ display: "flex", flexDirection: "column", gap: 2.5 }}>
+      <Box>
+        <Typography variant="overline" color="text.secondary" component="p" sx={{ lineHeight: 1.5, m: 0 }}>
+          Rewards
+        </Typography>
+        <Typography component="h1" variant="h5" sx={{ mb: 0.5, mt: 0 }}>
+          Catalog
+        </Typography>
+      </Box>
+      <CatalogTabs current="history" />
+      {filter.entityId ? (
+        <Box
+          sx={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", justifyContent: "space-between", gap: 2 }}
+        >
+          <Typography component="h2" variant="h6" sx={{ m: 0, wordBreak: "break-word" }}>
+            {/* The newest change names the item as it is now; with none loaded the id is all there is to say. */}
+            Changes to {data?.items[0] ? auditItemName(data.items[0]) : filter.entityId}
+          </Typography>
+          <Link component={RouterLink} to={rewardsAdminPaths.catalogHistory()}>
+            Show all changes
+          </Link>
+        </Box>
+      ) : null}
+      {body}
+    </Box>
+  );
+}
+
+/** Placeholders shaped like a few rows. */
+function Loading(): JSX.Element {
+  return (
+    <Box
+      role="status"
+      aria-busy="true"
+      aria-label="Loading the history"
+      sx={{ display: "flex", flexDirection: "column", gap: 2 }}
+    >
+      {Array.from({ length: 3 }, (_, i) => (
+        <Skeleton key={i} variant="rounded" height={64} />
+      ))}
     </Box>
   );
 }

@@ -30,7 +30,8 @@ interface ClaimsTableCardProps {
 
 /**
  * A list of claims as a table inside a flat card that scrolls sideways, and that a keyboard can scroll. The one frame
- * of My Claims and of the Approvals tabs: it is marked busy and dimmed while the claims shown are the last filter's.
+ * of My Claims, of the Approvals tabs and of the catalog's History: it is marked busy and dimmed while the rows shown
+ * are the last filter's.
  */
 export default function ClaimsTableCard({ label, minWidth, busy, children }: ClaimsTableCardProps): JSX.Element {
   return (
