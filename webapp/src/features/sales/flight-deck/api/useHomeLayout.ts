@@ -52,8 +52,11 @@ export function useHomeLayout() {
   });
 }
 
-/** Publishes a layout for everyone, replacing the one before it. Admins only; the backend refuses anyone else. */
-export function usePublishHomeLayout() {
+/**
+ * Publishes a layout for everyone, replacing the one before it. Admins only; the backend refuses anyone else.
+ * `basedOn` is when the layout the admin started from was published (null when none was): if someone has published since, the backend answers 409 and saves nothing.
+ */
+export function usePublishHomeLayout(basedOn: string | null) {
   const getAccessToken = useAccessToken();
   const { userSub } = useFlightDeckBasis();
   const queryClient = useQueryClient();
@@ -61,7 +64,7 @@ export function usePublishHomeLayout() {
     retry: false,
     mutationFn: async (layout) => {
       const token = await getAccessToken();
-      await authedPut(flightDeckServiceUrls.publishHomeLayout(), token, layoutPayload(layout));
+      await authedPut(flightDeckServiceUrls.publishHomeLayout(basedOn ?? "none"), token, layoutPayload(layout));
     },
     // "all": Home is not open while an admin publishes, and the app never re-reads a list when its screen opens again.
     onSettled: () => queryClient.invalidateQueries({ queryKey: [ROOT, userSub, "home-layout"], refetchType: "all" }),

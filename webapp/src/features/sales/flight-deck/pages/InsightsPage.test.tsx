@@ -32,7 +32,6 @@ const mocks = vi.hoisted(() => ({
   leaders: vi.fn(),
   regional: vi.fn(),
   peak: vi.fn(),
-  heatmap: vi.fn(),
   searches: vi.fn(),
   routes: vi.fn(),
   exportData: vi.fn(),
@@ -61,7 +60,6 @@ vi.mock("../insights/useInsights", () => ({
   useLeaderboard: (...a: unknown[]) => mocks.leaders(...a),
   useRegional: (...a: unknown[]) => mocks.regional(...a),
   usePeakActivity: (...a: unknown[]) => mocks.peak(...a),
-  useActivityHeatmap: (...a: unknown[]) => mocks.heatmap(...a),
   useTopSearches: (...a: unknown[]) => mocks.searches(...a),
   useInsightsRoutes: () => mocks.routes(),
   useInsightsExport: () => mocks.exportData,
@@ -78,7 +76,6 @@ const content = [
 const leaders = [{ userEmail: "dan@x.com", userName: "Dan Fox", department: "SALES", region: "NA", visits: 7, actions: 30, avgTimeSpentSeconds: 125 }];
 const regions = [{ region: "NA", uniqueVisits: 4, totalVisits: 9, actions: 20, avgTimeSpentSeconds: 70, visitors: [{ email: "eve@x.com", name: "Eve Gu" }] }];
 const peaks = [{ peakHour: 9, dayOfWeek: "Tuesday", visitCount: 40 }, { peakHour: 23, dayOfWeek: "Sunday", visitCount: 3 }];
-const heatmap = [{ dayOfWeek: "Tuesday", hour: 9, count: 40 }, { dayOfWeek: "Sunday", hour: 23, count: 3 }];
 const searches = [{ searchTerm: "AI", searchCount: 14, uniqueSearchCount: 1 }, { searchTerm: "API", searchCount: 7, uniqueSearchCount: 5 }];
 
 const lastFilters = (fn: ReturnType<typeof vi.fn>): InsightsFilters => fn.mock.calls[fn.mock.calls.length - 1][0] as InsightsFilters;
@@ -94,9 +91,8 @@ beforeEach(() => {
   mocks.leaders.mockReset().mockReturnValue(ok(leaders));
   mocks.regional.mockReset().mockReturnValue(ok(regions));
   mocks.peak.mockReset().mockReturnValue(ok(peaks));
-  mocks.heatmap.mockReset().mockReturnValue(ok(heatmap));
   mocks.searches.mockReset().mockReturnValue(ok(searches));
-  mocks.exportData.mockReset().mockResolvedValue({ totals, trends: [], content, leaders, regions, peaks, heatmap, searches });
+  mocks.exportData.mockReset().mockResolvedValue({ totals, trends: [], content, leaders, regions, peaks, searches });
   mocks.savePdf.mockReset().mockResolvedValue(undefined);
   mocks.cutOff = false;
   mocks.makeCopy.mockReset().mockImplementation((...a: unknown[]) => mocks.actualCopy(...a));
@@ -152,7 +148,7 @@ describe("the headline numbers", () => {
     expect(screen.getByText("56")).toBeInTheDocument();
     expect(screen.getByText("789")).toBeInTheDocument();
     expect(screen.getByText("2.5")).toBeInTheDocument();
-    expect(screen.queryByText("Time spent", { selector: "span" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Time spent on platform", { selector: "span" })).not.toBeInTheDocument();
     expect(screen.queryByText("1h 30m")).not.toBeInTheDocument();
     await userEvent.setup().click(screen.getByLabelText("Show time spent"));
     expect(screen.getByText("1h 30m")).toBeInTheDocument();
@@ -203,7 +199,7 @@ describe("the filters", () => {
   it("gives a change of period to every card", async () => {
     renderPage();
     await userEvent.setup().click(screen.getAllByRole("button", { name: "7 days" })[0]);
-    for (const fn of [mocks.totals, mocks.trends, mocks.content, mocks.leaders, mocks.regional, mocks.peak, mocks.heatmap, mocks.searches]) {
+    for (const fn of [mocks.totals, mocks.trends, mocks.content, mocks.leaders, mocks.regional, mocks.peak, mocks.searches]) {
       expect(lastFilters(fn).period.kind).toBe("7d");
     }
     expect(screen.getByText(/Nov 25, 2026 – today/)).toBeInTheDocument();
@@ -221,7 +217,7 @@ describe("the filters", () => {
   it("lets one card answer to a filter of its own, says so, and takes it back", async () => {
     const user = userEvent.setup();
     renderPage();
-    await user.click(screen.getByRole("button", { name: "Filter Most viewed content separately" }));
+    await user.click(screen.getByRole("button", { name: "Filter Top performing content breakdown separately" }));
     const sevens = screen.getAllByRole("button", { name: "7 days" });
     await user.click(sevens[sevens.length - 1]);
     expect(lastFilters(mocks.content).period.kind).toBe("7d");
@@ -239,7 +235,7 @@ describe("the cards", () => {
   it("lists the most viewed content in the order sent, with a way to see the people", async () => {
     const user = userEvent.setup();
     renderPage();
-    const table = screen.getByRole("table", { name: "Most viewed content" });
+    const table = screen.getByRole("table", { name: "Top performing content breakdown" });
     const rows = within(table).getAllByRole("row");
     expect(within(rows[1]).getByText("Product deck")).toBeInTheDocument();
     expect(within(rows[2]).getByText("Price list")).toBeInTheDocument();
@@ -252,29 +248,29 @@ describe("the cards", () => {
   it("asks the server to rank by people when told to, and says it shows ten", async () => {
     renderPage();
     expect(mocks.content).toHaveBeenLastCalledWith(expect.anything(), "totalViews");
-    await userEvent.setup().click(screen.getAllByRole("button", { name: "By people" })[0]);
+    await userEvent.setup().click(screen.getAllByRole("button", { name: "By unique views" })[0]);
     expect(mocks.content).toHaveBeenLastCalledWith(expect.anything(), "uniqueViews");
     expect(screen.getAllByText("Top 10").length).toBe(3);
   });
 
   it("says in the leaderboard that admins aren't in it, and shows time only when it is on", async () => {
     renderPage();
-    const board = screen.getByRole("table", { name: "Most active people" });
+    const board = screen.getByRole("table", { name: "User activity leaderboard" });
     expect(within(board).getByText("Dan Fox")).toBeInTheDocument();
     expect(within(board).getByText("dan@x.com · NA")).toBeInTheDocument();
-    expect(within(board).queryByText("Time per visit")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "By time" })).not.toBeInTheDocument();
-    expect(screen.getByText(/Admins and the analytics viewer group are not counted in this list/)).toBeInTheDocument();
+    expect(within(board).queryByText("Avg time spent")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "By avg time spent" })).not.toBeInTheDocument();
+    expect(screen.getByText(/Admins and the analytics viewer group are not counted\./)).toBeInTheDocument();
     await userEvent.setup().click(screen.getByLabelText("Show time spent"));
-    expect(within(screen.getByRole("table", { name: "Most active people" })).getByText("2m 5s")).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: "By time" }).length).toBe(2);
+    expect(within(screen.getByRole("table", { name: "User activity leaderboard" })).getByText("2m 5s")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "By avg time spent" }).length).toBe(2);
   });
 
   it("falls back to a ranking that exists when time is turned off while ranking by it", async () => {
     const user = userEvent.setup();
     window.localStorage.setItem("flight-deck-insights-show-time", "true");
     renderPage();
-    await user.click(within(screen.getAllByRole("group", { name: "Rank by" })[1]).getByRole("button", { name: "By time" }));
+    await user.click(within(screen.getAllByRole("group", { name: "Rank by" })[1]).getByRole("button", { name: "By avg time spent" }));
     expect(mocks.leaders).toHaveBeenLastCalledWith(expect.anything(), "avgTimeSpentSeconds");
     await user.click(screen.getByLabelText("Show time spent"));
     expect(mocks.leaders).toHaveBeenLastCalledWith(expect.anything(), "actions");
@@ -282,7 +278,7 @@ describe("the cards", () => {
 
   it("shows teams with a list of their people", async () => {
     renderPage();
-    const table = screen.getByRole("table", { name: "Teams and regions" });
+    const table = screen.getByRole("table", { name: "Global team performance" });
     expect(within(table).getByText("NA")).toBeInTheDocument();
     await userEvent.setup().click(within(table).getByRole("button", { name: /4 people in NA/ }));
     expect(within(screen.getByRole("dialog")).getByText("Eve Gu")).toBeInTheDocument();
@@ -290,7 +286,7 @@ describe("the cards", () => {
 
   it("shows all seven weekdays, saying so for one with no views", () => {
     renderPage();
-    const list = screen.getByRole("list", { name: "Busiest hour of each weekday" });
+    const list = screen.getByRole("list", { name: "Peak activity windows" });
     const items = within(list).getAllByRole("listitem");
     expect(items.map((i) => i.textContent?.split(/\d|No/)[0])).toEqual(["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]);
     expect(within(items[1]).getByText("09:00 – 10:00")).toBeInTheDocument();
@@ -298,16 +294,9 @@ describe("the cards", () => {
     expect(within(items[6]).getByText("23:00 – 00:00")).toBeInTheDocument();
   });
 
-  it("shows the heat map on the page, with its busiest slot", () => {
-    renderPage();
-    expect(screen.getByRole("heading", { name: "Activity by weekday and hour" })).toBeInTheDocument();
-    expect(screen.getByText(/Tuesday 09:00 – 10:00/)).toBeInTheDocument();
-    expect(lastFilters(mocks.heatmap).period.kind).toBe("30d");
-  });
-
   it("lists searches with how many people made them, in the singular too", () => {
     renderPage();
-    const list = screen.getByRole("list", { name: "Most searched tags" });
+    const list = screen.getByRole("list", { name: "Most searched terms" });
     expect(within(list).getByText(/1 person$/)).toBeInTheDocument();
     expect(within(list).getByText(/5 people$/)).toBeInTheDocument();
   });
@@ -330,9 +319,9 @@ describe("the cards", () => {
     expect(screen.getByText("No activity was recorded for these filters in this period.")).toBeInTheDocument();
   });
 
-  it("says in a note that the other cards include admins' own activity", () => {
+  it("says in a note that no number counts what admins and the analytics viewer group do", () => {
     renderPage();
-    expect(screen.getByText(/counts the activity of admins and the analytics viewer group too, except the most active people list/i)).toBeInTheDocument();
+    expect(screen.getByText(/What admins and the analytics viewer group do is not counted in any number here/i)).toBeInTheDocument();
   });
 });
 
@@ -373,8 +362,8 @@ describe("exporting", () => {
     expect(copyText).toContain("Exported by Ann Lee (ann@x.com)");
     expect(copyText).toContain("Internal use only. This file contains names and email addresses of Choreo Labs staff.");
     expect(copyText).toContain("Markers like [1] point to the matching entry in the Details section at the end of this file.");
-    for (let n = 1; n <= 11; n += 1) expect(copyText).toContain(`[${n}]`);
-    expect(copyText).not.toContain("[12]");
+    for (let n = 1; n <= 10; n += 1) expect(copyText).toContain(`[${n}]`);
+    expect(copyText).not.toContain("[11]");
     expect(liveDuring).not.toContain("Preparing the PDF");
     expect(screen.queryByText("Flight Deck Insights – Snapshot")).not.toBeInTheDocument();
     expect(screen.queryByText("[1]")).not.toBeInTheDocument();
@@ -414,13 +403,13 @@ describe("exporting", () => {
   it("asks for the lists as the cards are ranked on screen", async () => {
     const user = userEvent.setup();
     renderPage();
-    await user.click(screen.getAllByRole("button", { name: "By people" })[0]);
+    await user.click(screen.getAllByRole("button", { name: "By unique views" })[0]);
     await user.click(screen.getByRole("button", { name: "Export PDF" }));
     expect(await screen.findByText("PDF downloaded.")).toBeInTheDocument();
     const sorts = mocks.exportData.mock.calls[0][2] as { content?: string };
     expect(sorts.content).toBe("uniqueViews");
     const [model] = mocks.savePdf.mock.calls[0] as [{ blocks: { kind: string; text?: string }[] }];
-    expect(model.blocks.some((b) => b.text === "Ranked by: people.")).toBe(true);
+    expect(model.blocks.some((b) => b.text === "Ranked by: unique views.")).toBe(true);
   });
 
   it("does not stay stuck on Exporting when the copy of the page cannot be made", async () => {

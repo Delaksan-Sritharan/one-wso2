@@ -83,13 +83,15 @@ export default function ContentCard({
   onToggleLike: (item: FlightDeckContent, liked: boolean) => void;
 }) {
   const liked = Boolean(item.status);
+  // Only admins are sent a retired content, so this only ever shows to them.
+  const retired = item.isVisible === false;
   const title = item.description;
   const added = formatFlightDeckDate(item.createdOn);
   const richNote = isBlankNote(item.customContentTheme?.note?.htmlContent) ? null : (item.customContentTheme?.note?.htmlContent ?? null);
   const noteWords = richNote ? noteHtmlToPlain(richNote) : (item.note?.trim() ?? "");
   const moreTags = (item.tags ?? []).map((t) => t.trim()).filter(Boolean).slice(1);
   return (
-    <Card variant="outlined" sx={{ borderRadius: "20px", overflow: "hidden", height: "100%", display: "flex", flexDirection: "column", transition: "transform 200ms ease, box-shadow 200ms ease", "&:hover": { transform: "translateY(-4px)", boxShadow: "0 22px 40px -24px rgba(13,26,51,.55)" }, ...riseIn(index), [REDUCED]: { animation: "none", "&:hover": { transform: "none" } } }}>
+    <Card variant="outlined" sx={{ ...(retired ? { opacity: 0.75, borderStyle: "dashed" } : {}), borderRadius: "20px", overflow: "hidden", height: "100%", display: "flex", flexDirection: "column", transition: "transform 200ms ease, box-shadow 200ms ease", "&:hover": { transform: "translateY(-4px)", boxShadow: "0 22px 40px -24px rgba(13,26,51,.55)" }, ...riseIn(index), [REDUCED]: { animation: "none", "&:hover": { transform: "none" } } }}>
       <Box sx={{ position: "relative", height: 170 }}>
         <CardActionArea onClick={() => onOpen(item)} aria-label={`View ${title}`} sx={{ position: "absolute", inset: 0 }}>
           <Cover item={item} />
@@ -100,10 +102,10 @@ export default function ContentCard({
           )}
         </CardActionArea>
         <TypeBadge label={typeLabelOf(item)} />
+        {retired && <Chip size="small" label="Retired" title="Retired: people can't see it. Open it to restore it." sx={{ position: "absolute", right: 12, bottom: 18, zIndex: 3, height: 22, fontSize: "0.7rem", fontWeight: 700, bgcolor: "rgba(5, 10, 28, 0.82)", color: "#fca5a5", border: "1px solid #f87171", pointerEvents: "none" }} />}
         <TagStripe color={typeColorOf(item)} label={tagOf(item)} />
         <PinButton title={title} pinned={pinned} onToggle={() => onTogglePin(item, !pinned)} />
       </Box>
-      <ContentButtons contentId={item.contentId} compact />
       <Stack direction="row" spacing={1} sx={{ p: 1.75, pt: 1.5, alignItems: "flex-start" }}>
         <Box sx={{ flex: 1, minWidth: 0 }}>
           <Typography
@@ -144,6 +146,7 @@ export default function ContentCard({
           )}
         </Box>
       )}
+      <ContentButtons contentId={item.contentId} compact />
     </Card>
   );
 }

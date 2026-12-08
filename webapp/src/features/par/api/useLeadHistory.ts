@@ -21,6 +21,7 @@ import { useAccessToken } from "@hooks/useAccessToken";
 import { parBackendUrl, parServiceUrls } from "@config/apiConfig";
 import { digiopsHeaders } from "@features/my/util/digiopsHeaders";
 import type { Par360Review, ParCycle, ParEmployee, ParLegacyHistory, ParRating } from "./types";
+import { REFETCH_WHEN_STALE } from "./refreshParViews";
 
 // GET the lead's own direct reports — EmployeeHistoryView.tsx's own
 // fetchEntityEmployees. Org-chart data, not tied to any PAR cycle: this is
@@ -31,6 +32,7 @@ export function useParLeadEmployees(leadEmail: string | undefined) {
   const backendConfigured = Boolean(parBackendUrl);
   return useQuery<ParEmployee[]>({
     queryKey: ["par-lead-employees", leadEmail],
+    ...REFETCH_WHEN_STALE,
     enabled: isSignedIn && backendConfigured && Boolean(leadEmail),
     queryFn: async () => {
       const accessToken = await getAccessToken();
@@ -51,6 +53,7 @@ export function useAllClosedParCycles() {
   const backendConfigured = Boolean(parBackendUrl);
   return useQuery<ParCycle[]>({
     queryKey: ["par-all-closed-cycles"],
+    ...REFETCH_WHEN_STALE,
     enabled: isSignedIn && backendConfigured,
     queryFn: async () => {
       const accessToken = await getAccessToken();
@@ -70,6 +73,7 @@ export function useParEmployeeReviews(parCycleId: number | undefined, employeeEm
   const backendConfigured = Boolean(parBackendUrl);
   return useQuery<Par360Review[]>({
     queryKey: ["par-employee-reviews", parCycleId, employeeEmail],
+    ...REFETCH_WHEN_STALE,
     enabled: isSignedIn && backendConfigured && Boolean(parCycleId) && Boolean(employeeEmail),
     queryFn: async () => {
       const accessToken = await getAccessToken();
@@ -101,6 +105,7 @@ export function useParLegacyHistory(employeeEmail: string | undefined, enabled =
   const backendConfigured = Boolean(parBackendUrl);
   return useQuery<ParLegacyHistory[] | null>({
     queryKey: ["par-legacy-history", employeeEmail],
+    ...REFETCH_WHEN_STALE,
     enabled: enabled && isSignedIn && backendConfigured && Boolean(employeeEmail),
     queryFn: async () => {
       const accessToken = await getAccessToken();
@@ -148,6 +153,7 @@ export function useParLegacyHistoryFanOut(emails: string[]): {
   const results = useQueries({
     queries: emails.map((email) => ({
       queryKey: ["par-legacy-history", email],
+      ...REFETCH_WHEN_STALE,
       enabled: isSignedIn && backendConfigured && Boolean(email),
       queryFn: async () => {
         const accessToken = await getAccessToken();
@@ -188,6 +194,7 @@ export function useParRatingFanOut(parCycleId: number | undefined, emails: strin
   const results = useQueries({
     queries: emails.map((email) => ({
       queryKey: ["par-rating", parCycleId, email],
+      ...REFETCH_WHEN_STALE,
       enabled: isSignedIn && backendConfigured && Boolean(parCycleId) && Boolean(email),
       queryFn: async () => {
         const accessToken = await getAccessToken();

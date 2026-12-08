@@ -21,6 +21,8 @@ import { fireEvent, render, screen } from "@testing-library/react";
 vi.setConfig({ testTimeout: 30_000 });
 
 // What each page of the list reports as the total, which a test changes between renders.
+const usage = vi.hoisted(() => ({ now: { isPending: false, isError: false, data: [] as string[] } }));
+vi.mock("./useHomeUsage", () => ({ useHomeUsage: () => usage.now }));
 const state = vi.hoisted(() => ({ totals: {} as Record<number, number> }));
 vi.mock("../api/useFlightDeckPages", () => ({ useRoutes: () => ({ data: [], isPending: false, isError: false }) }));
 vi.mock("./useAdminContent", () => ({
@@ -41,6 +43,7 @@ import AdminLibraryTab from "./AdminLibraryTab";
 const selectedPage = () => screen.getByRole("button", { current: "page" }).textContent;
 
 beforeEach(() => {
+  usage.now = { isPending: false, isError: false, data: [] as string[] };
   state.totals = { 0: 16, 1: 16 };
 });
 

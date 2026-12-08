@@ -14,12 +14,13 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { type QueryClient, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { authedPatch } from "@api/http";
 import { useAccessToken } from "@hooks/useAccessToken";
 import { parServiceUrls } from "@config/apiConfig";
 import { digiopsHeaders } from "@features/my/util/digiopsHeaders";
 import type { ParRatingModify } from "./types";
+import { refreshPars } from "./refreshParViews";
 
 // PATCH .../par-ratings/{id} on a REPORT's record (not the caller's own) —
 // the same endpoint useSaveParRating uses, just parameterised by whichever
@@ -30,18 +31,6 @@ import type { ParRatingModify } from "./types";
 // "Share" button) is not a real bulk endpoint — it's a client-side loop of
 // this same per-record PATCH, one call per selected row. Ported the same
 // way: call this mutation once per employee, not a batch request.
-// What a rating update makes stale: the employee's PAR, the team rosters and the teams' completion counts.
-function refreshAfterRatingUpdates(qc: QueryClient, parCycleId: number | undefined, employeeEmails: string[]) {
-  return Promise.all([
-    ...employeeEmails.map((employeeEmail) =>
-      qc.invalidateQueries({ queryKey: ["par-rating", parCycleId, employeeEmail] }),
-    ),
-    qc.invalidateQueries({ queryKey: ["par-team-details"] }),
-    // A lead status / special-rating change also moves ParTeamSummary's
-    // own completion counts, shown back on the team-picker page.
-    qc.invalidateQueries({ queryKey: ["par-teams"] }),
-  ]);
-}
 
 // `refreshLater` leaves the refresh to the caller, for a run of updates (bulk Share) that refreshes once at the end
 // with useRefreshAfterRatingUpdates, instead of reloading every team's roster after each one.
@@ -64,7 +53,7 @@ export function useLeadRatingUpdate(parCycleId: number | undefined) {
       );
     },
     onSuccess: async (_data, { employeeEmail, refreshLater }) => {
-      if (!refreshLater) await refreshAfterRatingUpdates(qc, parCycleId, [employeeEmail]);
+      if (!refreshLater) await refreshPars(qc, parCycleId, [employeeEmail]);
     },
   });
 }
@@ -72,5 +61,5 @@ export function useLeadRatingUpdate(parCycleId: number | undefined) {
 // The refresh a run of `refreshLater` updates does once, for the employees it updated.
 export function useRefreshAfterRatingUpdates(parCycleId: number | undefined) {
   const qc = useQueryClient();
-  return (employeeEmails: string[]) => refreshAfterRatingUpdates(qc, parCycleId, employeeEmails);
+  return (employeeEmails: string[]) => refreshPars(qc, parCycleId, employeeEmails);
 }

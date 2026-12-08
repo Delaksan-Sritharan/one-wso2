@@ -20,6 +20,7 @@ import { authedDelete, authedGet, authedPost, authedPut, defaultQueryRetry, Http
 import { useAccessToken } from "@hooks/useAccessToken";
 import { parBackendUrl, parServiceUrls } from "@config/apiConfig";
 import { digiopsHeaders } from "@features/my/util/digiopsHeaders";
+import { REFETCH_WHEN_STALE, refresh360Requests } from "./refreshParViews";
 import type { FormAnswers } from "./leadership360Types";
 import type {
   ParCycleFormKind,
@@ -34,6 +35,7 @@ function useGet<T>(key: unknown[], url: string | undefined, enabled: boolean, no
   const getAccessToken = useAccessToken();
   return useQuery<T | null>({
     queryKey: key,
+    ...REFETCH_WHEN_STALE,
     enabled: enabled && isSignedIn && Boolean(parBackendUrl) && Boolean(url),
     queryFn: async () => {
       const accessToken = await getAccessToken();
@@ -147,10 +149,7 @@ export function useSubmitReviewForm(parCycleId: number | undefined, employeeEmai
       );
     },
     onSuccess: async () => {
-      await Promise.all([
-        qc.invalidateQueries({ queryKey: ["par-360-review-requests", parCycleId] }),
-        qc.invalidateQueries({ queryKey: ["par-review-form", parCycleId, employeeEmail] }),
-      ]);
+      await refresh360Requests(qc, parCycleId);
     },
   });
 }

@@ -22,6 +22,8 @@ import { useRoutes } from "../api/useFlightDeckPages";
 import { flightDeckPagePath } from "../flightDeckPaths";
 import type { FlightDeckRoute } from "../api/flightDeckTypes";
 import ConfirmDelete from "./ConfirmDelete";
+import { HomeUsageNote } from "./HomeUsage";
+import { useHomeUsage } from "./useHomeUsage";
 import PageDialog from "./PageDialog";
 import { childrenUnder, HOME_ROUTE_ID, pageRows, searchPageRows, type PageRow } from "./pageAdmin";
 import MovePagesDialog from "./MovePagesDialog";
@@ -86,6 +88,7 @@ export default function PagesAdminTab({ onMessage }: { onMessage: Notify }) {
   const deletingNow = deleting ? rows.find((r) => r.route.routeId === deleting.route.routeId) : undefined;
   const deletingGone = Boolean(deleting) && Boolean(routes.data) && !deletingNow;
   const target = deletingNow ?? deleting;
+  const homeUsage = useHomeUsage(deleting && !deletingGone ? { kind: "routeId", id: deleting.route.routeId } : null);
   const deleteText = target
     ? deletingGone
       ? `“${target.route.menuItem}” is not there any more, so there is nothing to delete.`
@@ -189,7 +192,7 @@ export default function PagesAdminTab({ onMessage }: { onMessage: Notify }) {
           onClose={() => setOrdering(null)}
         />
       )}
-      {deleting && <ConfirmDelete title="Delete this page?" text={deleteText} busy={remove.isPending} disabled={deletingGone} problem={problem} onConfirm={() => void confirmDelete()} onCancel={() => setDeleting(null)} />}
+      {deleting && <ConfirmDelete title="Delete this page?" text={deleteText} busy={remove.isPending} disabled={deletingGone || homeUsage.isPending} extra={deletingGone ? undefined : <HomeUsageNote usage={homeUsage} />} problem={problem} onConfirm={() => void confirmDelete()} onCancel={() => setDeleting(null)} />}
     </Box>
   );
 }

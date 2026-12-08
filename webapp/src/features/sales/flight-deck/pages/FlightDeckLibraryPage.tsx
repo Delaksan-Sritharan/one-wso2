@@ -17,6 +17,7 @@ import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { Alert, Box, Button, Skeleton, Snackbar, Stack, Typography } from "@wso2/oxygen-ui";
 import { ArrowLeftIcon } from "@wso2/oxygen-ui-icons-react";
+import { useFlightDeckAdminGate } from "../admin/useFlightDeckAdminGate";
 import { usePinnedIds, useFlightDeckBasis } from "../api/useFlightDeckHome";
 import { usePageTimeTracker } from "../api/usePageTimeTracker";
 import { SALES_FLIGHT_DECK_LIBRARY_PATH, SALES_FLIGHT_DECK_SEARCH_PATH } from "../flightDeckPaths";
@@ -85,6 +86,8 @@ export default function FlightDeckLibraryPage() {
   const query = searchFromState(location.state);
   const [selected, setSelected] = useState<FlightDeckContent | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const isAdmin = useFlightDeckAdminGate(true).isAdmin;
 
   const here = { pathname: location.pathname, search: location.search };
   const search = (next: LibraryQuery) => {
@@ -112,7 +115,7 @@ export default function FlightDeckLibraryPage() {
     body = (
       <>
         <ProductsSection />
-        <SalesAssetsSection />
+        <SalesAssetsSection onAdded={isAdmin ? setNotice : undefined} />
         <LibraryShelves onOpen={setSelected} onProblem={setProblem} />
       </>
     );
@@ -131,6 +134,9 @@ export default function FlightDeckLibraryPage() {
       </FlightHero>
       {body}
       <ItemPanel surface="library" item={selected} onClose={() => setSelected(null)} onSelect={setSelected} onProblem={setProblem} />
+      <Snackbar open={notice !== null} autoHideDuration={5000} onClose={() => setNotice(null)} anchorOrigin={{ vertical: "bottom", horizontal: "center" }}>
+        <Alert severity="success" variant="filled" onClose={() => setNotice(null)}>{notice}</Alert>
+      </Snackbar>
       <Snackbar open={problem !== null} autoHideDuration={5000} onClose={() => setProblem(null)} anchorOrigin={{ vertical: "bottom", horizontal: "center" }}>
         <Alert severity="error" variant="filled" onClose={() => setProblem(null)}>{problem}</Alert>
       </Snackbar>

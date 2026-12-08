@@ -26,7 +26,7 @@ export const KPI_INFO = {
   views: "Page visits: each time someone spent time on a Flight Deck page counts once, however long they stayed. Opening content is counted under Total actions.",
   visitors: "The people who spent time on at least one Flight Deck page in this period. Click to see who.",
   time: "Active time on Flight Deck pages, added up. Time while the tab is hidden, or after 5 minutes without any activity, is not counted.",
-  actions: "Everything people did besides spending time on a page: opening content, searching, and opening a link in a new tab. Opening a content and then opening it in a new tab counts as 2.",
+  actions: "Everything people did besides spending time on a page: opening previews, clicking external outlinks, and searching. Opening a preview and then clicking its outlink counts as 2 actions.",
   average: "Total actions divided by visits. A visit ends after 30 minutes without any activity.",
 } as const;
 
@@ -54,9 +54,9 @@ export default function KpiRow({ filters, showTime }: { filters: InsightsFilters
         <Grid size={{ xs: 12, sm: 6, md }}>
           <StatCard label="Unique visitors" exportId="visitors" value={formatCount(t.uniqueVisitors)} hint={t.uniqueVisitors > 0 ? "See who" : "No one yet"} info={KPI_INFO.visitors} onClick={t.uniqueVisitors > 0 ? () => setOpen(true) : undefined} ariaLabel={`Unique visitors: ${t.uniqueVisitors}. See who`} />
         </Grid>
-        {showTime && <Grid size={{ xs: 12, sm: 6, md }}><StatCard label="Time spent" exportId="time" value={formatDuration(t.timeSpentSeconds)} hint="On Flight Deck pages" info={KPI_INFO.time} /></Grid>}
-        <Grid size={{ xs: 12, sm: 6, md }}><StatCard label="Total actions" exportId="actions" value={formatCount(t.actions)} hint="Opens, searches, links" info={KPI_INFO.actions} /></Grid>
-        <Grid size={{ xs: 12, sm: 6, md }}><StatCard label="Actions per visit" exportId="average" value={formatAverage(t.avgActionsPerVisit)} hint="Actions ÷ visits" info={KPI_INFO.average} /></Grid>
+        {showTime && <Grid size={{ xs: 12, sm: 6, md }}><StatCard label="Time spent on platform" exportId="time" value={formatDuration(t.timeSpentSeconds)} hint="On Flight Deck pages" info={KPI_INFO.time} /></Grid>}
+        <Grid size={{ xs: 12, sm: 6, md }}><StatCard label="Total actions taken" exportId="actions" value={formatCount(t.actions)} hint="Opens, searches, outlinks" info={KPI_INFO.actions} /></Grid>
+        <Grid size={{ xs: 12, sm: 6, md }}><StatCard label="Avg actions per visit" exportId="average" value={formatAverage(t.avgActionsPerVisit)} hint="Actions ÷ visits" info={KPI_INFO.average} /></Grid>
       </Grid>
       {open && <VisitorsDialog title="Unique visitors" subtitle="People who spent time on Flight Deck in this period" visitors={t.visitors} count={t.uniqueVisitors} onClose={() => setOpen(false)} />}
     </>

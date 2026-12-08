@@ -38,7 +38,7 @@ vi.mock("@config/apiConfig", () => ({
 }));
 vi.mock("../api/useFlightDeckHome", () => ({ useFlightDeckBasis: () => ({ getAccessToken: async () => "tok", userSub: "u1", ready: mocks.ready }) }));
 
-import { failedCardBlocksExport, useActivityHeatmap, useContentPerformance, useInsightsExport, useInsightsRoutes, useLeaderboard, useTopContent, useTotals, useTrends } from "./useInsights";
+import { failedCardBlocksExport, useContentPerformance, useInsightsExport, useInsightsRoutes, useLeaderboard, useTopContent, useTotals, useTrends } from "./useInsights";
 
 let client = new QueryClient();
 const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
@@ -138,26 +138,6 @@ describe("a bad answer", () => {
   });
 });
 
-describe("the heat map", () => {
-  it("is asked for at its own address, and read as slots", async () => {
-    mocks.get.mockResolvedValue([{ dayOfWeek: "Tuesday", hourOfDay: 9, visitCount: 40 }]);
-    const { result } = renderHook(() => useActivityHeatmap(filters({ pageRoute: "/products" })), { wrapper });
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    const url = new URL(mocks.get.mock.calls[0][0] as string);
-    expect(url.pathname).toBe("/analytics/summary/activity-heatmap");
-    expect(url.searchParams.get("pageRoute")).toBe("/products");
-    expect(url.searchParams.get("timezoneOffsetMinutes")).toBe(String(-new Date().getTimezoneOffset()));
-    expect(result.current.data).toEqual([{ dayOfWeek: "Tuesday", hour: 9, count: 40 }]);
-  });
-
-  it("is an error, never an empty week, when a slot is not one", async () => {
-    mocks.get.mockResolvedValue([{ dayOfWeek: "Funday", hourOfDay: 9, visitCount: 40 }]);
-    const { result } = renderHook(() => useActivityHeatmap(filters()), { wrapper });
-    await waitFor(() => expect(result.current.isError).toBe(true), { timeout: 8000 });
-    expect(result.current.data).toBeUndefined();
-  });
-});
-
 describe("the export's reads", () => {
   const answers: Record<string, unknown> = {
     totals: totalsAnswer,
@@ -166,7 +146,6 @@ describe("the export's reads", () => {
     leaderboard: [],
     "regional-time": [],
     "peak-activity": [],
-    "activity-heatmap": [{ dayOfWeek: "Monday", hourOfDay: 8, visitCount: 2 }],
     "top-searches": [],
   };
   const answer = (failOn?: { part: string; status: number }) => (url: string) => {
@@ -187,30 +166,19 @@ describe("the export's reads", () => {
     const { result } = renderHook(() => useInsightsExport(), { wrapper });
     const own = filters({ teams: ["SALES"] });
     const data = await result.current(filters(), (id) => (id === "content" ? own : filters()));
-    expect(mocks.get).toHaveBeenCalledTimes(8);
+    expect(mocks.get).toHaveBeenCalledTimes(7);
     const byPart = Object.fromEntries(mocks.get.mock.calls.map((c) => { const u = new URL(c[0] as string); return [u.pathname.split("/").pop(), u]; }));
     expect(byPart["top-content"].searchParams.get("team")).toBe("SALES");
     expect(byPart["top-content"].searchParams.get("sortBy")).toBe("totalViews");
     expect(byPart.leaderboard.searchParams.get("sortBy")).toBe("actions");
     expect(byPart["regional-time"].searchParams.get("sortBy")).toBe("totalVisits");
     expect(byPart.trends.searchParams.has("team")).toBe(false);
-    expect(data.heatmap).toEqual([{ dayOfWeek: "Monday", hour: 8, count: 2 }]);
     expect(data.totals.totalViews).toBe(5);
   });
 
-  it("goes on without the heat map when the backend doesn't have it yet, and says so by leaving it null", async () => {
-    mocks.get.mockImplementation(answer({ part: "activity-heatmap", status: 404 }));
-    const { result } = renderHook(() => useInsightsExport(), { wrapper });
-    const data = await result.current(filters(), () => filters());
-    expect(data.heatmap).toBeNull();
-    expect(data.totals.totalViews).toBe(5);
-  });
-
-  it("fails as a whole when any other part fails, or the heat map fails for another reason", async () => {
+  it("fails as a whole when any part fails", async () => {
     const { result } = renderHook(() => useInsightsExport(), { wrapper });
     mocks.get.mockImplementation(answer({ part: "top-searches", status: 500 }));
-    await expect(result.current(filters(), () => filters())).rejects.toBeDefined();
-    mocks.get.mockImplementation(answer({ part: "activity-heatmap", status: 500 }));
     await expect(result.current(filters(), () => filters())).rejects.toBeDefined();
     mocks.get.mockImplementation(answer({ part: "trends", status: 404 }));
     await expect(result.current(filters(), () => filters())).rejects.toBeDefined();
@@ -267,12 +235,10 @@ describe("one content's numbers", () => {
 });
 
 describe("which failed cards stop the export", () => {
-  const card = (part: string, status: string, error: unknown = null) => ({ queryKey: ["fd", "u1", "insights", part, "q"], state: { status, error } });
-  it("lets a backend without the heatmap through, and stops for every other failure", async () => {
-    const HttpError = (await import("@api/http")).HttpError as unknown as new (status: number) => Error;
-    expect(failedCardBlocksExport(card("activity-heatmap", "error", new HttpError(404)))).toBe(false);
-    expect(failedCardBlocksExport(card("activity-heatmap", "error", new HttpError(500)))).toBe(true);
-    expect(failedCardBlocksExport(card("trends", "error", new HttpError(404)))).toBe(true);
-    expect(failedCardBlocksExport(card("trends", "success"))).toBe(false);
+  const card = (status: string) => ({ state: { status } });
+  it("stops for any failed card, and for nothing else", () => {
+    expect(failedCardBlocksExport(card("error"))).toBe(true);
+    expect(failedCardBlocksExport(card("success"))).toBe(false);
+    expect(failedCardBlocksExport(card("pending"))).toBe(false);
   });
 });

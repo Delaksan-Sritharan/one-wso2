@@ -32,6 +32,8 @@ export interface CardMaterial {
   title: string;
   link: string;
   type: string;
+  /** False when the content is hidden: Home leaves the card out. Missing means no news. */
+  available?: false;
 }
 
 export interface HomeCard {
@@ -112,7 +114,9 @@ function readMaterial(raw: unknown): CardMaterial | undefined {
   const title = text(raw.title, 300);
   const link = typeof raw.link === "string" ? raw.link.trim() : "";
   if (!title || !/^https:\/\//i.test(link) || link.length > 300) return undefined;
-  return { contentId: raw.contentId, title, link, type: text(raw.type, 30) ?? "" };
+  const material: CardMaterial = { contentId: raw.contentId, title, link, type: text(raw.type, 30) ?? "" };
+  if (raw.available === false) material.available = false;
+  return material;
 }
 
 function readCard(raw: unknown): HomeCard | null {
@@ -200,8 +204,11 @@ export function localToday(now: Date = new Date()): string {
   return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
 }
 
+/** True when a material card's content is hidden, so Home leaves the card out. */
+export const materialHidden = (card: Pick<HomeCard, "material">): boolean => card.material?.available === false;
+
 export function cardLive(card: HomeCard, today: string): boolean {
-  return card.visible && (!card.showFrom || today >= card.showFrom) && (!card.showUntil || today <= card.showUntil);
+  return card.visible && !materialHidden(card) && (!card.showFrom || today >= card.showFrom) && (!card.showUntil || today <= card.showUntil);
 }
 
 const DAY_FORMAT = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
