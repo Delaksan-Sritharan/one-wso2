@@ -53,7 +53,9 @@ interface RejectDialogProps {
  * "Reject RW-0012?": the question, and the reason the employee will see, that stand between a waiting claim and
  * its rejection. It is mounted only while it is asked, so each ask starts clean. The reason is checked before
  * anything is sent. While the request is in flight Reject reads "Rejecting…" and is disabled, and nothing can close
- * the dialog: Cancel is disabled, and Escape and a click outside are ignored.
+ * the dialog: Cancel is disabled, and Escape and a click outside are ignored. That is kept in a ref set the moment
+ * Reject is pressed, not read from the render: a second press or a click outside that comes before the dialog has
+ * drawn the first one reads a render in which nothing is pending yet.
  *
  * A rejection that went through closes it, after `onRejected`: the hook has already put the rejected claim in the
  * cache, so the drawer behind it shows it. So does a claim that is not what the approver opened (decided first,
@@ -69,6 +71,8 @@ export default function RejectDialog({ claim, onClose, onRejected, onConflict }:
   // Once Reject has been pressed, the reason is checked as it is typed, not only on the next press.
   const [attempted, setAttempted] = useState(false);
   const fieldRef = useRef<HTMLTextAreaElement>(null);
+  // True from the press that sends the request until it settles.
+  const inFlight = useRef(false);
 
   const refused = reject.isError && isReasonRefusal(reject.error) ? decisionMessageFor(reject.error) : undefined;
   const failed =
@@ -82,12 +86,19 @@ export default function RejectDialog({ claim, onClose, onRejected, onConflict }:
     if (refused) fieldRef.current?.focus();
   }, [refused]);
 
+  // Cancel, Escape and a click outside all end here, so none of them can close the dialog on a request in flight.
+  const close = () => {
+    if (!inFlight.current) onClose();
+  };
+
   const confirm = () => {
+    if (inFlight.current) return;
     setAttempted(true);
     if (checkReason(reason)) {
       fieldRef.current?.focus();
       return;
     }
+    inFlight.current = true;
     reject.mutate(
       { version: claim.version, reason: reason.trim() },
       {
@@ -100,6 +111,9 @@ export default function RejectDialog({ claim, onClose, onRejected, onConflict }:
           onConflict(decisionMessageFor(err));
           onClose();
         },
+        onSettled: () => {
+          inFlight.current = false;
+        },
       },
     );
   };
@@ -107,7 +121,7 @@ export default function RejectDialog({ claim, onClose, onRejected, onConflict }:
   return (
     <Dialog
       open
-      onClose={pending ? undefined : onClose}
+      onClose={close}
       maxWidth="xs"
       fullWidth
       aria-labelledby={titleId}
@@ -147,7 +161,7 @@ export default function RejectDialog({ claim, onClose, onRejected, onConflict }:
         {failed ? <Alert severity="error">{failed}</Alert> : null}
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2 }}>
-        <Button onClick={onClose} disabled={pending}>
+        <Button onClick={close} disabled={pending}>
           Cancel
         </Button>
         <Button variant="contained" color="error" onClick={confirm} disabled={pending}>

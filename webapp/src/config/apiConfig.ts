@@ -3330,7 +3330,9 @@ export const rewardsServiceUrls = {
   approvalsDecided: `${rewardsBackendUrl}/approvals/decided`,
   /**
    * One claim as its approver sees it, with the claimant. Any signed-in WSO2 employee may ask, but the backend
-   * answers 404 for a claim the caller may not decide or has not decided, and 403 `own_claim` for their own.
+   * answers 404 for a claim the caller may not open: People Operations may open any claim but their own, and
+   * otherwise only the approver it was routed to, or the one who decided it, may. A claim of the caller's own
+   * is a 403 `own_claim`.
    */
   approvalClaim: (claimNo: string): string => `${rewardsBackendUrl}/approvals/claims/${encodeURIComponent(claimNo)}`,
   /** POST rejects a waiting claim the caller may decide, with the version they saw and a reason. */

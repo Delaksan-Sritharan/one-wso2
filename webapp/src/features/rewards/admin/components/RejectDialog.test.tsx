@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { RewardsApprovalClaim } from "@features/rewards/api/rewardsTypes";
@@ -83,6 +83,11 @@ const dialog = () => screen.getByRole("dialog", { name: "Reject RW-0012?" });
 const field = () => within(dialog()).getByRole("textbox", { name: /^Reason/ });
 const rejectButton = () => within(dialog()).getByRole("button", { name: /^Reject/ });
 const cancelButton = () => within(dialog()).getByRole("button", { name: "Cancel" });
+/** What a click on the scrim around the dialog lands on. */
+const outsideOfDialog = (): Element => {
+  const containers = document.querySelectorAll(".MuiDialog-container");
+  return containers[containers.length - 1];
+};
 
 beforeEach(() => {
   http.authedPost.mockReset().mockResolvedValue(rejected);
@@ -153,6 +158,13 @@ describe("RejectDialog", () => {
       const { user, onClose } = renderDialog();
       await user.keyboard("{Escape}");
       expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it("closes with a click outside", async () => {
+      const { user, onClose } = renderDialog();
+      await user.click(outsideOfDialog());
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(http.authedPost).not.toHaveBeenCalled();
     });
   });
 
@@ -254,6 +266,58 @@ describe("RejectDialog", () => {
 
       release();
       await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    });
+
+    it("ignores a click outside while the request is in flight", async () => {
+      const release = holdNextRejection();
+      const { user, onClose } = renderDialog();
+      await user.type(field(), "Not job-related");
+      await user.click(rejectButton());
+      await within(dialog()).findByRole("button", { name: "Rejecting…" });
+
+      await user.click(outsideOfDialog());
+      expect(onClose).not.toHaveBeenCalled();
+      expect(dialog()).toBeInTheDocument();
+
+      release();
+      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    });
+
+    it("sends one request when Reject is pressed twice before the dialog has drawn the first press", async () => {
+      const release = holdNextRejection();
+      const { user, onClose, onRejected } = renderDialog();
+      await user.type(field(), "Not job-related");
+      const button = rejectButton();
+      // Both presses read the same render, in which nothing is pending yet.
+      act(() => {
+        fireEvent.click(button);
+        fireEvent.click(button);
+      });
+      await within(dialog()).findByRole("button", { name: "Rejecting…" });
+      expect(http.authedPost).toHaveBeenCalledTimes(1);
+
+      release();
+      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+      expect(http.authedPost).toHaveBeenCalledTimes(1);
+      expect(onRejected).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps the dialog when a click outside follows Reject before the dialog has drawn the press", async () => {
+      const release = holdNextRejection();
+      const { user, onClose, onRejected } = renderDialog();
+      await user.type(field(), "Not job-related");
+      const outside = outsideOfDialog();
+      act(() => {
+        fireEvent.click(rejectButton());
+        fireEvent.mouseDown(outside);
+        fireEvent.click(outside);
+      });
+      await within(dialog()).findByRole("button", { name: "Rejecting…" });
+      expect(onClose).not.toHaveBeenCalled();
+
+      release();
+      await waitFor(() => expect(onRejected).toHaveBeenCalledTimes(1));
+      expect(onClose).toHaveBeenCalledTimes(1);
     });
 
     it("keeps the reason typed through a failed request", async () => {

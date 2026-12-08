@@ -422,6 +422,71 @@ describe("the Approvals page", () => {
       expect(screen.getByRole("link", { name: "RW-0012" })).toBeInTheDocument();
     });
 
+    describe("when the catalog failed", () => {
+      const catalogRefetch = vi.fn();
+      const catalogFailed = (overrides: Record<string, unknown> = {}) => {
+        hooks.catalog = {
+          data: undefined,
+          isPending: false,
+          isError: true,
+          isFetching: false,
+          error: new HttpError("/catalog", 503, JSON.stringify({ message: "The catalog is down." })),
+          refetch: catalogRefetch,
+          ...overrides,
+        };
+      };
+
+      beforeEach(() => catalogRefetch.mockReset());
+
+      it("says so where the bar would be, with the server's words, and the claims still load unfiltered", () => {
+        catalogFailed();
+        renderPage("mine", "?category=learning");
+        const notice = screen.getByRole("alert");
+        expect(notice).toHaveTextContent("Couldn't load the filters.");
+        expect(notice).toHaveTextContent("The catalog is down.");
+        expect(bar()).not.toBeInTheDocument();
+        expect(hooks.useApprovals).toHaveBeenLastCalledWith("mine", {});
+        expect(screen.getByRole("link", { name: "RW-0012" })).toBeInTheDocument();
+      });
+
+      it("puts the notice between the help line and the claims", () => {
+        catalogFailed();
+        renderPage("waiting");
+        const notice = screen.getByRole("alert");
+        const help = screen.getByText(/^Every claim waiting for a decision/);
+        const table = screen.getByRole("table");
+        expect(help.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(notice.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      });
+
+      it("asks the catalog again with Retry, and waits while it does", async () => {
+        catalogFailed();
+        const user = renderPage();
+        await user.click(within(screen.getByRole("alert")).getByRole("button", { name: "Retry" }));
+        expect(catalogRefetch).toHaveBeenCalledTimes(1);
+        expect(refetch).not.toHaveBeenCalled();
+        cleanup();
+        catalogFailed({ isFetching: true });
+        renderPage();
+        expect(within(screen.getByRole("alert")).getByRole("button", { name: "Retry" })).toBeDisabled();
+      });
+
+      it("keeps the bar, and says nothing, when only a refresh of a catalog already held failed", () => {
+        catalogFailed({ data: fullCatalog() });
+        renderPage();
+        expect(screen.queryByText(/Couldn't load the filters/)).not.toBeInTheDocument();
+        expect(bar()).toBeInTheDocument();
+      });
+
+      it("says nothing on Decided by Me, which has no filters", () => {
+        catalogFailed();
+        approvals([rejected]);
+        renderPage("decided");
+        expect(screen.queryByText(/Couldn't load the filters/)).not.toBeInTheDocument();
+        expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      });
+    });
+
     it("shows the filter bar on My Approvals and All Waiting, never on Decided by Me", () => {
       renderPage("mine");
       expect(bar()).toBeInTheDocument();
@@ -502,6 +567,22 @@ describe("the Approvals page", () => {
       expect(region).toHaveAttribute("aria-busy", "true");
       expect(region).toHaveStyle({ opacity: "0.6" });
       expect(screen.queryByRole("button", { name: /Load more/ })).not.toBeInTheDocument();
+    });
+
+    it("shows the loading block, not the empty copy as fact, while another filter loads over an empty list", () => {
+      approvals([], { isPlaceholderData: true });
+      renderPage("mine", "?category=learning");
+      expect(screen.getByRole("status", { name: "Loading the claims" })).toHaveAttribute("aria-busy", "true");
+      expect(screen.queryByText("Nothing is waiting for you.")).not.toBeInTheDocument();
+      expect(screen.queryByText("No waiting claims match these filters.")).not.toBeInTheDocument();
+      expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    });
+
+    it("says the list is empty once the filter's own answer is in", () => {
+      approvals([], { isPlaceholderData: false });
+      renderPage("mine", "?category=learning");
+      expect(screen.getByText("No waiting claims match these filters.")).toBeInTheDocument();
+      expect(screen.queryByRole("status", { name: "Loading the claims" })).not.toBeInTheDocument();
     });
 
     it("is not busy once its own claims are in", () => {

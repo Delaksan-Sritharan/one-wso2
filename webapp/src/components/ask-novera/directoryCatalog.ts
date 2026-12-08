@@ -1492,7 +1492,7 @@ export const DIRECTORY_CATALOG: readonly DirectoryEntry[] = [
     id: "rewards-approvals",
     title: "Rewards Approvals",
     label: "Open Rewards Approvals",
-    hint: "Approve or reject the Rewards claims waiting for you",
+    hint: "Review the Rewards claims waiting for you",
     href: "/people-ops/rewards/approvals",
     icon: ListChecksIcon,
     category: "Rewards",
@@ -1501,9 +1501,7 @@ export const DIRECTORY_CATALOG: readonly DirectoryEntry[] = [
     hasWebApp: true,
     keywords: [
       "rewards approvals",
-      "approve rewards claims",
       "reject rewards claim",
-      "approve coins",
       "claims waiting for me",
     ],
   },

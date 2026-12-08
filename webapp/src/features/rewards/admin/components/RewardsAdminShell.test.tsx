@@ -43,13 +43,28 @@ vi.mock("@config/apiConfig", async (importOriginal) => ({
 vi.mock("@features/rewards/api/useRewardsUserInfo", () => ({
   useRewardsUserInfo: () => ({ ...state.me, refetch }),
 }));
-// The page has its own test; here it only needs to say which tab it was given.
+// The page has its own test; here it only needs to say which tab it was given, and hold the drawer's outlet.
 vi.mock("@features/rewards/admin/pages/ApprovalsPage", () => ({
-  default: ({ tab }: { tab: string }) => <h1>Approvals page: {tab}</h1>,
+  default: ({ tab }: { tab: string }) => (
+    <>
+      <h1>Approvals page: {tab}</h1>
+      <Outlet />
+    </>
+  ),
+}));
+// The drawer has its own test; here it only needs to say which claim and tab it was given.
+vi.mock("@features/rewards/admin/components/ApprovalDrawerRoute", () => ({
+  default: function ApprovalDrawerRoute({ tab }: { tab: string }) {
+    return (
+      <aside aria-label="Approval drawer">
+        Claim {useParams().claimNo} over {tab}
+      </aside>
+    );
+  },
 }));
 
 import { render, screen } from "@testing-library/react";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router";
+import { MemoryRouter, Outlet, Route, Routes, useLocation, useParams } from "react-router";
 import { rewardsAdminRoutes } from "@features/rewards/routes";
 import RewardsAdminLanding from "./RewardsAdminLanding";
 
@@ -118,6 +133,7 @@ describe("the Rewards admin access ladder", () => {
       error: new HttpError("/users/me", 403, JSON.stringify({ message: "m", errorCode: "not_wso2" })),
     };
     open("/people-ops/rewards/approvals");
+    expect(screen.getByText("Rewards is for WSO2 employees.")).toBeInTheDocument();
     expect(screen.queryByText(/Couldn't check/)).toBeNull();
     expect(screen.queryByText(/Approvals page/)).toBeNull();
     expect(screen.queryByText(NOTICE)).toBeNull();
@@ -202,6 +218,14 @@ describe("the Rewards admin landing and page guards", () => {
     open("/people-ops/rewards/approvals/waiting/RW-0012");
     expect(await screen.findByRole("heading", { name: "Approvals page: mine" })).toBeInTheDocument();
     expect(screen.getByTestId("where")).toHaveTextContent(/^\/people-ops\/rewards\/approvals$/);
+  });
+
+  it("opens a claim over All Waiting for People Ops, through the route's own role check", async () => {
+    asPerson({ roles: ["people_ops"] });
+    open("/people-ops/rewards/approvals/waiting/RW-0012");
+    expect(await screen.findByLabelText("Approval drawer")).toHaveTextContent("Claim RW-0012 over waiting");
+    expect(screen.getByRole("heading", { name: "Approvals page: waiting" })).toBeInTheDocument();
+    expect(screen.getByTestId("where")).toHaveTextContent(/^\/people-ops\/rewards\/approvals\/waiting\/RW-0012$/);
   });
 
   it("opens All Waiting for People Ops", async () => {

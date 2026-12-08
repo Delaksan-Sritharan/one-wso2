@@ -83,7 +83,7 @@ export interface ApprovalsTabEntry {
  * People Operations; the other two are each approver's own.
  */
 export const APPROVALS_TABS: readonly ApprovalsTabEntry[] = [
-  { tab: "mine", label: "My Approvals", need: "APPROVER" },
+  { tab: "mine", label: "My Approvals", need: REWARDS_ADMIN_SCREENS.approvals.need },
   { tab: "waiting", label: "All Waiting", need: "PEOPLE_OPS" },
   { tab: "decided", label: "Decided by Me", need: "APPROVER" },
 ];

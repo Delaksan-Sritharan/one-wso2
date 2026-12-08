@@ -261,7 +261,7 @@ describe("ApprovalDrawer", () => {
       vi.setSystemTime(new Date(2026, 11, 3, 13, 0));
       renderDrawer();
       await drawer();
-      expect(standing()).toHaveTextContent("Waiting for a decision since 3 Dec 2026 (Under a day).");
+      expect(standing()).toHaveTextContent("Waiting for a decision since 3 Dec 2026 (under a day).");
     });
 
     it("lists the coins, the dates and the wallet the coins go to", async () => {

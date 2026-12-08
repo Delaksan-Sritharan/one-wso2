@@ -52,6 +52,11 @@ describe("rewardsAdminPaths", () => {
 });
 
 describe("APPROVALS_TABS", () => {
+  it("makes My Approvals for whoever the Approvals screen is for, so the two cannot disagree", () => {
+    const mine = APPROVALS_TABS.find((t) => t.tab === "mine");
+    expect(mine?.need).toBe(REWARDS_ADMIN_SCREENS.approvals.need);
+  });
+
   it("lists the tabs in order, each with who it is for", () => {
     expect(APPROVALS_TABS.map((t) => [t.tab, t.label, t.need])).toEqual([
       ["mine", "My Approvals", "APPROVER"],

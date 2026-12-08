@@ -187,8 +187,11 @@ function ApprovalDetails({
 function standingLines(claim: RewardsApprovalClaim): ReactNode[] {
   const { decision } = claim;
   switch (claim.status) {
-    case "WAITING":
-      return [`Waiting for a decision since ${dayOf(claim.createdAt)} (${waitingLabel(claim.createdAt, new Date())}).`];
+    case "WAITING": {
+      // The label starts a cell in the list; inside the brackets of a sentence it is not capitalised.
+      const waited = waitingLabel(claim.createdAt, new Date()).toLowerCase();
+      return [`Waiting for a decision since ${dayOf(claim.createdAt)} (${waited}).`];
+    }
     case "APPROVED":
       return [decidedLine("Approved", decision)];
     case "REJECTED":

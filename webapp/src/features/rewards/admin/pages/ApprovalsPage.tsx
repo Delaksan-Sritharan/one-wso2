@@ -70,6 +70,9 @@ export default function ApprovalsPage({ tab }: ApprovalsPageProps): JSX.Element 
   // The bar shows once the catalog is in, on the tabs that filter. What the list is asked for is what the bar
   // shows picked: while there is no bar the list is unfiltered, whatever the address says.
   const filterCatalog = tab === "decided" ? undefined : catalog.data;
+  // A catalog that failed leaves no bar, and the claims load unfiltered. A refresh that failed behind a catalog
+  // already held keeps the bar, so only a catalog that was never had is told.
+  const filtersFailed = tab !== "decided" && !catalog.data && catalog.isError;
   const filters = filterCatalog ? resolveApprovalFilters(filterCatalog, view) : {};
   const filtered = Boolean(filters.categoryId || filters.activityId);
   const approvals = useApprovals(tab, filters);
@@ -78,7 +81,8 @@ export default function ApprovalsPage({ tab }: ApprovalsPageProps): JSX.Element 
   const search = tab === "decided" ? "" : approvalFiltersCodec.serialize(view);
 
   let body: JSX.Element;
-  if (approvals.isPending) {
+  // Another filter's claims are on their way over an empty list: it says nothing of the new filter yet.
+  if (approvals.isPending || (approvals.isPlaceholderData && data?.items.length === 0)) {
     body = <Loading />;
   } else if (!data) {
     body = (
@@ -148,6 +152,11 @@ export default function ApprovalsPage({ tab }: ApprovalsPageProps): JSX.Element 
         {HELP[tab]}
       </Typography>
       {filterCatalog ? <ApprovalFilterBar catalog={filterCatalog} value={filters} onChange={setView} /> : null}
+      {filtersFailed ? (
+        <ErrorNotice onRetry={() => void catalog.refetch()} retrying={catalog.isFetching}>
+          Couldn&apos;t load the filters. {messageFor(catalog.error)}
+        </ErrorNotice>
+      ) : null}
       {body}
       <Outlet />
     </Box>
