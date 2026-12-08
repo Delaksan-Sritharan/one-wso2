@@ -20,6 +20,8 @@ import type { RewardsClaimApprover } from "../api/rewardsTypes";
 import {
   approverLabel,
   claimsViewCodec,
+  dayOf,
+  decidedLine,
   FROM_LIST_STATE,
   isClaimNumber,
   openedFromList,
@@ -241,6 +243,35 @@ describe("isClaimNumber", () => {
   });
 });
 
+describe("decidedLine", () => {
+  const decision = { outcome: "APPROVED", reason: null, byName: "Nimal Perera", at: noon(2027, 3, 6) } as const;
+
+  it("names who decided and on which day, with a full stop", () => {
+    expect(dayOf(noon(2027, 3, 6))).toBe("6 Mar 2027");
+    expect(decidedLine("Approved", decision)).toBe("Approved by Nimal Perera on 6 Mar 2027.");
+    expect(decidedLine("Rejected", { ...decision, outcome: "REJECTED" })).toBe(
+      "Rejected by Nimal Perera on 6 Mar 2027.",
+    );
+  });
+
+  it("leaves the name out when the decision has none, and still says the state without a decision", () => {
+    expect(decidedLine("Approved", { ...decision, byName: null })).toBe("Approved on 6 Mar 2027.");
+    expect(decidedLine("Rejected", null)).toBe("Rejected.");
+  });
+
+  it("is the sentence the list's line for a rejection is cut from, so the two cannot word it differently", () => {
+    for (const byName of ["Nimal Perera", null]) {
+      const rejection = { outcome: "REJECTED", reason: "No", byName, at: noon(2027, 2, 6) } as const;
+      expect(`${whereItStands(claimSummary({ status: "REJECTED", decision: rejection }))}.`).toBe(
+        decidedLine("Rejected", rejection),
+      );
+    }
+    expect(`${whereItStands(claimSummary({ status: "REJECTED", decision: null }))}.`).toBe(
+      decidedLine("Rejected", null),
+    );
+  });
+});
+
 describe("approverLabel", () => {
   it("names the lead", () => {
     expect(approverLabel({ kind: "LEAD", name: "Nimal Perera", house: null })).toBe("Your lead, Nimal Perera");
@@ -263,6 +294,12 @@ describe("approverLabel", () => {
 
   it("says People Operations", () => {
     expect(approverLabel({ kind: "PEOPLE_OPS", name: null, house: null })).toBe("People Operations");
+  });
+
+  it("says 'A decision' for a kind it does not know, as Where it stands does, and never nothing", () => {
+    const unknown = { kind: "BOSS", name: "Nimal Perera", house: null } as unknown as RewardsClaimApprover;
+    expect(approverLabel(unknown)).toBe("A decision");
+    expect(approverLabel(unknown).toLowerCase()).toBe(waitingFor(unknown));
   });
 });
 

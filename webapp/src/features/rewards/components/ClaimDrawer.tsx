@@ -16,25 +16,20 @@
 
 import { useEffect, useId, useRef, useState, type JSX, type ReactNode, type RefObject } from "react";
 import { alpha, Alert, Box, Button, Drawer, IconButton, Link, Skeleton, Typography } from "@wso2/oxygen-ui";
-import { CheckIcon, ClockIcon, FileTextIcon, LinkIcon, MinusIcon, XIcon } from "@wso2/oxygen-ui-icons-react";
+import { FileTextIcon, LinkIcon, XIcon } from "@wso2/oxygen-ui-icons-react";
 import { HttpError } from "@api/http";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { useDocumentTitle } from "@hooks/useDocumentTitle";
 import { useClaim } from "../api/useClaims";
-import type {
-  RewardsClaim,
-  RewardsClaimDecision,
-  RewardsClaimEvent,
-  RewardsClaimEvidence,
-  RewardsClaimStatus,
-} from "../api/rewardsTypes";
+import type { RewardsClaim, RewardsClaimEvent, RewardsClaimEvidence } from "../api/rewardsTypes";
 import { coinsLabel } from "../util/catalogView";
-import { formatDate, formatInstant, instantDate } from "../util/civilDate";
-import { approverLabel, isClaimNumber, isWebUrl, whereItStands } from "../util/claimView";
+import { formatDate, formatInstant } from "../util/civilDate";
+import { approverLabel, dayOf, decidedLine, isClaimNumber, isWebUrl, whereItStands } from "../util/claimView";
 import { isValidHttpsLink } from "../util/claimForm";
 import { formatFileSize } from "../util/fileSize";
 import { messageFor } from "../util/rewardsError";
 import { shortAddress } from "../util/wallets";
+import { STATUS_ICON, STATUS_TONE } from "./claimStatusLook";
 import ClaimStatusChip from "./ClaimStatusChip";
 import WithdrawDialog from "./WithdrawDialog";
 
@@ -50,10 +45,10 @@ interface ClaimDrawerProps {
 }
 
 /**
- * One claim over My Claims, in a right-hand drawer (frontend-spec 6.4): where it stands, its details, its
- * evidence, the note and the history. A waiting claim can be withdrawn, after a question. The drawer is a labelled
- * dialog named by the activity; the page's own state (its filter, its scroll) stays under it. Everything in it is
- * text from the backend, shown as text.
+ * One claim over My Claims, in a right-hand drawer: where it stands, its details, its evidence, the note and the
+ * history. A waiting claim can be withdrawn, after a question. The drawer is a labelled dialog named by the
+ * activity; the page's own state (its filter, its scroll) stays under it. Everything in it is text from the
+ * backend, shown as text.
  */
 export default function ClaimDrawer({ claimNo, onClose }: ClaimDrawerProps): JSX.Element {
   const titleId = useId();
@@ -225,26 +220,7 @@ function ClaimDetails({
   );
 }
 
-/** A day the way it is written on screen: "6 Mar 2027". */
-const dayOf = (instant: string): string => formatDate(instantDate(instant));
-
-/** "Approved by Nimal Perera on 6 Mar 2027." A decision without a name or without a date still says the state. */
-function decidedLine(verb: "Approved" | "Rejected", decision: RewardsClaimDecision | null): string {
-  if (!decision) return `${verb}.`;
-  return `${verb}${decision.byName ? ` by ${decision.byName}` : ""} on ${dayOf(decision.at)}.`;
-}
-
 const MARK_SIZE = 18;
-
-/** Each state's colour and mark in the box. The mark differs as well as the colour, so colour is never alone. */
-const STANDING_LOOK: Readonly<
-  Record<RewardsClaimStatus, { tone: "warning" | "success" | "error" | "neutral"; icon: ReactNode }>
-> = {
-  WAITING: { tone: "warning", icon: <ClockIcon size={MARK_SIZE} aria-hidden="true" /> },
-  APPROVED: { tone: "success", icon: <CheckIcon size={MARK_SIZE} aria-hidden="true" /> },
-  REJECTED: { tone: "error", icon: <XIcon size={MARK_SIZE} aria-hidden="true" /> },
-  WITHDRAWN: { tone: "neutral", icon: <MinusIcon size={MARK_SIZE} aria-hidden="true" /> },
-};
 
 /**
  * Where the claim stands, in words and a mark: who a waiting claim waits for; who approved a claim, when, and
@@ -259,7 +235,8 @@ function Standing({
   readonly claim: RewardsClaim;
   readonly boxRef: RefObject<HTMLDivElement | null>;
 }): JSX.Element {
-  const { tone, icon } = STANDING_LOOK[claim.status];
+  const tone = STATUS_TONE[claim.status];
+  const Icon = STATUS_ICON[claim.status];
   const { decision } = claim;
   const lines: ReactNode[] = [];
   switch (claim.status) {
@@ -316,7 +293,7 @@ function Standing({
       })}
     >
       <Box sx={{ display: "flex", mt: 0.25, color: tone === "neutral" ? "text.secondary" : `${tone}.main` }}>
-        {icon}
+        <Icon size={MARK_SIZE} aria-hidden="true" />
       </Box>
       <Box sx={{ minWidth: 0, display: "flex", flexDirection: "column", gap: 1 }}>
         {lines.map((line, i) => (

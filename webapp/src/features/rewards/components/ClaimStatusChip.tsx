@@ -14,39 +14,30 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import type { JSX, ReactElement } from "react";
+import type { JSX } from "react";
 import { alpha, Chip } from "@wso2/oxygen-ui";
-import { CheckIcon, ClockIcon, MinusIcon, XIcon } from "@wso2/oxygen-ui-icons-react";
 import type { RewardsClaimStatus } from "../api/rewardsTypes";
 import { statusLabel } from "../util/claimView";
+import { STATUS_ICON, STATUS_TONE } from "./claimStatusLook";
 
 const ICON_SIZE = 14;
-
-/** Each state's colour and mark. The mark differs as well as the colour, so colour is never the only signal. */
-const LOOK: Readonly<
-  Record<RewardsClaimStatus, { color: "warning" | "success" | "error" | "default"; icon: ReactElement }>
-> = {
-  WAITING: { color: "warning", icon: <ClockIcon size={ICON_SIZE} aria-hidden="true" /> },
-  APPROVED: { color: "success", icon: <CheckIcon size={ICON_SIZE} aria-hidden="true" /> },
-  REJECTED: { color: "error", icon: <XIcon size={ICON_SIZE} aria-hidden="true" /> },
-  WITHDRAWN: { color: "default", icon: <MinusIcon size={ICON_SIZE} aria-hidden="true" /> },
-};
 
 /**
  * A claim's state as a mark and a word: Waiting, Approved, Rejected or Withdrawn. Outlined with a 10% tint of its
  * own colour, as status labels are across One WSO2: a filled accent would fail contrast.
  */
 export default function ClaimStatusChip({ status }: { readonly status: RewardsClaimStatus }): JSX.Element {
-  const { color, icon } = LOOK[status];
+  const tone = STATUS_TONE[status];
+  const Icon = STATUS_ICON[status];
   return (
     <Chip
       size="small"
       variant="outlined"
-      color={color}
-      icon={icon}
+      color={tone === "neutral" ? "default" : tone}
+      icon={<Icon size={ICON_SIZE} aria-hidden="true" />}
       label={statusLabel(status)}
       sx={(theme) => ({
-        bgcolor: color === "default" ? theme.palette.action.hover : alpha(theme.palette[color].main, 0.1),
+        bgcolor: tone === "neutral" ? theme.palette.action.hover : alpha(theme.palette[tone].main, 0.1),
       })}
     />
   );

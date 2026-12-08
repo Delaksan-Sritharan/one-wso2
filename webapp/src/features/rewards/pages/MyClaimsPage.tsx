@@ -34,6 +34,7 @@ import {
 } from "@wso2/oxygen-ui";
 import { PlusIcon } from "@wso2/oxygen-ui-icons-react";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
+import { PageTitle } from "@components/perspective-landing/PerspectiveLanding";
 import { useDocumentTitle } from "@hooks/useDocumentTitle";
 import { useUrlViewState } from "@hooks/useUrlViewState";
 import { useClaims } from "../api/useClaims";
@@ -76,6 +77,17 @@ export default function MyClaimsPage(): JSX.Element {
   const data = claims.data;
   const approver = sent.approver ?? approverOfListed(sent.claimNo, data?.items);
 
+  // A failed refresh or next page keeps what was loaded, even an empty list, and says so above it.
+  const retryLoadMore = claims.hasNextPage && claims.isFetchNextPageError;
+  const keptNotice = claims.isError ? (
+    <ErrorNotice
+      onRetry={() => void (retryLoadMore ? claims.fetchNextPage() : claims.refetch())}
+      retrying={claims.isFetching}
+    >
+      {retryLoadMore ? "Couldn't load more claims." : "Couldn't refresh your claims."} {messageFor(claims.error)}
+    </ErrorNotice>
+  ) : null;
+
   let body: JSX.Element;
   if (claims.isPending) {
     body = <Loading />;
@@ -86,21 +98,17 @@ export default function MyClaimsPage(): JSX.Element {
       </ErrorNotice>
     );
   } else if (totalOf(data.counts) === 0) {
-    body = <NoClaimsYet />;
+    body = (
+      <>
+        {keptNotice}
+        <NoClaimsYet />
+      </>
+    );
   } else {
-    // A failed refresh or next page keeps what was loaded, and says so above it.
-    const retryLoadMore = claims.hasNextPage && claims.isFetchNextPageError;
     body = (
       <>
         <StatusFilters counts={data.counts} selected={view.status} onSelect={(status) => setView({ status })} />
-        {claims.isError ? (
-          <ErrorNotice
-            onRetry={() => void (retryLoadMore ? claims.fetchNextPage() : claims.refetch())}
-            retrying={claims.isFetching}
-          >
-            {retryLoadMore ? "Couldn't load more claims." : "Couldn't refresh your claims."} {messageFor(claims.error)}
-          </ErrorNotice>
-        ) : null}
+        {keptNotice}
         {data.items.length === 0 ? (
           <Typography color="text.secondary" sx={{ py: 3, textAlign: "center" }}>
             No claims with this status.
@@ -136,9 +144,7 @@ export default function MyClaimsPage(): JSX.Element {
       ) : null}
       <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 2 }}>
         <Box sx={{ flex: "1 1 360px", minWidth: 0 }}>
-          <Typography component="h1" variant="h5" sx={{ mb: 0.5, mt: 0 }}>
-            My Claims
-          </Typography>
+          <PageTitle label="My Claims" />
           <Typography variant="body2" color="text.secondary" sx={{ maxWidth: "64ch", mb: 0 }}>
             Where each claim stands. Approved coins go to the wallet you picked.
           </Typography>

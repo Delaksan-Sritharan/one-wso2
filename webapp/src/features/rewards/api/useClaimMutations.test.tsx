@@ -244,6 +244,34 @@ describe("useWithdrawClaim", () => {
     expect(isStale(client, "claim", "RW-0012")).toBe(false);
   });
 
+  it("keeps the withdrawn claim when a detail request sent before the withdrawal answers after it", async () => {
+    // The drawer opened on a cached claim and asked for a fresh one; the claimant withdrew before that answer came.
+    const client = seededClient();
+    const detailKey = ["rewards", "user-1", "claim", "RW-0012"];
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const late = client
+      .fetchQuery({
+        queryKey: detailKey,
+        queryFn: async () => {
+          await gate;
+          return claim({ claimNo: "RW-0012", status: "WAITING" });
+        },
+        staleTime: 0,
+      })
+      .catch(() => undefined);
+    const { result } = renderHook(() => useWithdrawClaim("RW-0012"), { wrapper: providerFor(client) });
+    await act(async () => {
+      await result.current.mutateAsync();
+    });
+    expect(client.getQueryData(detailKey)).toEqual(withdrawn);
+
+    release();
+    await late;
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+    expect(client.getQueryData(detailKey)).toEqual(withdrawn);
+  });
+
   it("asks again for the claim when the answer names none, so the drawer never keeps a Withdraw button", async () => {
     authedPost.mockReset().mockResolvedValue(null);
     const client = seededClient();

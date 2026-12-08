@@ -69,10 +69,10 @@ export function isStateConflict(err: unknown): boolean {
  * Withdraw a waiting claim (POST /claims/{claimNo}/withdrawal). It never retries by itself.
  *
  * On success the answer, which is the whole claim with signed file URLs, seeds the claim's detail
- * (`setQueryData`), so the drawer shows the withdrawn claim at once and nothing asks for it again; then the claims
- * lists and every year of limits are marked stale and refetch behind it, without being waited for. The claim's
- * own detail is not invalidated. (An answer with no claim in it cannot seed anything, so then the detail is
- * invalidated too and the mutation waits for its refetch.)
+ * (`setQueryData`, after cancelling any detail request still in flight), so the drawer shows the withdrawn claim at
+ * once and nothing asks for it again; then the claims lists and every year of limits are marked stale and refetch
+ * behind it, without being waited for. The claim's own detail is not invalidated. (An answer with no claim in it
+ * cannot seed anything, so then the detail is invalidated too and the mutation waits for its refetch.)
  *
  * A 409 `state_conflict` (the claim was decided first) means the claim is not what the drawer shows, and nothing
  * was answered to put in its place: the detail, the lists and the limits are all marked stale, and the mutation
@@ -91,9 +91,12 @@ export function useWithdrawClaim(claimNo: string): UseMutationResult<RewardsClai
   const refreshClaim = (): Promise<void> => client.invalidateQueries({ queryKey: key("claim", claimNo) });
   return useMutation<RewardsClaim | null, Error, void>({
     mutationFn: async () => authedPost<RewardsClaim>(rewardsServiceUrls.claimWithdrawal(claimNo), await getToken(), {}),
-    onSuccess: (claim) => {
+    onSuccess: async (claim) => {
       refreshLists();
       if (!claim?.claimNo) return refreshClaim();
+      // A detail request sent before the withdrawal can still be on its way, with the claim as it was. It is cancelled
+      // first, or its late answer would replace the withdrawn claim and bring the Withdraw button back.
+      await client.cancelQueries({ queryKey: key("claim", claimNo) });
       client.setQueryData(key("claim", claimNo), claim);
     },
     onError: (err) => {

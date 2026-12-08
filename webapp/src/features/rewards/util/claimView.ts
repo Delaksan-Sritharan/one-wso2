@@ -15,7 +15,12 @@
 // under the License.
 
 import type { UrlViewCodec } from "@hooks/useUrlViewState";
-import type { RewardsClaimApprover, RewardsClaimStatus, RewardsClaimSummary } from "../api/rewardsTypes";
+import type {
+  RewardsClaimApprover,
+  RewardsClaimDecision,
+  RewardsClaimStatus,
+  RewardsClaimSummary,
+} from "../api/rewardsTypes";
 import { formatDate, instantDate } from "./civilDate";
 
 /** "RW-" and at least four digits, and nothing else: the whole of a claim number. */
@@ -167,11 +172,20 @@ export function approverLabel(approver: RewardsClaimApprover): string {
       return approver.name ? `Organizer, ${approver.name}` : "Organizer";
     case "PEOPLE_OPS":
       return "People Operations";
+    default:
+      // A kind the backend adds later: the same words as `waitingFor`, so the row is never empty.
+      return "A decision";
   }
 }
 
 /** A timestamp as the date it is written on screen: "14 Feb 2027". */
-const dayOf = (instant: string): string => formatDate(instantDate(instant));
+export const dayOf = (instant: string): string => formatDate(instantDate(instant));
+
+/** "Approved by Nimal Perera on 6 Mar 2027." A decision without a name or without a date still says the state. */
+export function decidedLine(verb: "Approved" | "Rejected", decision: RewardsClaimDecision | null): string {
+  if (!decision) return `${verb}.`;
+  return `${verb}${decision.byName ? ` by ${decision.byName}` : ""} on ${dayOf(decision.at)}.`;
+}
 
 /**
  * Where a claim stands, in a line: who a waiting claim waits for, when it was approved or rejected (and by whom),
@@ -186,8 +200,8 @@ export function whereItStands(claim: RewardsClaimSummary): string {
     case "APPROVED":
       return decision ? `Approved ${dayOf(decision.at)}` : "Approved";
     case "REJECTED":
-      if (!decision) return "Rejected";
-      return `Rejected${decision.byName ? ` by ${decision.byName}` : ""} on ${dayOf(decision.at)}`;
+      // The drawer's sentence, without its full stop, so the list and the drawer word a rejection alike.
+      return decidedLine("Rejected", decision).slice(0, -1);
     case "WITHDRAWN":
       return `You withdrew it on ${dayOf(claim.updatedAt)}`;
   }

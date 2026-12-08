@@ -69,7 +69,7 @@ describe("messageFor: the wording of each error code", () => {
     ["hr_unavailable", "We can't check your employee record right now. Try again in a minute."],
     ["evidence_not_configured", "File uploads aren't working right now. You can add a link instead."],
     ["evidence_unavailable", "File uploads aren't working right now. You can add a link instead."],
-    ["state_conflict", "This claim has already been decided."],
+    ["state_conflict", "This claim is no longer waiting, so it can't be withdrawn."],
     // coins_unavailable and rate_limited use the same retry-in-a-minute wording as hr_unavailable.
     ["coins_unavailable", "We can't check your wallets right now. Try again in a minute."],
     ["rate_limited", "Too many requests. Wait a minute, then try again."],
