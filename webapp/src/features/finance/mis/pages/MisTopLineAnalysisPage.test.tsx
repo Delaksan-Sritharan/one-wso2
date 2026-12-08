@@ -17,7 +17,7 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -25,16 +25,63 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 // Access is decided by the gate (useMisGate.test.tsx); this proves the decision
 // reaches the screen, and that the six tabs are routed in the MIS app's order.
 
-const state = { allow: new Set<string>() };
+const state = {
+  allow: new Set<string>(),
+  // Whether the privileges and the service's settings have answered.
+  resolving: false,
+  gateError: false,
+  configsLoading: false,
+  configsError: false,
+  retryGate: vi.fn(),
+  retryConfigs: vi.fn(),
+};
 
 vi.mock("@config/apiConfig", () => ({ isMisArrConfigured: () => true }));
 vi.mock("../api/useMisGate", () => ({
   useMisGate: () => ({
     canSee: (id: string) => state.allow.has(id),
-    isResolving: false,
-    isError: false,
-    retry: () => {},
+    isResolving: state.resolving,
+    isError: state.gateError,
+    errorMessage: state.gateError ? "The privileges did not load." : undefined,
+    retry: state.retryGate,
   }),
+}));
+vi.mock("../api/useMisAppConfigs", () => ({
+  useMisAppConfigs: () => ({
+    isLoading: state.configsLoading,
+    isError: state.configsError,
+    errorMessage: state.configsError ? "The settings did not load." : "",
+    retry: state.retryConfigs,
+  }),
+}));
+
+// The tab's own behaviour is pinned in `TopLineTreemaps.test.tsx`.
+vi.mock("../components/TopLineTreemaps", () => ({
+  default: () => <div>the treemaps tab</div>,
+}));
+
+vi.mock("../components/TopLineSummaryTab", () => ({
+  default: () => <div>the summary tab</div>,
+}));
+
+vi.mock("../components/TopLineBuckets", () => ({
+  default: () => <div>the buckets tab</div>,
+}));
+
+vi.mock("../components/TopLineDealSizeTab", () => ({
+  default: () => <div>the deal size tab</div>,
+}));
+
+vi.mock("../components/TopLineGeoSpreadTab", () => ({
+  default: () => <div>the geo spread tab</div>,
+}));
+
+vi.mock("../components/TopLineDiscountsTab", () => ({
+  default: () => <div>the discounts tab</div>,
+}));
+
+vi.mock("../components/TopLineIndustry", () => ({
+  default: () => <div>the industry tab</div>,
 }));
 
 const { default: MisTopLineAnalysisPage } = await import("./MisTopLineAnalysisPage");
@@ -66,6 +113,12 @@ const address = () => screen.getByTestId("address").textContent;
 
 beforeEach(() => {
   state.allow = new Set();
+  state.resolving = false;
+  state.gateError = false;
+  state.configsLoading = false;
+  state.configsError = false;
+  state.retryGate.mockClear();
+  state.retryConfigs.mockClear();
   document.title = "";
 });
 
@@ -105,6 +158,15 @@ describe("someone who may open Top Line Analysis", () => {
     expect(screen.getByRole("heading", { name: "Top Line Analysis", level: 1 })).toBeInTheDocument();
   });
 
+  it("shows each tab's own panel at its address", () => {
+    show(`${TOP}/treemaps`);
+    expect(screen.getByText("the treemaps tab")).toBeInTheDocument();
+    show(`${TOP}/arr-by-industry`);
+    expect(screen.getByText("the industry tab")).toBeInTheDocument();
+    show(`${TOP}/summary`);
+    expect(screen.getByText("the summary tab")).toBeInTheDocument();
+  });
+
   it("sends an address that is no tab to Summary", () => {
     show(`${TOP}/not-a-tab`);
     expect(address()).toBe(`${TOP}/summary`);
@@ -125,5 +187,74 @@ describe("someone who may not open Top Line Analysis", () => {
     expect(screen.getByRole("heading", { name: "You don't have access to Top Line Analysis" })).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: "Summary" })).not.toBeInTheDocument();
     expect(address()).toBe(`${TOP}/treemaps`);
+  });
+});
+
+// Discounts Provided is a seventh tab that exists only while the gate says so, which
+// is the flag AND privilege 456 (useMisGate.test.tsx). Where it is off, a link to it
+// lands on Summary, but only once the privileges and settings have answered: a
+// redirect before then would send away someone who is about to be let in.
+describe("the Discounts Provided tab", () => {
+  const DISCOUNTS = `${TOP}/discounts-provided`;
+
+  beforeEach(() => {
+    state.allow = new Set(["mis-top-line"]);
+  });
+
+  it("is not among the tabs while the gate does not allow it", () => {
+    show(`${TOP}/summary`);
+    expect(screen.queryByRole("tab", { name: "Discounts Provided" })).not.toBeInTheDocument();
+  });
+
+  it("is the last tab, at its own address, while the gate allows it", () => {
+    state.allow = new Set(["mis-top-line", "mis-top-line-discounts"]);
+    show(`${TOP}/summary`);
+    const tabs = screen.getAllByRole("tab");
+    expect(tabs.at(-1)).toHaveTextContent("Discounts Provided");
+    expect(tabs.at(-1)).toHaveAttribute("href", DISCOUNTS);
+    expect(tabs).toHaveLength(7);
+  });
+
+  it("shows the tab at its address while the gate allows it", () => {
+    state.allow = new Set(["mis-top-line", "mis-top-line-discounts"]);
+    show(DISCOUNTS);
+    expect(address()).toBe(DISCOUNTS);
+    expect(screen.getByText("the discounts tab")).toBeInTheDocument();
+  });
+
+  it("sends a link to it to Summary when the privileges and settings have answered and it is off", () => {
+    show(DISCOUNTS);
+    expect(address()).toBe(`${TOP}/summary`);
+    expect(screen.queryByText("the discounts tab")).not.toBeInTheDocument();
+  });
+
+  it("holds, and does not redirect, while the privileges are still coming", () => {
+    state.resolving = true;
+    show(DISCOUNTS);
+    expect(address()).toBe(DISCOUNTS);
+    expect(screen.queryByText("the discounts tab")).not.toBeInTheDocument();
+  });
+
+  it("holds, and does not redirect, while the settings are still coming", () => {
+    state.configsLoading = true;
+    show(DISCOUNTS);
+    expect(address()).toBe(DISCOUNTS);
+  });
+
+  it("says so, with a retry, and does not redirect, when the settings failed", () => {
+    state.configsError = true;
+    show(DISCOUNTS);
+    expect(address()).toBe(DISCOUNTS);
+    expect(screen.getByText(/The settings did not load/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /retry|try again/i }));
+    expect(state.retryConfigs).toHaveBeenCalled();
+  });
+
+  it("says so, with a retry, and does not redirect, when the privileges failed", () => {
+    state.gateError = true;
+    show(DISCOUNTS);
+    expect(address()).toBe(DISCOUNTS);
+    fireEvent.click(screen.getByRole("button", { name: /retry|try again/i }));
+    expect(state.retryGate).toHaveBeenCalled();
   });
 });

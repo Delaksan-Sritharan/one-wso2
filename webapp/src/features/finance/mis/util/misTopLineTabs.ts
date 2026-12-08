@@ -28,4 +28,10 @@ export const MIS_TOP_LINE_TABS = [
   { slug: "treemaps", label: "Treemaps" },
 ] as const;
 
-export type MisTopLineTab = (typeof MIS_TOP_LINE_TABS)[number];
+/**
+ * The seventh view, which exists only while the service switches it on and the reader
+ * holds its own privilege. It is the last tab and never the landing one.
+ */
+export const MIS_TOP_LINE_DISCOUNTS_TAB = { slug: "discounts-provided", label: "Discounts Provided" } as const;
+
+export type MisTopLineTab = (typeof MIS_TOP_LINE_TABS)[number] | typeof MIS_TOP_LINE_DISCOUNTS_TAB;
