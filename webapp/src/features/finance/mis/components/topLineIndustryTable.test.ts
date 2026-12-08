@@ -180,6 +180,11 @@ describe("industryTableModel", () => {
     expect(m.total[m.columns.findIndex((c) => c.key === "2024-FY-percent")]).toMatchObject({ text: "100%", value: 1 });
   });
 
+  it("shows 0% under the percent column, not 100%, for a period with nothing measured", () => {
+    const m = model({ summaries: [summary({}), ...all.slice(1)] });
+    expect(m.total[m.columns.findIndex((c) => c.key === "2023-FY-percent")]).toMatchObject({ text: "0%", value: 0 });
+  });
+
   it("shows a dash for a period that has no book, and blank YoY beside it", () => {
     const failed = [...all];
     failed[1] = undefined as unknown as IndustrySummary;

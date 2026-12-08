@@ -230,7 +230,11 @@ export function industryTableModel(input: {
       cells: columns.map((column) => cellOf(column, sortNumber(industry, column))),
     })),
     total: columns.map((column) =>
-      cellOf(column, numberOf(column, (period) => summaryOf(period)?.total), column.type === "percent" && Boolean(summaryOf(column.period))),
+      cellOf(
+        column,
+        numberOf(column, (period) => summaryOf(period)?.total),
+        column.type === "percent" && measureOf(view, summaryOf(column.period)?.total ?? NO_FIGURES) > 0,
+      ),
     ),
   };
 }
