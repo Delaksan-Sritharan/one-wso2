@@ -18,6 +18,7 @@ import { useId, type JSX } from "react";
 import { Alert, Box, Card, Skeleton, Typography } from "@wso2/oxygen-ui";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
 import type { RewardsTreasury } from "@features/rewards/api/rewardsTypes";
+import { useAskedRead } from "@features/rewards/util/useAskedRead";
 import { balanceLabel, shortAddress } from "@features/rewards/util/wallets";
 import { PAYMENTS_REFRESH_MS, useTreasury } from "../api/usePayments";
 import { TREASURY_MISMATCH_TEXT, TREASURY_PAUSED_TEXT, treasuryCardText, treasuryLevel } from "../util/treasuryView";
@@ -32,6 +33,7 @@ import { TREASURY_MISMATCH_TEXT, TREASURY_PAUSED_TEXT, treasuryCardText, treasur
 export default function TreasuryCard(): JSX.Element {
   // The card is Payments' own, so the balance is read again as the payments are, while the page is shown.
   const treasury = useTreasury(true, PAYMENTS_REFRESH_MS);
+  const reread = useAskedRead();
   const headingId = useId();
   const { data } = treasury;
 
@@ -40,7 +42,7 @@ export default function TreasuryCard(): JSX.Element {
     body = <Skeleton role="status" aria-busy="true" aria-label="Loading the treasury" variant="rounded" height={56} />;
   } else if (!data) {
     body = (
-      <ErrorNotice onRetry={() => void treasury.refetch()} retrying={treasury.isFetching}>
+      <ErrorNotice onRetry={() => reread.ask(() => treasury.refetch())} retrying={reread.asked}>
         Couldn&apos;t read the treasury. Try again in a minute.
       </ErrorNotice>
     );
@@ -49,7 +51,7 @@ export default function TreasuryCard(): JSX.Element {
     body = (
       <>
         {treasury.isError ? (
-          <ErrorNotice onRetry={() => void treasury.refetch()} retrying={treasury.isFetching}>
+          <ErrorNotice onRetry={() => reread.ask(() => treasury.refetch())} retrying={reread.asked}>
             Couldn&apos;t refresh the treasury. Try again in a minute.
           </ErrorNotice>
         ) : null}

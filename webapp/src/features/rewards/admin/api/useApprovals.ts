@@ -166,8 +166,9 @@ export const PAYOUT_REREAD_MS = 45_000;
 /**
  * Asks for one claim once more, {@link PAYOUT_REREAD_MS} after the function it returns is called: the drawer calls it
  * when an approval has gone through, so a claim that was answered "coins on the way" turns to paid without a reload.
- * A second call starts the wait again. Nothing is asked once the component has unmounted (the drawer is closed) or
- * been given another claim: the timer goes with it.
+ * Decided by Me is marked stale with it, as its row for the claim says the same thing. A second call starts the wait
+ * again. Nothing is asked once the component has unmounted (the drawer is closed) or been given another claim: the
+ * timer goes with it.
  *
  * @param claimNo - The claim to read again, such as "RW-0012"
  */
@@ -178,10 +179,11 @@ export function useRereadClaimAfterPayout(claimNo: string): () => void {
   useEffect(() => () => clearTimeout(timer.current), [claimNo]);
   return useCallback(() => {
     clearTimeout(timer.current);
-    timer.current = setTimeout(
-      () => void client.invalidateQueries({ queryKey: key("approvals", "claim", claimNo) }),
-      PAYOUT_REREAD_MS,
-    );
+    timer.current = setTimeout(() => {
+      void client.invalidateQueries({ queryKey: key("approvals", "claim", claimNo) });
+      // The row under the approved claim in Decided by Me says where its coins are, so it turns paid with the drawer.
+      void client.invalidateQueries({ queryKey: key("approvals", "decided") });
+    }, PAYOUT_REREAD_MS);
   }, [client, key, claimNo]);
 }
 

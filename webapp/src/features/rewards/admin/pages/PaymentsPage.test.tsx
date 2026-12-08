@@ -15,7 +15,7 @@
 // under the License.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
@@ -163,6 +163,8 @@ function renderPage(search = "") {
         <Where />
         <Routes>
           <Route path={rewardsAdminPaths.payments} element={<PaymentsPage />} />
+          {/* Where a claim's link goes: the case reads the address, and the router has no warning to print. */}
+          <Route path="*" element={null} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -195,9 +197,10 @@ beforeEach(() => {
   hooks.usePayments.mockReset();
   hooks.useTreasury.mockReset();
   hooks.retry.mockReset();
-  refetch.mockReset();
-  refetchTreasury.mockReset();
-  fetchNextPage.mockReset();
+  // A query's reads answer with a promise, which the notices' Retry waits on.
+  refetch.mockReset().mockResolvedValue(undefined);
+  refetchTreasury.mockReset().mockResolvedValue(undefined);
+  fetchNextPage.mockReset().mockResolvedValue(undefined);
   payments([failedFunds, failedWallet, pending], { PENDING: 1, FAILED: 2, PAID: 5 });
   treasuryIs();
   hooks.retry.mockResolvedValue(nowPaid);
@@ -332,7 +335,19 @@ describe("the Payments page", () => {
       expect(refetch).not.toHaveBeenCalled();
     });
 
-    it("waits for the read to end before Retry asks again", () => {
+    it("waits for the read the person asked for to end before Retry asks again", async () => {
+      treasuryFails(new HttpError("/admin/treasury", 503, "{}"));
+      const reading = deferred<unknown>();
+      refetchTreasury.mockReturnValue(reading.promise);
+      const user = renderPage();
+      await user.click(within(treasuryCard()).getByRole("button", { name: "Retry" }));
+      expect(within(treasuryCard()).getByRole("button", { name: "Retry" })).toBeDisabled();
+
+      await act(async () => reading.resolve(undefined));
+      expect(within(treasuryCard()).getByRole("button", { name: "Retry" })).toBeEnabled();
+    });
+
+    it("does not call Retry busy for a read the page made itself, as the 30-second one is", () => {
       hooks.useTreasury.mockReturnValue({
         data: undefined,
         isPending: false,
@@ -342,7 +357,7 @@ describe("the Payments page", () => {
         refetch: refetchTreasury,
       });
       renderPage();
-      expect(within(treasuryCard()).getByRole("button", { name: "Retry" })).toBeDisabled();
+      expect(within(treasuryCard()).getByRole("button", { name: "Retry" })).toBeEnabled();
     });
 
     it("keeps the treasury it has when a refresh fails, and says so", () => {
@@ -458,7 +473,7 @@ describe("the Payments page", () => {
       vi.setSystemTime(new Date("2026-12-04T10:30:00Z"));
       renderPage();
       const row = rowOf("RW-0012");
-      expect(within(row).getByText("Next try: in under a minute")).toBeInTheDocument();
+      expect(within(row).getByText("Next try in under a minute")).toBeInTheDocument();
       expect(row).not.toHaveTextContent(formatInstant(failedFunds.nextAttemptAt!));
       // A payment with no next try is still the person's to retry.
       expect(within(rowOf("RW-0013")).getByText("Won't retry by itself")).toBeInTheDocument();
@@ -803,6 +818,53 @@ describe("the Payments page", () => {
       await user.click(within(notice).getByRole("button", { name: "Retry" }));
       expect(refetch).toHaveBeenCalledTimes(1);
       expect(refetchTreasury).not.toHaveBeenCalled();
+    });
+
+    it("waits for the read the person asked for to end before Retry asks again", async () => {
+      hooks.usePayments.mockReturnValue(
+        answer([], undefined, { data: undefined, isError: true, error: new HttpError("/admin/payments", 500, "{}") }),
+      );
+      const reading = deferred<unknown>();
+      refetch.mockReturnValue(reading.promise);
+      const user = renderPage();
+      await user.click(within(screen.getByRole("alert")).getByRole("button", { name: "Retry" }));
+      expect(within(screen.getByRole("alert")).getByRole("button", { name: "Retry" })).toBeDisabled();
+
+      await act(async () => reading.resolve(undefined));
+      expect(within(screen.getByRole("alert")).getByRole("button", { name: "Retry" })).toBeEnabled();
+    });
+
+    it("does the same for the next page that Retry asks for", async () => {
+      payments([failedFunds], undefined, {
+        isError: true,
+        error: new HttpError("/admin/payments", 503, "{}"),
+        hasNextPage: true,
+        isFetchNextPageError: true,
+      });
+      const reading = deferred<unknown>();
+      fetchNextPage.mockReturnValue(reading.promise);
+      const user = renderPage();
+      await user.click(within(screen.getByRole("alert")).getByRole("button", { name: "Retry" }));
+      expect(within(screen.getByRole("alert")).getByRole("button", { name: "Retry" })).toBeDisabled();
+
+      await act(async () => reading.resolve(undefined));
+      expect(within(screen.getByRole("alert")).getByRole("button", { name: "Retry" })).toBeEnabled();
+    });
+
+    it.each([
+      ["the payments never loaded", { data: undefined }],
+      ["a refresh of the payments failed", {}],
+    ])("does not call Retry busy for a read the page made itself, as the 30-second one is, when %s", (_n, shape) => {
+      hooks.usePayments.mockReturnValue(
+        answer([failedFunds], undefined, {
+          ...shape,
+          isError: true,
+          error: new HttpError("/admin/payments", 503, "{}"),
+          isFetching: true,
+        }),
+      );
+      renderPage();
+      expect(within(screen.getByRole("alert")).getByRole("button", { name: "Retry" })).toBeEnabled();
     });
 
     it("keeps the heading and the treasury", () => {

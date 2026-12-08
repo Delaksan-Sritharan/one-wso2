@@ -88,18 +88,22 @@ export function failureLabel(code: RewardsPaymentFailure | null): string {
   return code !== null && Object.hasOwn(FAILURE_LABELS, code) ? FAILURE_LABELS[code] : UNKNOWN_FAILURE;
 }
 
+/** How far ahead a next try still reads "in under a minute": the payout runs every 30 seconds. */
+const DUE_WITHIN_MS = 60_000;
+
 /**
- * When a failed payment is tried again, as a line under it. A time that is still to come is shown as it is. One that
- * has come (the payout runs every 30 seconds, so a payment queued by a Retry, or one that is simply due, is picked up
- * on its next beat) is "in under a minute", never a time in the past. A time that cannot be read is shown as it was
- * given, not taken for due.
+ * When a failed payment is tried again, as a line under it. A time more than a minute off is shown as it is. One that
+ * has come, or is less than a minute away, is "in under a minute", never a time in the past: the payout runs every 30
+ * seconds, so a payment queued by a Retry, or one that is simply due, is picked up on its next beat, and a browser
+ * clock a little behind the server's would otherwise show the minute of the click. A time that cannot be read is
+ * shown as it was given, not taken for due.
  *
  * @param nextAttemptAt - The payment's `nextAttemptAt`, a timestamp from the backend
- * @param now - The present moment, which the screen reads once and the tests set
+ * @param now - The present moment, which the screen reads each time the row renders and the tests set
  */
 export function nextTryLine(nextAttemptAt: string, now: Date): string {
-  const due = new Date(nextAttemptAt).getTime() <= now.getTime();
-  return due ? "Next try: in under a minute" : `Next try ${formatInstant(nextAttemptAt)}`;
+  const due = new Date(nextAttemptAt).getTime() < now.getTime() + DUE_WITHIN_MS;
+  return due ? "Next try in under a minute" : `Next try ${formatInstant(nextAttemptAt)}`;
 }
 
 /** What a Retry came to, for the screen to show: how bad it is, and the words. */

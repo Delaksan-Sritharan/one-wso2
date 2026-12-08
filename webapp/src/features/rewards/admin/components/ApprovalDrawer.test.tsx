@@ -1062,6 +1062,21 @@ describe("ApprovalDrawer", () => {
         expect(gets()).toHaveLength(2);
       });
 
+      it("marks Decided by Me stale too, so its row behind the drawer turns paid as well", async () => {
+        startClock();
+        const { user, client } = renderDrawer();
+        await approve(user);
+        // The approval itself marked the list stale; this is what the read 45 seconds on must do again.
+        const decided = ["rewards", "nimal", "approvals", "decided", "", ""];
+        client.setQueryData(decided, { pages: [], pageParams: [] });
+        expect(client.getQueryState(decided)?.isInvalidated).toBe(false);
+
+        await advance(30_000);
+        expect(client.getQueryState(decided)?.isInvalidated).toBe(false);
+        await advance(20_000);
+        expect(client.getQueryState(decided)?.isInvalidated).toBe(true);
+      });
+
       it("reads it once, and not again and again", async () => {
         startClock();
         const { user } = renderDrawer();

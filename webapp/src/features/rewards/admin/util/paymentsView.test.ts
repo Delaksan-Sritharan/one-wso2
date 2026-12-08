@@ -177,15 +177,22 @@ describe("retryOutcome", () => {
 describe("nextTryLine", () => {
   const NOW = new Date("2026-12-08T10:00:00Z");
 
-  it("says a try that is still to come at its own time", () => {
-    expect(nextTryLine("2026-12-08T10:00:01Z", NOW)).toBe(`Next try ${formatInstant("2026-12-08T10:00:01Z")}`);
+  it("says a try that is still more than a minute off at its own time", () => {
+    expect(nextTryLine("2026-12-08T10:02:00Z", NOW)).toBe(`Next try ${formatInstant("2026-12-08T10:02:00Z")}`);
     expect(nextTryLine("2026-12-09T09:00:00Z", NOW)).toBe(`Next try ${formatInstant("2026-12-09T09:00:00Z")}`);
+    // A whole minute ahead is not "under a minute".
+    expect(nextTryLine("2026-12-08T10:01:00Z", NOW)).toBe(`Next try ${formatInstant("2026-12-08T10:01:00Z")}`);
   });
 
   it("says a try that is due now, or was due already, is in under a minute, never a time in the past", () => {
-    expect(nextTryLine("2026-12-08T10:00:00Z", NOW)).toBe("Next try: in under a minute");
-    expect(nextTryLine("2026-12-08T09:59:30Z", NOW)).toBe("Next try: in under a minute");
-    expect(nextTryLine("2026-12-04T10:30:00Z", NOW)).toBe("Next try: in under a minute");
+    expect(nextTryLine("2026-12-08T10:00:00Z", NOW)).toBe("Next try in under a minute");
+    expect(nextTryLine("2026-12-08T09:59:30Z", NOW)).toBe("Next try in under a minute");
+    expect(nextTryLine("2026-12-04T10:30:00Z", NOW)).toBe("Next try in under a minute");
+  });
+
+  it("says a try under a minute ahead is in under a minute too, so a slow clock still agrees", () => {
+    expect(nextTryLine("2026-12-08T10:00:30Z", NOW)).toBe("Next try in under a minute");
+    expect(nextTryLine("2026-12-08T10:00:59Z", NOW)).toBe("Next try in under a minute");
   });
 
   it("shows a time it cannot read as it was given, rather than call it due", () => {

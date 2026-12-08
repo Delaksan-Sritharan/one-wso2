@@ -28,6 +28,7 @@ import ListLoading from "@features/rewards/components/ListLoading";
 import { formatInstant } from "@features/rewards/util/civilDate";
 import { dayOf, FROM_LIST_STATE } from "@features/rewards/util/claimView";
 import { messageFor } from "@features/rewards/util/rewardsError";
+import { useAskedRead } from "@features/rewards/util/useAskedRead";
 import { shortAddress } from "@features/rewards/util/wallets";
 import { usePayments, useRetryPayment } from "../api/usePayments";
 import EmployeeName from "../components/EmployeeName";
@@ -66,6 +67,8 @@ export default function PaymentsPage(): JSX.Element {
   const { view, setView } = useUrlViewState(paymentsViewCodec);
   const payments = usePayments(view.status);
   const data = payments.data;
+  // The notice's Retry is busy for the read the person asked for, not for the page's own 30-second read.
+  const reread = useAskedRead();
   // What the last Retry came to. It lives here, not in the row: a paid payment leaves the open list while the Retry
   // is still being settled, and its row goes with it.
   const [outcome, setOutcome] = useState<RetryOutcome | null>(null);
@@ -82,7 +85,7 @@ export default function PaymentsPage(): JSX.Element {
     body = <ListLoading label="Loading the payments" chips={PAYMENT_FILTERS.length} />;
   } else if (!data) {
     body = (
-      <ErrorNotice onRetry={() => void payments.refetch()} retrying={payments.isFetching}>
+      <ErrorNotice onRetry={() => reread.ask(() => payments.refetch())} retrying={reread.asked}>
         Couldn&apos;t load the payments. {messageFor(payments.error)}
       </ErrorNotice>
     );
@@ -104,8 +107,8 @@ export default function PaymentsPage(): JSX.Element {
         />
         {payments.isError ? (
           <ErrorNotice
-            onRetry={() => void (retryLoadMore ? payments.fetchNextPage() : payments.refetch())}
-            retrying={payments.isFetching}
+            onRetry={() => reread.ask(() => (retryLoadMore ? payments.fetchNextPage() : payments.refetch()))}
+            retrying={reread.asked}
           >
             {retryLoadMore ? "Couldn't load more payments." : "Couldn't refresh the payments."}{" "}
             {messageFor(payments.error)}
@@ -274,7 +277,7 @@ function PaymentRow({
 /**
  * What became of a payment, under its status. A failed one says why, since when, and whether the payout tries it
  * again by itself, which its `nextAttemptAt` says: set, the payout will, at that time, or "in under a minute" once
- * it is due (a Retry sets it to now); null, only a person can put it right.
+ * it is due or less than a minute off (a Retry sets it to now); null, only a person can put it right.
  */
 function PaymentDetails({ payment }: { readonly payment: RewardsAdminPayment }): JSX.Element {
   switch (payment.status) {
