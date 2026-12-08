@@ -17,11 +17,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type Perspectives = typeof import("@constants/perspectives");
 
-async function load(): Promise<Perspectives> {
+// Phase 2-4 rows by default; `phase3: false` loads Amplify as production has it until the go-live.
+async function load({ phase3 = true } = {}): Promise<Perspectives> {
   vi.resetModules();
   window.config = {
     ...(window.config ?? {}),
-    ONE_WSO2_PREVIEW_FEATURES: { amplify: true },
+    ONE_WSO2_PREVIEW_FEATURES: { amplify: true, amplifyPhase3: phase3 },
   } as Window["config"];
   return import("@constants/perspectives");
 }
@@ -55,8 +56,11 @@ describe("Amplify Dashboarding menu", () => {
 
   it("claims every board id so the role gate answers for them", async () => {
     const m = await load();
-    const group = m.PERSPECTIVES.find((p) => p.key === "amplify")?.sections?.find((s) => s.label === "Dashboarding");
-    for (const child of group?.children ?? []) expect(m.AMPLIFY_DASHBOARD_ITEM_IDS.has(child.id)).toBe(true);
+    const group = m.PERSPECTIVES.find(
+      (p) => p.key === "amplify",
+    )?.sections?.find((s) => s.label === "Dashboarding");
+    for (const child of group?.children ?? [])
+      expect(m.AMPLIFY_DASHBOARD_ITEM_IDS.has(child.id)).toBe(true);
     expect(m.AMPLIFY_DASHBOARD_ITEM_IDS.size).toBe(5);
   });
 });
@@ -87,9 +91,25 @@ describe("Amplify My points & Coins row", () => {
   it("sits after Celebrate on its own path, apart from the PO team's Points & corrections", async () => {
     const m = await load();
     const amplify = m.PERSPECTIVES.find((p) => p.key === "amplify");
-    const row = amplify?.sections?.find((s) => s.id === m.AMPLIFY_MY_POINTS_ITEM_ID);
+    const row = amplify?.sections?.find(
+      (s) => s.id === m.AMPLIFY_MY_POINTS_ITEM_ID,
+    );
     expect(row?.label).toBe("My points & Coins");
     expect(row?.path).toBe("/amplify/my-points");
     expect(m.AMPLIFY_MY_POINTS_PATH).not.toBe(m.AMPLIFY_POINTS_PATH);
+  });
+});
+
+describe("Amplify rail with the amplifyPhase3 preview flag off", () => {
+  it("shows only the live screens: Celebrate, New Post, Current Posts, Past Leaderboards and Dashboarding", async () => {
+    const m = await load({ phase3: false });
+    const amplify = m.PERSPECTIVES.find((p) => p.key === "amplify");
+    expect(amplify?.sections?.map((s) => s.label)).toEqual([
+      "Celebrate",
+      "New Post",
+      "Current Posts",
+      "Past Leaderboards",
+      "Dashboarding",
+    ]);
   });
 });
