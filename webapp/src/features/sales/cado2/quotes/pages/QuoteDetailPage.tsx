@@ -785,7 +785,14 @@ export default function QuoteDetailPage(): JSX.Element {
         />
       ) : null}
       {dialog === "primary" ? (
-        <PrimaryDialog quoteId={q.id} opportunityId={q.sfOpportunityId} isPrimary={q.isPrimary} status={q.status} onClose={() => setDialog(null)} />
+        <PrimaryDialog
+          quoteId={q.id}
+          opportunityId={q.sfOpportunityId}
+          isPrimary={q.isPrimary}
+          status={q.status}
+          multiYearHeld={Boolean(q.multiYearSyncOff) && !viewingOlder && (v.yearCount ?? 1) > 1}
+          onClose={() => setDialog(null)}
+        />
       ) : null}
       {dialog === "close" ? (
         <LifecycleDialog

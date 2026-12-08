@@ -466,10 +466,12 @@ export default function QuoteWizardPage(): JSX.Element {
       setConfirmingSubmit(true);
     }
   };
+  // D189 (temporary): a multi-year quote isn't synced to Salesforce for now.
+  const syncHeld = Boolean(saved?.quote.multiYearSyncOff) && values.yearCount > 1;
   const syncPreview = useSyncPreview(
     saved?.quote.id ?? null,
     saved?.version.versionNumber ?? null,
-    Boolean(saved?.quote.canSync) && (confirmingSync || confirmingSubmit),
+    Boolean(saved?.quote.canSync) && !syncHeld && (confirmingSync || confirmingSubmit),
   );
   // A preview refused with reasons (422), e.g. "Add products before syncing to Salesforce".
   const syncPreviewRefusal = problemOf(syncPreview.error);
@@ -578,7 +580,7 @@ export default function QuoteWizardPage(): JSX.Element {
                         variant="outlined"
                         startIcon={<CloudUploadIcon size={16} />}
                         onClick={() => void openSync()}
-                        disabled={busy || !canSave || !saved.quote.canSync || values.lines.length === 0}
+                        disabled={busy || !canSave || !saved.quote.canSync || syncHeld || values.lines.length === 0}
                         aria-label="Sync to Salesforce"
                         title="Sync to Salesforce"
                       >
@@ -587,7 +589,9 @@ export default function QuoteWizardPage(): JSX.Element {
                       <Typography variant="caption" color="text.secondary">
                         {!saved.quote.canSync
                           ? "Only the primary quote syncs. Mark it primary on Overview."
-                          : values.lines.length === 0
+                          : syncHeld
+                            ? "Multi-year quotes aren't synced for now"
+                            : values.lines.length === 0
                             ? "Add products first"
                             : lastSynced(saved.quote)}
                       </Typography>
@@ -856,8 +860,14 @@ export default function QuoteWizardPage(): JSX.Element {
                   Version {nextVersion} will be frozen and can&apos;t be edited. Once approved, you issue the order form to
                   the customer; its {settings.data ? `${settings.data.validityDays}-day ` : ""}expiry starts then.
                 </Typography>
-                {/* D138: a primary quote is synced on submit; say so, with what changes, folded. */}
-                {saved?.quote.canSync ? (
+                {/* D138: a primary quote is synced on submit; say so, with what changes, folded.
+                    D189, D190: not a multi-year one, for now; who updates Salesforce instead. */}
+                {saved?.quote.canSync && syncHeld ? (
+                  <Alert severity="info" variant="outlined">
+                    This multi-year quote isn&apos;t written to Salesforce for now. Deal Desk and RevOps are emailed to update
+                    the opportunity by hand.
+                  </Alert>
+                ) : saved?.quote.canSync ? (
                   <Paper variant="outlined" sx={{ p: 1.5, bgcolor: "action.hover" }}>
                     <Stack direction="row" alignItems="center" spacing={1}>
                       <CloudUploadIcon size={16} />

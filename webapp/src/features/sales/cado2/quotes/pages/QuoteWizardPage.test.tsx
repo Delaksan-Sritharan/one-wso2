@@ -748,6 +748,53 @@ describe("QuoteWizardPage — Salesforce sync", () => {
     expect(dialog.getByRole("button", { name: "Sync" })).toBeDisabled();
   });
 
+  // D189, D190 (temporary): a multi-year quote isn't synced; Submit says who updates Salesforce instead.
+  it("holds a multi-year quote back from Salesforce, saying so", async () => {
+    const twoYears = {
+      ...primary,
+      quote: { ...primary.quote, multiYearSyncOff: true },
+      version: {
+        ...primary.version,
+        yearCount: 2,
+        subscriptionEndDate: "2028-09-30",
+        // The same products in Year 2, so every step is complete.
+        lines: [
+          ...primary.version.lines,
+          ...primary.version.lines.map((l, i) => ({
+            ...l,
+            id: l.id + 100,
+            lineNumber: primary.version.lines.length + i + 1,
+            yearNumber: 2,
+            startDate: "2027-10-01",
+            endDate: "2028-09-30",
+          })),
+        ],
+        years: [
+          { yearNumber: 1, startDate: "2026-10-01", endDate: "2027-09-30", net: null, arr: null },
+          { yearNumber: 2, startDate: "2027-10-01", endDate: "2028-09-30", net: null, arr: null },
+        ],
+      },
+    };
+    Object.assign(version, { data: twoYears });
+    const user = await openTermAndProducts();
+    expect(screen.getByRole("button", { name: "Sync to Salesforce" })).toBeDisabled();
+    expect(screen.getByText("Multi-year quotes aren't synced for now")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Review" }));
+    await user.click(screen.getByRole("button", { name: "Submit version 1" }));
+    const dialog = await screen.findByRole("dialog", { name: "Submit version 1?" });
+    expect(within(dialog).getByText(/isn't written to Salesforce for now/)).toHaveTextContent(
+      "This multi-year quote isn't written to Salesforce for now. Deal Desk and RevOps are emailed to update the opportunity by hand.",
+    );
+    expect(within(dialog).queryByText(/Submitting also updates the Salesforce opportunity/)).toBeNull();
+  });
+
+  it("still syncs a one-year quote while multi-year ones are held", async () => {
+    Object.assign(version, { data: { ...primary, quote: { ...primary.quote, multiYearSyncOff: true } } });
+    await openTermAndProducts();
+    expect(screen.getByRole("button", { name: "Sync to Salesforce" })).toBeEnabled();
+  });
+
   it("is greyed on a quote that isn't primary, saying why; absent with the sync off", async () => {
     Object.assign(version, { data: { ...ready, quote: { ...ready.quote, syncSwitchOn: true, canSync: false } } });
     await openTermAndProducts();
