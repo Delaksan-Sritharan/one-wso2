@@ -15,11 +15,12 @@
 // under the License.
 
 
+import { toWireDate } from "../api/misRequestParts";
 import { formatCivilDate, type MisCivilDate } from "../util/misPacificTime";
+import { safeNumber } from "../util/misTopLineFigures";
 
 // How a book of accounts is cut into ARR bands by customer size, for the ARR
-// Customer Buckets and Deal Size VS Customer Size tabs. Ported from the MIS app's
-// `dealSizeVsCustomerSizeApi.js`.
+// Customer Buckets and Deal Size VS Customer Size tabs.
 //
 // The ARR Category (Exit, New, Acquired, Expansion, Reduction, Lost) is not a field
 // the service serves. It is a comparison between this period's ARR and a prior
@@ -48,7 +49,7 @@ export interface DealSizeSummary {
 }
 
 /** A day as `yyyy-MM-dd`, the form books are keyed by. */
-export const civilDateKey = (date: MisCivilDate): string => formatCivilDate(date).replace(/\//g, "-");
+export const civilDateKey = (date: MisCivilDate): string => toWireDate(formatCivilDate(date));
 
 /**
  * The customer-size columns, in the sheet's order. The key of the seven real bands
@@ -113,6 +114,19 @@ const MOESIF_WINDOW_END_KEY = civilDateKey(MOESIF_BOOK.windowEnd);
 
 const SLICE_INCLUDES_MOESIF: ReadonlySet<MeasureField> = new Set(["arrCloudTotal", "arrGrandTotal"]);
 
+/** The window's own book dates, other than the period's own two books, which a period spanning the window also needs. */
+export function moesifBooksNeeded(
+  measureField: MeasureField,
+  columnStart: string,
+  columnEnd: string,
+): readonly string[] {
+  if (!SLICE_INCLUDES_MOESIF.has(measureField)) return [];
+  const lower = columnStart > MOESIF_WINDOW_START_KEY ? columnStart : MOESIF_WINDOW_START_KEY;
+  const upper = columnEnd < MOESIF_WINDOW_END_KEY ? columnEnd : MOESIF_WINDOW_END_KEY;
+  if (upper <= lower) return [];
+  return [MOESIF_WINDOW_START_KEY, MOESIF_WINDOW_END_KEY].filter((key) => key !== columnStart && key !== columnEnd);
+}
+
 /** The customer-size column an account's employee count falls into. */
 export function bucketForEmployeeCount(raw: string | null | undefined): string {
   const value = String(raw ?? "").trim();
@@ -144,7 +158,7 @@ interface SummarizeOptions {
 const byId = (accounts: readonly DealSizeAccount[]) =>
   new Map(accounts.filter((account) => account.id != null).map((account) => [account.id, account]));
 
-const arrOf = (account: DealSizeAccount | undefined, field: MeasureField): number => Number(account?.[field]) || 0;
+const arrOf = (account: DealSizeAccount | undefined, field: MeasureField): number => safeNumber(account?.[field]);
 
 /** How much of an account's gain this period is the Moesif book rather than organic. */
 function acquiredArr(
@@ -158,9 +172,9 @@ function acquiredArr(
   if (!columnStart || !columnEnd || !SLICE_INCLUDES_MOESIF.has(measureField)) return 0;
 
   const moesifAt = (date: string): number => {
-    if (date === columnStart) return Number(priorById.get(id)?.moesifBuTotal) || 0;
-    if (date === columnEnd) return Number(currentById.get(id)?.moesifBuTotal) || 0;
-    return Number(moesifByDate[date]?.find((row) => row.id === id)?.moesifBuTotal) || 0;
+    if (date === columnStart) return safeNumber(priorById.get(id)?.moesifBuTotal);
+    if (date === columnEnd) return safeNumber(currentById.get(id)?.moesifBuTotal);
+    return safeNumber(moesifByDate[date]?.find((row) => row.id === id)?.moesifBuTotal);
   };
 
   if (moesifAt(MOESIF_WINDOW_START_KEY) !== 0 || moesifAt(MOESIF_WINDOW_END_KEY) <= 0) return 0;

@@ -14,8 +14,10 @@
 // specific language governing permissions and limitations
 // under the License.
 
+import { safeNumber } from "../util/misTopLineFigures";
+
 // ARR and customer count by sales region for one book of accounts, for the
-// Treemaps tab. Ported from the MIS app's `treemapsApi.js`.
+// Treemaps tab.
 //
 // Both measures come from ONE list of accounts, so a treemap's cells partition
 // its header total exactly and the two columns describe the same accounts.
@@ -45,11 +47,6 @@ export interface RegionSummary {
 
 export const UNSPECIFIED_REGION = "Unspecified";
 
-const finite = (value: unknown): number => {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : 0;
-};
-
 // The accounts query COALESCEs a missing region to "N/A".
 const regionOf = (account: TopLineRegionAccount): string => {
   const raw = String(account.salesRegions ?? "").trim();
@@ -75,7 +72,7 @@ export function summarizeRegions(accounts: readonly TopLineRegionAccount[]): Reg
   for (const account of accounts) {
     const region = regionOf(account);
     const entry = byRegion.get(region) ?? { arr: 0, customers: 0 };
-    entry.arr += finite(account.arrGrandTotal);
+    entry.arr += safeNumber(account.arrGrandTotal);
     entry.customers += 1;
     byRegion.set(region, entry);
   }
