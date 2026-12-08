@@ -16,7 +16,15 @@
 
 import { describe, expect, it } from "vitest";
 import type { RewardsApprover, RewardsCatalogActivity } from "../api/rewardsTypes";
-import { activity, automaticActivity, catalog, fullCatalog, hackathonActivity, me } from "../testing/fixtures";
+import {
+  activity,
+  adminActivity,
+  automaticActivity,
+  catalog,
+  fullCatalog,
+  hackathonActivity,
+  me,
+} from "../testing/fixtures";
 import {
   activitiesIn,
   activitiesViewCodec,
@@ -74,6 +82,12 @@ describe("limitLabel", () => {
 
   it("ignores a blank limitText", () => {
     expect(limitLabel(activity({ maxPerYear: 1, limitText: "" }))).toBe("Once a year");
+  });
+
+  it("words the limit of the catalog manager's activity the same way, which carries just those two fields", () => {
+    expect(limitLabel(adminActivity({ maxPerYear: 2 }))).toBe("Up to twice a year");
+    expect(limitLabel(adminActivity({ maxPerYear: null, limitText: "Every anniversary" }))).toBe("Every anniversary");
+    expect(limitLabel({ maxPerYear: null, limitText: null })).toBe("No yearly limit");
   });
 });
 

@@ -52,6 +52,9 @@ vi.mock("@features/rewards/admin/pages/ApprovalsPage", () => ({
     </>
   ),
 }));
+// The catalog pages have their own tests; here each only needs to say which one it is.
+vi.mock("@features/rewards/admin/pages/CatalogPage", () => ({ default: () => <h1>Catalog page</h1> }));
+vi.mock("@features/rewards/admin/pages/CatalogHistoryPage", () => ({ default: () => <h1>Catalog history page</h1> }));
 // The drawer has its own test; here it only needs to say which claim and tab it was given.
 vi.mock("@features/rewards/admin/components/ApprovalDrawerRoute", () => ({
   default: function ApprovalDrawerRoute({ tab }: { tab: string }) {
@@ -63,7 +66,7 @@ vi.mock("@features/rewards/admin/components/ApprovalDrawerRoute", () => ({
   },
 }));
 
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter, Outlet, Route, Routes, useLocation, useParams } from "react-router";
 import { rewardsAdminRoutes } from "@features/rewards/routes";
 import RewardsAdminLanding from "./RewardsAdminLanding";
@@ -158,24 +161,17 @@ describe("the Rewards admin notice", () => {
     expect(screen.getByTestId("where")).toHaveTextContent(/^\/people-ops\/rewards$/);
   });
 
-  it("a catalog manager alone sees the notice at /people-ops/rewards, with no redirect", () => {
-    asPerson({ roles: ["catalog_manager"] });
-    open("/people-ops/rewards");
+  it("shows a plain employee the notice, not the catalog, at the catalog address", () => {
+    asPerson();
+    open("/people-ops/rewards/catalog");
     expect(screen.getByText(NOTICE)).toBeInTheDocument();
-    expect(screen.getByTestId("where")).toHaveTextContent(/^\/people-ops\/rewards$/);
-  });
-
-  it("a catalog manager alone sees the notice, not Approvals, at the Approvals address", () => {
-    asPerson({ roles: ["catalog_manager"] });
-    open("/people-ops/rewards/approvals");
-    expect(screen.getByText(NOTICE)).toBeInTheDocument();
-    expect(screen.queryByText(/Approvals page/)).toBeNull();
+    expect(screen.queryByText(/Catalog page/)).toBeNull();
   });
 });
 
 describe("the Rewards admin landing and page guards", () => {
   it("gives someone with no screen the notice rather than a redirect, even with no shell around it", () => {
-    asPerson({ roles: ["catalog_manager"] });
+    asPerson();
     render(
       <MemoryRouter initialEntries={["/people-ops/rewards"]}>
         <Where />
@@ -233,5 +229,65 @@ describe("the Rewards admin landing and page guards", () => {
     open("/people-ops/rewards/approvals/waiting");
     expect(await screen.findByRole("heading", { name: "Approvals page: waiting" })).toBeInTheDocument();
     expect(screen.getByTestId("where")).toHaveTextContent("/people-ops/rewards/approvals/waiting");
+  });
+});
+
+describe("the Rewards admin catalog screens", () => {
+  const manager = () => asPerson({ roles: ["catalog_manager"] });
+
+  it("a catalog manager lands on the catalog", async () => {
+    manager();
+    open("/people-ops/rewards");
+    expect(await screen.findByRole("heading", { name: "Catalog page" })).toBeInTheDocument();
+    expect(screen.getByTestId("where")).toHaveTextContent(/^\/people-ops\/rewards\/catalog$/);
+    expect(screen.queryByText(NOTICE)).toBeNull();
+  });
+
+  it("opens the catalog's History for a catalog manager, narrowed to an item or not, with no redirect", async () => {
+    manager();
+    open("/people-ops/rewards/catalog/history?entityType=ACTIVITY&entityId=fire-marshal");
+    expect(await screen.findByRole("heading", { name: "Catalog history page" })).toBeInTheDocument();
+    expect(screen.getByTestId("where")).toHaveTextContent(/^\/people-ops\/rewards\/catalog\/history$/);
+
+    cleanup();
+    open("/people-ops/rewards/catalog/history");
+    expect(await screen.findByRole("heading", { name: "Catalog history page" })).toBeInTheDocument();
+  });
+
+  it("sends a catalog manager from the Approvals address to the catalog, which is their one screen", async () => {
+    manager();
+    open("/people-ops/rewards/approvals");
+    expect(await screen.findByRole("heading", { name: "Catalog page" })).toBeInTheDocument();
+    expect(screen.getByTestId("where")).toHaveTextContent(/^\/people-ops\/rewards\/catalog$/);
+    expect(screen.queryByText(/Approvals page/)).toBeNull();
+  });
+
+  it("sends a named approver from the catalog to My Approvals", async () => {
+    open("/people-ops/rewards/catalog");
+    expect(await screen.findByRole("heading", { name: "Approvals page: mine" })).toBeInTheDocument();
+    expect(screen.getByTestId("where")).toHaveTextContent(/^\/people-ops\/rewards\/approvals$/);
+    expect(screen.queryByText(/Catalog page/)).toBeNull();
+  });
+
+  it("sends People Operations from the catalog's History to My Approvals too", async () => {
+    asPerson({ roles: ["people_ops"] });
+    open("/people-ops/rewards/catalog/history");
+    expect(await screen.findByRole("heading", { name: "Approvals page: mine" })).toBeInTheDocument();
+    expect(screen.getByTestId("where")).toHaveTextContent(/^\/people-ops\/rewards\/approvals$/);
+    expect(screen.queryByText(/Catalog history page/)).toBeNull();
+  });
+
+  it("lands someone who approves and manages the catalog on Approvals, the first of their screens", async () => {
+    asPerson({ roles: ["people_ops", "catalog_manager"] });
+    open("/people-ops/rewards");
+    expect(await screen.findByRole("heading", { name: "Approvals page: mine" })).toBeInTheDocument();
+    expect(screen.getByTestId("where")).toHaveTextContent(/^\/people-ops\/rewards\/approvals$/);
+  });
+
+  it("lets someone who approves and manages the catalog open both", async () => {
+    asPerson({ roles: ["people_ops", "catalog_manager"] });
+    open("/people-ops/rewards/catalog");
+    expect(await screen.findByRole("heading", { name: "Catalog page" })).toBeInTheDocument();
+    expect(screen.getByTestId("where")).toHaveTextContent(/^\/people-ops\/rewards\/catalog$/);
   });
 });

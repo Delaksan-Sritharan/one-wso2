@@ -71,15 +71,21 @@ const everyone = [named, peopleOps, organizer, catalogManager, employee];
 
 describe("rewardsAdminCanSee", () => {
   it.each([
-    [REWARDS_ADMIN_GROUP_ID, true, true, true, false, false],
+    [REWARDS_ADMIN_GROUP_ID, true, true, true, true, false],
     [REWARDS_ADMIN_SCREENS.approvals.id, true, true, true, false, false],
+    [REWARDS_ADMIN_SCREENS.catalog.id, false, false, false, true, false],
   ])("%s: named approver %s, People Ops %s, House organizer %s, catalog manager %s, employee %s", (id, ...expected) => {
     expect(everyone.map((access) => rewardsAdminCanSee(id, access))).toEqual(expected);
   });
 
-  it("shows the catalog manager no group in this release, for no screen of theirs has shipped", () => {
-    expect(rewardsAdminCanSee(REWARDS_ADMIN_GROUP_ID, catalogManager)).toBe(false);
-    expect(rewardsAdminScreensFor(catalogManager)).toEqual([]);
+  it("shows a catalog manager the group, with Catalog as its one row", () => {
+    expect(rewardsAdminCanSee(REWARDS_ADMIN_GROUP_ID, catalogManager)).toBe(true);
+    expect(rewardsAdminScreensFor(catalogManager).map((s) => s.id)).toEqual(["rewards-admin-catalog"]);
+  });
+
+  it("shows the catalog to no one who only approves, and the approvals to no one who only manages the catalog", () => {
+    expect(rewardsAdminCanSee(REWARDS_ADMIN_SCREENS.catalog.id, peopleOps)).toBe(false);
+    expect(rewardsAdminCanSee(REWARDS_ADMIN_SCREENS.approvals.id, catalogManager)).toBe(false);
   });
 
   it("hides an id it doesn't know from everyone", () => {
@@ -140,9 +146,12 @@ describe("rewardsAdminAllows", () => {
 
 describe("rewardsAdminScreensFor", () => {
   it("lists the screens a person may use, in the screens table's order", () => {
-    expect(rewardsAdminScreensFor(peopleOps)).toEqual(Object.values(REWARDS_ADMIN_SCREENS));
+    expect(rewardsAdminScreensFor(peopleOps)).toEqual([REWARDS_ADMIN_SCREENS.approvals]);
     expect(rewardsAdminScreensFor(named).map((s) => s.id)).toEqual(["rewards-admin-approvals"]);
+    expect(rewardsAdminScreensFor(catalogManager).map((s) => s.id)).toEqual(["rewards-admin-catalog"]);
     expect(rewardsAdminScreensFor(employee)).toEqual([]);
+    const both = rewardsAdminAccess(me({ roles: ["people_ops", "catalog_manager"] }));
+    expect(rewardsAdminScreensFor(both)).toEqual(Object.values(REWARDS_ADMIN_SCREENS));
   });
 });
 
@@ -154,10 +163,16 @@ describe("useRewardsAdminRailGate", () => {
   it("passes a settled answer through: an approver sees the group and Approvals", () => {
     state.me.data = approver();
     const { result } = renderHook(() => useRewardsAdminRailGate(true));
-    expect(visible(result.current)).toEqual(rows);
+    expect(visible(result.current)).toEqual([REWARDS_ADMIN_GROUP_ID, REWARDS_ADMIN_SCREENS.approvals.id]);
     expect(result.current.isResolving).toBe(false);
     expect(result.current.isError).toBe(false);
     expect(state.enabled).toBe(true);
+  });
+
+  it("shows a catalog manager the group and Catalog, but not Approvals", () => {
+    state.me.data = me({ roles: ["catalog_manager"] });
+    const { result } = renderHook(() => useRewardsAdminRailGate(true));
+    expect(visible(result.current)).toEqual([REWARDS_ADMIN_GROUP_ID, REWARDS_ADMIN_SCREENS.catalog.id]);
   });
 
   it("hides every row from an employee with no approver role", () => {

@@ -3336,6 +3336,9 @@ export function isRewardsBackendConfigured(): boolean {
   return Boolean(rewardsBackendUrl);
 }
 
+/** The path segment of each kind of catalog item in the admin routes. */
+export type RewardsCatalogSegment = "categories" | "subcategories" | "activities";
+
 /** Every endpoint of the Rewards backend. Path parameters are encoded here. */
 export const rewardsServiceUrls = {
   /** The caller and what HR says about them. 403 `not_wso2` outside WSO2. */
@@ -3375,6 +3378,28 @@ export const rewardsServiceUrls = {
   /** POST rejects a waiting claim the caller may decide, with the version they saw and a reason. */
   approvalRejection: (claimNo: string): string =>
     `${rewardsBackendUrl}/approvals/claims/${encodeURIComponent(claimNo)}/rejection`,
+  /** The whole catalog for its managers: retired items too, each with its version. Catalog Managers only. */
+  adminCatalog: `${rewardsBackendUrl}/admin/catalog`,
+  /** The catalog's change history, newest first; `?entityType=&entityId=&limit=&offset=`. Catalog Managers only. */
+  adminCatalogAudit: `${rewardsBackendUrl}/admin/catalog/audit`,
+  /** POST adds a category at the end of the shelf. */
+  adminCategories: `${rewardsBackendUrl}/admin/categories`,
+  /** POST adds a sub-category at the end of its category. */
+  adminSubcategories: `${rewardsBackendUrl}/admin/subcategories`,
+  /** POST adds an activity at the end of its sub-category. */
+  adminActivities: `${rewardsBackendUrl}/admin/activities`,
+  /** PUT replaces the item's fields; DELETE removes it (`?version=`). */
+  adminCatalogItem: (segment: RewardsCatalogSegment, id: string): string =>
+    `${rewardsBackendUrl}/admin/${segment}/${encodeURIComponent(id)}`,
+  /** POST `{direction}` swaps the item with the sibling before or after it. Names no version. */
+  adminCatalogMove: (segment: RewardsCatalogSegment, id: string): string =>
+    `${rewardsBackendUrl}/admin/${segment}/${encodeURIComponent(id)}/move`,
+  /** POST `{version}` takes the item off the claim form. */
+  adminCatalogRetirement: (segment: RewardsCatalogSegment, id: string): string =>
+    `${rewardsBackendUrl}/admin/${segment}/${encodeURIComponent(id)}/retirement`,
+  /** POST `{version}` puts a retired item back on the claim form. */
+  adminCatalogRestoration: (segment: RewardsCatalogSegment, id: string): string =>
+    `${rewardsBackendUrl}/admin/${segment}/${encodeURIComponent(id)}/restoration`,
 };
 
 // Novera, WSO2's digital assistant: the agent orchestrator, called directly

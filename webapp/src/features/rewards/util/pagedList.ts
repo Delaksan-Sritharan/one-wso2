@@ -14,11 +14,12 @@
 // specific language governing permissions and limitations
 // under the License.
 
-// The rules every paged Rewards list shares: My Claims and the approver's three lists page the same way,
-// fifty claims at a time by offset, so the rules live once.
+// The rules every paged Rewards list shares: My Claims and the approver's three lists page the same way, fifty
+// claims at a time by offset, and the catalog's change history pages the same way with its own kind of item, so
+// the rules live once.
 
-/** A page as the backend answers it: the claims of the page, and how many the whole list holds. */
-export interface ClaimPage<T extends { claimNo: string }> {
+/** A page as the backend answers it: the items of the page, and how many the whole list holds. */
+export interface ListPage<T> {
   readonly items: readonly T[];
   readonly total: number;
 }
@@ -29,36 +30,54 @@ export interface ClaimPage<T extends { claimNo: string }> {
  * or a time that cannot be read, take the later page's copy. A claim without `updatedAt` has nothing to compare, so
  * the first copy stays.
  */
-function isNewer(later: { readonly updatedAt?: string }, earlier: { readonly updatedAt?: string }): boolean {
+function newerByUpdatedAt(later: { readonly updatedAt?: string }, earlier: { readonly updatedAt?: string }): boolean {
   if (later.updatedAt === undefined || earlier.updatedAt === undefined) return false;
   return !(Date.parse(earlier.updatedAt) > Date.parse(later.updatedAt));
 }
 
 /**
- * The pages as one list. A claim sent or decided between two pages shifts the next offset, so a claim can come
- * twice. It is shown once, where it first stood. A claim that carries `updatedAt` is shown as its newer copy (see
- * {@link isNewer}); one that does not is shown as its first page gave it.
+ * The pages as one list. An item added or decided between two pages shifts the next offset, so an item can come
+ * twice: each is shown once, where it first stood. It is shown as its first page gave it, unless `isNewer` says a
+ * later copy is the one to show.
+ *
+ * @param pages - The pages, first to last
+ * @param keyOf - What makes two items the same item
+ * @param isNewer - Whether a later page's copy of an item stands in for the earlier one; omit it for items that
+ *   carry nothing to tell the copies apart, and the first copy stays
+ */
+export function joinPagesBy<T>(
+  pages: readonly { readonly items: readonly T[] }[],
+  keyOf: (item: T) => string | number,
+  isNewer?: (later: T, earlier: T) => boolean,
+): T[] {
+  const seen = new Map<string | number, T>();
+  for (const page of pages) {
+    for (const item of page.items) {
+      const key = keyOf(item);
+      const earlier = seen.get(key);
+      // Setting a key that is already there keeps its place in the list.
+      if (earlier === undefined || isNewer?.(item, earlier)) seen.set(key, item);
+    }
+  }
+  return [...seen.values()];
+}
+
+/**
+ * The claims of the pages as one list, each claim once, where it first stood. A claim that carries `updatedAt` is
+ * shown as its newer copy (see {@link newerByUpdatedAt}); one that does not is shown as its first page gave it.
  */
 export function joinPages<T extends { claimNo: string; updatedAt?: string }>(
   pages: readonly { readonly items: readonly T[] }[],
 ): T[] {
-  const claims = new Map<string, T>();
-  for (const page of pages) {
-    for (const claim of page.items) {
-      const earlier = claims.get(claim.claimNo);
-      // Setting a key that is already there keeps its place in the list.
-      if (!earlier || isNewer(claim, earlier)) claims.set(claim.claimNo, claim);
-    }
-  }
-  return [...claims.values()];
+  return joinPagesBy(pages, (claim) => claim.claimNo, newerByUpdatedAt);
 }
 
 /**
- * The offset of the next page: the number of claims loaded, while the list holds more. An empty page ends the
+ * The offset of the next page: the number of items loaded, while the list holds more. An empty page ends the
  * list, whatever the total says. For a query's `getNextPageParam`; undefined means there is no next page.
  */
-export function nextOffset<T extends { claimNo: string }>(
-  last: ClaimPage<T>,
+export function nextOffset<T>(
+  last: ListPage<T>,
   pages: readonly { readonly items: readonly T[] }[],
 ): number | undefined {
   const loaded = pages.reduce((n, page) => n + page.items.length, 0);
@@ -71,8 +90,8 @@ export function nextOffset<T extends { claimNo: string }>(
  * {@link hasGap}). Each page after the first repeats that claim, which `joinPages` shows once. A page that brought no
  * claim of its own ends the list, whatever the total says. For a query's `getNextPageParam`.
  */
-export function nextOffsetOverlapping<T extends { claimNo: string }>(
-  last: ClaimPage<T>,
+export function nextOffsetOverlapping<T>(
+  last: ListPage<T>,
   pages: readonly { readonly items: readonly T[] }[],
 ): number | undefined {
   const loaded = pages.reduce((n, page) => n + page.items.length, 0) - (pages.length - 1);

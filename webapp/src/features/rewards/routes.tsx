@@ -32,6 +32,8 @@ const ClaimDrawerRoute = lazy(() => import("./components/ClaimDrawerRoute"));
 const ApprovalsPage = lazy(() => import("./admin/pages/ApprovalsPage"));
 // The approval drawer is not a page either: it opens over an Approvals tab, with no skeleton of its own.
 const ApprovalDrawerRoute = lazy(() => import("./admin/components/ApprovalDrawerRoute"));
+const CatalogPage = lazy(() => import("./admin/pages/CatalogPage"));
+const CatalogHistoryPage = lazy(() => import("./admin/pages/CatalogHistoryPage"));
 
 const deferred = (page: ReactNode) => (
   <Suspense fallback={<Skeleton variant="rectangular" height={260} sx={{ borderRadius: 1.5 }} />}>{page}</Suspense>
@@ -80,6 +82,8 @@ const withinAdmin = (path: string): string => path.slice(`${REWARDS_ADMIN_PATH}/
  * scroll) while claims open and close. The claim route is a child of the tab route, so it sits behind the same
  * role check, and the backend's email link (`approvals/{claimNo}`) opens the claim over My Approvals. A tab's name
  * is a static segment, so it wins over `:claimNo` at the Approvals address.
+ *
+ * The catalog is for catalog managers, and its History is a route of its own beneath it, so the tab has an address.
  */
 export const rewardsAdminRoutes = (
   <Route element={<RewardsShell />}>
@@ -101,6 +105,14 @@ export const rewardsAdminRoutes = (
           />
         </Route>
       ))}
+      <Route
+        path={withinAdmin(rewardsAdminPaths.catalog)}
+        element={<RewardsAdminRequires need="CATALOG_MANAGER">{deferred(<CatalogPage />)}</RewardsAdminRequires>}
+      />
+      <Route
+        path={withinAdmin(rewardsAdminPaths.catalogHistory())}
+        element={<RewardsAdminRequires need="CATALOG_MANAGER">{deferred(<CatalogHistoryPage />)}</RewardsAdminRequires>}
+      />
     </Route>
   </Route>
 );
