@@ -142,6 +142,16 @@ describe("the Procurement sample data", () => {
     await expect(api.decideRequest("approval-1", { decision: "approved", comment: "", disclaimerAccepted: true })).rejects.toThrow(/not waiting/);
   });
 
+  it("narrows the queue and the approvals by a search text", async () => {
+    const api = createMockProcurementApi(user);
+    const [first] = (await api.listTeamQueue(ALL)).items;
+    expect((await api.listTeamQueue(ALL, { search: first.reference!.toLowerCase() })).items.map((r) => r.id)).toEqual([first.id]);
+    expect((await api.listTeamQueue(ALL, { search: "no such request" })).items).toEqual([]);
+    expect((await api.listApprovals(ALL, undefined, "no such request")).items).toEqual([]);
+    const waiting = (await api.listApprovals(ALL)).items;
+    expect((await api.listApprovals(ALL, undefined, waiting[0].requester.name.toUpperCase())).items.map((r) => r.id)).toContain(waiting[0].id);
+  });
+
   it("queues the approved requests, and lets the team assign, unassign and prioritise one that is not the user's own", async () => {
     const api = createMockProcurementApi(user);
     expect((await api.listTeamQueue(ALL)).items.map((r) => r.id).sort()).toEqual(["approval-2", "seed-3", "team-1", "team-2"]);

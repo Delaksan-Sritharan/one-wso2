@@ -485,6 +485,14 @@ describe("the Procurement backend adapter", () => {
     expect(asked()).toEqual(["/procurement/requests?limit=16&status=ASSIGNED&assignee=pat%40example.com&offset=15"]);
   });
 
+  it("sends the search text to the queue and to the approvals", async () => {
+    answers["/procurement/requests?limit=16&search=pr-2026%2000008"] = [];
+    answers["/approvals?limit=16&search=alex%20m"] = [];
+    await api().listTeamQueue(PAGE, { search: "pr-2026 00008" });
+    await api().listApprovals(PAGE, undefined, "alex m");
+    expect(asked()).toEqual(["/procurement/requests?limit=16&search=pr-2026%2000008", "/approvals?limit=16&search=alex%20m"]);
+  });
+
   it("reads one page of the queue, narrowed by priority", async () => {
     await api().listTeamQueue(PAGE, { status: "assigned", priority: "P1" });
     expect(asked()).toEqual(["/procurement/requests?limit=16&status=ASSIGNED&priority=P1"]);

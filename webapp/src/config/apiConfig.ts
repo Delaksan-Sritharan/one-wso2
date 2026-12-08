@@ -2528,10 +2528,10 @@ export const procurementServiceUrls = {
     `${procurementBackendUrl}/directory/employees?query=${encodeSegment(query)}${leadsOnly ? "&leadsOnly=true" : ""}`,
   requests: (limit: number, offset = 0): string =>
     `${procurementBackendUrl}/requests?limit=${encodeSegment(limit)}${offset > 0 ? `&offset=${encodeSegment(offset)}` : ""}`,
-  approvals: (limit: number, status?: string, offset = 0): string =>
-    `${procurementBackendUrl}/approvals?limit=${encodeSegment(limit)}${status ? `&status=${encodeSegment(status)}` : ""}${offset > 0 ? `&offset=${encodeSegment(offset)}` : ""}`,
-  teamQueue: (limit: number, status?: string, priority?: string, offset = 0, assignee?: string): string =>
-    `${procurementBackendUrl}/procurement/requests?limit=${encodeSegment(limit)}${status ? `&status=${encodeSegment(status)}` : ""}${priority ? `&priority=${encodeSegment(priority)}` : ""}${assignee ? `&assignee=${encodeSegment(assignee)}` : ""}${offset > 0 ? `&offset=${encodeSegment(offset)}` : ""}`,
+  approvals: (limit: number, status?: string, offset = 0, search?: string): string =>
+    `${procurementBackendUrl}/approvals?limit=${encodeSegment(limit)}${status ? `&status=${encodeSegment(status)}` : ""}${search ? `&search=${encodeSegment(search)}` : ""}${offset > 0 ? `&offset=${encodeSegment(offset)}` : ""}`,
+  teamQueue: (limit: number, status?: string, priority?: string, offset = 0, assignee?: string, search?: string): string =>
+    `${procurementBackendUrl}/procurement/requests?limit=${encodeSegment(limit)}${status ? `&status=${encodeSegment(status)}` : ""}${priority ? `&priority=${encodeSegment(priority)}` : ""}${assignee ? `&assignee=${encodeSegment(assignee)}` : ""}${search ? `&search=${encodeSegment(search)}` : ""}${offset > 0 ? `&offset=${encodeSegment(offset)}` : ""}`,
   assignRequest: (requestId: string, email?: string): string =>
     `${procurementBackendUrl}/requests/${encodeSegment(requestId)}/assign${email ? `/${encodeSegment(email)}` : ""}`,
   unassignRequest: (requestId: string): string => `${procurementBackendUrl}/requests/${encodeSegment(requestId)}/unassign`,

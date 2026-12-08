@@ -16,7 +16,7 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { QueueItem } from "../../types";
 import TeamQueuePage from "./TeamQueuePage";
@@ -100,6 +100,13 @@ describe("TeamQueuePage", () => {
     expect(asked).toHaveBeenLastCalledWith({ status: "assigned", assignee: "Pat@example.com" }, true);
     await user.click(screen.getByRole("button", { name: "All" }));
     expect(asked).toHaveBeenLastCalledWith({ status: undefined, assignee: undefined }, true);
+  });
+
+  it("asks for the requests that match the typed text", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.type(screen.getByRole("textbox", { name: "Search" }), "pat");
+    await waitFor(() => expect(asked).toHaveBeenLastCalledWith({ status: undefined, assignee: undefined, search: "pat" }, true));
   });
 
   it("waits for who the user is before asking for Assigned to me, and does not wait for the other chips", async () => {

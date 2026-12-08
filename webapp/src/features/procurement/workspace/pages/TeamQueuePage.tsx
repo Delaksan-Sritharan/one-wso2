@@ -32,6 +32,8 @@ import {
 import { describeError } from "@api/errors";
 import FilterChips from "../../components/FilterChips";
 import ListPager from "../../components/ListPager";
+import ListSearch from "../../components/ListSearch";
+import { useListSearch } from "../../components/useListSearch";
 import { usePaging } from "../../components/usePaging";
 import { RequestStatusChip } from "../../components/ProcurementChips";
 import { useProcurementMe, useTeamQueue } from "../../api/useProcurement";
@@ -55,9 +57,14 @@ export default function TeamQueuePage() {
   const mine = show === MINE;
   // "Assigned to me" needs the user's email, so it waits for it and the other chips do not.
   const paging = usePaging();
+  const { text, setText, search } = useListSearch();
   const queue = useTeamQueue(
     paging.request,
-    { status: show === ALL ? undefined : ((mine ? "assigned" : show) as RequestStatus), assignee: mine ? me.data?.email : undefined },
+    {
+      status: show === ALL ? undefined : ((mine ? "assigned" : show) as RequestStatus),
+      assignee: mine ? me.data?.email : undefined,
+      search,
+    },
     !mine || Boolean(me.data),
   );
   const navigate = useNavigate();
@@ -74,6 +81,14 @@ export default function TeamQueuePage() {
         value={show}
         onChange={(next) => {
           setShow(next);
+          paging.reset();
+        }}
+      />
+      <ListSearch
+        value={text}
+        placeholder="Reference, request, requester or assignee"
+        onChange={(next) => {
+          setText(next);
           paging.reset();
         }}
       />
