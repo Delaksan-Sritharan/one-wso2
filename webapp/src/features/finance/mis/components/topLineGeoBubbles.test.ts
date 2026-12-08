@@ -28,7 +28,7 @@ import {
 import type { GeoCountry } from "./topLineGeoSpread";
 
 // The bubble sizing, the unplaced list and the region zoom of the Customer Geo
-// Spread map, as the MIS app's `CustomerGeoMap` has them.
+// Spread map.
 
 const country = (name: string, arr: number): GeoCountry => ({
   country: name,

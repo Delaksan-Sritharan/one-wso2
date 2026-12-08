@@ -18,8 +18,6 @@
 import { describe, expect, it } from "vitest";
 import { SALES_MODEL, formatCompactUsd, geoSpreadPeriods, summarizeGeoSpread } from "./topLineGeoSpread";
 
-// Ported from the MIS app's `customerGeoSpreadApi.test.js`.
-
 const account = (billingCountry: string | null, partnerType: string, arrGrandTotal: number) => ({
   billingCountry,
   partnerType,
