@@ -21,7 +21,7 @@ import type { FlightDeckTestimonial } from "../api/flightDeckTypes";
 import { SpotlightCard, SpotlightRow } from "./CustomerSpotlight";
 
 const customer = (logoUrl: string): FlightDeckTestimonial => ({ id: 1, name: "Harbourline Bank", logoUrl, websiteUrl: "https://example.com", linkLabel: "Visit", isShareable: true }) as unknown as FlightDeckTestimonial;
-const logo = (container: HTMLElement) => container.querySelector("img");
+const logo = (container: HTMLElement) => container.querySelector("img:not([aria-hidden])");
 
 describe("a customer's logo that fails to load", () => {
   it("falls back to the initials, and tries a new logo address for the same customer", () => {
@@ -39,6 +39,16 @@ describe("a customer's logo that fails to load", () => {
     fireEvent.error(logo(container) as HTMLImageElement);
     rerender(<SpotlightCard t={customer("https://example.com/old.png")} index={0} />);
     expect(logo(container)).toBeNull();
+  });
+});
+
+describe("a customer's logo shape", () => {
+  it("shows the whole picture, with a hidden blurred copy to fill the box", () => {
+    const { container } = render(<SpotlightCard t={customer("https://example.com/wide.png")} index={0} />);
+    const imgs = container.querySelectorAll("img");
+    expect(imgs).toHaveLength(2);
+    expect(getComputedStyle(logo(container) as Element).objectFit).toBe("contain");
+    expect(getComputedStyle(container.querySelector("img[aria-hidden]") as Element).objectFit).toBe("cover");
   });
 });
 

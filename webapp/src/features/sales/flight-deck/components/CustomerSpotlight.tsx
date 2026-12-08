@@ -32,7 +32,11 @@ function Logo({ t }: { t: FlightDeckTestimonial }) {
   return (
     <Box sx={{ position: "relative", height: 130, display: "grid", placeItems: "center", overflow: "hidden", background: "linear-gradient(135deg, #fff5f0 0%, #ffe8d9 50%, #ffd4b8 100%)" }}>
       {showImage ? (
-        <Box component="img" src={t.logoUrl} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailedUrl(t.logoUrl ?? null)} sx={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />
+        <>
+          {/* A blurred copy fills the box, and the sharp picture sits on top whole, so no logo is cropped or stretched. */}
+          <Box component="img" src={t.logoUrl} alt="" aria-hidden loading="lazy" referrerPolicy="no-referrer" sx={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", filter: "blur(14px)", transform: "scale(1.15)", opacity: 0.55 }} />
+          <Box component="img" src={t.logoUrl} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailedUrl(t.logoUrl ?? null)} sx={{ position: "relative", maxWidth: "100%", maxHeight: "100%", objectFit: "contain", p: 1.5, boxSizing: "border-box" }} />
+        </>
       ) : (
         <Box aria-hidden sx={{ fontSize: 30, fontWeight: 800, letterSpacing: "-0.02em", color: FLIGHT.flare }}>{initialsOf(t.name)}</Box>
       )}
