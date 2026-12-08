@@ -14,32 +14,17 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useEffect, useId, useRef, useState, type FormEvent, type JSX, type ReactNode } from "react";
+import { useId, useState, type FormEvent, type JSX, type ReactNode } from "react";
 import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, TextField } from "@wso2/oxygen-ui";
-import { dialogPaperSx } from "@components/confirmation-dialog/dialogPaperSx";
 import type { RewardsAdminCategory, RewardsAdminSubcategory } from "@features/rewards/api/rewardsTypes";
 import FieldHelp from "@features/rewards/components/FieldHelp";
 import { useSaveCategory, useSaveSubcategory } from "../api/useCatalogMutations";
-import {
-  checkGroupForm,
-  fieldRefusalOf,
-  isVersionConflict,
-  toCategoryInput,
-  toSubcategoryInput,
-  type GroupFormValues,
-} from "../util/catalogForm";
+import { checkGroupForm, toCategoryInput, toSubcategoryInput, type GroupFormValues } from "../util/catalogForm";
+import { FORM_PAPER, useCatalogFormDialog } from "../util/useCatalogFormDialog";
 import CatalogSaveAlert from "./CatalogSaveAlert";
 
-/**
- * The dialog's paper is the form, with the app's opaque paper. `noValidate` is a form attribute the slot's types do
- * not list, so it comes by spread: the browser's own bubbles on a required field would stand in for the form's checks.
- */
-const FORM_PAPER = { component: "form", noValidate: true, sx: dialogPaperSx } as const;
-
-/** What focus is moved to: a field's input. */
-interface Focusable {
-  focus: () => void;
-}
+/** The form's fields that can be wrong, top to bottom: the first of them is where focus goes. */
+const FIELD_ORDER = ["name", "caption"] as const;
 
 /**
  * What the dialog is for: a category (new, or the one to edit), a new sub-category (in the category it goes
@@ -84,73 +69,40 @@ export default function CatalogGroupFormDialog(props: CatalogGroupFormDialogProp
   // was read again cannot make the save overwrite another person's change unseen.
   const [opened] = useState(props);
   const [values, setValues] = useState(() => valuesOf(opened.item));
-  // Once Save has been pressed, the form is checked as it is typed, not only on the next press.
-  const [attempted, setAttempted] = useState(false);
-  const fields = useRef<Record<string, Focusable | null>>({});
-  // True from the press that sends the request until it settles.
-  const inFlight = useRef(false);
-
-  const pending = save.isPending;
-  const stale = save.isError && isVersionConflict(save.error);
-  const refusal = fieldRefusalOf(save.error, kind);
+  const form = useCatalogFormDialog({ save, kind, fieldOrder: FIELD_ORDER, onClose });
+  const { pending, stale, refusal, attempted, refOf, close } = form;
   const problems = attempted ? checkGroupForm(kind, values) : {};
   const problemOf = (field: keyof GroupFormValues): string | undefined =>
     problems[field] ?? (refusal?.field === field ? refusal.message : undefined);
 
-  // A field the backend refused is read from the field, so the reader is taken to it.
-  const refusedField = refusal?.field;
-  useEffect(() => {
-    if (refusedField) fields.current[refusedField]?.focus();
-  }, [refusedField]);
-
   const set = (field: keyof GroupFormValues, value: string) => {
     setValues((v) => ({ ...v, [field]: value }));
-    // A refusal of this very field is answered by editing it. Any other stays until the next Save.
-    if (refusal?.field === field) save.reset();
+    form.edited(field);
   };
 
-  // Cancel, Escape and a click outside all end here, so none of them can close the dialog on a request in flight.
-  const close = () => {
-    if (!inFlight.current) onClose();
-  };
-
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    if (inFlight.current || stale) return;
-    setAttempted(true);
-    const found = checkGroupForm(kind, values);
-    const first = (["name", "caption"] as const).find((field) => found[field]);
-    if (first) {
-      fields.current[first]?.focus();
-      return;
-    }
-    inFlight.current = true;
-    const done = {
-      onSuccess: onClose,
-      onSettled: () => {
-        inFlight.current = false;
+  const submit = (event: FormEvent) =>
+    form.submit(
+      event,
+      () => checkGroupForm(kind, values),
+      (done) => {
+        if (opened.kind === "CATEGORY") {
+          const input = toCategoryInput(values);
+          saveCategory.mutate(
+            opened.item ? { id: opened.item.id, version: opened.item.version, input } : { input },
+            done,
+          );
+        } else {
+          const input = toSubcategoryInput(values);
+          saveSubcategory.mutate(
+            opened.item
+              ? { id: opened.item.id, version: opened.item.version, input }
+              : { categoryId: opened.categoryId, input },
+            done,
+          );
+        }
       },
-    };
-    if (opened.kind === "CATEGORY") {
-      const input = toCategoryInput(values);
-      saveCategory.mutate(
-        opened.item ? { id: opened.item.id, version: opened.item.version, input } : { input },
-        done,
-      );
-    } else {
-      const input = toSubcategoryInput(values);
-      saveSubcategory.mutate(
-        opened.item
-          ? { id: opened.item.id, version: opened.item.version, input }
-          : { categoryId: opened.categoryId, input },
-        done,
-      );
-    }
-  };
+    );
 
-  const refOf = (field: string) => (element: Focusable | null) => {
-    fields.current[field] = element;
-  };
   const helperOf = (field: keyof GroupFormValues): ReactNode => {
     const problem = problemOf(field);
     return problem ? <FieldHelp error={problem} /> : undefined;
