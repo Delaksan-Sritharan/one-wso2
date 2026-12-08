@@ -23,11 +23,31 @@ import type { RewardsClaim, RewardsCreateClaim } from "./rewardsTypes";
 
 const NO_CLAIM = "We didn't get a clear answer from Rewards. Retry sends the same claim, never a second one.";
 
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
+
+/**
+ * Whether an answer is a claim the form can act on. `authedPost` only casts the JSON, and the form reads more than
+ * the number: `claimNo` for the list it moves to, and `activity`, `evidence` (each file's `id`) and `links` to tell
+ * whether the claim is the one it sent and to let go of the files the claim took. Anything else is read with `===`
+ * and cannot throw, so it is not checked here.
+ */
+function isStoredClaim(answer: unknown): answer is RewardsClaim {
+  return (
+    isObject(answer) &&
+    typeof answer.claimNo === "string" &&
+    answer.claimNo !== "" &&
+    isObject(answer.activity) &&
+    Array.isArray(answer.evidence) &&
+    answer.evidence.every((file) => isObject(file) && typeof file.id === "string") &&
+    Array.isArray(answer.links)
+  );
+}
+
 /**
  * Send a claim (POST /claims). A 201 and a 200 (a repeat of the first send, found by its `clientRequestId`) are
  * both a sent claim. It never retries by itself: the page decides, and keeps the same id when it does. A 2xx
- * whose body is not a claim (empty, or not JSON) fails as a plain `Error`, not an `HttpError`: the claim may have
- * been stored, and only an `HttpError` of a 4xx is a refusal.
+ * whose body is not a claim (empty, not JSON, or lacking what the form reads of one) fails as a plain `Error`, not
+ * an `HttpError`: the claim may have been stored, and only an `HttpError` of a 4xx is a refusal.
  *
  * On success it marks the claim's detail, the claims lists and every year of limits stale, so the next screen
  * asks again. The answer is NOT copied into the detail cache: its files carry `url: null`, and the claim drawer
@@ -49,7 +69,7 @@ export function useSubmitClaim(): UseMutationResult<RewardsClaim, Error, Rewards
         },
       );
       // The same send again returns the claim, so a retry is safe where the answer was lost or empty.
-      if (!claim?.claimNo) throw new Error(NO_CLAIM);
+      if (!isStoredClaim(claim)) throw new Error(NO_CLAIM);
       return claim;
     },
     onSuccess: (claim) => {
@@ -69,10 +89,10 @@ export function isStateConflict(err: unknown): boolean {
  * Withdraw a waiting claim (POST /claims/{claimNo}/withdrawal). It never retries by itself.
  *
  * On success the answer, which is the whole claim with signed file URLs, seeds the claim's detail
- * (`setQueryData`), so the drawer shows the withdrawn claim at once and nothing asks for it again; then the claims
- * lists and every year of limits are marked stale and refetch behind it, without being waited for. The claim's
- * own detail is not invalidated. (An answer with no claim in it cannot seed anything, so then the detail is
- * invalidated too and the mutation waits for its refetch.)
+ * (`setQueryData`, after cancelling any detail request still in flight), so the drawer shows the withdrawn claim at
+ * once and nothing asks for it again; then the claims lists and every year of limits are marked stale and refetch
+ * behind it, without being waited for. The claim's own detail is not invalidated. (An answer with no claim in it
+ * cannot seed anything, so then the detail is invalidated too and the mutation waits for its refetch.)
  *
  * A 409 `state_conflict` (the claim was decided first) means the claim is not what the drawer shows, and nothing
  * was answered to put in its place: the detail, the lists and the limits are all marked stale, and the mutation
@@ -91,9 +111,12 @@ export function useWithdrawClaim(claimNo: string): UseMutationResult<RewardsClai
   const refreshClaim = (): Promise<void> => client.invalidateQueries({ queryKey: key("claim", claimNo) });
   return useMutation<RewardsClaim | null, Error, void>({
     mutationFn: async () => authedPost<RewardsClaim>(rewardsServiceUrls.claimWithdrawal(claimNo), await getToken(), {}),
-    onSuccess: (claim) => {
+    onSuccess: async (claim) => {
       refreshLists();
       if (!claim?.claimNo) return refreshClaim();
+      // A detail request sent before the withdrawal can still be on its way, with the claim as it was. It is cancelled
+      // first, or its late answer would replace the withdrawn claim and bring the Withdraw button back.
+      await client.cancelQueries({ queryKey: key("claim", claimNo) });
       client.setQueryData(key("claim", claimNo), claim);
     },
     onError: (err) => {

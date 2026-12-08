@@ -15,7 +15,7 @@
 // under the License.
 
 import { describe, expect, it } from "vitest";
-import { joinPages, nextOffset, previousOfSubject } from "./pagedList";
+import { isSkewed, joinPages, nextOffset, previousOfSubject } from "./pagedList";
 
 const page = (numbers: readonly string[], total = numbers.length) => ({
   items: numbers.map((claimNo) => ({ claimNo })),
@@ -28,12 +28,48 @@ describe("joinPages", () => {
     expect(joined.map((c) => c.claimNo)).toEqual(["RW-0001", "RW-0002", "RW-0003"]);
   });
 
-  it("shows a claim once when the next page repeats it, keeping the first copy", () => {
+  it("shows a claim once when the next page repeats it, keeping the first copy of a claim with no time", () => {
     const first = { claimNo: "RW-0002", note: "first" };
     const again = { claimNo: "RW-0002", note: "again" };
     const joined = joinPages([{ items: [{ claimNo: "RW-0001" }, first] }, { items: [again, { claimNo: "RW-0003" }] }]);
     expect(joined.map((c) => c.claimNo)).toEqual(["RW-0001", "RW-0002", "RW-0003"]);
     expect(joined[1]).toBe(first);
+  });
+
+  describe("when a claim that carries updatedAt comes on two pages", () => {
+    const copy = (updatedAt: string, note: string) => ({ claimNo: "RW-0002", updatedAt, note });
+    const older = copy("2027-03-03T09:00:00Z", "older");
+    const newer = copy("2027-03-04T09:00:00Z", "newer");
+    const other = (claimNo: string) => ({ claimNo, updatedAt: "2027-03-01T09:00:00Z", note: "" });
+    const join = (first: typeof older, second: typeof older) =>
+      joinPages([{ items: [other("RW-0001"), first] }, { items: [second, other("RW-0003")] }]);
+
+    it("shows the newer copy, where the claim first stood", () => {
+      const joined = join(older, newer);
+      expect(joined.map((c) => c.claimNo)).toEqual(["RW-0001", "RW-0002", "RW-0003"]);
+      expect(joined[1]).toBe(newer);
+    });
+
+    it("keeps the first copy when the later page holds an older one", () => {
+      expect(join(newer, older)[1]).toBe(newer);
+    });
+
+    it("takes the later page's copy when the times are equal", () => {
+      const same = copy(older.updatedAt, "same time, later page");
+      expect(join(older, same)[1]).toBe(same);
+    });
+
+    it("takes the later page's copy when a time cannot be read", () => {
+      const unreadable = copy("not a time", "later page");
+      expect(join(older, unreadable)[1]).toBe(unreadable);
+      expect(join(unreadable, newer)[1]).toBe(newer);
+    });
+
+    it("shows the newest copy of a claim that comes on three pages", () => {
+      const middle = copy("2027-03-05T09:00:00Z", "middle");
+      const last = copy("2027-03-04T12:00:00Z", "last");
+      expect(joinPages([{ items: [older] }, { items: [middle] }, { items: [last] }])).toEqual([middle]);
+    });
   });
 
   it("is empty for no pages and for empty pages", () => {
@@ -66,6 +102,37 @@ describe("nextOffset", () => {
     const first = page(["RW-0001", "RW-0002"], 4);
     const second = page(["RW-0002", "RW-0003"], 4);
     expect(nextOffset(second, [first, second])).toBeUndefined();
+  });
+});
+
+describe("isSkewed", () => {
+  const counts = (waiting: number, approved = 0) => ({ WAITING: waiting, APPROVED: approved });
+
+  it("is false for pages that agree on the total", () => {
+    expect(isSkewed([{ total: 60 }, { total: 60 }])).toBe(false);
+  });
+
+  it("is false for one page, and for none", () => {
+    expect(isSkewed([{ total: 60, counts: counts(60) }])).toBe(false);
+    expect(isSkewed([])).toBe(false);
+  });
+
+  it("is true when an earlier page was read at another total than the newest", () => {
+    expect(isSkewed([{ total: 51 }, { total: 50 }])).toBe(true);
+    expect(isSkewed([{ total: 50 }, { total: 51 }])).toBe(true);
+    expect(isSkewed([{ total: 51 }, { total: 50 }, { total: 50 }])).toBe(true);
+  });
+
+  it("is true when the totals agree but a state's count differs from the newest page's", () => {
+    expect(isSkewed([{ total: 60, counts: counts(60) }, { total: 60, counts: counts(59, 1) }])).toBe(true);
+  });
+
+  it("is false when the totals and every count agree", () => {
+    expect(isSkewed([{ total: 60, counts: counts(59, 1) }, { total: 60, counts: counts(59, 1) }])).toBe(false);
+  });
+
+  it("is true when an earlier page has no counts that the newest has", () => {
+    expect(isSkewed([{ total: 60 }, { total: 60, counts: counts(60) }])).toBe(true);
   });
 });
 

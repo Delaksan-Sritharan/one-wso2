@@ -840,7 +840,7 @@ describe("ApprovalDrawer", () => {
       expect(
         await screen.findByText("This claim changed since you opened it. Reload it and try again."),
       ).toBeInTheDocument();
-      expect(screen.queryByText("This claim has already been decided.")).not.toBeInTheDocument();
+      expect(screen.queryByText("This claim is no longer waiting, so it can't be withdrawn.")).not.toBeInTheDocument();
       await waitFor(() => expect(dialogNamed("Reject RW-0012?")).not.toBeInTheDocument());
       expect(gets()).toHaveLength(2);
       // It is still waiting, so it can still be decided, on the version it now has.

@@ -298,6 +298,9 @@ describe("isValidHttpsLink", () => {
     ["user info with a password", "https://user:secret@example.com"],
     ["empty user info", "https://@example.com"],
     ["a space in the host", "https://exa mple.com"],
+    // The browser reads a backslash as a slash, so it takes `example.com` for the host; the backend refuses it.
+    ["a backslash after the host", "https://example.com\\badge"],
+    ["a backslash in the host", "https://exa\\mple.com/path"],
     ["a control character", "https://example.com/a\tb"],
     ["a new line", "https://example.com/\nmore"],
   ])("refuses %s", (_name, link) => {
@@ -308,6 +311,10 @@ describe("isValidHttpsLink", () => {
     const base = "https://example.com/";
     expect(isValidHttpsLink(base + "a".repeat(2048 - base.length))).toBe(true);
     expect(isValidHttpsLink(base + "a".repeat(2049 - base.length))).toBe(false);
+  });
+
+  it("allows a backslash in the path, which the backend takes as it is", () => {
+    expect(isValidHttpsLink("https://example.com/a\\b")).toBe(true);
   });
 
   it("allows an at sign in the path or query", () => {

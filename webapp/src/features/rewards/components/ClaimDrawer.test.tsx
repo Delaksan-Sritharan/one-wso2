@@ -569,7 +569,7 @@ describe("ClaimDrawer", () => {
       await user.click(screen.getByRole("button", { name: "Withdraw claim" }));
       await user.click(screen.getByRole("button", { name: "Withdraw" }));
 
-      expect(await screen.findByText("This claim has already been decided.")).toBeInTheDocument();
+      expect(await screen.findByText("This claim is no longer waiting, so it can't be withdrawn.")).toBeInTheDocument();
       expect(await screen.findByText(/Couldn't refresh this claim\. Rewards is busy\./)).toBeInTheDocument();
       await waitFor(() => expect(dialogNamed("Withdraw RW-0012?")).not.toBeInTheDocument());
       // The claim could not be asked for, so what the drawer has is the waiting claim, and it says so.
@@ -585,7 +585,7 @@ describe("ClaimDrawer", () => {
   });
 
   describe("withdrawing", () => {
-    it("asks first, in the words of frontend-spec 6.4, and sends nothing yet", async () => {
+    it("asks first, and sends nothing yet", async () => {
       const { user } = renderDrawer();
       await drawer();
       await user.click(screen.getByRole("button", { name: "Withdraw claim" }));
@@ -646,7 +646,7 @@ describe("ClaimDrawer", () => {
     });
 
     // A claim decided first is refetched, and the drawer shows its decision with no Withdraw button.
-    it("withdraw conflict refreshes", async () => {
+    it("a withdrawal that loses to a decision shows the notice and the decided claim", async () => {
       const { user } = renderDrawer();
       await drawer();
       // While the dialog was open, the approver decided.
@@ -657,11 +657,26 @@ describe("ClaimDrawer", () => {
       await user.click(screen.getByRole("button", { name: "Withdraw" }));
 
       expect(await screen.findByText("Approved by Nimal Perera on 6 Mar 2027.")).toBeInTheDocument();
-      expect(screen.getByText("This claim has already been decided.")).toBeInTheDocument();
+      expect(screen.getByText("This claim is no longer waiting, so it can't be withdrawn.")).toBeInTheDocument();
       await waitFor(() => expect(dialogNamed("Withdraw RW-0012?")).not.toBeInTheDocument());
       expect(withdrawButton()).not.toBeInTheDocument();
       expect(within(screen.getByRole("dialog")).getByText("Approved")).toBeInTheDocument();
       expect(gets()).toEqual([rewardsServiceUrls.claim("RW-0012"), rewardsServiceUrls.claim("RW-0012")]);
+    });
+
+    it("says the same when the claim was withdrawn already, from another tab, and shows it withdrawn", async () => {
+      const { user } = renderDrawer();
+      await drawer();
+      server.claim = withdrawn;
+      http.authedPost.mockReset().mockRejectedValue(conflict());
+
+      await user.click(screen.getByRole("button", { name: "Withdraw claim" }));
+      await user.click(screen.getByRole("button", { name: "Withdraw" }));
+
+      expect(await screen.findByText("You withdrew this claim on 9 Mar 2027.")).toBeInTheDocument();
+      expect(screen.getByText("This claim is no longer waiting, so it can't be withdrawn.")).toBeInTheDocument();
+      expect(screen.queryByText(/already been decided/)).not.toBeInTheDocument();
+      expect(withdrawButton()).not.toBeInTheDocument();
     });
 
     it("dismisses the conflict message with its Dismiss button, and leaves the decision on screen", async () => {
@@ -672,10 +687,10 @@ describe("ClaimDrawer", () => {
       await user.click(screen.getByRole("button", { name: "Withdraw claim" }));
       await user.click(screen.getByRole("button", { name: "Withdraw" }));
 
-      const message = await screen.findByText("This claim has already been decided.");
+      const message = await screen.findByText("This claim is no longer waiting, so it can't be withdrawn.");
       const alert = message.closest('[role="alert"]') as HTMLElement;
       await user.click(within(alert).getByRole("button", { name: "Dismiss" }));
-      expect(screen.queryByText("This claim has already been decided.")).not.toBeInTheDocument();
+      expect(screen.queryByText("This claim is no longer waiting, so it can't be withdrawn.")).not.toBeInTheDocument();
       expect(screen.getByText("Approved by Nimal Perera on 6 Mar 2027.")).toBeInTheDocument();
     });
 
@@ -845,11 +860,11 @@ describe("WithdrawDialog", () => {
     expect(decided.onConflict).toHaveBeenCalledTimes(1);
   });
 
-  it("hands a conflict to the drawer with the message of frontend-spec 5.5, then closes", async () => {
+  it("hands a conflict to the drawer with the decided-claim message, then closes", async () => {
     http.authedPost.mockReset().mockRejectedValue(conflict());
     const { user, onClose, onConflict } = renderDialog();
     await user.click(screen.getByRole("button", { name: "Withdraw" }));
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-    expect(onConflict).toHaveBeenCalledWith("This claim has already been decided.");
+    expect(onConflict).toHaveBeenCalledWith("This claim is no longer waiting, so it can't be withdrawn.");
   });
 });

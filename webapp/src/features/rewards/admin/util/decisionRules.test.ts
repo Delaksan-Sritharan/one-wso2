@@ -139,11 +139,11 @@ describe("decisionMessageFor", () => {
     );
   });
 
-  it("words state_conflict for an approver, not as M1's 'already decided'", () => {
+  it("words state_conflict for an approver, not as M1's words about a claim that can't be withdrawn", () => {
     expect(decisionMessageFor(coded(409, "state_conflict"))).toBe(
       "This claim changed since you opened it. Reload it and try again.",
     );
-    expect(decisionMessageFor(coded(409, "state_conflict"))).not.toMatch(/already been decided/);
+    expect(decisionMessageFor(coded(409, "state_conflict"))).not.toMatch(/withdrawn|already been decided/);
   });
 
   it("gives the form's own copy for the two reason codes, whatever the server said", () => {

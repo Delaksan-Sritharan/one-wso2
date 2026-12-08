@@ -16,7 +16,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { approvalClaim, approvalItem, approvalList } from "@features/rewards/testing/fixtures";
 import type { RewardsApprovalItem, RewardsApprovalList } from "@features/rewards/api/rewardsTypes";
@@ -92,13 +92,16 @@ function pageOf(all: readonly RewardsApprovalItem[], offset: number, limit: numb
   return approvalList(all.slice(offset, offset + limit), { total: all.length });
 }
 
-/** Answers every request from `all`, as the backend pages it. */
-function serve(all: readonly RewardsApprovalItem[]) {
+/** Answers every request from what `server.all` holds at that moment, as the backend pages it. */
+function serveFrom(server: { all: readonly RewardsApprovalItem[] }) {
   authedGet.mockImplementation(async (url: string) => {
     const params = new URLSearchParams(url.split("?")[1]);
-    return pageOf(all, Number(params.get("offset")), Number(params.get("limit")));
+    return pageOf(server.all, Number(params.get("offset")), Number(params.get("limit")));
   });
 }
+
+/** Answers every request from `all`, as the backend pages it. */
+const serve = (all: readonly RewardsApprovalItem[]) => serveFrom({ all });
 
 /** Answers the next request with `answer` only once the returned function is called. */
 function hold(answer: RewardsApprovalList): () => void {
@@ -171,7 +174,7 @@ describe("useApprovals", () => {
     authedGet.mockResolvedValue(list);
     const { result } = renderHook(() => useApprovals("mine"), { wrapper: providerFor(newClient()) });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(result.current.data).toEqual({ items: list.items, total: 7 });
+    expect(result.current.data).toEqual({ items: list.items, total: 7, skewed: false });
   });
 
   it("asks for the next page at the offset of the claims it already has", async () => {
@@ -228,12 +231,66 @@ describe("useApprovals", () => {
     expect(new Set(numbers).size).toBe(numbers.length);
   });
 
-  it("reads the total from the newest page", async () => {
-    authedGet
-      .mockResolvedValueOnce(approvalList(items(50), { total: 60 }))
-      .mockResolvedValueOnce(approvalList(items(9, 51), { total: 59 }));
+  describe("when the list changes between two pages", () => {
+    const numbersOf = (view: { items: readonly RewardsApprovalItem[] } | undefined) =>
+      view?.items.map((c) => c.claimNo) ?? [];
+
+    it("reads the pages again from the start, so a claim on the page boundary is not skipped", async () => {
+      const server = { all: items(51) };
+      serveFrom(server);
+      const { result } = renderHook(() => useApprovals("mine"), { wrapper: providerFor(newClient()) });
+      await waitFor(() => expect(result.current.data?.items).toHaveLength(50));
+      expect(result.current.hasNextPage).toBe(true);
+
+      // RW-0005 is decided and leaves the queue: every claim after it moves up one place, RW-0051 onto the first page.
+      server.all = server.all.filter((c) => c.claimNo !== "RW-0005");
+      await act(async () => {
+        await result.current.fetchNextPage();
+      });
+      await waitFor(() => expect(numbersOf(result.current.data)).toContain("RW-0051"));
+      expect(numbersOf(result.current.data)).not.toContain("RW-0005");
+      expect(result.current.data?.items).toHaveLength(50);
+      expect(result.current.data?.total).toBe(50);
+      expect(result.current.hasNextPage).toBe(false);
+    });
+
+    it("reads nothing again when the pages agree", async () => {
+      serve(items(60));
+      const { result } = renderHook(() => useApprovals("mine"), { wrapper: providerFor(newClient()) });
+      await waitFor(() => expect(result.current.data?.items).toHaveLength(50));
+      await act(async () => {
+        await result.current.fetchNextPage();
+      });
+      await waitFor(() => expect(result.current.data?.items).toHaveLength(60));
+      await settle();
+      expect(authedGet).toHaveBeenCalledTimes(2);
+    });
+
+    it("reads them again once only: a refused read is left to Retry, not asked again by itself", async () => {
+      const server = { all: items(51) };
+      serveFrom(server);
+      const { result } = renderHook(() => useApprovals("mine"), { wrapper: providerFor(newClient()) });
+      await waitFor(() => expect(result.current.data?.items).toHaveLength(50));
+
+      // The second page answers, and shows the list changed; the read from the start that follows is refused.
+      server.all = server.all.filter((c) => c.claimNo !== "RW-0005");
+      authedGet.mockImplementationOnce(async () => pageOf(server.all, 50, 50));
+      authedGet.mockRejectedValueOnce(new HttpError(`${BASE}/queue`, 403, "{}"));
+      await act(async () => {
+        await result.current.fetchNextPage();
+      });
+      await waitFor(() => expect(result.current.isError).toBe(true));
+      await settle();
+      expect(authedGet).toHaveBeenCalledTimes(3);
+    });
+  });
+
+  it("shows the total of the newest read", async () => {
+    const server = { all: items(60) };
+    serveFrom(server);
     const { result } = renderHook(() => useApprovals("mine"), { wrapper: providerFor(newClient()) });
     await waitFor(() => expect(result.current.data?.total).toBe(60));
+    server.all = server.all.slice(0, 59);
     await act(async () => {
       await result.current.fetchNextPage();
     });
@@ -521,6 +578,43 @@ describe("useApprovalClaim", () => {
     const second = renderHook(() => useApprovalClaim("RW-0012"), { wrapper: providerFor(client) });
     await waitFor(() => expect(authedGet).toHaveBeenCalledTimes(2));
     second.unmount();
+  });
+
+  it("asks again every ten minutes while it is shown, as the signed file links it carries last fifteen", async () => {
+    vi.useFakeTimers();
+    const { unmount } = renderHook(() => useApprovalClaim("RW-0012"), { wrapper: providerFor(newClient()) });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(authedGet).toHaveBeenCalledTimes(1);
+
+    await act(() => vi.advanceTimersByTimeAsync(9 * 60_000));
+    expect(authedGet).toHaveBeenCalledTimes(1);
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(authedGet).toHaveBeenCalledTimes(2);
+    await act(() => vi.advanceTimersByTimeAsync(10 * 60_000));
+    expect(authedGet).toHaveBeenCalledTimes(3);
+
+    unmount();
+    await act(() => vi.advanceTimersByTimeAsync(20 * 60_000));
+    expect(authedGet).toHaveBeenCalledTimes(3);
+  });
+
+  it("asks again when the window gets focus back after the answer has gone stale, whatever the app's defaults", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const { result } = renderHook(() => useApprovalClaim("RW-0012"), { wrapper: providerFor(newClient()) });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(authedGet).toHaveBeenCalledTimes(1);
+
+    act(() => focusManager.setFocused(false));
+    vi.setSystemTime(Date.now() + 29_000);
+    act(() => focusManager.setFocused(true));
+    await settle();
+    expect(authedGet).toHaveBeenCalledTimes(1);
+
+    act(() => focusManager.setFocused(false));
+    vi.setSystemTime(Date.now() + 2_000);
+    act(() => focusManager.setFocused(true));
+    await waitFor(() => expect(authedGet).toHaveBeenCalledTimes(2));
+    act(() => focusManager.setFocused(undefined));
   });
 
   it("does not retry a refusal", async () => {

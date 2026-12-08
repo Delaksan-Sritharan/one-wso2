@@ -192,6 +192,9 @@ export function approverLabel(approver: RewardsClaimApprover): string {
       return approver.name ? `Organizer, ${approver.name}` : "Organizer";
     case "PEOPLE_OPS":
       return "People Operations";
+    default:
+      // A kind the backend adds later: the same words as `waitingFor`, so the row is never empty.
+      return "A decision";
   }
 }
 
@@ -236,8 +239,8 @@ export function whereItStands(claim: RewardsClaimSummary): string {
     case "APPROVED":
       return decision ? `Approved ${dayOf(decision.at)}` : "Approved";
     case "REJECTED":
-      if (!decision) return "Rejected";
-      return `Rejected${decision.byName ? ` by ${decision.byName}` : ""} on ${dayOf(decision.at)}`;
+      // The drawer's sentence, without its full stop, so the list and the drawer word a rejection alike.
+      return decidedLine("Rejected", decision).slice(0, -1);
     case "WITHDRAWN":
       return `You withdrew it on ${dayOf(claim.updatedAt)}`;
   }
