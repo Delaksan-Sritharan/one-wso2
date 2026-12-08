@@ -18,6 +18,8 @@
 // claims at a time by offset, and the catalog's change history pages the same way with its own kind of item, so
 // the rules live once.
 
+import { useEffect } from "react";
+
 /** A page as the backend answers it: the items of the page, and how many the whole list holds. */
 export interface ListPage<T> {
   readonly items: readonly T[];
@@ -104,6 +106,26 @@ export function isSkewed(pages: readonly PageTotals[]): boolean {
   return pages.some(
     (page) => page.total !== newest.total || states.some((state) => page.counts?.[state] !== newest.counts?.[state]),
   );
+}
+
+/**
+ * Reads a skewed list again from the start (see {@link isSkewed}), once: for a paged list's hook, called with its
+ * query. Only when nothing is on its way and the last read did not fail, so a read that fails is not asked again at
+ * once and is left to Retry.
+ *
+ * @param query - The list's query, whose view says whether its pages were `skewed`
+ */
+export function useRereadWhenSkewed(query: {
+  readonly data: { readonly skewed: boolean } | undefined;
+  readonly isFetching: boolean;
+  readonly isError: boolean;
+  readonly refetch: () => unknown;
+}): void {
+  const { refetch, isFetching, isError } = query;
+  const skewed = query.data?.skewed === true;
+  useEffect(() => {
+    if (skewed && !isFetching && !isError) void refetch();
+  }, [skewed, isFetching, isError, refetch]);
 }
 
 /**

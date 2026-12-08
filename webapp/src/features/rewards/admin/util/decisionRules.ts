@@ -66,7 +66,7 @@ export function isStaleDecision(err: unknown): boolean {
 
 /**
  * What an approver is told when an approval may have been stored without their hearing of it (see
- * {@link isUnclearApproval}). The claim is read again at once, and the drawer shows it as it now stands.
+ * {@link isLostAnswer}). The claim is read again at once, and the drawer shows it as it now stands.
  */
 export const APPROVAL_UNCLEAR_COPY =
   "We couldn't tell whether your approval went through. The claim is shown as it stands now.";
@@ -75,16 +75,17 @@ export const APPROVAL_UNCLEAR_COPY =
 const GATEWAY_GAVE_UP: ReadonlySet<number> = new Set([408, 502, 503, 504]);
 
 /**
- * Whether an approval's failure leaves it unknown whether the claim was approved. The approval makes the first
- * payment attempt in the same request, so it can run for about 30 seconds, and its answer can be lost: the
+ * Whether a write's failure leaves it unknown whether it was done: for an approval and for a payment's Retry alike,
+ * the two writes that can run long behind the gateway. An approval makes the first payment attempt in the same
+ * request, so it can run for about 30 seconds, and a Retry for close to a minute, and the answer can be lost: the
  * connection drops, the request gives up (neither is an `HttpError`), a gateway gives up on the backend (408, 502,
  * 503 or 504; the backend's own failure is a 500), or a success arrives that cannot be read (an `HttpError` with a
- * 2xx status). The claim may be approved, so it is read again, and the drawer shows what it now is, not a plain
- * failure that invites a second try on a claim that may be decided. A refusal (4xx) stored nothing, and the backend's
- * own 500 says it failed: both stay in the dialog, where a second try is safe, for an approval already stored is
- * refused as already decided.
+ * 2xx status). The write may be done, so what it changed is read again and shown as it now is, not as a plain
+ * failure that invites a second try on something that may be done. A refusal (4xx) stored nothing, and the backend's
+ * own 500 says it failed: both are shown as the failures they are, where a second try is safe (an approval already
+ * stored is refused as already decided, and a Retry replays the claim's transfer reference).
  */
-export function isUnclearApproval(err: unknown): boolean {
+export function isLostAnswer(err: unknown): boolean {
   if (!(err instanceof HttpError)) return true;
   return err.status < 300 || GATEWAY_GAVE_UP.has(err.status);
 }
@@ -94,7 +95,7 @@ export function isUnclearApproval(err: unknown): boolean {
  * have been stored, else {@link decisionMessageFor}.
  */
 export function approvalMessageFor(err: unknown): string {
-  return isUnclearApproval(err) ? APPROVAL_UNCLEAR_COPY : decisionMessageFor(err);
+  return isLostAnswer(err) ? APPROVAL_UNCLEAR_COPY : decisionMessageFor(err);
 }
 
 /** Whether the backend refused the reason itself: a 400 `reason_required` or `reason_too_long`. */

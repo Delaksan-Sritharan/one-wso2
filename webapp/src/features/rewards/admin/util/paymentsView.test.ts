@@ -20,6 +20,7 @@ import type { RewardsPaymentFailure } from "@features/rewards/api/rewardsTypes";
 import { adminPayment } from "@features/rewards/testing/fixtures";
 import {
   PAYMENT_FILTERS,
+  PAYMENT_STATUS_LABELS,
   failureLabel,
   openCount,
   paymentsViewCodec,
@@ -85,6 +86,15 @@ describe("PAYMENT_FILTERS", () => {
       ["PENDING", "Pending"],
       ["PAID", "Paid"],
     ]);
+  });
+});
+
+describe("PAYMENT_STATUS_LABELS", () => {
+  it("words each status once, and the filter chips use those words", () => {
+    expect(PAYMENT_STATUS_LABELS).toEqual({ FAILED: "Failed", PENDING: "Pending", PAID: "Paid" });
+    for (const { status, label } of PAYMENT_FILTERS) {
+      if (status !== undefined) expect(label).toBe(PAYMENT_STATUS_LABELS[status]);
+    }
   });
 });
 

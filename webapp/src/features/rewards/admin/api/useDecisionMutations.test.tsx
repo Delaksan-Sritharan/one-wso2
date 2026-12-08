@@ -146,6 +146,27 @@ describe("useRejectClaim", () => {
       expect(isStale(client, ["rewards", "user-1", "claims", "all"])).toBe(false);
     });
 
+    it("is not undone by a read of the claim that was already on its way with the claim as it was", async () => {
+      const client = seededClient();
+      let release: () => void = () => {};
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      // The drawer reads the claim again (the window got focus) before the rejection commits, and the read is slow.
+      const { fetchClaim, stop } = watchClaim(client, async () => {
+        await gate;
+        return waiting;
+      });
+      void client.invalidateQueries({ queryKey: CLAIM_KEY });
+      await waitFor(() => expect(fetchClaim).toHaveBeenCalledTimes(1));
+
+      await reject(client);
+      release();
+      await act(async () => {
+        await gate;
+      });
+      expect(client.getQueryData(CLAIM_KEY)).toEqual(rejected);
+      stop();
+    });
+
     it("asks again for the claim when the answer names none, so the drawer never keeps a Reject button", async () => {
       authedPost.mockReset().mockResolvedValue(null);
       const client = seededClient();

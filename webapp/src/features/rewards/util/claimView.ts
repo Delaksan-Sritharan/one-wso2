@@ -26,6 +26,7 @@ import type {
 } from "../api/rewardsTypes";
 import { coinsLabel } from "./catalogView";
 import { formatDate, instantDate } from "./civilDate";
+import { statusViewCodec } from "./statusViewCodec";
 import { shortAddress } from "./wallets";
 
 /** "RW-" and at least four digits, and nothing else: the whole of a claim number. */
@@ -83,22 +84,13 @@ export interface ClaimsView {
   readonly status: RewardsClaimStatus | undefined;
 }
 
-const STATUS_BY_PARAM: ReadonlyMap<string, RewardsClaimStatus> = new Map(
-  (Object.keys(STATUS_LABELS) as RewardsClaimStatus[]).map((status) => [status.toLowerCase(), status]),
-);
-
 /**
  * The My Claims address: `?status=waiting`, in lower case. A status it does not know reads as All, so a stale or
  * mistyped link shows the list rather than an error. The backend takes the upper-case form.
  */
-export const claimsViewCodec: UrlViewCodec<ClaimsView> = {
-  parse(search) {
-    return { status: STATUS_BY_PARAM.get(new URLSearchParams(search).get("status") ?? "") };
-  },
-  serialize({ status }) {
-    return status ? `status=${status.toLowerCase()}` : "";
-  },
-};
+export const claimsViewCodec: UrlViewCodec<ClaimsView> = statusViewCodec(
+  Object.keys(STATUS_LABELS) as RewardsClaimStatus[],
+);
 
 /**
  * Who a waiting claim waits for, to follow "waiting for": "your lead, Nimal Perera", "People Operations", "the

@@ -26,7 +26,7 @@ import {
   decisionMessageFor,
   isReasonRefusal,
   isStaleDecision,
-  isUnclearApproval,
+  isLostAnswer,
   reasonLength,
 } from "./decisionRules";
 
@@ -177,7 +177,7 @@ describe("decisionMessageFor", () => {
   });
 });
 
-describe("isUnclearApproval", () => {
+describe("isLostAnswer", () => {
   it.each([
     ["a lost connection", new TypeError("Failed to fetch")],
     ["a request that gave up", new RequestTimeoutError(URL, 45_000)],
@@ -187,8 +187,8 @@ describe("isUnclearApproval", () => {
     ["a connection reset at the gateway", failure(503, "upstream connect error or disconnect/reset before headers")],
     ["a request timeout", failure(408, "")],
     ["a success that cannot be read", failure(200, "not json")],
-  ])("is true for %s: the claim may be approved", (_name, err) => {
-    expect(isUnclearApproval(err)).toBe(true);
+  ])("is true for %s: the write may be done", (_name, err) => {
+    expect(isLostAnswer(err)).toBe(true);
   });
 
   it.each([
@@ -199,7 +199,7 @@ describe("isUnclearApproval", () => {
     ["a rate limit", coded(429, "rate_limited")],
     ["the backend's own failure", failure(500, { message: "Something went wrong." })],
   ])("is false for %s: nothing was stored, or the answer says what is", (_name, err) => {
-    expect(isUnclearApproval(err)).toBe(false);
+    expect(isLostAnswer(err)).toBe(false);
   });
 });
 

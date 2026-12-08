@@ -14,7 +14,6 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useEffect } from "react";
 import {
   useInfiniteQuery,
   useQuery,
@@ -33,7 +32,13 @@ import type {
   RewardsApprovalList,
 } from "@features/rewards/api/rewardsTypes";
 import { isClaimNumber } from "@features/rewards/util/claimView";
-import { isSkewed, joinPages, nextOffset, previousOfSubject } from "@features/rewards/util/pagedList";
+import {
+  isSkewed,
+  joinPages,
+  nextOffset,
+  previousOfSubject,
+  useRereadWhenSkewed,
+} from "@features/rewards/util/pagedList";
 import { rewardsRetry } from "@features/rewards/util/rewardsError";
 import type { ApprovalsTab } from "../rewardsAdminItems";
 
@@ -120,12 +125,7 @@ export function useApprovals(
       previousQuery?.queryKey[3] === tab ? previousOfSubject(sub, previous, previousQuery) : undefined,
     retry: rewardsRetry,
   });
-  const { refetch, isFetching, isError } = query;
-  const skewed = query.data?.skewed === true;
-  useEffect(() => {
-    // Only when nothing is on its way and the last read did not fail, so a read that fails is not asked again at once.
-    if (skewed && !isFetching && !isError) void refetch();
-  }, [skewed, isFetching, isError, refetch]);
+  useRereadWhenSkewed(query);
   // The folded result spreads the whole query, so `fetchNextPage` and `hasNextPage` come through it.
   return foldIdentityError(query, subState, retryIdentity) as UseInfiniteQueryResult<RewardsApprovalsView, Error>;
 }

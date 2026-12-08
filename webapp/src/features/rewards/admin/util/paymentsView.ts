@@ -22,14 +22,16 @@ import type {
   RewardsRetryRefusal,
 } from "@features/rewards/api/rewardsTypes";
 import { errorCodeOf, messageFor } from "@features/rewards/util/rewardsError";
-import { isUnclearApproval } from "./decisionRules";
+import { statusViewCodec } from "@features/rewards/util/statusViewCodec";
+import { isLostAnswer } from "./decisionRules";
 
 /** What Payments lists, as its address holds it: the status to list, or undefined for the open payments. */
 export interface PaymentsView {
   readonly status: RewardsPaymentStatus | undefined;
 }
 
-const STATUS_LABELS: Readonly<Record<RewardsPaymentStatus, string>> = {
+/** A payment's status as it is worded on screen: the filter's chips and the status chip read the same words. */
+export const PAYMENT_STATUS_LABELS: Readonly<Record<RewardsPaymentStatus, string>> = {
   FAILED: "Failed",
   PENDING: "Pending",
   PAID: "Paid",
@@ -44,27 +46,18 @@ export const PAYMENT_FILTERS: readonly {
   readonly label: string;
 }[] = [
   { status: undefined, label: "Open" },
-  { status: "FAILED", label: STATUS_LABELS.FAILED },
-  { status: "PENDING", label: STATUS_LABELS.PENDING },
-  { status: "PAID", label: STATUS_LABELS.PAID },
+  { status: "FAILED", label: PAYMENT_STATUS_LABELS.FAILED },
+  { status: "PENDING", label: PAYMENT_STATUS_LABELS.PENDING },
+  { status: "PAID", label: PAYMENT_STATUS_LABELS.PAID },
 ];
-
-const STATUS_BY_PARAM: ReadonlyMap<string, RewardsPaymentStatus> = new Map(
-  (Object.keys(STATUS_LABELS) as RewardsPaymentStatus[]).map((status) => [status.toLowerCase(), status]),
-);
 
 /**
  * The Payments address: `?status=failed`, in lower case. A status it does not know reads as Open, so a stale or
  * mistyped link shows the list rather than an error. The backend takes the upper-case form, and refuses any other.
  */
-export const paymentsViewCodec: UrlViewCodec<PaymentsView> = {
-  parse(search) {
-    return { status: STATUS_BY_PARAM.get(new URLSearchParams(search).get("status") ?? "") };
-  },
-  serialize({ status }) {
-    return status ? `status=${status.toLowerCase()}` : "";
-  },
-};
+export const paymentsViewCodec: UrlViewCodec<PaymentsView> = statusViewCodec(
+  Object.keys(PAYMENT_STATUS_LABELS) as RewardsPaymentStatus[],
+);
 
 /** How many payments the Open list holds: the pending and the failed ones. */
 export function openCount(counts: RewardsPaymentCounts): number {
@@ -160,5 +153,5 @@ export function retryErrorText(claimNo: string, err: unknown): string {
  */
 export function retryFailureOutcome(claimNo: string, err: unknown): RetryOutcome {
   // The same test as an approval's: it too is a write that can run close to a minute and be done behind a lost answer.
-  return isUnclearApproval(err) ? retryUnclear(claimNo) : { severity: "error", text: retryErrorText(claimNo, err) };
+  return isLostAnswer(err) ? retryUnclear(claimNo) : { severity: "error", text: retryErrorText(claimNo, err) };
 }

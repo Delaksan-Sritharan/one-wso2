@@ -14,8 +14,9 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { describe, expect, it } from "vitest";
-import { isSkewed, joinPages, joinPagesBy, nextOffset, previousOfSubject } from "./pagedList";
+import { describe, expect, it, vi } from "vitest";
+import { renderHook } from "@testing-library/react";
+import { isSkewed, joinPages, joinPagesBy, nextOffset, previousOfSubject, useRereadWhenSkewed } from "./pagedList";
 
 const page = (numbers: readonly string[], total = numbers.length) => ({
   items: numbers.map((claimNo) => ({ claimNo })),
@@ -194,5 +195,42 @@ describe("previousOfSubject", () => {
   it("has nothing when there was no earlier query", () => {
     expect(previousOfSubject("user-1", undefined, undefined)).toBeUndefined();
     expect(previousOfSubject("user-1", previous, undefined)).toBeUndefined();
+  });
+});
+
+describe("useRereadWhenSkewed", () => {
+  const idle = { isFetching: false, isError: false };
+
+  it("reads the list again when its pages were read from different lists and nothing is on its way", () => {
+    const refetch = vi.fn();
+    renderHook(() => useRereadWhenSkewed({ data: { skewed: true }, ...idle, refetch }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads it once, not on every render, while the answer stays skewed", () => {
+    const refetch = vi.fn();
+    const { rerender } = renderHook(() => useRereadWhenSkewed({ data: { skewed: true }, ...idle, refetch }));
+    rerender();
+    rerender();
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits for the read that is on its way to end, then reads again if the answer is still skewed", () => {
+    const refetch = vi.fn();
+    const { rerender } = renderHook(
+      ({ isFetching }) => useRereadWhenSkewed({ data: { skewed: true }, isFetching, isError: false, refetch }),
+      { initialProps: { isFetching: true } },
+    );
+    expect(refetch).not.toHaveBeenCalled();
+    rerender({ isFetching: false });
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves a read that failed to Retry, and a list that is not skewed alone", () => {
+    const refetch = vi.fn();
+    renderHook(() => useRereadWhenSkewed({ data: { skewed: true }, isFetching: false, isError: true, refetch }));
+    renderHook(() => useRereadWhenSkewed({ data: { skewed: false }, ...idle, refetch }));
+    renderHook(() => useRereadWhenSkewed({ data: undefined, ...idle, refetch }));
+    expect(refetch).not.toHaveBeenCalled();
   });
 });

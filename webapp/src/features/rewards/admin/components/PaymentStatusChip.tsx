@@ -18,20 +18,23 @@ import type { JSX } from "react";
 import { alpha, Chip } from "@wso2/oxygen-ui";
 import { CheckIcon, ClockIcon, XIcon, type LucideIcon } from "@wso2/oxygen-ui-icons-react";
 import type { RewardsPaymentStatus } from "@features/rewards/api/rewardsTypes";
+import { PAYMENT_STATUS_LABELS } from "../util/paymentsView";
 
 const ICON_SIZE = 14;
 
 interface Look {
-  readonly label: string;
   readonly tone: "warning" | "error" | "success";
   readonly icon: LucideIcon;
 }
 
-/** Each status's word, colour and mark. The mark differs as well as the colour, so colour is never the only signal. */
+/**
+ * Each status's colour and mark (its word is `PAYMENT_STATUS_LABELS`, which the filter shares). The mark differs as
+ * well as the colour, so colour is never the only signal.
+ */
 const LOOK: Readonly<Record<RewardsPaymentStatus, Look>> = {
-  PENDING: { label: "Pending", tone: "warning", icon: ClockIcon },
-  FAILED: { label: "Failed", tone: "error", icon: XIcon },
-  PAID: { label: "Paid", tone: "success", icon: CheckIcon },
+  PENDING: { tone: "warning", icon: ClockIcon },
+  FAILED: { tone: "error", icon: XIcon },
+  PAID: { tone: "success", icon: CheckIcon },
 };
 
 /**
@@ -39,14 +42,14 @@ const LOOK: Readonly<Record<RewardsPaymentStatus, Look>> = {
  * the claim's status chip is: a filled accent would fail contrast.
  */
 export default function PaymentStatusChip({ status }: { readonly status: RewardsPaymentStatus }): JSX.Element {
-  const { label, tone, icon: Icon } = LOOK[status];
+  const { tone, icon: Icon } = LOOK[status];
   return (
     <Chip
       size="small"
       variant="outlined"
       color={tone}
       icon={<Icon size={ICON_SIZE} aria-hidden="true" />}
-      label={label}
+      label={PAYMENT_STATUS_LABELS[status]}
       sx={(theme) => ({ bgcolor: alpha(theme.palette[tone].main, 0.1) })}
     />
   );

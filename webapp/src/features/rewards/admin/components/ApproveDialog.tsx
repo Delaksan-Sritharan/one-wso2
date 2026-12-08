@@ -21,7 +21,7 @@ import { coinsLabel } from "@features/rewards/util/catalogView";
 import { shortAddress } from "@features/rewards/util/wallets";
 import { useApproveClaim } from "../api/useDecisionMutations";
 import { employeeLabel } from "../util/approvalsView";
-import { approvalMessageFor, decisionMessageFor, isStaleDecision, isUnclearApproval } from "../util/decisionRules";
+import { approvalMessageFor, decisionMessageFor, isLostAnswer, isStaleDecision } from "../util/decisionRules";
 
 interface ApproveDialogProps {
   /** The claim to approve, as the approver opened it: its `version` is what the approval is checked against. */
@@ -60,7 +60,7 @@ export default function ApproveDialog({ claim, onClose, onApproved, onConflict }
   const inFlight = useRef(false);
 
   const failed =
-    approve.isError && !isUnclearApproval(approve.error) && !isStaleDecision(approve.error)
+    approve.isError && !isLostAnswer(approve.error) && !isStaleDecision(approve.error)
       ? decisionMessageFor(approve.error)
       : undefined;
 
@@ -80,7 +80,7 @@ export default function ApproveDialog({ claim, onClose, onApproved, onConflict }
           onClose();
         },
         onError: (err) => {
-          if (!isUnclearApproval(err) && !isStaleDecision(err)) return;
+          if (!isLostAnswer(err) && !isStaleDecision(err)) return;
           onConflict(approvalMessageFor(err));
           onClose();
         },

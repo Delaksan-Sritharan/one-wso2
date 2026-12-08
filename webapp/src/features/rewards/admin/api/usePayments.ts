@@ -13,7 +13,6 @@
 // KIND, either express or implied.  See the License for the
 // specific language governing permissions and limitations
 // under the License.
-import { useEffect } from "react";
 import {
   useInfiniteQuery,
   useMutation,
@@ -35,7 +34,13 @@ import type {
   RewardsPaymentStatus,
   RewardsTreasury,
 } from "@features/rewards/api/rewardsTypes";
-import { isSkewed, joinPages, nextOffset, previousOfSubject } from "@features/rewards/util/pagedList";
+import {
+  isSkewed,
+  joinPages,
+  nextOffset,
+  previousOfSubject,
+  useRereadWhenSkewed,
+} from "@features/rewards/util/pagedList";
 import { rewardsRetry } from "@features/rewards/util/rewardsError";
 
 /** How many payments one request asks for, as My Claims does. */
@@ -107,12 +112,7 @@ export function usePayments(status?: RewardsPaymentStatus): UseInfiniteQueryResu
     placeholderData: (previous, previousQuery) => previousOfSubject(sub, previous, previousQuery),
     retry: rewardsRetry,
   });
-  const { refetch, isFetching, isError } = query;
-  const skewed = query.data?.skewed === true;
-  useEffect(() => {
-    // Only when nothing is on its way and the last read did not fail, so a read that fails is not asked again at once.
-    if (skewed && !isFetching && !isError) void refetch();
-  }, [skewed, isFetching, isError, refetch]);
+  useRereadWhenSkewed(query);
   // The folded result spreads the whole query, so `fetchNextPage` and `hasNextPage` come through it.
   return foldIdentityError(query, subState, retryIdentity) as UseInfiniteQueryResult<RewardsPaymentsView, Error>;
 }
