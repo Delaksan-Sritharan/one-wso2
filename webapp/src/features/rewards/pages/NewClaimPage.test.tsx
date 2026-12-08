@@ -909,6 +909,27 @@ describe("NewClaimPage", () => {
       expect(second.clientRequestId).toBe(first.clientRequestId);
     });
 
+    it.each([
+      ["has no evidence list", { claimNo: "RW-0012" }],
+      ["has an evidence list that is not an array", { claimNo: "RW-0012", evidence: "none" }],
+    ])(
+      "treats a 201 whose claim %s as possibly stored: Retry is offered and sends the same clientRequestId",
+      async (_name, answer) => {
+        http.authedPost.mockReset().mockResolvedValueOnce(answer).mockResolvedValue(claim());
+        const user = renderPage(CERT);
+        await formReady();
+        await fillValid(user);
+        await user.click(submit());
+        expect(await screen.findByText(/We didn't get a clear answer from Rewards\./)).toBeInTheDocument();
+        expect(where()).toBe(NEW + "?activity=external-certification");
+
+        await user.click(screen.getByRole("button", { name: "Retry" }));
+        await waitFor(() => expect(where()).toBe("/rewards/claims?sent=RW-0012"));
+        const [first, second] = http.authedPost.mock.calls.map((c) => c[2]);
+        expect(second.clientRequestId).toBe(first.clientRequestId);
+      },
+    );
+
     it("keeps the same clientRequestId when Send is pressed again after a failure", async () => {
       http.authedPost
         .mockReset()
