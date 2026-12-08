@@ -14,33 +14,48 @@
 // specific language governing permissions and limitations
 // under the License.
 
-// The rules every paged Rewards list shares: My Claims and the approver's three lists page the same way,
-// fifty claims at a time by offset, so the rules live once.
+// The rules every paged Rewards list shares: My Claims and the approver's three lists page the same way, fifty
+// claims at a time by offset, and the catalog's change history pages the same way with its own kind of item, so
+// the rules live once.
 
-/** A page as the backend answers it: the claims of the page, and how many the whole list holds. */
-export interface ClaimPage<T extends { claimNo: string }> {
+/** A page as the backend answers it: the items of the page, and how many the whole list holds. */
+export interface ListPage<T> {
   readonly items: readonly T[];
   readonly total: number;
 }
 
 /**
- * The pages as one list. A claim sent or decided between two pages shifts the next offset, so a claim can come
+ * The pages as one list. An item added or decided between two pages shifts the next offset, so an item can come
  * twice: each is kept once, as its first page gave it.
+ *
+ * @param pages - The pages, first to last
+ * @param keyOf - What makes two items the same item
  */
-export function joinPages<T extends { claimNo: string }>(pages: readonly { readonly items: readonly T[] }[]): T[] {
-  const claims = new Map<string, T>();
+export function joinPagesBy<T>(
+  pages: readonly { readonly items: readonly T[] }[],
+  keyOf: (item: T) => string | number,
+): T[] {
+  const seen = new Map<string | number, T>();
   for (const page of pages) {
-    for (const claim of page.items) if (!claims.has(claim.claimNo)) claims.set(claim.claimNo, claim);
+    for (const item of page.items) {
+      const key = keyOf(item);
+      if (!seen.has(key)) seen.set(key, item);
+    }
   }
-  return [...claims.values()];
+  return [...seen.values()];
+}
+
+/** The claims of the pages as one list, each claim once, as its first page gave it. */
+export function joinPages<T extends { claimNo: string }>(pages: readonly { readonly items: readonly T[] }[]): T[] {
+  return joinPagesBy(pages, (claim) => claim.claimNo);
 }
 
 /**
- * The offset of the next page: the number of claims loaded, while the list holds more. An empty page ends the
+ * The offset of the next page: the number of items loaded, while the list holds more. An empty page ends the
  * list, whatever the total says. For a query's `getNextPageParam`; undefined means there is no next page.
  */
-export function nextOffset<T extends { claimNo: string }>(
-  last: ClaimPage<T>,
+export function nextOffset<T>(
+  last: ListPage<T>,
   pages: readonly { readonly items: readonly T[] }[],
 ): number | undefined {
   const loaded = pages.reduce((n, page) => n + page.items.length, 0);

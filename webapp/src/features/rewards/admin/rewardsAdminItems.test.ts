@@ -29,6 +29,7 @@ describe("rewardsAdminPaths", () => {
     expect(REWARDS_ADMIN_PATH).toBe("/people-ops/rewards");
     expect(rewardsAdminPaths.root).toBe("/people-ops/rewards");
     expect(rewardsAdminPaths.approvals).toBe("/people-ops/rewards/approvals");
+    expect(rewardsAdminPaths.catalog).toBe("/people-ops/rewards/catalog");
   });
 
   it("gives each Approvals tab its own address, My Approvals being the Approvals screen itself", () => {
@@ -48,6 +49,28 @@ describe("rewardsAdminPaths", () => {
 
   it("encodes the claim number", () => {
     expect(rewardsAdminPaths.approval("RW 0012/x")).toBe("/people-ops/rewards/approvals/RW%200012%2Fx");
+  });
+});
+
+describe("rewardsAdminPaths.catalogHistory", () => {
+  it("is the catalog's History address, which sits beneath the catalog", () => {
+    expect(rewardsAdminPaths.catalogHistory()).toBe("/people-ops/rewards/catalog/history");
+    expect(rewardsAdminPaths.catalogHistory({})).toBe("/people-ops/rewards/catalog/history");
+  });
+
+  it("narrows the history to one item by its kind and id", () => {
+    expect(rewardsAdminPaths.catalogHistory({ entityType: "ACTIVITY", entityId: "fire-marshal" })).toBe(
+      "/people-ops/rewards/catalog/history?entityType=ACTIVITY&entityId=fire-marshal",
+    );
+  });
+
+  it("narrows it to one kind, or to an id of any kind, when only one is given", () => {
+    expect(rewardsAdminPaths.catalogHistory({ entityType: "CATEGORY" })).toBe(
+      "/people-ops/rewards/catalog/history?entityType=CATEGORY",
+    );
+    expect(rewardsAdminPaths.catalogHistory({ entityId: "safety" })).toBe(
+      "/people-ops/rewards/catalog/history?entityId=safety",
+    );
   });
 });
 
@@ -74,6 +97,16 @@ describe("REWARDS_ADMIN_SCREENS", () => {
       path: "/people-ops/rewards/approvals",
       need: "APPROVER",
     });
+  });
+
+  it("lists Catalog after Approvals, for catalog managers", () => {
+    expect(REWARDS_ADMIN_SCREENS.catalog).toEqual({
+      id: "rewards-admin-catalog",
+      label: "Catalog",
+      path: "/people-ops/rewards/catalog",
+      need: "CATALOG_MANAGER",
+    });
+    expect(Object.keys(REWARDS_ADMIN_SCREENS)).toEqual(["approvals", "catalog"]);
   });
 });
 

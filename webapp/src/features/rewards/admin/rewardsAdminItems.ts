@@ -14,6 +14,9 @@
 // specific language governing permissions and limitations
 // under the License.
 
+import type { RewardsCatalogKind } from "@features/rewards/api/rewardsTypes";
+import { withQuery } from "@features/rewards/rewardsPaths";
+
 /** Where Rewards' admin screens live, under People Ops. */
 export const REWARDS_ADMIN_PATH = "/people-ops/rewards";
 
@@ -24,6 +27,12 @@ export type ApprovalsTab = "mine" | "waiting" | "decided";
 function approvalsTabPath(tab: ApprovalsTab): string {
   const approvals = `${REWARDS_ADMIN_PATH}/approvals`;
   return tab === "mine" ? approvals : `${approvals}/${tab}`;
+}
+
+/** What the catalog's History is narrowed to: one kind of item, one item, or both. Neither means every change. */
+export interface AuditFilter {
+  readonly entityType?: RewardsCatalogKind;
+  readonly entityId?: string;
 }
 
 /** Every admin path. The landing at the root sends each person to the first screen they may use. */
@@ -37,6 +46,11 @@ export const rewardsAdminPaths = {
    */
   approval: (claimNo: string, tab: ApprovalsTab = "mine"): string =>
     `${approvalsTabPath(tab)}/${encodeURIComponent(claimNo)}`,
+  /** The catalog manager's screen: the tree of categories, sub-categories and activities. */
+  catalog: `${REWARDS_ADMIN_PATH}/catalog`,
+  /** The catalog's History, narrowed to one item (`?entityType=ACTIVITY&entityId=fire-marshal`) when given one. */
+  catalogHistory: (filter: AuditFilter = {}): string =>
+    withQuery(`${REWARDS_ADMIN_PATH}/catalog/history`, { entityType: filter.entityType, entityId: filter.entityId }),
 } as const;
 
 /** The People Ops rail group that holds the admin screens. */
@@ -66,6 +80,12 @@ export const REWARDS_ADMIN_SCREENS = {
     label: "Approvals",
     path: rewardsAdminPaths.approvals,
     need: "APPROVER",
+  },
+  catalog: {
+    id: "rewards-admin-catalog",
+    label: "Catalog",
+    path: rewardsAdminPaths.catalog,
+    need: "CATALOG_MANAGER",
   },
 } as const satisfies Record<string, RewardsAdminScreen>;
 

@@ -37,8 +37,11 @@ export function coinRange(acts: readonly RewardsCatalogActivity[]): string {
   return min === max ? String(min) : `${min}–${max}`;
 }
 
-/** The yearly limit in words. `limitText`, when the backend sets one, replaces the wording. */
-export function limitLabel(a: RewardsCatalogActivity): string {
+/**
+ * The yearly limit in words. `limitText`, when the backend sets one, replaces the wording. It reads only those two
+ * fields, so the catalog manager's activities word their limit as the Activities list does.
+ */
+export function limitLabel(a: Pick<RewardsCatalogActivity, "limitText" | "maxPerYear">): string {
   if (a.limitText) return a.limitText;
   if (a.maxPerYear === null) return "No yearly limit";
   if (a.maxPerYear === 1) return "Once a year";

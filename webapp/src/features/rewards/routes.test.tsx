@@ -56,6 +56,8 @@ vi.mock("./admin/pages/ApprovalsPage", async () => {
     },
   };
 });
+vi.mock("./admin/pages/CatalogPage", () => ({ default: () => <h1>Catalog page</h1> }));
+vi.mock("./admin/pages/CatalogHistoryPage", () => ({ default: () => <h1>Catalog history page</h1> }));
 vi.mock("./pages/MyClaimsPage", async () => {
   const { useEffect } = await import("react");
   return {
@@ -221,6 +223,22 @@ describe("rewardsAdminRoutes", () => {
     const open = await screen.findByRole("region", { name: "Approvals page" });
     expect(open).toHaveAttribute("data-tab", "decided");
     expect(await within(open).findByLabelText("Approval drawer")).toHaveAttribute("data-tab", "decided");
+  });
+
+  it("renders the catalog at its address, and its History beneath it", async () => {
+    renderAdmin("/people-ops/rewards/catalog");
+    expect(await screen.findByRole("heading", { name: "Catalog page" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Catalog history page" })).not.toBeInTheDocument();
+
+    cleanup();
+    renderAdmin("/people-ops/rewards/catalog/history");
+    expect(await screen.findByRole("heading", { name: "Catalog history page" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Catalog page" })).not.toBeInTheDocument();
+  });
+
+  it("renders the History of one item, which the address names", async () => {
+    renderAdmin("/people-ops/rewards/catalog/history?entityType=ACTIVITY&entityId=fire-marshal");
+    expect(await screen.findByRole("heading", { name: "Catalog history page" })).toBeInTheDocument();
   });
 
   it("does not remount the page when a claim opens or closes", async () => {

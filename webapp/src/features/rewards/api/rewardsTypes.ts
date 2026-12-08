@@ -19,7 +19,8 @@
 // strings. Coin amounts are whole coins, except wallet balances, which arrive as
 // decimal strings so no precision is lost. The backend returns an email address
 // of no one but the caller, the people an organizer search finds and, on the
-// approver routes only, the claimant of a claim.
+// approver routes only, the claimant of a claim; and, on the catalog manager's
+// change history only, whoever made each change.
 
 /** The body of every error response. Clients branch on `errorCode`, never on `message`. */
 export interface RewardsErrorBody {
@@ -325,4 +326,129 @@ export interface RewardsRejectBody {
   readonly version: number;
   /** One to 500 characters after trimming. */
   readonly reason: string;
+}
+
+/** The kinds of item the catalog holds, as the change history names them. */
+export type RewardsCatalogKind = "CATEGORY" | "SUBCATEGORY" | "ACTIVITY";
+
+/** Who may review a claimed activity: any kind but AUTOMATIC, which the system sets (tenure) and no write can. */
+export type RewardsClaimableApprover = Exclude<RewardsApprover, "AUTOMATIC">;
+
+/**
+ * An activity as its catalog manager sees it (GET /admin/catalog and the answer to a write): retired ones too,
+ * with the version a write must name.
+ */
+export interface RewardsAdminActivity {
+  readonly id: string;
+  readonly subcategoryId: string;
+  readonly name: string;
+  readonly hint: string | null;
+  readonly coins: number;
+  /** The yearly limit, or null when there is none. */
+  readonly maxPerYear: number | null;
+  /** Replaces the limit wording when set. */
+  readonly limitText: string | null;
+  readonly approver: RewardsApprover;
+  /** In the hackathon group: a claim counts once per hackathon. */
+  readonly hackathon: boolean;
+  /** Added by the system (tenure). Every write to it is refused with 409 `automatic_activity`. */
+  readonly automatic: boolean;
+  /** False when retired: off the claim form. */
+  readonly active: boolean;
+  /** True when a claim ever used it. It can then be retired but not deleted (409 `in_use`). */
+  readonly claimed: boolean;
+  /** The number of the activity's change-history rows; 0 for a seeded one no one has written. */
+  readonly version: number;
+}
+
+/** A sub-category as its catalog manager sees it. `activities` is empty in the answer to a write. */
+export interface RewardsAdminSubcategory {
+  readonly id: string;
+  readonly categoryId: string;
+  readonly name: string;
+  readonly active: boolean;
+  readonly version: number;
+  readonly activities: readonly RewardsAdminActivity[];
+}
+
+/** A category as its catalog manager sees it. `subcategories` is empty in the answer to a write. */
+export interface RewardsAdminCategory {
+  readonly id: string;
+  readonly name: string;
+  readonly caption: string;
+  readonly active: boolean;
+  readonly version: number;
+  readonly subcategories: readonly RewardsAdminSubcategory[];
+}
+
+/** GET /admin/catalog: every category, retired ones too, in shelf order. */
+export interface RewardsAdminCatalog {
+  readonly categories: readonly RewardsAdminCategory[];
+}
+
+/** The fields of a category a create or an edit sends. */
+export interface RewardsCategoryInput {
+  /** 1 to 120 characters after trimming. */
+  readonly name: string;
+  /** At most 200 characters after trimming; may be empty. */
+  readonly caption: string;
+}
+
+/** The fields of a sub-category a create or an edit sends. */
+export interface RewardsSubcategoryInput {
+  /** 1 to 120 characters after trimming. */
+  readonly name: string;
+}
+
+/**
+ * The fields of an activity a create or an edit sends. Every one is always sent: the backend refuses a body that
+ * leaves one out, and an edit replaces them all.
+ */
+export interface RewardsActivityInput {
+  /** 1 to 200 characters after trimming. */
+  readonly name: string;
+  /** At most 300 characters after trimming; null for none. */
+  readonly hint: string | null;
+  /** 1 to 10,000. */
+  readonly coins: number;
+  /** 1 to 127, or null for no yearly limit. */
+  readonly maxPerYear: number | null;
+  /** At most 60 characters after trimming; null for the default wording. */
+  readonly limitText: string | null;
+  readonly approver: RewardsClaimableApprover;
+  readonly hackathon: boolean;
+}
+
+/** What one change to the catalog did, in the history's own words. */
+export type RewardsAuditAction =
+  | "created"
+  | "updated"
+  | "moved_up"
+  | "moved_down"
+  | "retired"
+  | "restored"
+  | "deleted";
+
+/** One change to the catalog (GET /admin/catalog/audit). Its email is the catalog manager who made it. */
+export interface RewardsAuditEntry {
+  readonly id: number;
+  readonly entityType: RewardsCatalogKind;
+  /** The item's id. The history outlives the item, so a deleted item's changes are listed too. */
+  readonly entityId: string;
+  readonly action: RewardsAuditAction;
+  /** The name the actor's token gave; null when it gave none. */
+  readonly actorName: string | null;
+  readonly actorEmail: string;
+  readonly at: string;
+  /** The item's fields (with `active` and `sortOrder`) before the change; null for a create. */
+  readonly before: Readonly<Record<string, unknown>> | null;
+  /** The item's fields after the change; null for a delete. */
+  readonly after: Readonly<Record<string, unknown>> | null;
+}
+
+/** GET /admin/catalog/audit: a page of changes, newest first. */
+export interface RewardsAuditList {
+  readonly items: readonly RewardsAuditEntry[];
+  /** The changes that match, before paging. */
+  readonly total: number;
 }

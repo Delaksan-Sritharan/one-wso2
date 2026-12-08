@@ -15,7 +15,7 @@
 // under the License.
 
 import { describe, expect, it } from "vitest";
-import { joinPages, nextOffset, previousOfSubject } from "./pagedList";
+import { joinPages, joinPagesBy, nextOffset, previousOfSubject } from "./pagedList";
 
 const page = (numbers: readonly string[], total = numbers.length) => ({
   items: numbers.map((claimNo) => ({ claimNo })),
@@ -42,7 +42,33 @@ describe("joinPages", () => {
   });
 });
 
+describe("joinPagesBy", () => {
+  const entry = (id: number, text = "") => ({ id, text });
+
+  it("joins pages of any kind of item, each once by the key it is given, keeping the first copy", () => {
+    const first = entry(2, "first");
+    const joined = joinPagesBy(
+      [{ items: [entry(3), first] }, { items: [entry(2, "again"), entry(1)] }],
+      (item) => item.id,
+    );
+    expect(joined.map((e) => e.id)).toEqual([3, 2, 1]);
+    expect(joined[1]).toBe(first);
+  });
+
+  it("is what joinPages does with the claim number", () => {
+    const pages = [page(["RW-0001", "RW-0002"]), page(["RW-0002", "RW-0003"])];
+    expect(joinPagesBy(pages, (c) => c.claimNo)).toEqual(joinPages(pages));
+  });
+});
+
 describe("nextOffset", () => {
+  it("pages items that are not claims too", () => {
+    const first = { items: [{ id: 1 }, { id: 2 }], total: 3 };
+    expect(nextOffset(first, [first])).toBe(2);
+    const last = { items: [{ id: 3 }], total: 3 };
+    expect(nextOffset(last, [first, last])).toBeUndefined();
+  });
+
   it("is the number of claims loaded while more remain", () => {
     const first = page(["RW-0001", "RW-0002"], 5);
     expect(nextOffset(first, [first])).toBe(2);

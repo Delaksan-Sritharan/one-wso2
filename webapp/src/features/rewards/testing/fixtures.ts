@@ -18,10 +18,14 @@
 // test overrides only where it matters. The names, dates and amounts are made up.
 
 import type {
+  RewardsAdminActivity,
+  RewardsAdminCatalog,
   RewardsApprovalClaim,
   RewardsApprovalItem,
   RewardsApprovalList,
   RewardsApprover,
+  RewardsAuditEntry,
+  RewardsAuditList,
   RewardsCatalog,
   RewardsCatalogActivity,
   RewardsCatalogCategory,
@@ -436,4 +440,160 @@ export function approvalClaim(overrides: Partial<RewardsApprovalClaim> = {}): Re
     history: [{ type: "SUBMITTED", at: item.sentAt, by: "Sam Shopper" }],
     ...overrides,
   };
+}
+
+/** An activity as its catalog manager sees it: active, never claimed, written by no one yet. */
+export function adminActivity(overrides: Partial<RewardsAdminActivity> = {}): RewardsAdminActivity {
+  return {
+    id: "fire-marshal",
+    subcategoryId: "safety",
+    name: "Fire marshal",
+    hint: null,
+    coins: 5,
+    maxPerYear: 1,
+    limitText: null,
+    approver: "PEOPLE_OPS",
+    hackathon: false,
+    automatic: false,
+    active: true,
+    claimed: false,
+    version: 0,
+    ...overrides,
+  };
+}
+
+/**
+ * The catalog as its manager reads it: Learning (a certification already claimed, and a hackathon), Workplace
+ * (an active activity no one has claimed, and a retired one) and Tenure, whose activity the system adds.
+ */
+export function adminCatalog(overrides: Partial<RewardsAdminCatalog> = {}): RewardsAdminCatalog {
+  return {
+    categories: [
+      {
+        id: "learning",
+        name: "Learning",
+        caption: "Certifications, hackathons",
+        active: true,
+        version: 0,
+        subcategories: [
+          {
+            id: "certifications",
+            categoryId: "learning",
+            name: "Certifications",
+            active: true,
+            version: 0,
+            activities: [
+              adminActivity({
+                id: "external-certification",
+                subcategoryId: "certifications",
+                name: "External certification passed (job-related)",
+                coins: 10,
+                maxPerYear: 2,
+                approver: "LEAD",
+                claimed: true,
+                version: 2,
+              }),
+            ],
+          },
+          {
+            id: "hackathons",
+            categoryId: "learning",
+            name: "Hackathons",
+            active: true,
+            version: 0,
+            activities: [
+              adminActivity({
+                id: "hackathon-win",
+                subcategoryId: "hackathons",
+                name: "Win a hackathon",
+                coins: 10,
+                maxPerYear: null,
+                hackathon: true,
+              }),
+            ],
+          },
+        ],
+      },
+      {
+        id: "workplace",
+        name: "Workplace",
+        caption: "Safety and first aid",
+        active: true,
+        version: 0,
+        subcategories: [
+          {
+            id: "safety",
+            categoryId: "workplace",
+            name: "Safety",
+            active: true,
+            version: 0,
+            activities: [
+              adminActivity(),
+              adminActivity({
+                id: "first-aid-refresher",
+                name: "First aid refresher",
+                coins: 3,
+                active: false,
+                version: 1,
+              }),
+            ],
+          },
+        ],
+      },
+      {
+        id: "tenure",
+        name: "Tenure",
+        caption: "Added automatically",
+        active: true,
+        version: 0,
+        subcategories: [
+          {
+            id: "anniversaries",
+            categoryId: "tenure",
+            name: "Anniversaries",
+            active: true,
+            version: 0,
+            activities: [
+              adminActivity({
+                id: "work-anniversary",
+                subcategoryId: "anniversaries",
+                name: "Work anniversary",
+                coins: 20,
+                maxPerYear: null,
+                approver: "AUTOMATIC",
+                automatic: true,
+                limitText: "Every anniversary",
+              }),
+            ],
+          },
+        ],
+      },
+    ],
+    ...overrides,
+  };
+}
+
+/** The change that raised Fire marshal from five coins to seven, as the history lists it. */
+export function auditEntry(overrides: Partial<RewardsAuditEntry> = {}): RewardsAuditEntry {
+  const fields = { name: "Fire marshal", hint: null, limitText: null, maxPerYear: 1, approver: "PEOPLE_OPS" };
+  return {
+    id: 41,
+    entityType: "ACTIVITY",
+    entityId: "fire-marshal",
+    action: "updated",
+    actorName: "Amaya Silva",
+    actorEmail: "amaya.silva@example.com",
+    at: "2026-12-05T10:15:00Z",
+    before: { ...fields, coins: 5, hackathon: false, active: true, sortOrder: 1 },
+    after: { ...fields, coins: 7, hackathon: false, active: true, sortOrder: 1 },
+    ...overrides,
+  };
+}
+
+/** A page of the history, counted to match unless a test says otherwise. */
+export function auditList(
+  items: readonly RewardsAuditEntry[] = [auditEntry()],
+  overrides: Partial<RewardsAuditList> = {},
+): RewardsAuditList {
+  return { items, total: items.length, ...overrides };
 }
