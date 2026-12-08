@@ -17,6 +17,8 @@
 import { useMemo } from "react";
 import { misArrServiceUrls } from "@config/apiConfig";
 import type { MisCivilDate } from "../util/misPacificTime";
+import type { DealSizeAccount } from "../components/topLineDealSize";
+import type { GeoAccount } from "../components/topLineGeoAccount";
 import type { TopLineRegionAccount } from "../components/topLineRegions";
 import { topLineSnapshotRequest, type TopLineCut } from "./misTopLineSnapshotRequest";
 import { arrayIn } from "./misResponseArray";
@@ -30,7 +32,13 @@ import { useColumnQueries } from "./useColumnQueries";
 // signed-in user, and each day settles on its own: a failed day blanks only
 // itself. The body spells "no filter" one way, so "all" and "" share a book.
 
-export type TopLineAccount = TopLineRegionAccount;
+/** What a Top Line tab reads off an account. A tab adds the fields it needs here. */
+export type TopLineAccount = TopLineRegionAccount &
+  DealSizeAccount &
+  GeoAccount & {
+    naicsIndustry?: string | null;
+    subRegion?: string | null;
+  };
 
 export interface TopLineSnapshotPeriod {
   label: string;
