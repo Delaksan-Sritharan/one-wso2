@@ -35,6 +35,7 @@ import type {
 } from "./types";
 import type { Leadership360CalendarSuggestions, Leadership360RequestList } from "./leadership360RequestTypes";
 import { createTurnQueue } from "./turnQueue";
+import { REFETCH_WHEN_STALE } from "./refreshParViews";
 
 function useParBaseline() {
   const { isSignedIn } = useAsgardeo();
@@ -54,6 +55,7 @@ export function useParCyclesByStatus(
   const { isSignedIn, getAccessToken, backendConfigured } = useParBaseline();
   return useQuery<ParCycle[]>({
     queryKey: ["par-admin-cycles", status],
+    ...REFETCH_WHEN_STALE,
     enabled: enabled && isSignedIn && backendConfigured,
     queryFn: async () => {
       const accessToken = await getAccessToken();
@@ -69,6 +71,7 @@ export function useParGlobalConfig(enabled = true) {
   const { isSignedIn, getAccessToken, backendConfigured } = useParBaseline();
   return useQuery<ParCycleConfigurations>({
     queryKey: ["par-admin-global-config"],
+    ...REFETCH_WHEN_STALE,
     enabled: enabled && isSignedIn && backendConfigured,
     queryFn: async () => {
       const accessToken = await getAccessToken();
@@ -84,6 +87,7 @@ export function useParDepartments(enabled = true) {
   const { isSignedIn, getAccessToken, backendConfigured } = useParBaseline();
   return useQuery<string[]>({
     queryKey: ["par-admin-departments"],
+    ...REFETCH_WHEN_STALE,
     enabled: enabled && isSignedIn && backendConfigured,
     queryFn: async () => {
       const accessToken = await getAccessToken();
@@ -98,6 +102,7 @@ export function useParAdminTeams(parCycleId: number | undefined, enabled = true)
   const { isSignedIn, getAccessToken, backendConfigured } = useParBaseline();
   return useQuery<ParTeamSummary[]>({
     queryKey: ["par-admin-teams", parCycleId],
+    ...REFETCH_WHEN_STALE,
     enabled: enabled && isSignedIn && backendConfigured && Boolean(parCycleId),
     queryFn: async () => {
       const accessToken = await getAccessToken();
@@ -113,6 +118,7 @@ export function useParAdminParticipants(parCycleId: number | undefined, enabled 
   const { isSignedIn, getAccessToken, backendConfigured } = useParBaseline();
   return useQuery<ParParticipant[]>({
     queryKey: ["par-admin-participants", parCycleId],
+    ...REFETCH_WHEN_STALE,
     enabled: enabled && isSignedIn && backendConfigured && Boolean(parCycleId),
     queryFn: async () => {
       const accessToken = await getAccessToken();
@@ -127,6 +133,7 @@ export function useParRejectedReviews(parCycleId: number | undefined, enabled = 
   const { isSignedIn, getAccessToken, backendConfigured } = useParBaseline();
   return useQuery<ParRejectedReview[]>({
     queryKey: ["par-admin-rejected-reviews", parCycleId],
+    ...REFETCH_WHEN_STALE,
     enabled: enabled && isSignedIn && backendConfigured && Boolean(parCycleId),
     queryFn: async () => {
       const accessToken = await getAccessToken();
@@ -145,6 +152,7 @@ export function useParAdminSpecialRatingGroups(parCycleId: number | undefined, e
   const { isSignedIn, getAccessToken, backendConfigured } = useParBaseline();
   return useQuery<ParSpecialRatingGroupWithHeadCount[]>({
     queryKey: ["par-admin-special-rating-groups", parCycleId],
+    ...REFETCH_WHEN_STALE,
     enabled: enabled && isSignedIn && backendConfigured && Boolean(parCycleId),
     queryFn: async () => {
       const accessToken = await getAccessToken();
@@ -164,6 +172,7 @@ export function useParAdminQuotaGroups(parCycleId: number | undefined, enabled =
   const { isSignedIn, getAccessToken, backendConfigured } = useParBaseline();
   return useQuery<ParSpecialRatingAllocation[]>({
     queryKey: ["par-admin-quota-groups", parCycleId],
+    ...REFETCH_WHEN_STALE,
     enabled: enabled && isSignedIn && backendConfigured && Boolean(parCycleId),
     queryFn: async () => {
       const accessToken = await getAccessToken();
@@ -182,6 +191,7 @@ export function useParAllRatings(parCycleId: number | undefined, enabled = true)
   const { isSignedIn, getAccessToken, backendConfigured } = useParBaseline();
   return useQuery<ParRating[]>({
     queryKey: ["par-admin-all-ratings", parCycleId],
+    ...REFETCH_WHEN_STALE,
     enabled: enabled && isSignedIn && backendConfigured && Boolean(parCycleId),
     queryFn: async () => {
       const accessToken = await getAccessToken();
@@ -203,6 +213,7 @@ export function useDistinctLegacyParCycles(enabled = true) {
   const { isSignedIn, getAccessToken, backendConfigured } = useParBaseline();
   return useQuery<ParLegacyCycleSummary[] | null>({
     queryKey: ["par-admin-legacy-cycles"],
+    ...REFETCH_WHEN_STALE,
     enabled: enabled && isSignedIn && backendConfigured,
     queryFn: async () => {
       const accessToken = await getAccessToken();
@@ -247,6 +258,7 @@ export function useLegacyParHistoryByCycles(cycleNames: string[]) {
   return useQueries({
     queries: cycleNames.map((cycleName) => ({
       queryKey: ["par-admin-legacy-cycle-participants", cycleName],
+      ...REFETCH_WHEN_STALE,
       enabled: isSignedIn && backendConfigured && Boolean(cycleName),
       queryFn: async () => fetchLegacyCycleParticipants(cycleName, await getAccessToken()),
       staleTime: 60 * 1000,
@@ -276,6 +288,7 @@ export function useLeadership360RequestList(parCycleId: number | undefined, enab
   const { isSignedIn, getAccessToken, backendConfigured } = useParBaseline();
   return useQuery<Leadership360RequestList>({
     queryKey: ["par-admin-l360-requests", parCycleId],
+    ...REFETCH_WHEN_STALE,
     enabled: enabled && isSignedIn && backendConfigured && Boolean(parCycleId),
     queryFn: async () => {
       const accessToken = await getAccessToken();
@@ -318,6 +331,7 @@ export function useLeadership360CalendarSuggestions(
   return useQueries({
     queries: leaderEmails.map((leaderEmail) => ({
       queryKey: ["par-admin-l360-calendar", parCycleId, leaderEmail],
+      ...REFETCH_WHEN_STALE,
       enabled: enabled && isSignedIn && backendConfigured && Boolean(parCycleId),
       queryFn: ({ client, queryKey }: QueryFunctionContext) => {
         // While it waits for a turn, the read is dropped once no screen shows this leader any more, and the query goes

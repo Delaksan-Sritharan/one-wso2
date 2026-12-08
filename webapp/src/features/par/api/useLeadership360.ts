@@ -31,6 +31,7 @@ import type {
   Leadership360View,
 } from "./leadership360Types";
 import { removeLocalDraft } from "../util/leadership360LocalDraft";
+import { REFETCH_WHEN_STALE } from "./refreshParViews";
 
 function useLeadership360Enabled() {
   const { isSignedIn } = useAsgardeo();
@@ -44,6 +45,7 @@ export function useCurrentLeadership360Survey(enabled = true) {
   const getAccessToken = useAccessToken();
   return useQuery<Leadership360CurrentSurvey | null>({
     queryKey: ["leadership360-current-survey"],
+    ...REFETCH_WHEN_STALE,
     enabled: enabled && backendEnabled,
     queryFn: async () => {
       const accessToken = await getAccessToken();
@@ -68,6 +70,7 @@ export function useLeadership360Leaders(enabled = true) {
   const getAccessToken = useAccessToken();
   return useQuery<Leadership360Leader[]>({
     queryKey: ["leadership360-leaders"],
+    ...REFETCH_WHEN_STALE,
     enabled: enabled && backendEnabled,
     queryFn: async () => {
       const accessToken = await getAccessToken();
@@ -83,6 +86,7 @@ export function useMyLeadership360Feedback(surveyId: number | undefined) {
   const getAccessToken = useAccessToken();
   return useQuery<Leadership360MyFeedback>({
     queryKey: ["leadership360-my-feedback", surveyId],
+    ...REFETCH_WHEN_STALE,
     enabled: enabled && surveyId !== undefined,
     queryFn: async () => {
       const accessToken = await getAccessToken();
@@ -154,6 +158,7 @@ export function useLeadership360Results(surveyId: number | undefined, view: Lead
   const getAccessToken = useAccessToken();
   return useQuery<Leadership360ResultsEntry[]>({
     queryKey: ["leadership360-results", surveyId, view],
+    ...REFETCH_WHEN_STALE,
     enabled: enabled && surveyId !== undefined,
     queryFn: async () => {
       const accessToken = await getAccessToken();
@@ -176,6 +181,7 @@ export function useLeadership360Summary(
   const getAccessToken = useAccessToken();
   return useQuery<Leadership360Summary>({
     queryKey: ["leadership360-summary", surveyId, view, leaderEmail],
+    ...REFETCH_WHEN_STALE,
     enabled: enabled && surveyId !== undefined && Boolean(leaderEmail),
     queryFn: async () => {
       const accessToken = await getAccessToken();
@@ -196,6 +202,7 @@ export function useLeadership360SurveyWithTemplate(surveyId: number | undefined)
   const getAccessToken = useAccessToken();
   return useQuery<Leadership360CurrentSurvey>({
     queryKey: ["leadership360-survey", surveyId],
+    ...REFETCH_WHEN_STALE,
     enabled: enabled && surveyId !== undefined,
     queryFn: async () => {
       const accessToken = await getAccessToken();
@@ -217,6 +224,7 @@ export function useLeadership360Surveys(enabled = true) {
   const getAccessToken = useAccessToken();
   return useQuery<Leadership360Survey[]>({
     queryKey: ["leadership360-surveys"],
+    ...REFETCH_WHEN_STALE,
     enabled: enabled && backendEnabled,
     queryFn: async () => {
       const accessToken = await getAccessToken();
