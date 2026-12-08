@@ -214,6 +214,26 @@ export function addBlock(parent: CatalogNode): string | null {
   return parent.active ? null : "Restore it to add anything to it.";
 }
 
+/**
+ * The id of the category or sub-category an item sits in, or undefined for a category (it has none) and for an item
+ * that is not in the tree (one just deleted). It is where focus goes when the item's own row is gone.
+ *
+ * @param categories - The catalog as GET /admin/catalog answers
+ * @param kind - What the item is
+ * @param id - The item
+ */
+export function parentIdOf(
+  categories: readonly RewardsAdminCategory[],
+  kind: RewardsCatalogKind,
+  id: string,
+): string | undefined {
+  if (kind === "SUBCATEGORY") return categories.find((c) => c.subcategories.some((s) => s.id === id))?.id;
+  if (kind === "ACTIVITY") {
+    return categories.flatMap((c) => c.subcategories).find((s) => s.activities.some((a) => a.id === id))?.id;
+  }
+  return undefined;
+}
+
 /** What a kind of item is called on screen. */
 export function kindLabel(kind: RewardsCatalogKind): string {
   switch (kind) {

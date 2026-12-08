@@ -15,7 +15,7 @@
 // under the License.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
@@ -156,6 +156,41 @@ function workplaceRetired(): RewardsAdminCatalog {
     categories: [learning, { ...workplace, active: false, subcategories: [retiredSafety] }, tenure],
   };
 }
+
+/** The catalog as it reads once First aid refresher is deleted: Safety holds Fire marshal only. */
+function safetyWithoutFirstAid(): RewardsAdminCatalog {
+  const base = adminCatalog();
+  const [learning, workplace, tenure] = base.categories;
+  const [safety] = workplace.subcategories;
+  return {
+    categories: [
+      learning,
+      { ...workplace, subcategories: [{ ...safety, activities: safety.activities.slice(0, 1) }] },
+      tenure,
+    ],
+  };
+}
+
+/** The catalog with an empty category, Wellbeing, after the others. */
+function withEmptyCategory(): RewardsAdminCatalog {
+  const base = adminCatalog();
+  const wellbeing = { ...base.categories[0], id: "wellbeing", name: "Wellbeing", subcategories: [] };
+  return { categories: [...base.categories, wellbeing] };
+}
+
+/** Holds the answer to the next write until the returned function is called. */
+function holdNextWrite(): () => void {
+  let release: () => void = () => {};
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  http.authedPost.mockImplementationOnce(async () => {
+    await gate;
+    return null;
+  });
+  return release;
+}
+
+const menuClosed = () => waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+const menuButtons = () => screen.getAllByRole("button", { name: /^Actions for / });
 
 beforeEach(() => {
   hooks.action.mockReset();
@@ -352,6 +387,74 @@ describe("the Catalog page", () => {
       }
     });
 
+    it("holds every row's menu and marks the tree busy while a move is pending, then lets go", async () => {
+      const release = holdNextWrite();
+      const user = renderPage();
+      expect(document.querySelector('[aria-busy="true"]')).toBeNull();
+      await openMenu(user, "Learning");
+      await user.click(menuItem("Move down"));
+      await menuClosed();
+
+      await waitFor(() => expect(document.querySelector('[aria-busy="true"]')).not.toBeNull());
+      expect(menuButtons().length).toBeGreaterThan(5);
+      for (const button of menuButtons()) expect(button).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Actions for Learning" })).toHaveAccessibleName("Actions for Learning");
+
+      act(() => release());
+      await waitFor(() => expect(document.querySelector('[aria-busy="true"]')).toBeNull());
+      for (const button of menuButtons()) expect(button).toBeEnabled();
+    });
+
+    it("lets the menus go again after a move that was refused", async () => {
+      http.authedPost.mockRejectedValue(failure(503, "The catalog is busy. Try again in a moment.", "catalog_busy"));
+      const user = renderPage();
+      await openMenu(user, "Learning");
+      await user.click(menuItem("Move down"));
+      await screen.findByRole("alert");
+      for (const button of menuButtons()) expect(button).toBeEnabled();
+      expect(document.querySelector('[aria-busy="true"]')).toBeNull();
+    });
+
+    it("gives focus to the moved item's menu button once the move is done, though its row moved", async () => {
+      const release = holdNextWrite();
+      const user = renderPage();
+      await openMenu(user, "Learning");
+      await user.click(menuItem("Move down"));
+      await menuClosed();
+
+      // The tree as it is read again after the move: Learning is now the second category. A browser blurs a focused
+      // button that is re-inserted (or disabled), which jsdom does not, so the blur is made here.
+      const [learning, workplace, tenure] = adminCatalog().categories;
+      withCatalog({ categories: [workplace, learning, tenure] });
+      act(() => (document.activeElement as HTMLElement | null)?.blur());
+      expect(document.body).toHaveFocus();
+      act(() => release());
+
+      await waitFor(() => expect(screen.getByRole("button", { name: "Actions for Learning" })).toBeEnabled());
+      expect(screen.getByRole("button", { name: "Actions for Learning" })).toHaveFocus();
+    });
+
+    it("gives focus back to the moved item's menu button after a move up too", async () => {
+      withCatalog(safetyWithTwoActive());
+      const release = holdNextWrite();
+      const user = renderPage();
+      await openMenu(user, "First aid refresher");
+      await user.click(menuItem("Move up"));
+      await menuClosed();
+      const base = safetyWithTwoActive();
+      const [learning, workplace, tenure] = base.categories;
+      const [safety] = workplace.subcategories;
+      const [fireMarshal, firstAid] = safety.activities;
+      const reordered = { ...safety, activities: [firstAid, fireMarshal] };
+      withCatalog({ categories: [learning, { ...workplace, subcategories: [reordered] }, tenure] });
+      act(() => (document.activeElement as HTMLElement | null)?.blur());
+      act(() => release());
+
+      const moved = () => screen.getByRole("button", { name: "Actions for First aid refresher" });
+      await waitFor(() => expect(moved()).toBeEnabled());
+      expect(moved()).toHaveFocus();
+    });
+
     it("a move refused for a deleted item says so in the catalog's words, not the server's", async () => {
       // The backend's real 404: a generic router message with no code.
       http.authedPost.mockRejectedValue(failure(404, "The requested resource was not found!"));
@@ -471,6 +574,87 @@ describe("the Catalog page", () => {
       await user.click(menuItem("Delete"));
       expect(await screen.findByRole("dialog", { name: "Delete First aid refresher?" })).toBeInTheDocument();
       expect(hooks.action).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("where focus goes when a confirmed write removes the row that was acted on", () => {
+    it("is the parent's menu button after a retire that hides the row", async () => {
+      const user = renderPage();
+      await openMenu(user, "Fire marshal");
+      await user.click(menuItem("Retire"));
+      const dialog = await screen.findByRole("dialog", { name: "Retire Fire marshal?" });
+
+      // The tree as it is read again once it is retired: with Show retired off, the row is gone.
+      withCatalog(safetyWithOnlyRetired());
+      await user.click(within(dialog).getByRole("button", { name: "Retire" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+      expect(screen.queryByText("Fire marshal")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Actions for Safety" })).toHaveFocus();
+    });
+
+    it("is the row's own menu button after a retire that leaves the row on screen (Show retired on)", async () => {
+      const user = renderPage("?retired=1");
+      await openMenu(user, "Fire marshal");
+      await user.click(menuItem("Retire"));
+      const dialog = await screen.findByRole("dialog", { name: "Retire Fire marshal?" });
+      withCatalog(safetyWithOnlyRetired());
+      await user.click(within(dialog).getByRole("button", { name: "Retire" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+      expect(within(rowOf("Fire marshal")).getByText("Retired")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Actions for Fire marshal" })).toHaveFocus();
+    });
+
+    it("is the parent's menu button after a delete", async () => {
+      const user = renderPage("?retired=1");
+      await openMenu(user, "First aid refresher");
+      await user.click(menuItem("Delete"));
+      const dialog = await screen.findByRole("dialog", { name: "Delete First aid refresher?" });
+      withCatalog(safetyWithoutFirstAid());
+      await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+      expect(screen.queryByText("First aid refresher")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Actions for Safety" })).toHaveFocus();
+    });
+
+    it("is the heading when the row that went has no parent, as a deleted category", async () => {
+      withCatalog(withEmptyCategory());
+      const user = renderPage();
+      await openMenu(user, "Wellbeing");
+      await user.click(menuItem("Delete"));
+      const dialog = await screen.findByRole("dialog", { name: "Delete Wellbeing?" });
+      withCatalog(adminCatalog());
+      await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+      expect(screen.queryByText("Wellbeing")).not.toBeInTheDocument();
+      expect(screen.getByRole("heading", { level: 1, name: "Catalog" })).toHaveFocus();
+    });
+
+    it("is the row's menu button again after Cancel", async () => {
+      const user = renderPage();
+      await openMenu(user, "Fire marshal");
+      await user.click(menuItem("Retire"));
+      await user.click(await screen.findByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(screen.getByRole("button", { name: "Actions for Fire marshal" })).toHaveFocus();
+    });
+
+    it("is the parent's menu button when an edit's Close finds the row gone", async () => {
+      http.authedPut.mockRejectedValue(failure(404, "The requested resource was not found!"));
+      const user = renderPage();
+      await openMenu(user, "Fire marshal");
+      await user.click(menuItem("Edit"));
+      const dialog = await screen.findByRole("dialog", { name: "Edit Activity" });
+      withCatalog(safetyWithOnlyRetired());
+      await user.click(within(dialog).getByRole("button", { name: "Save" }));
+      await within(dialog).findByText(CATALOG_GONE);
+      await user.click(within(dialog).getByRole("button", { name: "Close" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+      expect(screen.getByRole("button", { name: "Actions for Safety" })).toHaveFocus();
     });
   });
 

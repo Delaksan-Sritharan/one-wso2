@@ -24,6 +24,7 @@ import {
   deleteBlock,
   kindLabel,
   nodeOf,
+  parentIdOf,
   restoreBlock,
   retireBlock,
   siblingPlace,
@@ -315,5 +316,26 @@ describe("approverOptionLabel", () => {
   it("words the system's own approver as added automatically", () => {
     expect(approverOptionLabel("AUTOMATIC")).toBe("Added automatically");
     expect(adminActivity({ approver: "AUTOMATIC" }).approver).toBe("AUTOMATIC");
+  });
+});
+
+describe("parentIdOf", () => {
+  const { categories } = adminCatalog();
+
+  it("is the sub-category of an activity and the category of a sub-category", () => {
+    expect(parentIdOf(categories, "ACTIVITY", "fire-marshal")).toBe("safety");
+    expect(parentIdOf(categories, "ACTIVITY", "work-anniversary")).toBe("anniversaries");
+    expect(parentIdOf(categories, "SUBCATEGORY", "safety")).toBe("workplace");
+    expect(parentIdOf(categories, "SUBCATEGORY", "certifications")).toBe("learning");
+  });
+
+  it("is undefined for a category, which has none, and for an item that is not in the tree", () => {
+    expect(parentIdOf(categories, "CATEGORY", "learning")).toBeUndefined();
+    expect(parentIdOf(categories, "ACTIVITY", "deleted-one")).toBeUndefined();
+    expect(parentIdOf(categories, "SUBCATEGORY", "deleted-one")).toBeUndefined();
+  });
+
+  it("finds the parent of a retired item too", () => {
+    expect(parentIdOf(categories, "ACTIVITY", "first-aid-refresher")).toBe("safety");
   });
 });

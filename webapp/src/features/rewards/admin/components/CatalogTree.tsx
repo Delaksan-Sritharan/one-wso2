@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useId, type JSX } from "react";
+import { useId, useImperativeHandle, useRef, type JSX, type Ref } from "react";
 import { Box, Button, Card, CardContent, Chip, Typography } from "@wso2/oxygen-ui";
 import { PlusIcon } from "@wso2/oxygen-ui-icons-react";
 import CoinBadge from "@features/rewards/components/CoinBadge";
@@ -30,6 +30,12 @@ import {
 } from "../util/catalogTree";
 import CatalogItemMenu, { type CatalogMenuAction } from "./CatalogItemMenu";
 
+/** What the page can ask of the tree: to put focus on an item's menu button, which only the tree can find. */
+export interface CatalogTreeHandle {
+  /** Focuses the menu button of the item with this id. False when no such row is on screen (or it is held). */
+  readonly focusMenu: (id: string) => boolean;
+}
+
 interface CatalogTreeProps {
   /** What is on screen, in shelf order (see visibleCatalog). */
   readonly rows: readonly CategoryRow[];
@@ -37,6 +43,17 @@ interface CatalogTreeProps {
   readonly onForm: (target: FormTarget) => void;
   /** Called for a move, Retire, Restore or Delete that its menu offered. */
   readonly onAction: (action: CatalogMenuAction, node: CatalogNode) => void;
+  /** A move is under way: every row's menu is held and the tree says it is busy. */
+  readonly busy: boolean;
+  /** Receives the {@link CatalogTreeHandle}. */
+  readonly ref?: Ref<CatalogTreeHandle>;
+}
+
+/** What the rows below the tree share: whether the menus are held, and where each menu's button is kept. */
+interface MenuProps {
+  readonly busy: boolean;
+  /** The `ref` of an item's menu button. */
+  readonly buttonRef: (id: string) => (button: HTMLButtonElement | null) => void;
 }
 
 /** A retired row is greyed, and says so in a word as well: grey alone is no signal. */
@@ -85,11 +102,13 @@ function ActivityLine({
   subcategory,
   onForm,
   onAction,
+  menu,
 }: {
   readonly row: ActivityRow;
   readonly subcategory: SubcategoryRow["subcategory"];
   readonly onForm: CatalogTreeProps["onForm"];
   readonly onAction: CatalogTreeProps["onAction"];
+  readonly menu: MenuProps;
 }): JSX.Element {
   const { node, place, activity } = row;
   return (
@@ -126,6 +145,8 @@ function ActivityLine({
       <CatalogItemMenu
         node={node}
         place={place}
+        disabled={menu.busy}
+        buttonRef={menu.buttonRef(node.id)}
         onEdit={() =>
           onForm({ kind: "ACTIVITY", subcategory: { id: subcategory.id, name: subcategory.name }, item: activity })
         }
@@ -140,10 +161,12 @@ function SubcategoryBlock({
   row,
   onForm,
   onAction,
+  menu,
 }: {
   readonly row: SubcategoryRow;
   readonly onForm: CatalogTreeProps["onForm"];
   readonly onAction: CatalogTreeProps["onAction"];
+  readonly menu: MenuProps;
 }): JSX.Element {
   const { node, place, subcategory, activities } = row;
   return (
@@ -157,6 +180,8 @@ function SubcategoryBlock({
           <CatalogItemMenu
             node={node}
             place={place}
+            disabled={menu.busy}
+            buttonRef={menu.buttonRef(node.id)}
             onEdit={() => onForm({ kind: "SUBCATEGORY", item: subcategory })}
             onAction={(action) => onAction(action, node)}
           />
@@ -171,6 +196,7 @@ function SubcategoryBlock({
               subcategory={subcategory}
               onForm={onForm}
               onAction={onAction}
+              menu={menu}
             />
           ))}
         </Box>
@@ -192,11 +218,31 @@ function SubcategoryBlock({
 /**
  * The catalog as a tree of outlined cards: a card per category, with its sub-categories and their activities
  * inside. Every row has its menu; a retired row is greyed and chipped "Retired". Under a retired category or
- * sub-category "Add …" is disabled and says why.
+ * sub-category "Add …" is disabled and says why. While `busy` (a move is under way) every menu is held, so no
+ * edit, retire or delete is begun on a version the move is about to change, and the tree is `aria-busy`.
+ *
+ * The tree keeps each menu's button by its item's id and hands the page a {@link CatalogTreeHandle} to focus one:
+ * a row that moved, or whose neighbour's removal took its place, loses the focus its button had.
  */
-export default function CatalogTree({ rows, onForm, onAction }: CatalogTreeProps): JSX.Element {
+export default function CatalogTree({ rows, onForm, onAction, busy, ref }: CatalogTreeProps): JSX.Element {
+  const buttons = useRef(new Map<string, HTMLButtonElement>());
+  const menu: MenuProps = {
+    busy,
+    buttonRef: (id) => (button) => {
+      if (button) buttons.current.set(id, button);
+      else buttons.current.delete(id);
+    },
+  };
+  useImperativeHandle(ref, () => ({
+    focusMenu: (id) => {
+      const button = buttons.current.get(id);
+      if (!button || button.disabled) return false;
+      button.focus();
+      return true;
+    },
+  }));
   return (
-    <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
+    <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }} aria-busy={busy}>
       {rows.map(({ node, place, category, subcategories }) => (
         <Card key={node.id} variant="outlined" sx={{ borderRadius: 1.5 }}>
           <CardContent sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
@@ -217,6 +263,8 @@ export default function CatalogTree({ rows, onForm, onAction }: CatalogTreeProps
               <CatalogItemMenu
                 node={node}
                 place={place}
+                disabled={busy}
+                buttonRef={menu.buttonRef(node.id)}
                 onEdit={() => onForm({ kind: "CATEGORY", item: category })}
                 onAction={(action) => onAction(action, node)}
               />
@@ -227,7 +275,13 @@ export default function CatalogTree({ rows, onForm, onAction }: CatalogTreeProps
               </Typography>
             ) : null}
             {subcategories.map((subcategory) => (
-              <SubcategoryBlock key={subcategory.node.id} row={subcategory} onForm={onForm} onAction={onAction} />
+              <SubcategoryBlock
+                key={subcategory.node.id}
+                row={subcategory}
+                onForm={onForm}
+                onAction={onAction}
+                menu={menu}
+              />
             ))}
             <AddButton
               label="Add sub-category"

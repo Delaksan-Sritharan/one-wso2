@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useId, useState, type JSX, type ReactNode } from "react";
+import { useId, useState, type JSX, type ReactNode, type Ref } from "react";
 import { Link as RouterLink } from "react-router";
 import { IconButton, ListItemIcon, ListItemText, Menu, MenuItem } from "@wso2/oxygen-ui";
 import {
@@ -56,6 +56,10 @@ interface CatalogItemMenuProps {
   readonly onEdit: () => void;
   /** Called for a move, Retire, Restore or Delete that is open. */
   readonly onAction: (action: CatalogMenuAction) => void;
+  /** Holds the menu button: a move is under way, and acting on the tree now would act on what it is changing. */
+  readonly disabled?: boolean;
+  /** The menu button, so that focus can be given back to it. */
+  readonly buttonRef?: Ref<HTMLButtonElement>;
 }
 
 /**
@@ -67,7 +71,14 @@ interface CatalogItemMenuProps {
  *   retired             Restore, Delete and History. It is off the claim form, so it is not edited or moved.
  *   active              Edit, Move up, Move down, Retire, Delete and History.
  */
-export default function CatalogItemMenu({ node, place, onEdit, onAction }: CatalogItemMenuProps): JSX.Element {
+export default function CatalogItemMenu({
+  node,
+  place,
+  onEdit,
+  onAction,
+  disabled = false,
+  buttonRef,
+}: CatalogItemMenuProps): JSX.Element {
   const menuId = useId();
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
   const close = () => setAnchorEl(null);
@@ -128,6 +139,8 @@ export default function CatalogItemMenu({ node, place, onEdit, onAction }: Catal
   return (
     <>
       <IconButton
+        ref={buttonRef}
+        disabled={disabled}
         aria-label={`Actions for ${node.name}`}
         aria-haspopup="menu"
         aria-controls={anchorEl ? menuId : undefined}

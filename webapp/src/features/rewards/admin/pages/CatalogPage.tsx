@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useState, type JSX } from "react";
+import { useEffect, useRef, useState, type JSX } from "react";
 import { Alert, Box, Button, FormControlLabel, Skeleton, Switch, Typography } from "@wso2/oxygen-ui";
 import { PlusIcon } from "@wso2/oxygen-ui-icons-react";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
@@ -28,14 +28,37 @@ import CatalogConfirmDialog, { type CatalogConfirmAction } from "../components/C
 import CatalogGroupFormDialog from "../components/CatalogGroupFormDialog";
 import type { CatalogMenuAction } from "../components/CatalogItemMenu";
 import CatalogTabs from "../components/CatalogTabs";
-import CatalogTree from "../components/CatalogTree";
+import CatalogTree, { type CatalogTreeHandle } from "../components/CatalogTree";
 import { catalogMessageFor } from "../util/catalogForm";
-import { catalogViewCodec, visibleCatalog, type CatalogNode, type FormTarget } from "../util/catalogTree";
+import {
+  catalogViewCodec,
+  parentIdOf,
+  visibleCatalog,
+  type CatalogNode,
+  type FormTarget,
+} from "../util/catalogTree";
+
+/**
+ * Where focus goes when a dialog or a move is done with an item: its own menu button, or when its row is gone (a
+ * retire with Show retired off, a delete) the menu button of the category or sub-category it sat in, or when there
+ * is none, the page's heading. The browser's own restore would aim at a button that is no longer on the page.
+ */
+interface Refocus {
+  readonly id: string;
+  readonly parentId?: string;
+}
 
 /** A retire, restore or delete waiting for the manager's answer. */
 interface Asked {
   readonly action: CatalogConfirmAction;
   readonly node: CatalogNode;
+  readonly from: Refocus;
+}
+
+/** The form of an add or an edit, and for an edit where focus returns to. */
+interface Opened {
+  readonly target: FormTarget;
+  readonly from?: Refocus;
 }
 
 /** The form of an add or an edit. Each branch passes its kind as a literal, which the group dialog's props need. */
@@ -57,31 +80,61 @@ function FormDialog({ target, onClose }: { readonly target: FormTarget; readonly
 /**
  * `/people-ops/rewards/catalog`: the tree of categories, sub-categories and activities, for Catalog Managers. Each
  * row has a menu: edit, move up or down, retire, restore, delete, and the item's history. Retired rows are listed
- * only under "Show retired" (`?retired=1`). A move runs at once and a refusal shows in an alert above the tree; a
- * retire, restore or delete asks first, in a dialog.
+ * only under "Show retired" (`?retired=1`). A move runs at once, the tree held (every menu disabled, `aria-busy`)
+ * until the tree has been read again, since the move changes the item's version and place; a refusal shows in an
+ * alert above the tree. A retire, restore or delete asks first, in a dialog. Once a move or a dialog is done with an
+ * item, focus is put on its menu button, or on its parent's or the heading when its row is gone.
  */
 export default function CatalogPage(): JSX.Element {
   useDocumentTitle("Catalog · Rewards");
   const catalog = useAdminCatalog();
   const { view, setView } = useUrlViewState(catalogViewCodec);
   const move = useCatalogAction();
-  const [form, setForm] = useState<FormTarget | null>(null);
+  const [form, setForm] = useState<Opened | null>(null);
   const [asked, setAsked] = useState<Asked | null>(null);
+  const [refocus, setRefocus] = useState<Refocus | null>(null);
+  const tree = useRef<CatalogTreeHandle>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+
+  const data = catalog.data;
+  const fromItem = (kind: CatalogNode["kind"], id: string): Refocus => ({
+    id,
+    parentId: data ? parentIdOf(data.categories, kind, id) : undefined,
+  });
+
+  // Runs once the render that asked for it is on screen: the dialog gone, and the tree as it was read again.
+  useEffect(() => {
+    if (!refocus) return;
+    if (tree.current?.focusMenu(refocus.id)) return;
+    if (refocus.parentId !== undefined && tree.current?.focusMenu(refocus.parentId)) return;
+    heading.current?.focus();
+  }, [refocus]);
 
   const openForm = (target: FormTarget) => {
     move.reset();
-    setForm(target);
+    setForm({ target, from: target.item ? fromItem(target.kind, target.item.id) : undefined });
+  };
+  const closeForm = () => {
+    if (form?.from) setRefocus(form.from);
+    setForm(null);
+  };
+  const closeAsked = () => {
+    if (asked) setRefocus(asked.from);
+    setAsked(null);
   };
   const act = (action: CatalogMenuAction, node: CatalogNode) => {
     if (action === "up" || action === "down") {
-      move.mutate({ kind: node.kind, id: node.id, action });
+      // Settled, whatever the answer: the menus were held, and the row may have moved.
+      move.mutate(
+        { kind: node.kind, id: node.id, action },
+        { onSettled: () => setRefocus(fromItem(node.kind, node.id)) },
+      );
       return;
     }
     move.reset();
-    setAsked({ action, node });
+    setAsked({ action, node, from: fromItem(node.kind, node.id) });
   };
 
-  const data = catalog.data;
   let body: JSX.Element;
   if (catalog.isPending) {
     body = <Loading />;
@@ -133,7 +186,7 @@ export default function CatalogPage(): JSX.Element {
             Every category is retired. Turn on Show retired to see them.
           </Typography>
         ) : (
-          <CatalogTree rows={rows} onForm={openForm} onAction={act} />
+          <CatalogTree ref={tree} rows={rows} busy={move.isPending} onForm={openForm} onAction={act} />
         )}
       </>
     );
@@ -145,7 +198,13 @@ export default function CatalogPage(): JSX.Element {
         <Typography variant="overline" color="text.secondary" component="p" sx={{ lineHeight: 1.5, m: 0 }}>
           Rewards
         </Typography>
-        <Typography component="h1" variant="h5" sx={{ mb: 0.5, mt: 0 }}>
+        <Typography
+          ref={heading}
+          tabIndex={-1}
+          component="h1"
+          variant="h5"
+          sx={{ mb: 0.5, mt: 0, "&:focus": { outline: "none" } }}
+        >
           Catalog
         </Typography>
       </Box>
@@ -155,8 +214,8 @@ export default function CatalogPage(): JSX.Element {
         sent with.
       </Typography>
       {body}
-      {form ? <FormDialog target={form} onClose={() => setForm(null)} /> : null}
-      {asked ? <CatalogConfirmDialog action={asked.action} node={asked.node} onClose={() => setAsked(null)} /> : null}
+      {form ? <FormDialog target={form.target} onClose={closeForm} /> : null}
+      {asked ? <CatalogConfirmDialog action={asked.action} node={asked.node} onClose={closeAsked} /> : null}
     </Box>
   );
 }
