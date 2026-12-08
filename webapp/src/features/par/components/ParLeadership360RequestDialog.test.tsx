@@ -215,17 +215,27 @@ describe("ParLeadership360RequestDialog", () => {
     expect(screen.getByRole("button", { name: "Send Requests" })).toBeDisabled();
   });
 
-  it("brings up the next ten once a round is sent", async () => {
+  it("brings up the next ten once a round is sent, and stays open after the last", async () => {
     const user = userEvent.setup();
+    const onClose = vi.fn();
     mutate.mockImplementation(
       (_leaders: unknown, options: { onSuccess: (data: Leadership360RequestResults) => void }) =>
         options.onSuccess({ results: [{ leaderEmail: "amara@example.com", requested: 3, alreadyAsked: [] }] }),
     );
-    render(<ParLeadership360RequestDialog open cycle={cycle} onClose={() => {}} />);
+    render(<ParLeadership360RequestDialog open cycle={cycle} onClose={onClose} />);
     await user.click(screen.getByRole("button", { name: "Send Requests" }));
     expect(showSuccess).toHaveBeenCalledWith("Successfully sent");
     expect(screen.getByText("Leaders 11–12 of 12")).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: "Include Ravi Test" })).toBeChecked();
+
+    // The last round: still open, saying it was sent, until the admin closes it.
+    await user.click(screen.getByRole("button", { name: "Send Requests" }));
+    expect(mutate).toHaveBeenCalledTimes(2);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByText("Leaders 11–12 of 12")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Successfully sent");
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(onClose).toHaveBeenCalled();
   });
 
   it("names the leaders whose requests couldn't be made, and stays on the round", async () => {
