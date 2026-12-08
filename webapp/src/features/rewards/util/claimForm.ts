@@ -51,8 +51,8 @@ export interface ClaimFormContext {
 /** Each broken rule's message, under the field it belongs to. Empty when the form is fit to send. */
 export type ClaimFormErrors = Partial<Record<keyof ClaimFormValues | "evidence", string>>;
 
-// The limits of the backend (backend-spec 6.1), which the form checks first so it never sends a claim that is
-// refused for them. The note's and the links' are exported: the fields that show them count against the same ones.
+// The limits of the backend, which the form checks first so it never sends a claim that is refused for them. The
+// note's and the links' are exported: the fields that show them count against the same ones.
 // Each rule matches the backend's but one: the claim window counts back from the claimant's own today, so for part
 // of each day it is one day shorter than the backend's, which counts from today in UTC−12 (see `dateBounds`).
 export const MAX_NOTE = 500;
@@ -61,8 +61,8 @@ const MAX_EVENT_NAME = 120;
 export const MAX_LINKS = 3;
 const MAX_LINK_LENGTH = 2048;
 
-// Messages the error copy table (frontend-spec 5.5) has no row for: the backend's own words for the same rules,
-// and the form's own for what only the form can see.
+// Messages `rewardsError` has no code for: the backend's own words for the same rules, and the form's own for what
+// only the form can see.
 const DATE_REQUIRED = "Pick the date you completed it.";
 const NOTE_REQUIRED = "Add a note about what you did.";
 const NOTE_TOO_LONG = `Keep the note to ${MAX_NOTE} characters or fewer.`;
@@ -70,7 +70,7 @@ const TOO_MANY_LINKS = `Add at most ${MAX_LINKS} links.`;
 const UPLOADING = "Wait for your files to finish uploading.";
 const UPLOAD_FAILED = "Remove or retry the file that did not upload.";
 
-/** The error copy table's wording for a code. Every code asked for here has a row, so the fallback never shows. */
+/** The wording of an error code. Every code asked for here has one, so the fallback never shows. */
 const copy = (code: string, values?: RewardsMessageValues): string => messageForCode(code, values) ?? code;
 
 /** Characters as the backend counts them (runes): an emoji is one, though JavaScript's `length` says two. */
@@ -143,9 +143,9 @@ function eventNameError(name: string): string | undefined {
 }
 
 /**
- * Every rule the backend would refuse the claim for that the form can see for itself (backend-spec 6.1), with
- * the words of frontend-spec 5.5. It leaves out what only the backend can know: the yearly limit, whether the
- * wallet is still the caller's, who the organizer is, and whether the hackathon was claimed before.
+ * Every rule the backend would refuse the claim for that the form can see for itself, in the wording of the
+ * matching error codes. It leaves out what only the backend can know: the yearly limit, whether the wallet is
+ * still the caller's, who the organizer is, and whether the hackathon was claimed before.
  */
 export function validateClaim(values: ClaimFormValues, context: ClaimFormContext): ClaimFormErrors {
   const links = filledLinks(values.links);

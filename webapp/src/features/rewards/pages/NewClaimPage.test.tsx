@@ -912,6 +912,24 @@ describe("NewClaimPage", () => {
       expect(second).toEqual(first);
     });
 
+    it("treats a 2xx whose body cannot be read as possibly stored: Retry is offered and sends the same clientRequestId", async () => {
+      http.authedPost
+        .mockReset()
+        .mockRejectedValueOnce(new HttpError(rewardsServiceUrls.claims, 201, "<html>Bad gateway</html>"))
+        .mockResolvedValue(claim());
+      const user = renderPage(CERT);
+      await formReady();
+      await fillValid(user);
+      await user.click(submit());
+      expect(await screen.findByText(/We didn't get a clear answer from Rewards\./)).toBeInTheDocument();
+      expect(where()).toBe(NEW + "?activity=external-certification");
+
+      await user.click(screen.getByRole("button", { name: "Retry" }));
+      await waitFor(() => expect(where()).toBe("/rewards/claims?sent=RW-0012"));
+      const [first, second] = http.authedPost.mock.calls.map((c) => c[2]);
+      expect(second.clientRequestId).toBe(first.clientRequestId);
+    });
+
     it("keeps the same clientRequestId when Send is pressed again after a failure", async () => {
       http.authedPost
         .mockReset()
@@ -1247,6 +1265,41 @@ describe("NewClaimPage", () => {
           expect(new Set(ids()).size).toBe(1);
         });
 
+        it("does not doubt the organizer when only the send that names the claim's note could have made it", async () => {
+          // The first send (another organizer, the first note) went astray; the claim is the second send's.
+          const user = await afterLostSend(KAMAL_PICK, first({ note: EDITED }));
+          await change(user, NIMALI_PICK);
+          await user.type(note(), " I use it every day.");
+          await user.click(submit());
+          await waitFor(() => expect(where()).toBe("/rewards/claims?sent=RW-0012"));
+          expect(new Set(ids()).size).toBe(1);
+          expect(screen.queryByText(UNSURE)).not.toBeInTheDocument();
+        });
+
+        it("still cannot tell when two sends that match the claim name different organizers", async () => {
+          http.authedPost
+            .mockReset()
+            .mockRejectedValueOnce(networkError())
+            .mockRejectedValueOnce(networkError())
+            .mockResolvedValue(first({ note: EDITED }));
+          const user = renderPage(VOLUNTEER);
+          await formReady();
+          await choose(user, ...KAMAL_PICK);
+          await fillValid(user);
+          await user.click(submit());
+          await screen.findByText(NOT_REACHED);
+          // The second send has another organizer and another note, and is lost too.
+          await change(user, NIMALI_PICK);
+          await user.type(note(), " I use it every day.");
+          await user.click(submit());
+          await waitFor(() => expect(http.authedPost).toHaveBeenCalledTimes(2));
+          // The third has the second's note and the first's organizer: the claim could be the second's or the third's.
+          await change(user, KAMAL_PICK);
+          await user.click(await screen.findByRole("button", { name: "Submit claim" }));
+          expect(await screen.findByText(UNSURE)).toBeInTheDocument();
+          expect(where()).toBe(VOLUNTEER);
+        });
+
         it("still says it was sent for a Retry that changes nothing, organizer included", async () => {
           const user = await afterLostSend(KAMAL_PICK);
           await user.click(screen.getByRole("button", { name: "Retry" }));
@@ -1472,6 +1525,20 @@ describe("NewClaimPage", () => {
         expect(http.authedDelete).not.toHaveBeenCalled();
       });
 
+      it("deletes a file added after a send that may have been stored without it", async () => {
+        http.authedPost.mockReset().mockRejectedValue(new TypeError("Failed to fetch"));
+        const user = renderPage(CERT);
+        await formReady();
+        await fillValid(user);
+        await user.click(submit());
+        await screen.findByText(/We couldn't reach Rewards\./);
+        await user.upload(chooser(), pdf());
+        await screen.findByText("Uploaded");
+        await user.click(screen.getByRole("link", { name: "Cancel" }));
+        await screen.findByRole("heading", { name: "Activities" });
+        await waitFor(() => expect(http.authedDelete).toHaveBeenCalledWith(fileUrl, "token"));
+      });
+
       it("deletes the file after a refusal, which stored nothing", async () => {
         http.authedPost.mockReset().mockRejectedValue(failure(400, { message: "No.", errorCode: "note_too_long" }));
         const user = await withFile();
@@ -1480,6 +1547,57 @@ describe("NewClaimPage", () => {
         await user.click(screen.getByRole("link", { name: "Cancel" }));
         await screen.findByRole("heading", { name: "Activities" });
         await waitFor(() => expect(http.authedDelete).toHaveBeenCalledWith(fileUrl, "token"));
+      });
+    });
+
+    describe("a send still going when the claimant leaves the page", () => {
+      const fileUrl = rewardsServiceUrls.evidenceFile("upload-1");
+      const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+      /** A form with an uploaded file whose send is left unanswered, and Cancel pressed. */
+      async function leftWhileSending() {
+        const answer = deferred<ReturnType<typeof claim>>();
+        http.authedPost.mockReset().mockReturnValue(answer.promise);
+        const user = renderPage(CERT);
+        await formReady();
+        setDate("2026-12-02");
+        await user.click(note());
+        await user.paste("Passed.");
+        await user.upload(chooser(), pdf());
+        await screen.findByText("Uploaded");
+        await user.click(submit());
+        await waitFor(() => expect(http.authedPost).toHaveBeenCalledTimes(1));
+        await user.click(screen.getByRole("link", { name: "Cancel" }));
+        await screen.findByRole("heading", { name: "Activities" });
+        await tick();
+        return answer;
+      }
+
+      it("keeps the file while the send is unanswered, as the claim may take it", async () => {
+        await leftWhileSending();
+        expect(http.authedDelete).not.toHaveBeenCalled();
+      });
+
+      it("deletes the file when the answer is a refusal, which stored nothing", async () => {
+        const answer = await leftWhileSending();
+        answer.reject(failure(400, { message: "No.", errorCode: "note_too_long" }));
+        await waitFor(() => expect(http.authedDelete).toHaveBeenCalledWith(fileUrl, "token"));
+        expect(http.authedDelete).toHaveBeenCalledTimes(1);
+      });
+
+      it("keeps the file when the answer is the claim, and stays where the claimant went", async () => {
+        const answer = await leftWhileSending();
+        answer.resolve(claim({ claimNo: "RW-0012" }));
+        await tick();
+        expect(http.authedDelete).not.toHaveBeenCalled();
+        expect(where()).toBe("/rewards/activities");
+      });
+
+      it("keeps the file when the answer is a 5xx, which may come after the claim was stored", async () => {
+        const answer = await leftWhileSending();
+        answer.reject(failure(503, { message: "Down.", errorCode: "hr_unavailable" }));
+        await tick();
+        expect(http.authedDelete).not.toHaveBeenCalled();
       });
     });
 

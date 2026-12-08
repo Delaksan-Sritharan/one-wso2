@@ -19,7 +19,7 @@ import { HttpError } from "@api/http";
 import { claimFieldOf, type ClaimFormErrors } from "./claimForm";
 import { errorCodeOf, messageFor, type RewardsMessageValues } from "./rewardsError";
 
-/** What the New Claim form does about a claim that was not sent (frontend-spec 5.4). */
+/** What the New Claim form does about a claim that was not sent. */
 export interface SendFailure {
   /** What to tell the claimant, in Rewards' words, else the server's own. Never a raw body. */
   readonly message: string;
@@ -74,9 +74,10 @@ export function earlierSendMessage(claimNo: string): string {
 
 /**
  * What the form says when a send is answered with a claim that matches the form, but another send under the same id
- * named another organizer (or none). The claim does not name its approver's email, so the form cannot tell which of
- * the sends was stored, and whether the organizer is the one the claimant wants. It does not say the changes were
- * left out, as they may not have been, nor ask for another claim, which could be a second one.
+ * that the claim matches too named another organizer (or none). The claim does not name its approver's email, so the
+ * form cannot tell which of the sends was stored, and whether the organizer is the one the claimant wants. It does
+ * not say the changes were left out, as they may not have been, nor ask for another claim, which could be a second
+ * one.
  *
  * @param claimNo - The number of the claim the backend answered with
  */
@@ -88,9 +89,9 @@ export function uncertainOrganizerMessage(claimNo: string): string {
 }
 
 /**
- * Sort a failed POST /claims into what the form shows and does (frontend-spec 5.4): the field a 400 rule belongs
- * on, the earlier claim of a hackathon sent twice, the limits or wallets to ask for again, or a message above the
- * button with Retry when only a second try can help.
+ * Sort a failed POST /claims into what the form shows and does: the field a 400 rule belongs on, the earlier claim
+ * of a hackathon sent twice, the limits or wallets to ask for again, or a message above the button with Retry when
+ * only a second try can help.
  *
  * @param err - What the send threw
  * @param values - The numbers the templated messages name: the launch date as displayed, and the claim window

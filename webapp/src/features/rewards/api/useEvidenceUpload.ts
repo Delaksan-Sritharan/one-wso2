@@ -22,7 +22,7 @@ import { messageFor, messageForCode } from "../util/rewardsError";
 import { useRewardsBasis } from "./rewardsBasis";
 import type { RewardsEvidenceUpload } from "./rewardsTypes";
 
-/** What the backend takes (backend-spec 6.1): at most three files, each at most 5 MiB, a PDF, JPG or PNG. */
+/** What the backend takes: at most three files, each at most 5 MiB, a PDF, JPG or PNG. */
 export const MAX_EVIDENCE_FILES = 3;
 export const MAX_EVIDENCE_BYTES = 5_242_880;
 /** The file chooser's `accept` list, which is also the list of extensions the form checks. */
@@ -34,8 +34,8 @@ const CONTENT_TYPES = ["application/pdf", "image/jpeg", "image/png"];
 /** "5 MB": the limit as people say it. */
 const LIMIT_MB = `${MAX_EVIDENCE_BYTES / 1_048_576} MB`;
 
-// The copy has no row for a file that is too big (the backend answers 413 with no code), nor for a fourth file.
-// A file of the wrong kind reuses the row of the error copy table (frontend-spec 5.5) for the same rule.
+// A file that is too big has no error code to map (the backend answers 413 with none), nor has a fourth file. A file
+// of the wrong kind says what `unsupported_file` says.
 const TOO_BIG = `That file is over ${LIMIT_MB}. Use a smaller one.`;
 // The form's own three-file limit. The backend's `upload_limit` is another one: ten unsent files across forms.
 const FOURTH = "Remove a file you no longer need, then try again.";
@@ -73,8 +73,11 @@ export interface EvidenceUploads {
   /** Send a failed item's file again. */
   retry(localId: string): void;
   /**
-   * Whether leaving the form keeps its stored files: true while a claim that may have taken them is being sent, and
-   * after one was. Otherwise leaving deletes them, as nothing can send them any more.
+   * Whether leaving the form keeps the stored files it holds now. `keep(true)` holds them while a claim that may
+   * have taken them is being sent, and after one was; the files of earlier calls stay held. A file stored after the
+   * call is not held, as no claim sent so far has it. `keep(false)` lets go of every held file, and when the form
+   * has gone already, deletes them then. Leaving deletes the stored files that are not held, as nothing can send them
+   * any more.
    */
   keep(kept: boolean): void;
   /**
@@ -113,6 +116,11 @@ function uploadError(err: unknown): string {
   return err instanceof HttpError && err.status === 413 ? TOO_BIG : messageFor(err);
 }
 
+/** The backend ids of the stored files in `list`. */
+function storedIds(list: readonly UploadItem[]): string[] {
+  return list.flatMap((item) => (item.status === "done" && item.id ? [item.id] : []));
+}
+
 function settled(item: UploadItem, outcome: Outcome): UploadItem {
   const { localId, name, size } = item;
   return outcome.status === "done"
@@ -126,8 +134,8 @@ function settled(item: UploadItem, outcome: Outcome): UploadItem {
  * status, so one failure leaves the rest alone and offers Retry. Only finished uploads are in `doneIds`.
  *
  * Removing an item that was stored deletes it, so a file the claimant took back is gone. Leaving the form deletes
- * every stored file no claim may have taken, and a file that lands after the form has gone, because the backend
- * lets a person hold only ten unsent uploads for a day. A delete that failed is tried once more on leaving.
+ * every stored file that no claim sent with it may have taken, and a file that lands after the form has gone, because
+ * the backend lets a person hold only ten unsent uploads for a day. A delete that failed is tried once more on leaving.
  */
 export function useEvidenceUpload(): EvidenceUploads {
   const { getToken } = useRewardsBasis();
@@ -140,8 +148,8 @@ export function useEvidenceUpload(): EvidenceUploads {
   const serial = useRef(0);
   // Set once the form has gone: an upload that lands after that is deleted at once.
   const gone = useRef(false);
-  // See `keep`.
-  const kept = useRef(false);
+  // See `keep`: the backend ids of the stored files that leaving the form does not delete.
+  const held = useRef(new Set<string>());
   // Stored files whose delete failed. They still count against the backend's ten, so leaving tries them again.
   const undeleted = useRef(new Set<string>());
 
@@ -175,11 +183,12 @@ export function useEvidenceUpload(): EvidenceUploads {
   useEffect(() => {
     gone.current = false;
     const failedDeletes = undeleted.current;
+    const heldIds = held.current;
     return () => {
       gone.current = true;
-      const stored = kept.current
-        ? []
-        : latest.current.flatMap((item) => (item.status === "done" && item.id ? [item.id] : []));
+      const stored = storedIds(latest.current).filter((id) => !heldIds.has(id));
+      // What is left is the held files: `keep(false)` deletes them if the claim that held them is refused later.
+      latest.current = latest.current.filter((item) => item.id && heldIds.has(item.id));
       for (const id of new Set([...stored, ...failedDeletes])) void discardLatest.current(id);
     };
   }, []);
@@ -267,7 +276,16 @@ export function useEvidenceUpload(): EvidenceUploads {
   );
 
   const keep = useCallback((next: boolean) => {
-    kept.current = next;
+    if (next) {
+      for (const id of storedIds(latest.current)) held.current.add(id);
+      return;
+    }
+    held.current.clear();
+    if (!gone.current) return;
+    // The form has gone while the files were held, so nothing else will delete them now.
+    const left = storedIds(latest.current);
+    latest.current = latest.current.filter((item) => !(item.id && left.includes(item.id)));
+    for (const id of left) void discardLatest.current(id);
   }, []);
 
   const release = useCallback(
@@ -282,7 +300,7 @@ export function useEvidenceUpload(): EvidenceUploads {
     [commit],
   );
 
-  const doneIds = items.flatMap((item) => (item.status === "done" && item.id ? [item.id] : []));
+  const doneIds = storedIds(items);
   const pending = items.filter((item) => item.status === "uploading").length;
   const failed = items.filter((item) => item.status === "failed").length;
   return { items, refusals, add, remove, retry, keep, release, doneIds, pending, failed };

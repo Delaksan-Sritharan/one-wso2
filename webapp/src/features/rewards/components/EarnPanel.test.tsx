@@ -23,7 +23,7 @@ import EarnPanel from "./EarnPanel";
 /** HR could not be read for the caller: nothing it says about a lead, a House or a status is known. */
 const UNREAD: RewardsMe = me({ hrAvailable: false, leadName: null, house: null, employeeStatus: null, canClaim: null });
 
-describe("EarnPanel: the approver line of every row of the table in frontend-spec 6.2", () => {
+describe("EarnPanel: the approver line for each kind of activity", () => {
   const rows = [
     ["a lead activity, HR read", activity({ approver: "LEAD" }), me(), "Your lead, Nimal Perera"],
     ["a lead activity, no lead in HR", activity({ approver: "LEAD" }), me({ leadName: null }), "Your lead"],

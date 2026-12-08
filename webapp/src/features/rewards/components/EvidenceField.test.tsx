@@ -15,7 +15,7 @@
 // under the License.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 const http = vi.hoisted(() => ({ authedPostForm: vi.fn(), authedDelete: vi.fn() }));
@@ -475,6 +475,89 @@ describe("EvidenceField", () => {
       unmount();
       await tick();
       expect(http.authedDelete).not.toHaveBeenCalled();
+    });
+
+    it("deletes a file stored after the files were kept, as no claim sent so far has it", async () => {
+      const { unmount } = render(<Harness />);
+      await user().upload(picker(), pdf("a.pdf"));
+      await waitFor(() => expect(doneIds()).toHaveLength(1));
+      await user().click(screen.getByRole("button", { name: "Keep the files" }));
+      await user().upload(picker(), pdf("b.pdf"));
+      await waitFor(() => expect(doneIds()).toEqual(["upload-1", "upload-2"]));
+      unmount();
+      await tick();
+      expect(http.authedDelete).toHaveBeenCalledTimes(1);
+      expect(http.authedDelete).toHaveBeenCalledWith(rewardsServiceUrls.evidenceFile("upload-2"), "token");
+    });
+
+    it("keeps every file of an earlier keep when the files are kept again", async () => {
+      const { unmount } = render(<Harness />);
+      await user().upload(picker(), pdf("a.pdf"));
+      await waitFor(() => expect(doneIds()).toHaveLength(1));
+      await user().click(screen.getByRole("button", { name: "Keep the files" }));
+      await user().upload(picker(), pdf("b.pdf"));
+      await waitFor(() => expect(doneIds()).toHaveLength(2));
+      await user().click(screen.getByRole("button", { name: "Keep the files" }));
+      await user().upload(picker(), pdf("c.pdf"));
+      await waitFor(() => expect(doneIds()).toHaveLength(3));
+      unmount();
+      await tick();
+      expect(http.authedDelete).toHaveBeenCalledTimes(1);
+      expect(http.authedDelete).toHaveBeenCalledWith(rewardsServiceUrls.evidenceFile("upload-3"), "token");
+    });
+
+    describe("when the files are let go of after the form has gone", () => {
+      /** The hook, with a file stored for each name; `keep(true)` is called after the first file lands. */
+      async function leaveHolding(...names: string[]) {
+        const view = renderHook(() => useEvidenceUpload());
+        act(() => view.result.current.add([pdf(names[0])]));
+        await waitFor(() => expect(view.result.current.doneIds).toHaveLength(1));
+        act(() => view.result.current.keep(true));
+        for (const [index, name] of names.slice(1).entries()) {
+          act(() => view.result.current.add([pdf(name)]));
+          await waitFor(() => expect(view.result.current.doneIds).toHaveLength(index + 2));
+        }
+        const { keep } = view.result.current;
+        view.unmount();
+        await tick();
+        return keep;
+      }
+
+      it("deletes the held files then, as nothing else will", async () => {
+        const keep = await leaveHolding("a.pdf");
+        expect(http.authedDelete).not.toHaveBeenCalled();
+        keep(false);
+        await tick();
+        expect(http.authedDelete).toHaveBeenCalledTimes(1);
+        expect(http.authedDelete).toHaveBeenCalledWith(rewardsServiceUrls.evidenceFile("upload-1"), "token");
+      });
+
+      it("deletes nothing while they are held, and nothing twice", async () => {
+        const keep = await leaveHolding("a.pdf", "b.pdf");
+        // b.pdf was stored after the files were held, so leaving deleted it.
+        expect(http.authedDelete).toHaveBeenCalledTimes(1);
+        expect(http.authedDelete).toHaveBeenCalledWith(rewardsServiceUrls.evidenceFile("upload-2"), "token");
+        keep(false);
+        await tick();
+        expect(http.authedDelete).toHaveBeenCalledTimes(2);
+        expect(http.authedDelete).toHaveBeenLastCalledWith(rewardsServiceUrls.evidenceFile("upload-1"), "token");
+        keep(false);
+        await tick();
+        expect(http.authedDelete).toHaveBeenCalledTimes(2);
+      });
+
+      it("does nothing for a file a claim took", async () => {
+        const view = renderHook(() => useEvidenceUpload());
+        act(() => view.result.current.add([pdf("a.pdf")]));
+        await waitFor(() => expect(view.result.current.doneIds).toHaveLength(1));
+        act(() => view.result.current.keep(true));
+        act(() => view.result.current.release(["upload-1"]));
+        const { keep } = view.result.current;
+        view.unmount();
+        keep(false);
+        await tick();
+        expect(http.authedDelete).not.toHaveBeenCalled();
+      });
     });
 
     it("deletes a file that lands after the form has gone", async () => {
