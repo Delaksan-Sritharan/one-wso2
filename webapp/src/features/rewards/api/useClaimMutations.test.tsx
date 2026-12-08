@@ -366,4 +366,19 @@ describe("useWithdrawClaim", () => {
     });
     expect(authedPost).toHaveBeenCalledTimes(1);
   });
+
+  it("goes out at once when the browser is offline, and fails, instead of waiting for a connection", async () => {
+    // A paused withdrawal keeps the dialog on "Withdrawing…", which nothing can close, until the connection is back.
+    onlineManager.setOnline(false);
+    try {
+      authedPost.mockReset().mockRejectedValue(new TypeError("Failed to fetch"));
+      const { result } = renderHook(() => useWithdrawClaim("RW-0012"), { wrapper: providerFor(seededClient()) });
+      act(() => result.current.mutate());
+      await waitFor(() => expect(result.current.isError).toBe(true));
+      expect(result.current.isPaused).toBe(false);
+      expect(authedPost).toHaveBeenCalledTimes(1);
+    } finally {
+      onlineManager.setOnline(true);
+    }
+  });
 });

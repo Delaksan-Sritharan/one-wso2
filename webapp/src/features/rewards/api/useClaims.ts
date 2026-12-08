@@ -18,7 +18,9 @@ import { useEffect } from "react";
 import {
   useInfiniteQuery,
   useQuery,
+  useQueryClient,
   type InfiniteData,
+  type QueryClient,
   type UseInfiniteQueryResult,
   type UseQueryResult,
 } from "@tanstack/react-query";
@@ -115,19 +117,39 @@ export function useClaims(status?: RewardsClaimStatus): UseInfiniteQueryResult<R
   return foldIdentityError(query, subState, retryIdentity) as UseInfiniteQueryResult<RewardsClaimsView, Error>;
 }
 
+/** Whether a claims list read earlier holds the claim in another state than the claim now has. */
+function listedOtherwise(client: QueryClient, listKey: RewardsKey, claim: RewardsClaim): boolean {
+  return client
+    .getQueriesData<InfiniteData<RewardsClaimList, number>>({ queryKey: listKey })
+    .some(([, data]) =>
+      data?.pages.some((page) =>
+        page.items.some((item) => item.claimNo === claim.claimNo && item.status !== claim.status),
+      ),
+    );
+}
+
 /**
  * One whole claim (GET /claims/{claimNo}), with its note, files, links and history. Its files carry fresh
  * download URLs, so nothing else's answer stands in for it, and it is asked again every ten minutes and when the
  * window gets focus back, before they expire. Asks nothing for a claim number that does not look like one, so an
  * address typed by hand never reaches the backend.
  *
+ * The list stays mounted behind the drawer and is not asked again by itself, so when the claim comes back in another
+ * state than a list read earlier has it in (it was decided since), the lists are marked stale and catch up, counts
+ * and all. A list that has the claim as it stands is left alone.
+ *
  * @param claimNo - The claim number, such as "RW-0012"
  */
 export function useClaim(claimNo: string | undefined): UseQueryResult<RewardsClaim, Error> {
   const { getToken, ready, key, subState, retryIdentity } = useRewardsBasis();
+  const client = useQueryClient();
   const query = useQuery<RewardsClaim, Error>({
     queryKey: key("claim", claimNo),
-    queryFn: async () => authedGet<RewardsClaim>(rewardsServiceUrls.claim(String(claimNo)), await getToken()),
+    queryFn: async () => {
+      const claim = await authedGet<RewardsClaim>(rewardsServiceUrls.claim(String(claimNo)), await getToken());
+      if (listedOtherwise(client, key("claims"), claim)) void client.invalidateQueries({ queryKey: key("claims") });
+      return claim;
+    },
     enabled: ready && isClaimNumber(claimNo),
     staleTime: CLAIMS_STALE_MS,
     refetchOnMount: true,
