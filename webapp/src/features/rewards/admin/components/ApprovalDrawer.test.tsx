@@ -1165,6 +1165,40 @@ describe("ApprovalDrawer", () => {
         expect(gets()).toHaveLength(2);
       });
 
+      it("drops the notice once the reader decides again, so it is never above a later decision", async () => {
+        const { user } = renderDrawer();
+        await drawer();
+        await askToApprove(user);
+        http.authedPost.mockReset().mockRejectedValue(new HttpError("x", 504, "<html>Gateway Timeout</html>"));
+        await confirm(user);
+        expect(await screen.findByText(APPROVAL_UNCLEAR_COPY)).toBeInTheDocument();
+        await waitFor(() => expect(dialogNamed(questionName)).not.toBeInTheDocument());
+        expect(approveButton()).toBeEnabled();
+
+        // The claim still waits, so the reader approves again, and this time it goes through.
+        http.authedPost.mockReset().mockImplementation(async () => (server.claim = approvedNow));
+        await askToApprove(user);
+        expect(screen.queryByText(APPROVAL_UNCLEAR_COPY)).not.toBeInTheDocument();
+        await confirm(user);
+
+        expect(await screen.findByText("Approved by Nimal Perera on 8 Dec 2026.")).toBeInTheDocument();
+        expect(screen.queryByText(APPROVAL_UNCLEAR_COPY)).not.toBeInTheDocument();
+      });
+
+      it("drops the notice when the reader opens the Reject question instead", async () => {
+        const { user } = renderDrawer();
+        await drawer();
+        await askToApprove(user);
+        http.authedPost.mockReset().mockRejectedValue(lost());
+        await confirm(user);
+        expect(await screen.findByText(APPROVAL_UNCLEAR_COPY)).toBeInTheDocument();
+        await waitFor(() => expect(dialogNamed(questionName)).not.toBeInTheDocument());
+
+        await user.click(screen.getByRole("button", { name: "Reject" }));
+        expect(screen.getByRole("dialog", { name: "Reject RW-0012?" })).toBeInTheDocument();
+        expect(screen.queryByText(APPROVAL_UNCLEAR_COPY)).not.toBeInTheDocument();
+      });
+
       it("holds both buttons back when the claim cannot be read again either, and says so", async () => {
         const { user } = renderDrawer();
         await drawer();

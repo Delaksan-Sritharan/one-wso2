@@ -735,7 +735,7 @@ describe("the Approvals page", () => {
       expect(screen.queryByRole("link", { name: "See Payments" })).not.toBeInTheDocument();
     });
 
-    it("shows nothing when the treasury cannot be read, or has no balance to judge", () => {
+    it("shows nothing when the treasury cannot be read, or has no balance to judge, or could not be checked", () => {
       treasuryAnswers(undefined, {
         isPending: false,
         isError: true,
@@ -744,6 +744,8 @@ describe("the Approvals page", () => {
       renderPage();
       expect(screen.queryByRole("status")).not.toBeInTheDocument();
       cleanup();
+      // The guard could not check the wallet: payments wait, and the treasury card on Payments says so. The banner
+      // stays for the two things that call for someone to act.
       treasuryAnswers(treasury({ pinState: "error", balance: null }));
       renderPage();
       expect(screen.queryByRole("status")).not.toBeInTheDocument();

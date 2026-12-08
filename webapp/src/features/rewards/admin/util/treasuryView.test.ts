@@ -16,7 +16,13 @@
 
 import { describe, expect, it } from "vitest";
 import { treasury } from "@features/rewards/testing/fixtures";
-import { TREASURY_MISMATCH_TEXT, treasuryBannerText, treasuryCardText, treasuryLevel } from "./treasuryView";
+import {
+  TREASURY_MISMATCH_TEXT,
+  TREASURY_PAUSED_TEXT,
+  treasuryBannerText,
+  treasuryCardText,
+  treasuryLevel,
+} from "./treasuryView";
 
 describe("treasuryLevel", () => {
   it("is ok for a treasury that reports enough coins", () => {
@@ -36,8 +42,16 @@ describe("treasuryLevel", () => {
     expect(treasuryLevel(treasury({ pinState: "mismatch", low: true, balance: "950" }))).toBe("mismatch");
   });
 
-  it.each(["error", "unknown"] as const)("is unreadable when the guard is %s with no balance", (pinState) => {
-    expect(treasuryLevel(treasury({ pinState, balance: null }))).toBe("unreadable");
+  it("is paused when the guard could not check the wallet and there is no balance, since payments are on hold", () => {
+    expect(treasuryLevel(treasury({ pinState: "error", balance: null }))).toBe("paused");
+  });
+
+  it("is unreadable, not paused, when the guard has not checked yet and there is no balance", () => {
+    expect(treasuryLevel(treasury({ pinState: "unknown", balance: null }))).toBe("unreadable");
+  });
+
+  it("is low before it is paused, for a low flag that comes with no balance", () => {
+    expect(treasuryLevel(treasury({ pinState: "error", low: true, balance: null }))).toBe("low");
   });
 
   it("is unreadable when the guard is ok but no balance is reported", () => {
@@ -71,6 +85,14 @@ describe("treasuryBannerText", () => {
 
   it("says only that it is low when there is no balance to name", () => {
     expect(treasuryBannerText(treasury({ low: true, balance: null }))).toBe("The Rewards treasury is running low.");
+  });
+});
+
+describe("TREASURY_PAUSED_TEXT", () => {
+  it("says the wallet could not be checked, payments are on hold, and they are tried again by themselves", () => {
+    expect(TREASURY_PAUSED_TEXT).toBe(
+      "Couldn't check the treasury wallet, so payments are on hold. They're tried again by themselves.",
+    );
   });
 });
 

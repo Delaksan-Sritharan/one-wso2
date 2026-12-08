@@ -277,11 +277,27 @@ describe("the Payments page", () => {
       expect(within(card).getByText("Unavailable")).toBeInTheDocument();
     });
 
-    it.each(["error", "unknown"] as const)("says it cannot read the balance when the guard is %s", (pinState) => {
-      treasuryIs({ pinState, balance: null });
+    it("warns that payments are on hold when the guard could not check the wallet, and shows no balance", () => {
+      treasuryIs({ pinState: "error", balance: null });
       renderPage();
       const card = treasuryCard();
-      expect(within(card).getByRole("status")).toHaveTextContent("Can't read the treasury balance right now.");
+      const warning = within(card).getByRole("status");
+      expect(warning).toHaveTextContent(
+        "Couldn't check the treasury wallet, so payments are on hold. They're tried again by themselves.",
+      );
+      expect(warning).toHaveClass("MuiAlert-colorWarning");
+      expect(within(card).queryByText("Can't read the treasury balance right now.")).not.toBeInTheDocument();
+      expect(within(card).getByText("Unavailable")).toBeInTheDocument();
+    });
+
+    it("says it cannot read the balance, as news, when the guard has not checked yet", () => {
+      treasuryIs({ pinState: "unknown", balance: null });
+      renderPage();
+      const card = treasuryCard();
+      const note = within(card).getByRole("status");
+      expect(note).toHaveTextContent("Can't read the treasury balance right now.");
+      expect(note).toHaveClass("MuiAlert-colorInfo");
+      expect(card).not.toHaveTextContent(/on hold/);
       expect(within(card).getByText("Unavailable")).toBeInTheDocument();
     });
 
@@ -525,7 +541,7 @@ describe("the Payments page", () => {
       await user.click(screen.getByRole("button", { name: "Retry RW-0012" }));
       const alert = await outcomeAlert();
       expect(alert).toHaveTextContent("RW-0012 was paid.");
-      expect(alert).toHaveAttribute("role", "status");
+      expect(alert).toHaveClass("MuiAlert-colorSuccess");
     });
 
     it("says a payment that failed again failed again, and why", async () => {
@@ -534,7 +550,7 @@ describe("the Payments page", () => {
       await user.click(screen.getByRole("button", { name: "Retry RW-0012" }));
       const alert = await outcomeAlert();
       expect(alert).toHaveTextContent("RW-0012 failed again: The treasury didn't have enough coins.");
-      expect(alert).toHaveAttribute("role", "alert");
+      expect(alert).toHaveClass("MuiAlert-colorError");
       expect(screen.getByRole("button", { name: "Retry RW-0012" })).toBeEnabled();
     });
 
@@ -551,7 +567,7 @@ describe("the Payments page", () => {
       await user.click(screen.getByRole("button", { name: "Retry RW-0012" }));
       const alert = await outcomeAlert();
       expect(alert).toHaveTextContent("RW-0012 was already paid.");
-      expect(alert).toHaveAttribute("role", "alert");
+      expect(alert).toHaveClass("MuiAlert-colorError");
       expect(screen.queryByText("This payment has already gone through.")).not.toBeInTheDocument();
     });
 
@@ -577,7 +593,6 @@ describe("the Payments page", () => {
       expect(alert).toHaveTextContent(
         "We couldn't tell whether the retry of RW-0012 went through. The list shows it as it stands now.",
       );
-      expect(alert).toHaveAttribute("role", "status");
       expect(alert).toHaveClass("MuiAlert-colorInfo");
       expect(alert).not.toHaveTextContent(/Failed to fetch|504/);
       expect(screen.getByRole("button", { name: "Retry RW-0012" })).toBeEnabled();
@@ -608,12 +623,42 @@ describe("the Payments page", () => {
       await waitFor(() => expect(alert).toHaveFocus());
     });
 
+    it.each([
+      ["paid", undefined, "RW-0012 was paid."],
+      ["failed again", adminPayment({ failureCode: "insufficient_funds" }), "RW-0012 failed again:"],
+      ["lost", null, "We couldn't tell whether the retry of RW-0012 went through."],
+    ])(
+      "announces an outcome that was %s once, by the focus it takes, not also as a live region",
+      async (_n, answer, text) => {
+        if (answer !== undefined) hooks.retry.mockResolvedValue(answer);
+        const user = renderPage();
+        await user.click(screen.getByRole("button", { name: "Retry RW-0012" }));
+        const alert = await outcomeAlert();
+        await waitFor(() => expect(alert).toHaveFocus());
+        // A group named by its message: focus announces it, and nothing asks a screen reader to read it a second time.
+        expect(alert).toHaveAttribute("role", "group");
+        expect(alert).not.toHaveAttribute("aria-live");
+        expect(screen.getByRole("group", { name: new RegExp(`^${text}`) })).toBe(alert);
+        expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+        expect(screen.queryByRole("status")).not.toBeInTheDocument();
+      },
+    );
+
     it("can be dismissed", async () => {
       const user = renderPage();
       await user.click(screen.getByRole("button", { name: "Retry RW-0012" }));
       const alert = await outcomeAlert();
       await user.click(within(alert).getByRole("button", { name: "Dismiss" }));
       expect(alertOf()).toBeNull();
+    });
+
+    it("hands focus to the page's heading when it is dismissed, so it does not fall to the page's end", async () => {
+      const user = renderPage();
+      await user.click(screen.getByRole("button", { name: "Retry RW-0012" }));
+      const alert = await outcomeAlert();
+      await user.click(within(alert).getByRole("button", { name: "Dismiss" }));
+      expect(alertOf()).toBeNull();
+      expect(screen.getByRole("heading", { level: 1, name: "Payments" })).toHaveFocus();
     });
 
     it("shows the latest outcome only, naming its claim", async () => {

@@ -27,7 +27,8 @@ import { TREASURY_MISMATCH_TEXT, treasuryBannerText, treasuryLevel } from "../ut
  * A warning at the top of Approvals for People Operations when the treasury is running low or is not Rewards' own
  * wallet, either of which leaves approved claims unpaid. It points to Payments, which has the balance and the Retry.
  * Only People Operations is asked for the treasury, so a named approver or a House organizer asks nothing, and sees
- * nothing. A treasury that cannot be read, or that is fine, shows nothing: the balance itself is on Payments.
+ * nothing. A treasury that cannot be read, that could not be checked (payments wait, and lift by themselves), or
+ * that is fine, shows nothing: the balance, and what holds payments back, is on Payments.
  */
 export default function TreasuryLowBanner(): JSX.Element | null {
   const me = useRewardsUserInfo();

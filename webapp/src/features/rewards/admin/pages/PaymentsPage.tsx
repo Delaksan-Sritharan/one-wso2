@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useEffect, useRef, useState, type JSX } from "react";
+import { useEffect, useId, useRef, useState, type JSX } from "react";
 import { Link as RouterLink } from "react-router";
 import { Alert, Box, Button, Link, TableBody, TableCell, TableHead, TableRow, Typography } from "@wso2/oxygen-ui";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
@@ -68,6 +68,12 @@ export default function PaymentsPage(): JSX.Element {
   // What the last Retry came to. It lives here, not in the row: a paid payment leaves the open list while the Retry
   // is still being settled, and its row goes with it.
   const [outcome, setOutcome] = useState<RetryOutcome | null>(null);
+  // Where focus goes when the outcome is dismissed: the alert was focused, and it is gone with its Dismiss button.
+  const heading = useRef<HTMLHeadingElement>(null);
+  const dismissOutcome = () => {
+    setOutcome(null);
+    heading.current?.focus();
+  };
 
   let body: JSX.Element;
   // Another list's payments are on their way over an empty one: it says nothing of the new list yet.
@@ -131,7 +137,7 @@ export default function PaymentsPage(): JSX.Element {
         <Typography variant="overline" color="text.secondary" component="p" sx={{ lineHeight: 1.5, m: 0 }}>
           Rewards
         </Typography>
-        <Typography component="h1" variant="h5" sx={{ mb: 0.5, mt: 0 }}>
+        <Typography ref={heading} tabIndex={-1} component="h1" variant="h5" sx={{ mb: 0.5, mt: 0 }}>
           Payments
         </Typography>
         <Typography variant="body2" color="text.secondary" sx={{ maxWidth: "64ch", m: 0 }}>
@@ -139,7 +145,7 @@ export default function PaymentsPage(): JSX.Element {
         </Typography>
       </Box>
       <TreasuryCard />
-      {outcome ? <OutcomeAlert outcome={outcome} onDismiss={() => setOutcome(null)} /> : null}
+      {outcome ? <OutcomeAlert outcome={outcome} onDismiss={dismissOutcome} /> : null}
       {body}
     </Box>
   );
@@ -152,11 +158,13 @@ interface OutcomeAlertProps {
 
 /**
  * What a Retry came to, dismissible. Each new outcome takes focus, so it is read wherever the list is scrolled to:
- * a Retry can take close to a minute, and its button, which was where the eye was, is disabled or gone by then. A
- * failure is announced at once; the rest wait for a pause.
+ * a Retry can take close to a minute, and its button, which was where the eye was, is disabled or gone by then. The
+ * focus is the announcement, so the alert is a group named by its message and not a live region, which would have
+ * a screen reader read it twice. The page takes focus back when it is dismissed (`onDismiss`).
  */
 function OutcomeAlert({ outcome, onDismiss }: OutcomeAlertProps): JSX.Element {
   const alert = useRef<HTMLDivElement>(null);
+  const textId = useId();
   useEffect(() => {
     alert.current?.focus();
   }, [outcome]);
@@ -165,11 +173,12 @@ function OutcomeAlert({ outcome, onDismiss }: OutcomeAlertProps): JSX.Element {
       ref={alert}
       tabIndex={-1}
       severity={outcome.severity}
-      role={outcome.severity === "error" ? "alert" : "status"}
+      role="group"
+      aria-labelledby={textId}
       onClose={onDismiss}
       closeText="Dismiss"
     >
-      {outcome.text}
+      <span id={textId}>{outcome.text}</span>
     </Alert>
   );
 }

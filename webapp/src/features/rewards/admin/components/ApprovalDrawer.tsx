@@ -67,9 +67,9 @@ const isOwnClaim = (error: unknown): boolean =>
  * A waiting claim the reader may decide can be approved, or rejected with a reason, each after one question. The
  * answer shows at once; an approval's says where its coins are (on the way, or paid). A claim decided, withdrawn or
  * changed first is read again and shown as it is now, with what the backend said of it kept above it until the
- * drawer closes; so is a claim whose approval got no answer (it may have been stored), with words that say it could
- * not be told. Either way the box that says where the claim stands takes focus, as the button the reader was on is
- * gone.
+ * reader dismisses it, asks a decision question again, or the drawer closes; so is a claim whose approval got no
+ * answer (it may have been stored), with words that say it could not be told. Either way the box that says where
+ * the claim stands takes focus, as the button the reader was on is gone.
  */
 export default function ApprovalDrawer({ claimNo, onClose }: ApprovalDrawerProps): JSX.Element {
   const valid = isClaimNumber(claimNo);
@@ -93,8 +93,17 @@ export default function ApprovalDrawer({ claimNo, onClose }: ApprovalDrawerProps
   // The claim a question is about, as the reader opened it: it holds the version the decision is checked against.
   const [approving, setApproving] = useState<RewardsApprovalClaim | null>(null);
   const [rejecting, setRejecting] = useState<RewardsApprovalClaim | null>(null);
-  // What the backend said when a decision reached it after the claim had changed. It stays until the drawer goes.
+  // What the backend said when a decision reached it after the claim had changed. It stays until the reader closes
+  // it, decides again or the drawer goes: it was about the decision before, not the next one.
   const [conflict, setConflict] = useState<string | null>(null);
+  const askToApprove = (claimToApprove: RewardsApprovalClaim) => {
+    setConflict(null);
+    setApproving(claimToApprove);
+  };
+  const askToReject = (claimToReject: RewardsApprovalClaim) => {
+    setConflict(null);
+    setRejecting(claimToReject);
+  };
 
   let body: JSX.Element;
   if (!valid) {
@@ -118,7 +127,7 @@ export default function ApprovalDrawer({ claimNo, onClose }: ApprovalDrawerProps
         <ApprovalDetails
           claim={claim}
           standingRef={standingRef}
-          decide={canDecide ? { approve: () => setApproving(claim), reject: () => setRejecting(claim) } : null}
+          decide={canDecide ? { approve: () => askToApprove(claim), reject: () => askToReject(claim) } : null}
         />
       </>
     );

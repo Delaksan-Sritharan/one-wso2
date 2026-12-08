@@ -20,13 +20,14 @@ import ErrorNotice from "@components/error-notice/ErrorNotice";
 import type { RewardsTreasury } from "@features/rewards/api/rewardsTypes";
 import { balanceLabel, shortAddress } from "@features/rewards/util/wallets";
 import { useTreasury } from "../api/usePayments";
-import { TREASURY_MISMATCH_TEXT, treasuryCardText, treasuryLevel } from "../util/treasuryView";
+import { TREASURY_MISMATCH_TEXT, TREASURY_PAUSED_TEXT, treasuryCardText, treasuryLevel } from "../util/treasuryView";
 
 /**
  * The wallet Rewards pays from and what it holds, at the head of Payments. The wallet is named by its last four
- * characters and the balance as coins, with a line when the treasury is low, is not Rewards' own wallet or cannot be
- * read. A read that fails blanks this card and nothing else: it has its own words (the coin service's own wording
- * for the failure speaks of wallets, which are not what is wrong here) and its own Retry.
+ * characters and the balance as coins, with a line when the treasury is low, is not Rewards' own wallet, could not
+ * be checked (payments are on hold) or cannot be read. A read that fails blanks this card and nothing else: it has
+ * its own words (the coin service's own wording for the failure speaks of wallets, which are not what is wrong here)
+ * and its own Retry.
  */
 export default function TreasuryCard(): JSX.Element {
   const treasury = useTreasury();
@@ -93,6 +94,11 @@ function TreasuryFacts({ treasury }: { readonly treasury: RewardsTreasury }): JS
       {level === "low" ? (
         <Alert severity="warning" role="status">
           {treasuryCardText(treasury)}
+        </Alert>
+      ) : null}
+      {level === "paused" ? (
+        <Alert severity="warning" role="status">
+          {TREASURY_PAUSED_TEXT}
         </Alert>
       ) : null}
       {level === "unreadable" ? (
