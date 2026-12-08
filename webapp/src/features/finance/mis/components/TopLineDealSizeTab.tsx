@@ -152,7 +152,7 @@ export default function TopLineDealSizeTab() {
 
         {!isExit && (
           <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 2 }}>
-            New / Expansion / Reduction / Lost are measured against 31 December of the prior year.
+            Every category except Exit is measured against 31 December of the prior year.
           </Typography>
         )}
 
