@@ -105,15 +105,15 @@ export function useRejectClaim(
 
 /**
  * Approve a waiting claim (POST /approvals/claims/{claimNo}/approval) with the version the approver opened. The
- * backend approves and then makes the first payment attempt in the same request, so the call can take about 30
- * seconds, and it answers 200 with the payment PENDING when the payment fails: the claim is approved either way.
- * It is given no timeout of its own, so only the browser's and the gateway's limits apply. It never retries by
- * itself: a second approval of a claim already approved is refused (409 `already_decided`), so a person who tries
- * again is told what became of the first.
+ * backend approves and answers at once, with the claim APPROVED and its payment PENDING; its retry job pays it
+ * within a minute, so the claim reads PAID only a little later (the drawer asks for it again for that). It is given
+ * no timeout of its own, so only the browser's and the gateway's limits apply. It never retries by itself: a second
+ * approval of a claim already approved is refused (409 `already_decided`), so a person who tries again is told what
+ * became of the first.
  *
  * What happens to the claim, the lists and the cache is {@link useDecision}'s, and an approval also marks the
  * payments and the treasury stale, on success and on an approval that may have been stored without an answer (see
- * `isLostAnswer`), as the coins may have moved.
+ * `isLostAnswer`), as the claim's new payment is in them.
  *
  * @param claimNo - The claim to approve, such as "RW-0012"
  */

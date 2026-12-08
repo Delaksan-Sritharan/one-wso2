@@ -36,6 +36,7 @@ import TreasuryCard from "../components/TreasuryCard";
 import { rewardsAdminPaths } from "../rewardsAdminItems";
 import {
   failureLabel,
+  nextTryLine,
   openCount,
   PAYMENT_FILTERS,
   paymentsViewCodec,
@@ -158,9 +159,9 @@ interface OutcomeAlertProps {
 
 /**
  * What a Retry came to, dismissible. Each new outcome takes focus, so it is read wherever the list is scrolled to:
- * a Retry can take close to a minute, and its button, which was where the eye was, is disabled or gone by then. The
- * focus is the announcement, so the alert is a group named by its message and not a live region, which would have
- * a screen reader read it twice. The page takes focus back when it is dismissed (`onDismiss`).
+ * the Retry's button, which was where the eye was, is disabled or gone by then. The focus is the announcement, so
+ * the alert is a group named by its message and not a live region, which would have a screen reader read it twice.
+ * The page takes focus back when it is dismissed (`onDismiss`).
  */
 function OutcomeAlert({ outcome, onDismiss }: OutcomeAlertProps): JSX.Element {
   const alert = useRef<HTMLDivElement>(null);
@@ -272,7 +273,8 @@ function PaymentRow({
 
 /**
  * What became of a payment, under its status. A failed one says why, since when, and whether the payout tries it
- * again by itself, which its `nextAttemptAt` says: set, the payout will; null, only a person can put it right.
+ * again by itself, which its `nextAttemptAt` says: set, the payout will, at that time, or "in under a minute" once
+ * it is due (a Retry sets it to now); null, only a person can put it right.
  */
 function PaymentDetails({ payment }: { readonly payment: RewardsAdminPayment }): JSX.Element {
   switch (payment.status) {
@@ -286,7 +288,7 @@ function PaymentDetails({ payment }: { readonly payment: RewardsAdminPayment }):
             </Typography>
           ) : null}
           <Typography variant="caption" color="text.secondary" component="div">
-            {payment.nextAttemptAt ? `Next try ${formatInstant(payment.nextAttemptAt)}` : "Won't retry by itself"}
+            {payment.nextAttemptAt ? nextTryLine(payment.nextAttemptAt, new Date()) : "Won't retry by itself"}
           </Typography>
         </>
       );
@@ -310,11 +312,11 @@ interface RetryButtonProps {
 }
 
 /**
- * Retry for one failed payment: one click, no confirm step, since the attempt looks the claim's transfer up first
- * and so never moves coins twice. It has its own mutation, so each row waits on its own Retry: disabled, "Retrying…",
- * until the Retry has settled, which includes the payments being read again. The outcome is handed to the page by the
- * promise, not by a callback of the mutation: the row may be gone from the list by then, and a callback of a
- * mutation whose component has unmounted would never run.
+ * Retry for one failed payment: one click, no confirm step, since it only queues the payment for the retry job,
+ * which looks the claim's transfer up first and so never moves coins twice. It has its own mutation, so each row
+ * waits on its own Retry: disabled, "Retrying…", until the Retry has settled, which includes the payments being read
+ * again. The outcome is handed to the page by the promise, not by a callback of the mutation: the row may be gone
+ * from the list by then, and a callback of a mutation whose component has unmounted would never run.
  */
 function RetryButton({ claimNo, onOutcome }: RetryButtonProps): JSX.Element {
   const retry = useRetryPayment();

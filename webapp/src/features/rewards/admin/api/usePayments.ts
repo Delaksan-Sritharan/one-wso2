@@ -54,6 +54,14 @@ export const PAYMENTS_PAGE_SIZE = 50;
  */
 const PAYMENTS_STALE_MS = 30_000;
 
+/**
+ * How often Payments asks for the payments and the treasury again while it is shown. The retry job pays the approved
+ * and the retried payments every 30 seconds, so a payment that was queued turns paid or failed on screen without a
+ * reload. A tab in the background does not ask (the default of `refetchIntervalInBackground`), and a hook that is not
+ * mounted asks nothing, so nothing polls while Payments is not on screen.
+ */
+export const PAYMENTS_REFRESH_MS = 30_000;
+
 /** The treasury's balance moves with every payment, but it is a read of another service's wallet: a minute will do. */
 const TREASURY_STALE_MS = 60_000;
 
@@ -88,7 +96,8 @@ function toView(data: InfiniteData<RewardsPaymentList, number>): RewardsPayments
  * or the counts (a payment was paid, or approved, in between), they are read again from the start, once, and a read
  * that fails is left to Retry.
  *
- * The cache key starts with `key("admin", "payments")`, which an approval and a Retry mark stale.
+ * It asks for every page it holds again every {@link PAYMENTS_REFRESH_MS} while it is mounted and the tab is in
+ * front. The cache key starts with `key("admin", "payments")`, which an approval and a Retry mark stale.
  *
  * @param status - Only the payments in this status; omit for the open ones
  */
@@ -109,6 +118,7 @@ export function usePayments(status?: RewardsPaymentStatus): UseInfiniteQueryResu
     enabled: ready,
     staleTime: PAYMENTS_STALE_MS,
     refetchOnMount: true,
+    refetchInterval: PAYMENTS_REFRESH_MS,
     placeholderData: (previous, previousQuery) => previousOfSubject(sub, previous, previousQuery),
     retry: rewardsRetry,
   });
@@ -127,8 +137,13 @@ export function usePayments(status?: RewardsPaymentStatus): UseInfiniteQueryResu
  *
  * @param enabled - Whether to read it. False asks nothing, and an answer already cached is still returned.
  *   Default true.
+ * @param refreshEvery - How often, in milliseconds, to read it again while it is mounted and the tab is in front;
+ *   Payments gives {@link PAYMENTS_REFRESH_MS}. Default false: the banner on Approvals reads it once, and asks no more.
  */
-export function useTreasury(enabled = true): UseQueryResult<RewardsTreasury, Error> {
+export function useTreasury(
+  enabled = true,
+  refreshEvery: number | false = false,
+): UseQueryResult<RewardsTreasury, Error> {
   const { getToken, ready, key, subState, retryIdentity } = useRewardsBasis();
   const query = useQuery<RewardsTreasury, Error>({
     queryKey: key("admin", "treasury"),
@@ -136,24 +151,26 @@ export function useTreasury(enabled = true): UseQueryResult<RewardsTreasury, Err
     enabled: ready && enabled,
     staleTime: TREASURY_STALE_MS,
     refetchOnMount: true,
+    refetchInterval: refreshEvery,
     retry: rewardsRetry,
   });
   return foldIdentityError(query, subState, retryIdentity);
 }
 
 /**
- * Try to pay a claim's payment now (POST /admin/payments/{claimNo}/retry, with an empty body): the same attempt the
- * retry job makes, which looks the claim's transfer reference up first, so coins never move twice. The variable is
- * the claim number. It answers the payment as the attempt left it, PAID or FAILED again (a failed attempt is an
- * answer, not a refusal); the answer is null when the response had no body. It can take close to a minute, and it is
- * given no timeout of its own. It never retries by itself: a second Retry of a payment that is now paid is refused
- * (409 `already_paid`), and of one that is being sent (409 `payment_in_progress`), so the person who tries again is
- * told what became of the first. See `retryErrorText` for the words.
+ * Queue a claim's payment for the retry job (POST /admin/payments/{claimNo}/retry, with an empty body). The job makes
+ * the attempt within a minute, and it looks the claim's transfer reference up first, so coins never move twice. The
+ * variable is the claim number. It answers at once with the payment as it now stands, still FAILED (or PENDING),
+ * with `nextAttemptAt` about now; the answer is null when the response had no body. A Retry made again before the job
+ * runs answers the same. It never retries by itself: a Retry of a payment that is now paid is refused (409
+ * `already_paid`), and of one that is being sent (409 `payment_in_progress`), so the person who tries again is told
+ * what became of the first. See `retryErrorText` for the words.
  *
- * However it ends, an answer, a refusal or a failure with no answer (the coins may have moved before it was lost), it
- * marks the payments of every list, the treasury, the claim's own detail and Decided by Me stale, and settles once the
- * ones on screen have been read again, so the page never shows the payment as it was beside the answer. Refetching does not fail the
- * Retry: a read that fails shows on the part of the page that asked for it. Nothing else is touched.
+ * However it ends, an answer, a refusal or a failure with no answer (the payment may have been queued before it was
+ * lost), it marks the payments of every list, the treasury, the claim's own detail and Decided by Me stale, and settles
+ * once the ones on screen have been read again, so the page never shows the payment as it was beside the answer.
+ * Refetching does not fail the Retry: a read that fails shows on the part of the page that asked for it. Nothing else
+ * is touched.
  */
 export function useRetryPayment(): UseMutationResult<RewardsAdminPayment | null, Error, string> {
   const { getToken, key } = useRewardsBasis();

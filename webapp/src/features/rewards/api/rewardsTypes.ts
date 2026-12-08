@@ -387,9 +387,9 @@ export interface RewardsAdminPayment {
   /** The attempts that ended. */
   readonly attempts: number;
   /**
-   * When the payout tries it again by itself; null when none is planned (only a person retries it). It says
-   * nothing about whether a payment is being sent right now: a Retry made while one is answers 409
-   * `payment_in_progress`.
+   * When the payout tries it again by itself, which a Retry sets to about now; null when none is planned (only a
+   * person retries it). It says nothing about whether a payment is being sent right now: a Retry made while one is
+   * answers 409 `payment_in_progress`.
    */
   readonly nextAttemptAt: string | null;
   /** When the current run of failures began; null unless FAILED. */
@@ -431,8 +431,8 @@ export interface RewardsTreasury {
 }
 
 /**
- * The `errorCode`s of a Retry that was refused (409): the payment was paid already, or a sender holds it (the
- * approval's own attempt, the retry job's, or an earlier Retry). Neither changes the payment.
+ * The `errorCode`s of a Retry that was refused (409): the payment was paid already, or the retry job is sending it
+ * right now. Neither changes the payment.
  */
 export type RewardsRetryRefusal = "already_paid" | "payment_in_progress";
 

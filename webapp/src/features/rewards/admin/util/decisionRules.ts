@@ -75,15 +75,14 @@ export const APPROVAL_UNCLEAR_COPY =
 const GATEWAY_GAVE_UP: ReadonlySet<number> = new Set([408, 502, 503, 504]);
 
 /**
- * Whether a write's failure leaves it unknown whether it was done: for an approval and for a payment's Retry alike,
- * the two writes that can run long behind the gateway. An approval makes the first payment attempt in the same
- * request, so it can run for about 30 seconds, and a Retry for close to a minute, and the answer can be lost: the
- * connection drops, the request gives up (neither is an `HttpError`), a gateway gives up on the backend (408, 502,
- * 503 or 504; the backend's own failure is a 500), or a success arrives that cannot be read (an `HttpError` with a
- * 2xx status). The write may be done, so what it changed is read again and shown as it now is, not as a plain
- * failure that invites a second try on something that may be done. A refusal (4xx) stored nothing, and the backend's
- * own 500 says it failed: both are shown as the failures they are, where a second try is safe (an approval already
- * stored is refused as already decided, and a Retry replays the claim's transfer reference).
+ * Whether a write's failure leaves it unknown whether it was done: for an approval and for a payment's Retry alike.
+ * Both answer at once, but the answer can still be lost: the connection drops, the request gives up (neither is an
+ * `HttpError`), a gateway gives up on the backend (408, 502, 503 or 504; the backend's own failure is a 500), or a
+ * success arrives that cannot be read (an `HttpError` with a 2xx status). The write may be done, so what it changed
+ * is read again and shown as it now is, not as a plain failure that invites a second try on something that may be
+ * done. A refusal (4xx) stored nothing, and the backend's own 500 says it failed: both are shown as the failures
+ * they are, where a second try is safe (an approval already stored is refused as already decided, and a Retry
+ * already queued is answered as before).
  */
 export function isLostAnswer(err: unknown): boolean {
   if (!(err instanceof HttpError)) return true;

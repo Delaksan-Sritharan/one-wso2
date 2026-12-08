@@ -19,7 +19,7 @@ import { Alert, Box, Card, Skeleton, Typography } from "@wso2/oxygen-ui";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
 import type { RewardsTreasury } from "@features/rewards/api/rewardsTypes";
 import { balanceLabel, shortAddress } from "@features/rewards/util/wallets";
-import { useTreasury } from "../api/usePayments";
+import { PAYMENTS_REFRESH_MS, useTreasury } from "../api/usePayments";
 import { TREASURY_MISMATCH_TEXT, TREASURY_PAUSED_TEXT, treasuryCardText, treasuryLevel } from "../util/treasuryView";
 
 /**
@@ -30,7 +30,8 @@ import { TREASURY_MISMATCH_TEXT, TREASURY_PAUSED_TEXT, treasuryCardText, treasur
  * and its own Retry.
  */
 export default function TreasuryCard(): JSX.Element {
-  const treasury = useTreasury();
+  // The card is Payments' own, so the balance is read again as the payments are, while the page is shown.
+  const treasury = useTreasury(true, PAYMENTS_REFRESH_MS);
   const headingId = useId();
   const { data } = treasury;
 

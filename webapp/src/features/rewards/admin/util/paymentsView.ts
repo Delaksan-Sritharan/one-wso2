@@ -21,6 +21,7 @@ import type {
   RewardsPaymentStatus,
   RewardsRetryRefusal,
 } from "@features/rewards/api/rewardsTypes";
+import { formatInstant } from "@features/rewards/util/civilDate";
 import { errorCodeOf, messageFor } from "@features/rewards/util/rewardsError";
 import { statusViewCodec } from "@features/rewards/util/statusViewCodec";
 import { isLostAnswer } from "./decisionRules";
@@ -87,6 +88,20 @@ export function failureLabel(code: RewardsPaymentFailure | null): string {
   return code !== null && Object.hasOwn(FAILURE_LABELS, code) ? FAILURE_LABELS[code] : UNKNOWN_FAILURE;
 }
 
+/**
+ * When a failed payment is tried again, as a line under it. A time that is still to come is shown as it is. One that
+ * has come (the payout runs every 30 seconds, so a payment queued by a Retry, or one that is simply due, is picked up
+ * on its next beat) is "in under a minute", never a time in the past. A time that cannot be read is shown as it was
+ * given, not taken for due.
+ *
+ * @param nextAttemptAt - The payment's `nextAttemptAt`, a timestamp from the backend
+ * @param now - The present moment, which the screen reads once and the tests set
+ */
+export function nextTryLine(nextAttemptAt: string, now: Date): string {
+  const due = new Date(nextAttemptAt).getTime() <= now.getTime();
+  return due ? "Next try: in under a minute" : `Next try ${formatInstant(nextAttemptAt)}`;
+}
+
 /** What a Retry came to, for the screen to show: how bad it is, and the words. */
 export interface RetryOutcome {
   readonly severity: "success" | "error" | "info";
@@ -102,24 +117,19 @@ function retryUnclear(claimNo: string): RetryOutcome {
 }
 
 /**
- * What to tell People Operations about a Retry that was answered: the payment as the attempt left it. A payment
- * that failed again is an answer, not a refusal, so it is reported here and its reason is the one just found. An
- * answer with no payment in it (the response had no body) cannot be worded, so it says so: the list, read again,
- * is the truth.
+ * What to tell People Operations about a Retry that was answered. A Retry does not pay: it queues the payment, and
+ * the backend's payout job makes the attempt within a minute, so the answer is the payment as it stands (still
+ * FAILED, or PENDING) and the outcome is the same for either: it will be retried, as news and not as a result. A
+ * payment answered as PAID (a backend that paid inside the Retry) is said to be paid. An answer with no payment in
+ * it (the response had no body) cannot be worded, so it says so: the list, read again, is the truth.
  *
  * @param claimNo - The claim that was retried, such as "RW-0012"
- * @param payment - The payment as the attempt left it, or null when the response held none
+ * @param payment - The payment as the Retry answered it, or null when the response held none
  */
 export function retryOutcome(claimNo: string, payment: RewardsAdminPayment | null): RetryOutcome {
   if (payment === null) return retryUnclear(claimNo);
-  switch (payment.status) {
-    case "PAID":
-      return { severity: "success", text: `${claimNo} was paid.` };
-    case "FAILED":
-      return { severity: "error", text: `${claimNo} failed again: ${failureLabel(payment.failureCode)}` };
-    case "PENDING":
-      return { severity: "info", text: `${claimNo} is still being paid.` };
-  }
+  if (payment.status === "PAID") return { severity: "success", text: `${claimNo} was paid.` };
+  return { severity: "info", text: `${claimNo} will be retried within a minute.` };
 }
 
 /** The words for a Retry the backend refused with a 409: the one place the two refusals are worded. */
@@ -144,14 +154,14 @@ export function retryErrorText(claimNo: string, err: unknown): string {
 
 /**
  * What to tell People Operations about a Retry that failed. When its answer may have been lost (a dropped
- * connection, a request that gave up, a gateway that gave up on the backend: the attempt runs on without the
- * browser, so the coins may have moved) it says it cannot tell, as news and not as an error; trying again is safe,
- * for the transfer's reference makes it a replay. Any other failure is {@link retryErrorText}, as an error.
+ * connection, a request that gave up, a gateway that gave up on the backend: the payment may have been queued
+ * without the browser hearing of it) it says it cannot tell, as news and not as an error; trying again is safe, for
+ * a repeat Retry before the job runs answers the same. Any other failure is {@link retryErrorText}, as an error.
  *
  * @param claimNo - The claim that was retried, such as "RW-0012"
  * @param err - The failure
  */
 export function retryFailureOutcome(claimNo: string, err: unknown): RetryOutcome {
-  // The same test as an approval's: it too is a write that can run close to a minute and be done behind a lost answer.
+  // The same test as an approval's: it too is a write whose answer can be lost after the backend has done it.
   return isLostAnswer(err) ? retryUnclear(claimNo) : { severity: "error", text: retryErrorText(claimNo, err) };
 }

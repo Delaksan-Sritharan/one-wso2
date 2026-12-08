@@ -1019,6 +1019,84 @@ describe("ApprovalDrawer", () => {
       expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     });
 
+    describe("the payout that follows", () => {
+      /**
+       * The clock runs on as it does in life, so the dialogs and the clicks go on working, and a test can also move
+       * it forward by a minute at a time. The date stays where the other cases leave it.
+       */
+      const startClock = () => {
+        vi.useFakeTimers({
+          toFake: ["Date", "setTimeout", "clearTimeout", "setInterval", "clearInterval"],
+          shouldAdvanceTime: true,
+        });
+        vi.setSystemTime(NOW);
+      };
+      const advance = (ms: number) =>
+        act(async () => {
+          await vi.advanceTimersByTimeAsync(ms);
+        });
+      /** Approves the claim, and waits for the drawer to show the approval: the claim has been read once. */
+      async function approve(user: ReturnType<typeof userEvent.setup>) {
+        await drawer();
+        await askToApprove(user);
+        await confirm(user);
+        await screen.findByText("Approved by Nimal Perera on 8 Dec 2026.");
+        expect(standing()).toHaveTextContent("Coins on the way.");
+        expect(gets()).toHaveLength(1);
+      }
+
+      it("reads the claim once more about 45 seconds on, so it turns to paid without a reload", async () => {
+        startClock();
+        const { user } = renderDrawer();
+        await approve(user);
+
+        // The retry job has paid it meanwhile.
+        server.claim = approvedAndPaid;
+        await advance(30_000);
+        expect(gets()).toHaveLength(1);
+        expect(standing()).toHaveTextContent("Coins on the way.");
+
+        await advance(20_000);
+        await waitFor(() => expect(standing()).toHaveTextContent("10 coins paid to …8F3A on 8 Dec 2026."));
+        expect(standing()).not.toHaveTextContent("Coins on the way.");
+        expect(gets()).toHaveLength(2);
+      });
+
+      it("reads it once, and not again and again", async () => {
+        startClock();
+        const { user } = renderDrawer();
+        await approve(user);
+
+        await advance(5 * 60_000);
+        expect(gets()).toHaveLength(2);
+      });
+
+      it("does not read it after the drawer is closed", async () => {
+        startClock();
+        const { user, unmount, client } = renderDrawer();
+        await approve(user);
+
+        unmount();
+        await advance(2 * 60_000);
+        expect(gets()).toHaveLength(1);
+        // With the drawer gone nothing watches the claim, so a read that was not cancelled would only mark it stale.
+        expect(client.getQueryState(CLAIM_KEY)?.isInvalidated).toBe(false);
+      });
+
+      it("does not read it for an approval that was refused", async () => {
+        startClock();
+        http.authedPost.mockReset().mockRejectedValue(refusal(500, "Rewards is busy."));
+        const { user } = renderDrawer();
+        await drawer();
+        await askToApprove(user);
+        await confirm(user);
+        await within(screen.getByRole("dialog", { name: questionName })).findByText("Rewards is busy.");
+
+        await advance(5 * 60_000);
+        expect(gets()).toHaveLength(1);
+      });
+    });
+
     it("keeps the claim as it was, and the question open, for a failure that stored nothing", async () => {
       http.authedPost.mockReset().mockRejectedValue(refusal(500, "Rewards is busy."));
       const { user, client } = renderDrawer();

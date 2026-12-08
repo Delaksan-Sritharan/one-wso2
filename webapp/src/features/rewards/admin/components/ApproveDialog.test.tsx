@@ -43,8 +43,8 @@ import { rewardsServiceUrls } from "@config/apiConfig";
 import { APPROVAL_UNCLEAR_COPY } from "../util/decisionRules";
 import ApproveDialog from "./ApproveDialog";
 
-/** What the dialog says while the approval is on its way: the request pays the coins, so it can take a while. */
-const PAYING = "Paying the coins. This can take up to half a minute.";
+/** What the dialog used to say while the approval was on its way, when the request paid the coins. */
+const PAYING = /Paying the coins|half a minute/;
 
 const claim = approvalClaim({ claimNo: "RW-0012", version: 3 });
 const approved: RewardsApprovalClaim = {
@@ -194,28 +194,26 @@ describe("ApproveDialog", () => {
       await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
     });
 
-    it("says why it takes a while only while the request is in flight", async () => {
+    it("says nothing of paying while the request is in flight: the payout pays later", async () => {
       const release = holdNextApproval();
       const { user, onClose } = renderDialog();
-      // Nothing is said of waiting before Approve is pressed.
-      expect(screen.queryByText(PAYING)).not.toBeInTheDocument();
-
       await user.click(approveButton());
       await within(dialog()).findByRole("button", { name: "Approving…" });
-      // The approval pays the coins in the same request, which can take about half a minute.
-      expect(within(dialog()).getByRole("status")).toHaveTextContent(PAYING);
+
+      expect(dialog()).not.toHaveTextContent(PAYING);
+      expect(within(dialog()).queryByRole("status")).not.toBeInTheDocument();
 
       release();
       await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
     });
 
-    it("stops saying it once a failure brings the dialog back to Approve", async () => {
+    it("shows no status line after a failure brings the dialog back to Approve", async () => {
       http.authedPost.mockReset().mockRejectedValue(failure(500, "Rewards is busy."));
       const { user } = renderDialog();
       await user.click(approveButton());
 
       expect(await within(dialog()).findByText("Rewards is busy.")).toBeInTheDocument();
-      expect(screen.queryByText(PAYING)).not.toBeInTheDocument();
+      expect(dialog()).not.toHaveTextContent(PAYING);
       expect(within(dialog()).queryByRole("status")).not.toBeInTheDocument();
     });
 

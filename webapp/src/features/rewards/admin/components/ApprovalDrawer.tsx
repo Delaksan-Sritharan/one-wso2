@@ -39,7 +39,7 @@ import {
 } from "@features/rewards/util/claimView";
 import { errorCodeOf, messageFor } from "@features/rewards/util/rewardsError";
 import { shortAddress } from "@features/rewards/util/wallets";
-import { useApprovalClaim } from "../api/useApprovals";
+import { useApprovalClaim, useRereadClaimAfterPayout } from "../api/useApprovals";
 import { employeeLabel, routedToLabel, waitingLabel } from "../util/approvalsView";
 import ApproveDialog from "./ApproveDialog";
 import EmployeeName from "./EmployeeName";
@@ -65,7 +65,8 @@ const isOwnClaim = (error: unknown): boolean =>
  * text from the backend, shown as text, and the claimant's email is in the body only, never in the tab's title.
  *
  * A waiting claim the reader may decide can be approved, or rejected with a reason, each after one question. The
- * answer shows at once; an approval's says where its coins are (on the way, or paid). A claim decided, withdrawn or
+ * answer shows at once; an approval's says its coins are on the way, and while the drawer stays open the claim is
+ * read once more about 45 seconds later, when the payout will most likely have paid it. A claim decided, withdrawn or
  * changed first is read again and shown as it is now, with what the backend said of it kept above it until the
  * reader dismisses it, asks a decision question again, or the drawer closes; so is a claim whose approval got no
  * answer (it may have been stored), with words that say it could not be told. Either way the box that says where
@@ -90,6 +91,8 @@ export default function ApprovalDrawer({ claimNo, onClose }: ApprovalDrawerProps
     if (focusStanding > 0) standingRef.current?.focus();
   }, [focusStanding]);
   const settled = () => askFocusStanding((n) => n + 1);
+  // An approval answers "coins on the way"; the backend's retry job pays within a minute, so the claim is read again.
+  const rereadAfterPayout = useRereadClaimAfterPayout(claimNo);
   // The claim a question is about, as the reader opened it: it holds the version the decision is checked against.
   const [approving, setApproving] = useState<RewardsApprovalClaim | null>(null);
   const [rejecting, setRejecting] = useState<RewardsApprovalClaim | null>(null);
@@ -156,7 +159,10 @@ export default function ApprovalDrawer({ claimNo, onClose }: ApprovalDrawerProps
         <ApproveDialog
           claim={approving}
           onClose={() => setApproving(null)}
-          onApproved={settled}
+          onApproved={() => {
+            settled();
+            rereadAfterPayout();
+          }}
           onConflict={(message) => {
             setConflict(message);
             settled();

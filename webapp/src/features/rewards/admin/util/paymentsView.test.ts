@@ -18,10 +18,12 @@ import { describe, expect, it } from "vitest";
 import { HttpError, RequestTimeoutError } from "@api/http";
 import type { RewardsPaymentFailure } from "@features/rewards/api/rewardsTypes";
 import { adminPayment } from "@features/rewards/testing/fixtures";
+import { formatInstant } from "@features/rewards/util/civilDate";
 import {
   PAYMENT_FILTERS,
   PAYMENT_STATUS_LABELS,
   failureLabel,
+  nextTryLine,
   openCount,
   paymentsViewCodec,
   retryErrorText,
@@ -133,27 +135,34 @@ describe("failureLabel", () => {
 });
 
 describe("retryOutcome", () => {
-  it("says a payment that went through was paid", () => {
+  it("says a payment that was queued will be retried within a minute, whatever it failed with", () => {
+    expect(retryOutcome("RW-0012", adminPayment({ failureCode: "insufficient_funds" }))).toEqual({
+      severity: "info",
+      text: "RW-0012 will be retried within a minute.",
+    });
+    expect(retryOutcome("RW-0012", adminPayment({ failureCode: "wallet_not_found" })).text).toBe(
+      "RW-0012 will be retried within a minute.",
+    );
+    expect(retryOutcome("RW-0012", adminPayment({ failureCode: null })).text).toBe(
+      "RW-0012 will be retried within a minute.",
+    );
+  });
+
+  it("says the same of a payment that is still pending, which the job has not got to", () => {
+    const pending = adminPayment({ status: "PENDING", failureCode: null, failedSince: null });
+    expect(retryOutcome("RW-0012", pending)).toEqual({
+      severity: "info",
+      text: "RW-0012 will be retried within a minute.",
+    });
+  });
+
+  it("still says a payment an older backend paid inside the Retry was paid", () => {
     const paid = adminPayment({ status: "PAID", failureCode: null, paidAt: "2026-12-04T11:00:00Z" });
     expect(retryOutcome("RW-0012", paid)).toEqual({ severity: "success", text: "RW-0012 was paid." });
   });
 
-  it("says a payment that failed again failed again, and why", () => {
-    expect(retryOutcome("RW-0012", adminPayment({ failureCode: "insufficient_funds" }))).toEqual({
-      severity: "error",
-      text: "RW-0012 failed again: The treasury didn't have enough coins.",
-    });
-    expect(retryOutcome("RW-0012", adminPayment({ failureCode: "wallet_not_found" })).text).toBe(
-      "RW-0012 failed again: The employee's wallet no longer exists.",
-    );
-  });
-
-  it("says a payment still on its way is still being paid", () => {
-    const pending = adminPayment({ status: "PENDING", failureCode: null, failedSince: null });
-    expect(retryOutcome("RW-0012", pending)).toEqual({ severity: "info", text: "RW-0012 is still being paid." });
-  });
-
   it("names the claim it was given, not the payment's", () => {
+    expect(retryOutcome("RW-0099", adminPayment()).text).toBe("RW-0099 will be retried within a minute.");
     expect(retryOutcome("RW-0099", adminPayment({ status: "PAID", failureCode: null })).text).toBe("RW-0099 was paid.");
   });
 
@@ -162,6 +171,25 @@ describe("retryOutcome", () => {
       severity: "info",
       text: "We couldn't tell whether the retry of RW-0012 went through. The list shows it as it stands now.",
     });
+  });
+});
+
+describe("nextTryLine", () => {
+  const NOW = new Date("2026-12-08T10:00:00Z");
+
+  it("says a try that is still to come at its own time", () => {
+    expect(nextTryLine("2026-12-08T10:00:01Z", NOW)).toBe(`Next try ${formatInstant("2026-12-08T10:00:01Z")}`);
+    expect(nextTryLine("2026-12-09T09:00:00Z", NOW)).toBe(`Next try ${formatInstant("2026-12-09T09:00:00Z")}`);
+  });
+
+  it("says a try that is due now, or was due already, is in under a minute, never a time in the past", () => {
+    expect(nextTryLine("2026-12-08T10:00:00Z", NOW)).toBe("Next try: in under a minute");
+    expect(nextTryLine("2026-12-08T09:59:30Z", NOW)).toBe("Next try: in under a minute");
+    expect(nextTryLine("2026-12-04T10:30:00Z", NOW)).toBe("Next try: in under a minute");
+  });
+
+  it("shows a time it cannot read as it was given, rather than call it due", () => {
+    expect(nextTryLine("soon", NOW)).toBe("Next try soon");
   });
 });
 

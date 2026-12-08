@@ -16,7 +16,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, focusManager } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { adminPayment, paymentList, treasury } from "@features/rewards/testing/fixtures";
 import type { RewardsAdminPayment, RewardsPaymentList, RewardsPaymentStatus } from "@features/rewards/api/rewardsTypes";
@@ -124,7 +124,15 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  focusManager.setFocused(undefined);
 });
+
+/** Lets the clock run for `ms`, then lets what the timers set off settle: the answers, and what shows them. */
+const elapse = (ms: number) =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+    await vi.advanceTimersByTimeAsync(10);
+  });
 
 describe("usePayments", () => {
   it("asks GET /admin/payments for the first fifty open payments, with the access token", async () => {
@@ -331,6 +339,52 @@ describe("usePayments", () => {
     third.unmount();
   });
 
+  describe("while it is shown", () => {
+    it("asks again every 30 seconds, so a queued or just-approved payment turns paid or failed on screen", async () => {
+      vi.useFakeTimers();
+      const { result } = renderHook(() => usePayments(), { wrapper: providerFor(newClient()) });
+      await elapse(0);
+      expect(result.current.isSuccess).toBe(true);
+      expect(authedGet).toHaveBeenCalledTimes(1);
+
+      await elapse(29_000);
+      expect(authedGet).toHaveBeenCalledTimes(1);
+      authedGet.mockResolvedValue(paymentList(payments(3), { total: 3 }));
+      await elapse(1_000);
+      expect(authedGet).toHaveBeenCalledTimes(2);
+      expect(result.current.data?.items).toHaveLength(3);
+
+      await elapse(30_000);
+      expect(authedGet).toHaveBeenCalledTimes(3);
+    });
+
+    it("stops asking once it is no longer shown", async () => {
+      vi.useFakeTimers();
+      const { unmount } = renderHook(() => usePayments(), { wrapper: providerFor(newClient()) });
+      await elapse(30_000);
+      expect(authedGet).toHaveBeenCalledTimes(2);
+
+      unmount();
+      await elapse(5 * 60_000);
+      expect(authedGet).toHaveBeenCalledTimes(2);
+    });
+
+    it("does not ask while the tab is in the background, and asks on the next beat after it is back", async () => {
+      vi.useFakeTimers();
+      renderHook(() => usePayments(), { wrapper: providerFor(newClient()) });
+      await elapse(0);
+      expect(authedGet).toHaveBeenCalledTimes(1);
+
+      focusManager.setFocused(false);
+      await elapse(2 * 60_000);
+      expect(authedGet).toHaveBeenCalledTimes(1);
+
+      focusManager.setFocused(true);
+      await elapse(30_000);
+      expect(authedGet).toHaveBeenCalledTimes(2);
+    });
+  });
+
   it("asks again on mount for payments an approval marked stale while no page showed them", async () => {
     const client = newClient();
     const first = renderHook(() => usePayments(), { wrapper: providerFor(client) });
@@ -428,6 +482,49 @@ describe("useTreasury", () => {
     const third = renderHook(() => useTreasury(), { wrapper: providerFor(client) });
     await waitFor(() => expect(authedGet).toHaveBeenCalledTimes(2));
     third.unmount();
+  });
+
+  describe("when it is given a beat", () => {
+    it("asks again on every beat while it is shown, and stops once it is not", async () => {
+      vi.useFakeTimers();
+      const { unmount } = renderHook(() => useTreasury(true, 30_000), { wrapper: providerFor(newClient()) });
+      await elapse(0);
+      expect(authedGet).toHaveBeenCalledTimes(1);
+
+      await elapse(30_000);
+      expect(authedGet).toHaveBeenCalledTimes(2);
+      await elapse(30_000);
+      expect(authedGet).toHaveBeenCalledTimes(3);
+
+      unmount();
+      await elapse(5 * 60_000);
+      expect(authedGet).toHaveBeenCalledTimes(3);
+    });
+
+    it("does not ask while the tab is in the background", async () => {
+      vi.useFakeTimers();
+      renderHook(() => useTreasury(true, 30_000), { wrapper: providerFor(newClient()) });
+      await elapse(0);
+      focusManager.setFocused(false);
+      await elapse(2 * 60_000);
+      expect(authedGet).toHaveBeenCalledTimes(1);
+    });
+
+    it("asks nothing on a beat while it is switched off", async () => {
+      vi.useFakeTimers();
+      renderHook(() => useTreasury(false, 30_000), { wrapper: providerFor(newClient()) });
+      await elapse(2 * 60_000);
+      expect(authedGet).not.toHaveBeenCalled();
+    });
+  });
+
+  it("asks only when it is mounted, never on a beat, unless it is given one (the banner on Approvals)", async () => {
+    vi.useFakeTimers();
+    renderHook(() => useTreasury(), { wrapper: providerFor(newClient()) });
+    await elapse(0);
+    expect(authedGet).toHaveBeenCalledTimes(1);
+    await elapse(5 * 60_000);
+    expect(authedGet).toHaveBeenCalledTimes(1);
   });
 
   it("does not retry a refusal, and shows it as the query's error", async () => {

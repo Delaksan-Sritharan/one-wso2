@@ -43,8 +43,8 @@ interface ApproveDialogProps {
  * is disabled, and nothing can close the dialog: Cancel is disabled, and Escape and a click outside are ignored.
  * That is kept in a ref set the moment Approve is pressed, not read from the render: a second press or a click
  * outside that comes before the dialog has drawn the first one reads a render in which nothing is pending yet. The
- * request can take about 30 seconds, because the backend makes the first payment attempt before it answers, so
- * while it is in flight the dialog says so: an approver who has never seen it would think it had hung.
+ * request answers at once: it stores the approval, and the backend's payout job pays a moment later, so the dialog
+ * has nothing to say of waiting for the coins.
  *
  * An approval that went through closes it, after `onApproved`: the hook has already put the approved claim in the
  * cache, so the drawer behind it shows it. So does a claim that is not what the approver opened (decided first,
@@ -109,11 +109,6 @@ export default function ApproveDialog({ claim, onClose, onApproved, onConflict }
           {coinsGoTo(claim.coins)} {employeeLabel(claim.employee)}&apos;s wallet {shortAddress(claim.walletAddress)}.
           Approvals are final: once the coins move, this can&apos;t be undone here.
         </Typography>
-        {pending ? (
-          <Typography variant="body2" color="text.secondary" role="status">
-            Paying the coins. This can take up to half a minute.
-          </Typography>
-        ) : null}
         {failed ? <Alert severity="error">{failed}</Alert> : null}
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2 }}>

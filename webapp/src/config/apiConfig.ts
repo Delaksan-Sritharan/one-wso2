@@ -3339,8 +3339,8 @@ export const rewardsServiceUrls = {
    */
   approvalClaim: (claimNo: string): string => `${rewardsBackendUrl}/approvals/claims/${encodeURIComponent(claimNo)}`,
   /**
-   * POST approves a waiting claim the caller may decide, with the version they saw, and makes the first payment
-   * attempt in the same request: it can take about 30 seconds, and it still answers 200 when the payment fails.
+   * POST approves a waiting claim the caller may decide, with the version they saw, and answers at once with the
+   * claim APPROVED and its payment PENDING: the backend's retry job pays it within a minute.
    */
   approvalApproval: (claimNo: string): string =>
     `${rewardsBackendUrl}/approvals/claims/${encodeURIComponent(claimNo)}/approval`,
@@ -3353,9 +3353,9 @@ export const rewardsServiceUrls = {
    */
   adminPayments: `${rewardsBackendUrl}/admin/payments`,
   /**
-   * POST `{}` makes one attempt to pay the claim's payment now, and answers 200 with the payment whether it was paid
-   * or failed again. It can take close to a minute. 409 `already_paid` or `payment_in_progress` when it is not
-   * theirs to retry. People Operations only.
+   * POST `{}` queues the claim's payment for the retry job, which pays it within a minute, and answers 200 at once
+   * with the payment as it stands (still FAILED, or PENDING). 409 `already_paid` or `payment_in_progress` when it is
+   * not theirs to retry. People Operations only.
    */
   adminPaymentRetry: (claimNo: string): string =>
     `${rewardsBackendUrl}/admin/payments/${encodeURIComponent(claimNo)}/retry`,

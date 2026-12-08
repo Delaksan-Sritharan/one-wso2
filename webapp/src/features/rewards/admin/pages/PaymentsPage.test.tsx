@@ -38,9 +38,10 @@ const hooks = vi.hoisted(() => ({
   useTreasury: vi.fn(),
   retry: vi.fn(),
 }));
-vi.mock("../api/usePayments", async () => {
+vi.mock("../api/usePayments", async (importOriginal) => {
   const { useMutation } = await import("@tanstack/react-query");
   return {
+    PAYMENTS_REFRESH_MS: (await importOriginal<typeof import("../api/usePayments")>()).PAYMENTS_REFRESH_MS,
     usePayments: (...args: unknown[]) => hooks.usePayments(...args),
     useTreasury: (...args: unknown[]) => hooks.useTreasury(...args),
     useRetryPayment: () => useMutation({ mutationFn: (claimNo: string) => hooks.retry(claimNo) as Promise<unknown> }),
@@ -225,6 +226,13 @@ describe("the Payments page", () => {
     });
   });
 
+  describe("keeping current", () => {
+    it("asks the treasury to be read again every 30 seconds while the page shows it", () => {
+      renderPage();
+      expect(hooks.useTreasury).toHaveBeenCalledWith(true, 30_000);
+    });
+  });
+
   describe("the treasury", () => {
     it("shows the wallet's last four characters and the balance", () => {
       renderPage();
@@ -244,7 +252,7 @@ describe("the Payments page", () => {
 
     it("asks for the treasury, whoever opens the page, since only People Operations can", () => {
       renderPage();
-      expect(hooks.useTreasury).toHaveBeenCalledWith();
+      expect(hooks.useTreasury).toHaveBeenCalledWith(true, expect.anything());
     });
 
     it("warns with the balance and the warning level when it is low", () => {
@@ -394,6 +402,16 @@ describe("the Payments page", () => {
   });
 
   describe("the payments", () => {
+    // A failed payment's next try reads as a time only while it is still to come, so the clock is set: the day the
+    // fixtures were written, before any of their next tries.
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2026-12-04T10:00:00Z"));
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
     it("shows each payment's claim, claimant, activity, coins, wallet and status", () => {
       renderPage();
       const table = screen.getByRole("table", { name: "Payments" });
@@ -434,6 +452,16 @@ describe("the Payments page", () => {
       expect(within(row).getByText(`Failing since ${dayOf(failedFunds.failedSince!)}`)).toBeInTheDocument();
       expect(within(row).getByText(`Next try ${formatInstant(failedFunds.nextAttemptAt!)}`)).toBeInTheDocument();
       expect(row).not.toHaveTextContent("Won't retry by itself");
+    });
+
+    it("says a failed payment whose next try is due is tried in under a minute, not at a time in the past", () => {
+      vi.setSystemTime(new Date("2026-12-04T10:30:00Z"));
+      renderPage();
+      const row = rowOf("RW-0012");
+      expect(within(row).getByText("Next try: in under a minute")).toBeInTheDocument();
+      expect(row).not.toHaveTextContent(formatInstant(failedFunds.nextAttemptAt!));
+      // A payment with no next try is still the person's to retry.
+      expect(within(rowOf("RW-0013")).getByText("Won't retry by itself")).toBeInTheDocument();
     });
 
     it("says a failed payment with no next try will not retry by itself", () => {
@@ -536,7 +564,7 @@ describe("the Payments page", () => {
       expect(screen.getByRole("button", { name: "Retrying RW-0012" })).toBeDisabled();
     });
 
-    it("says a payment that went through was paid", async () => {
+    it("says a payment an older backend paid inside the Retry was paid", async () => {
       const user = renderPage();
       await user.click(screen.getByRole("button", { name: "Retry RW-0012" }));
       const alert = await outcomeAlert();
@@ -544,21 +572,22 @@ describe("the Payments page", () => {
       expect(alert).toHaveClass("MuiAlert-colorSuccess");
     });
 
-    it("says a payment that failed again failed again, and why", async () => {
+    it("says a queued payment will be retried within a minute, as news, though it still shows as failed", async () => {
       hooks.retry.mockResolvedValue(adminPayment({ failureCode: "insufficient_funds" }));
       const user = renderPage();
       await user.click(screen.getByRole("button", { name: "Retry RW-0012" }));
       const alert = await outcomeAlert();
-      expect(alert).toHaveTextContent("RW-0012 failed again: The treasury didn't have enough coins.");
-      expect(alert).toHaveClass("MuiAlert-colorError");
+      expect(alert).toHaveTextContent("RW-0012 will be retried within a minute.");
+      expect(alert).toHaveClass("MuiAlert-colorInfo");
+      expect(alert).not.toHaveTextContent(/failed again|treasury/i);
       expect(screen.getByRole("button", { name: "Retry RW-0012" })).toBeEnabled();
     });
 
-    it("says a payment still on its way is still being paid", async () => {
+    it("says the same of a payment that is still pending", async () => {
       hooks.retry.mockResolvedValue(adminPayment({ status: "PENDING", failureCode: null }));
       const user = renderPage();
       await user.click(screen.getByRole("button", { name: "Retry RW-0012" }));
-      expect(await screen.findByText("RW-0012 is still being paid.")).toBeInTheDocument();
+      expect(await screen.findByText("RW-0012 will be retried within a minute.")).toBeInTheDocument();
     });
 
     it("says a payment that was paid meanwhile was already paid", async () => {
@@ -625,7 +654,7 @@ describe("the Payments page", () => {
 
     it.each([
       ["paid", undefined, "RW-0012 was paid."],
-      ["failed again", adminPayment({ failureCode: "insufficient_funds" }), "RW-0012 failed again:"],
+      ["queued", adminPayment({ failureCode: "insufficient_funds" }), "RW-0012 will be retried within a minute."],
       ["lost", null, "We couldn't tell whether the retry of RW-0012 went through."],
     ])(
       "announces an outcome that was %s once, by the focus it takes, not also as a live region",
