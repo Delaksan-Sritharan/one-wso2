@@ -15,7 +15,7 @@
 // under the License.
 
 import { useState } from "react";
-import { useNavigate, useSearchParams } from "react-router";
+import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { Alert, Box, Chip } from "@wso2/oxygen-ui";
 import SalesShell from "../components/SalesShell";
 import { isSalesBackendConfigured } from "../api/useSalesData";
@@ -55,6 +55,12 @@ function mergeOwners(known: OwnerOption[], deals: DealSummary[] | undefined): Ow
  * Either URL missing shows the shell's not-connected state for that key.
  */
 export default function SalesDealsPage() {
+  // The URL only sets the starting filters, so every navigation (the rail's Opportunities row,
+  // an Overview link) starts the page afresh from the address it was given.
+  return <SalesDealsContent key={useLocation().key} />;
+}
+
+function SalesDealsContent() {
   const meetAppConfigured = isSalesBackendConfigured();
   const echoConfigured = isEchoBackendConfigured();
 

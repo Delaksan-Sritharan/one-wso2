@@ -52,7 +52,7 @@ vi.mock("@context/notifications/NotificationsContext", () => ({
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter, useLocation } from "react-router";
+import { Link, MemoryRouter, useLocation } from "react-router";
 import SalesDealsPage from "./SalesDealsPage";
 import { mockMeddpiccClient, resetMockStore } from "../meddpicc/testing/mockStore";
 
@@ -86,6 +86,22 @@ describe("SalesDealsPage", { timeout: 20000 }, () => {
     expect(screen.getByRole("combobox", { name: "Region" })).toHaveTextContent("EU");
     await userEvent.click(screen.getByTestId("CancelIcon"));
     expect(screen.queryByText("Deals that need attention")).not.toBeInTheDocument();
+  });
+
+  it("starts again from the address when the person navigates to it, as the rail's Opportunities row does", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } });
+    render(
+      <MemoryRouter initialEntries={["/sales/deals?scope=mine&show=attention"]}>
+        <Link to="/sales/deals">Opportunities</Link>
+        <QueryClientProvider client={client}>
+          <SalesDealsPage />
+        </QueryClientProvider>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText("Deals that need attention")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("link", { name: "Opportunities" }));
+    expect(screen.queryByText("Deals that need attention")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("ignores a region or slice it does not know", async () => {
