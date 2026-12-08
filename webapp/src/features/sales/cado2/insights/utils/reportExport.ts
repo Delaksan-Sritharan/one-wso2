@@ -50,6 +50,7 @@ export function exportColumns(currency: string): readonly Column[] {
     { header: "Partner", width: 24, value: (r) => r.partnerName },
     { header: "Channel", width: 10, value: (r) => (r.channel === "PARTNER" ? "Partner" : r.channel === "DIRECT" ? "Direct" : null) },
     { header: "Deal", width: 12, value: (r) => dealLabel(r) },
+    { header: "Years", width: 7, value: (r) => r.years, numFmt: "0" },
     { header: "Currency", width: 9, value: (r) => r.currency },
     { header: "TCV", width: 14, value: (r) => num(r.tcv), numFmt: money },
     { header: `TCV (${currency})`, width: 14, value: (r) => num(r.tcvConverted), numFmt: money },

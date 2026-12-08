@@ -151,6 +151,7 @@ function ReportTable({
               {header("account", "Account")}
               <TableCell>Status</TableCell>
               <TableCell>Deal</TableCell>
+              <TableCell align="right">Years</TableCell>
               {header("value", `TCV (${cur})`, "right")}
               {header(dateKey, dateHeading)}
               {header("days", "Days in approval", "right")}
@@ -159,7 +160,7 @@ function ReportTable({
           <TableBody>
             {report.rows.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={7}>
+                <TableCell colSpan={8}>
                   <Typography variant="body2" color="text.secondary" sx={{ py: 2, textAlign: "center" }}>
                     No quotes match these filters.
                   </Typography>
@@ -245,6 +246,10 @@ function Row({
       <TableCell sx={nowrap}>
         <Typography variant="body2">{dealLabel(r)}</Typography>
         <Sub>{[r.region, channel].filter(Boolean).join(" · ") || "—"}</Sub>
+      </TableCell>
+      {/* D191: the contract years, so a multi-year deal shows without filtering. */}
+      <TableCell align="right" sx={num}>
+        {r.years ?? "—"}
       </TableCell>
       <TableCell align="right" sx={{ ...num, fontWeight: 600 }}>
         <span title={`${r.currency ?? ""} ${formatMoney(r.tcv)}`}>{formatMoney(r.tcvConverted)}</span>

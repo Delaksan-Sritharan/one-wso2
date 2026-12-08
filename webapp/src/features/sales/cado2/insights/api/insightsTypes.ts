@@ -112,6 +112,8 @@ export interface ReportRow {
   readonly dealKind: "FIRST_SALE" | "RENEWAL" | "EXPANSION" | "OTHER";
   readonly recordTypeName: string | null;
   readonly currency: string | null;
+  /** Contract years (D191); null before the dates are set. */
+  readonly years: number | null;
   readonly tcv: string;
   readonly tcvConverted: string | null;
   readonly arrConverted: string | null;
@@ -138,6 +140,8 @@ export type ReportDateField = "CREATED" | "SUBMITTED" | "APPROVED";
 
 export type ReportPeriod = "" | "30" | "90" | "quarter" | "year" | "custom";
 export type ReportDealKind = "" | "FIRST_SALE" | "RENEWAL" | "EXPANSION";
+/** D191: one contract year, or more than one (as for the sync hold, D189). */
+export type ReportContractLength = "" | "ONE_YEAR" | "MULTI_YEAR";
 /** A deal-size band in USD ("0-50000", "1000000-"), or a custom range. */
 export type ReportSize = "" | "0-50000" | "50000-250000" | "250000-1000000" | "1000000-" | "custom";
 
@@ -155,6 +159,7 @@ export interface ReportFilters {
   readonly dateField: ReportDateField;
   readonly dealKind: ReportDealKind;
   readonly channel: "" | "DIRECT" | "PARTNER";
+  readonly contractLength: ReportContractLength;
   readonly waitingOn: string;
   readonly size: ReportSize;
   /** A custom deal-size range in USD. */
