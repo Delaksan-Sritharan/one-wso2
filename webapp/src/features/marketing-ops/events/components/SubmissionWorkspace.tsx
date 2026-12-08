@@ -25,6 +25,8 @@ import {
   DialogTitle,
   Drawer,
   IconButton,
+  MenuItem,
+  Select,
   TextField,
   Tooltip,
   Typography,
@@ -90,12 +92,17 @@ import { buildRequest } from "../rules/suggest";
 import { TITLE_FIELD, distinctTitles, titleKey } from "../rules/titles";
 import { buildReport, type Report } from "../rules/report";
 import {
+  AREA_OF_INTEREST,
+  MULTI_SEPARATOR,
   SPECIAL,
   defsOf,
+  splitMulti,
   isMultiPicklist,
   keyOf,
   labelOf,
+  listAreaOptions,
   liveStatuses,
+  OPT_IN_STATUS_VALUES,
   picklistOf,
   type EventsConfig,
   type Field,
@@ -110,11 +117,10 @@ import TitleDialog from "./TitleDialog";
 import ValueDialog from "./ValueDialog";
 import PushPanel from "./PushPanel";
 import {
+  AreaOfInterestPicker,
   CampaignUrlField,
   EventDateField,
-  LeadOwnerField,
-  Required,
-  SdrOwnerField,
+  LeadOwnersField,
   ConfirmDialog,
   EventsLoading,
   Panel,
@@ -125,9 +131,9 @@ import {
 import { campaignIdFrom } from "../rules/validate";
 import { campaignUrlHint } from "../lib/campaignUrl";
 import { describeEventsError } from "../lib/serverError";
-import { leadOwnerProblem, normaliseOwner, sdrOwnerProblem } from "../lib/owners";
+import { leadOwnersProblems, normaliseOwners, type LeadOwnerShare } from "../lib/owners";
 import { eventDateProblem } from "../lib/eventDate";
-import { EVENTS_LOADING, LEAVE_MS, fieldLabel, primaryBtn, quietBtn, tint, useToneColors } from "./eventsStyles";
+import { EVENTS_LOADING, LEAVE_MS, primaryBtn, quietBtn, tint, useToneColors } from "./eventsStyles";
 import { useWarnBeforeUnload } from "../lib/useWarnBeforeUnload";
 
 // One submission, from the RMM's side.
@@ -288,12 +294,25 @@ function Workspace({
    *  Campaign ID column and any re-upload without waiting on a refetch. */
   const [campaignUrl, setCampaignUrl] = useState(submission.sf_campaign_url ?? "");
   const [editingCampaign, setEditingCampaign] = useState(false);
-  /** The Lead Owner and SDR owner as last saved — local for the same reason as the
-   *  campaign URL. */
-  const [leadOwner, setLeadOwner] = useState(submission.lead_owner_email ?? "");
-  const [sdrOwner, setSdrOwner] = useState(submission.sdr_owner_email ?? "");
-  const [editingOwners, setEditingOwners] = useState(false);
-  const ownerProblem = leadOwnerProblem(leadOwner) ?? sdrOwnerProblem(sdrOwner);
+  /** The Lead Owners as last saved — local for the same reason as the campaign URL. A
+   *  list from before several owners has its one owner at 100%. */
+  const [leadOwners, setLeadOwners] = useState<LeadOwnerShare[]>(
+    submission.lead_owners?.length
+      ? submission.lead_owners
+      : submission.lead_owner_email
+        ? [{ email: submission.lead_owner_email, percent: 100 }]
+        : [],
+  );
+  const [editingOwner, setEditingOwner] = useState(false);
+  const ownerProblem = leadOwnersProblems(leadOwners)[0] ?? null;
+  /** The Area of Interest values valid for every lead type this list holds (listAreaOptions). */
+  const areaTabs = Object.keys(model?.tabs ?? {}).filter((t) => model?.tabs[t]?.length).join("|");
+  const areaOptions = useMemo(
+    () => listAreaOptions(areaTabs ? areaTabs.split("|") : [], config),
+    [config, areaTabs],
+  );
+  /** The areas the list gives rows now. */
+  const listAreas = splitMulti(model?.listFill?.[AREA_OF_INTEREST] ?? "");
   // The event date: required, so asked for here as soon as the list opens. Tracked
   // locally because fixing it here changes it without a refetch.
   const [eventDate, setEventDate] = useState(submission.event_date ?? "");
@@ -645,23 +664,33 @@ function Workspace({
     [model, scheduleSave],
   );
 
+  /** The uploader changes what the list gives rows without their own. One step in the
+   *  undo history, like any edit: it drops a redo branch that would bring back the old
+   *  choice. (A change of event details re-derives without this; see rederiveLatest.) */
+  function changeListFill(fill: Record<string, string | null>) {
+    if (!model) return;
+    apply(rederive(model, { name: submission.event_name, date: eventDate, campaignUrl, fill }, ref, config));
+  }
+
+  // Neither runs while a workbook is read: the upload builds the new list from the
+  // defaults as they were when it started, and would overwrite what undo or redo set.
   const undo = useCallback(() => {
-    if (!past.length || !model) return;
+    if (uploading || !past.length || !model) return;
     const previous = past[past.length - 1];
     setPast((p) => p.slice(0, -1));
     setFuture((f) => [model, ...f]);
     setModel(previous);
     scheduleSave(previous);
-  }, [past, model, scheduleSave]);
+  }, [uploading, past, model, scheduleSave]);
 
   const redo = useCallback(() => {
-    if (!future.length || !model) return;
+    if (uploading || !future.length || !model) return;
     const next = future[0];
     setFuture((f) => f.slice(1));
     setPast((p) => [...p, model]);
     setModel(next);
     scheduleSave(next);
-  }, [future, model, scheduleSave]);
+  }, [uploading, future, model, scheduleSave]);
 
   // Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z. Skipped while a field has focus so the browser's own
   // text undo still works inside a cell being typed into — that's what the user means by
@@ -694,7 +723,8 @@ function Workspace({
 
       const built = fromPayload(
         { tabs: rowsByTab },
-        { name: submission.event_name, date: eventDate, campaignUrl },
+        // The list's opt-in status carries over to the new file's rows.
+        { name: submission.event_name, date: eventDate, campaignUrl, fill: model?.listFill },
         ref,
         config,
       );
@@ -986,22 +1016,20 @@ function Workspace({
     rederiveLatest({ name: submission.event_name, date: eventDate, campaignUrl: url });
   }
 
-  /** Save the Lead Owner and SDR owner. They belong to the submission, not to any row. */
-  async function saveOwners(lead: string, sdr: string) {
-    const leadValue = normaliseOwner(lead);
-    const sdrValue = normaliseOwner(sdr);
+  /** Save the Lead Owners. They belong to the submission, not to any row. The SDR owner
+   *  is left out, so the server keeps whatever an older list has. */
+  async function saveLeadOwners(owners: LeadOwnerShare[]) {
+    const value = normaliseOwners(owners);
     await updateMeta.mutateAsync({
       id,
       body: {
         event_name: submission.event_name,
         event_date: eventDate || null,
         sf_campaign_url: campaignUrl.trim() || null,
-        lead_owner_email: leadValue || null,
-        sdr_owner_email: sdrValue || null,
+        lead_owners: value,
       },
     });
-    setLeadOwner(leadValue);
-    setSdrOwner(sdrValue);
+    setLeadOwners(value);
     setProblems(null);
   }
 
@@ -1204,22 +1232,19 @@ function Workspace({
           </Alert>
         ))}
 
-      {/* The Lead Owner: required, so it is asked for here as soon as the list opens. The
-          SDR owner is optional and sits beside it. */}
+      {/* The Lead Owner: required, so it is asked for here as soon as the list opens. */}
       {editable &&
         (!ownerProblem ? (
           <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1.5, mt: -0.75, flexWrap: "wrap" }}>
             <Typography sx={{ fontSize: 12, color: "text.secondary" }}>
-              Lead Owner{" "}
+              {leadOwners.length > 1 ? "Lead Owners (SDR owners)" : "Lead Owner (SDR owner)"}{" "}
               <Box component="span" sx={{ color: "text.primary", fontWeight: 600 }}>
-                {leadOwner}
-              </Box>
-              {" · "}SDR owner{" "}
-              <Box component="span" sx={{ color: sdrOwner ? "text.primary" : "text.disabled", fontWeight: 600 }}>
-                {sdrOwner || "none"}
+                {leadOwners.length > 1
+                  ? leadOwners.map((o) => `${o.email} ${o.percent}%`).join(" · ")
+                  : leadOwners[0]?.email}
               </Box>
             </Typography>
-            <Button onClick={() => setEditingOwners(true)} sx={{ ...quietBtn, fontSize: 11.5, minWidth: 0 }}>
+            <Button onClick={() => setEditingOwner(true)} sx={{ ...quietBtn, fontSize: 11.5, minWidth: 0 }}>
               Change
             </Button>
           </Box>
@@ -1228,16 +1253,58 @@ function Workspace({
             severity="warning"
             sx={{ mb: 2, fontSize: 13 }}
             action={
-              <Button size="small" onClick={() => setEditingOwners(true)}>
-                {leadOwner.trim() ? "Fix" : "Add Lead Owner"}
+              <Button size="small" onClick={() => setEditingOwner(true)}>
+                {leadOwners.length ? "Fix" : "Add Lead Owner"}
               </Button>
             }
           >
-            {leadOwner.trim() || sdrOwner.trim()
+            {leadOwners.length
               ? `${ownerProblem} Automatic review won’t pass until it is.`
-              : "No Lead Owner yet. Automatic review needs who owns these leads in Salesforce."}
+              : "No Lead Owner (SDR owner) yet. Automatic review needs the SDR who owns these leads in Salesforce."}
           </Alert>
         ))}
+
+      {/* What the list gives every row its file left without a value: the opt-in status
+          and the areas of interest. A row with its own keeps it; a change reaches only the
+          rows the list filled. */}
+      {editable && model && (
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1.5, mt: -0.75, flexWrap: "wrap" }}>
+          <Typography sx={{ fontSize: 12, color: "text.secondary" }}>For rows without their own: opt-in status</Typography>
+          <Select
+            size="small"
+            displayEmpty
+            value={model.listFill?.[SPECIAL.optInStatus] ?? ""}
+            disabled={uploading}
+            onChange={(e) => changeListFill({ [SPECIAL.optInStatus]: (e.target.value as string) || null })}
+            inputProps={{ "aria-label": "Opt-in status for rows without one" }}
+            sx={{ fontSize: 12, height: 26, minWidth: 130 }}
+          >
+            <MenuItem value="" sx={{ fontSize: 12.5 }}>
+              None — rows need their own
+            </MenuItem>
+            {OPT_IN_STATUS_VALUES.map((v) => (
+              <MenuItem key={v} value={v} sx={{ fontSize: 12.5 }}>
+                {v}
+              </MenuItem>
+            ))}
+          </Select>
+          {(areaOptions.length > 0 || listAreas.length > 0) && (
+            <>
+              <Typography sx={{ fontSize: 12, color: "text.secondary", ml: 1 }}>area of interest</Typography>
+              <AreaOfInterestPicker
+                size="compact"
+                label="Area of interest for rows without one"
+                // What every lead type allows, plus whatever is chosen now, so a choice
+                // a lead type no longer allows can still be cleared.
+                options={[...areaOptions, ...listAreas.filter((a) => !areaOptions.includes(a))]}
+                value={listAreas}
+                disabled={uploading}
+                onChange={(picked) => changeListFill({ [AREA_OF_INTEREST]: picked.join(MULTI_SEPARATOR) || null })}
+              />
+            </>
+          )}
+        </Box>
+      )}
 
       {status === "ChangesRequested" && comments.length > 0 && (
         <Box
@@ -1630,14 +1697,13 @@ function Workspace({
         />
       )}
 
-      {editingOwners && (
-        <OwnersDialog
-          initialLead={leadOwner}
-          initialSdr={sdrOwner}
-          onCancel={() => setEditingOwners(false)}
-          onSave={async (lead, sdr) => {
-            await saveOwners(lead, sdr);
-            setEditingOwners(false);
+      {editingOwner && (
+        <LeadOwnerDialog
+          initial={leadOwners}
+          onCancel={() => setEditingOwner(false)}
+          onSave={async (owners) => {
+            await saveLeadOwners(owners);
+            setEditingOwner(false);
           }}
         />
       )}
@@ -1987,7 +2053,7 @@ const REVIEW_STEPS: Omit<ReviewStep, "state">[] = [
   { key: "rows", label: "Every row has a name, a company, a valid email and confirmed opt-in" },
   { key: "duplicates", label: "No one is listed twice" },
   { key: "event", label: "The event date is set" },
-  { key: "owner", label: "A Lead Owner is set, and any SDR owner is a WSO2 address" },
+  { key: "owner", label: "A Lead Owner (SDR owner) is set" },
   { key: "titles", label: "Job titles are in English" },
   { key: "campaign", label: "The campaign exists in Salesforce" },
   { key: "statuses", label: "The campaign has a member status for each lead type" },
@@ -2274,36 +2340,29 @@ function CampaignDialog({
   );
 }
 
-/** Set the Lead Owner (required) and SDR owner (optional). Mounted only while open, so it
- *  starts from the saved values. Only WSO2 addresses can be saved — anything else
- *  automatic review would refuse. */
-function OwnersDialog({
-  initialLead,
-  initialSdr,
+/** Set the Lead Owners (SDR owners) and their shares. Mounted only while open, so it
+ *  starts from the saved values. Only owners automatic review would accept can be
+ *  saved. */
+function LeadOwnerDialog({
+  initial,
   onCancel,
   onSave,
 }: {
-  initialLead: string;
-  initialSdr: string;
+  initial: LeadOwnerShare[];
   onCancel: () => void;
-  onSave: (lead: string, sdr: string) => Promise<void>;
+  onSave: (owners: LeadOwnerShare[]) => Promise<void>;
 }) {
-  const [lead, setLead] = useState(initialLead);
-  const [sdr, setSdr] = useState(initialSdr);
+  const [owners, setOwners] = useState<LeadOwnerShare[]>(
+    initial.length ? initial : [{ email: "", percent: 100 }],
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const unchanged =
-    normaliseOwner(lead) === normaliseOwner(initialLead) && normaliseOwner(sdr) === normaliseOwner(initialSdr);
+  const unchanged = JSON.stringify(normaliseOwners(owners)) === JSON.stringify(normaliseOwners(initial));
   return (
     <Dialog open onClose={() => !busy && onCancel()} maxWidth="sm" fullWidth>
-      <DialogTitle sx={{ fontSize: 16, fontWeight: 800 }}>Owners</DialogTitle>
+      <DialogTitle sx={{ fontSize: 16, fontWeight: 800 }}>Lead Owner (SDR owner)</DialogTitle>
       <DialogContent>
-        <Typography sx={{ ...fieldLabel, mt: 0.5 }}>
-          Lead Owner<Required />
-        </Typography>
-        <LeadOwnerField value={lead} onChange={setLead} disabled={busy} autoFocus required />
-        <Typography sx={{ ...fieldLabel, mt: 2 }}>SDR owner</Typography>
-        <SdrOwnerField value={sdr} onChange={setSdr} disabled={busy} />
+        <LeadOwnersField value={owners} onChange={setOwners} disabled={busy} autoFocus required />
         {error && (
           <Alert severity="error" sx={{ mt: 1.5, fontSize: 13 }}>
             {error}
@@ -2317,12 +2376,12 @@ function OwnersDialog({
         <Button
           variant="contained"
           sx={primaryBtn}
-          disabled={busy || !!leadOwnerProblem(lead) || !!sdrOwnerProblem(sdr) || unchanged}
+          disabled={busy || leadOwnersProblems(owners).length > 0 || unchanged}
           onClick={async () => {
             setBusy(true);
             setError(null);
             try {
-              await onSave(lead, sdr);
+              await onSave(owners);
             } catch (e) {
               setError(describeError(e));
               setBusy(false);
