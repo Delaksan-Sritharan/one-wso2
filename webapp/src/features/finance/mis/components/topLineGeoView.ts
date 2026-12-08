@@ -21,13 +21,12 @@ import { feature } from "topojson-client";
 import type { GeometryCollection, Topology } from "topojson-specification";
 import worldTopology from "world-atlas/countries-110m.json";
 import { GLOBAL_REGION } from "./topLineRegionMenus";
-import { VIEW_HEIGHT, VIEW_WIDTH, ZOOM_MARGIN, zoomCorners } from "./topLineGeoBubbles";
+import { VIEW_HEIGHT, VIEW_WIDTH, ZOOM_MARGIN, zoomView } from "./topLineGeoBubbles";
 import { resolveCountryPoint } from "./topLineCountryPoint";
 
 // The map's geometry: the country outlines and the projection they are drawn
 // through. This is the only file that imports the geometry packages, so they travel
-// with the map chunk and no other screen loads them. Ported from the MIS app's
-// `CustomerGeoMap`.
+// with the map chunk and no other screen loads them.
 
 export interface MapView {
   projection: GeoProjection;
@@ -71,9 +70,12 @@ const pointFeature = (coordinates: [number, number]): Feature => ({
  * countries outside the fitted box fall off the viewBox and are clipped.
  */
 function regionMap(points: readonly (readonly [number, number])[]): MapView | null {
-  const corners = zoomCorners(points);
-  if (!corners) return null;
-  const projection = geoEquirectangular().fitExtent(
+  const zoom = zoomView(points);
+  if (!zoom) return null;
+  const { corners, centreLng } = zoom;
+  // Rotated to the box's centre, so a region that straddles the 180° line is fitted as
+  // the short arc it is, not as the long way round the world.
+  const projection = geoEquirectangular().rotate([-centreLng, 0]).fitExtent(
     [
       [ZOOM_MARGIN, ZOOM_MARGIN],
       [VIEW_WIDTH - ZOOM_MARGIN, VIEW_HEIGHT - ZOOM_MARGIN],

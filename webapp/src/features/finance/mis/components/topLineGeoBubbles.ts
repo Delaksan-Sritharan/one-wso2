@@ -88,21 +88,55 @@ export function unplacedSentence(unplaced: readonly GeoCountry[]): string {
   return `Not on the map (${unplaced.length}): ${listed}${more} — the country name has no match in the atlas. Their ARR is still counted in the table above.`;
 }
 
+const wrapLongitude = (lng: number): number => ((((lng + 180) % 360) + 360) % 360) - 180;
+
+/** The widest half span a zoom can take: the whole world, with the 180° line kept off its edge. */
+const MAX_HALF_SPAN_LNG = 179;
+
 /**
- * Two opposite corners of the box a region's countries zoom to, as [lng, lat].
- * For an equirectangular projection two corners fully define the box, so nothing
- * more is needed to fit it. Null when no country resolves.
+ * The smallest arc of longitude that holds every point, as its centre and half span.
+ * Points either side of the 180° line (New Zealand and Samoa) sit on one short arc,
+ * not on one that runs the long way round the world.
  */
-export function zoomCorners(points: readonly Point[]): [[number, number], [number, number]] | null {
-  if (points.length === 0) return null;
-  const lngs = points.map(([lng]) => lng);
-  const lats = points.map(([, lat]) => lat);
-  const centerLng = (Math.min(...lngs) + Math.max(...lngs)) / 2;
-  const centerLat = (Math.min(...lats) + Math.max(...lats)) / 2;
-  const halfSpanLng = Math.max(MIN_HALF_SPAN_LNG, (Math.max(...lngs) - Math.min(...lngs)) / 2);
-  const halfSpanLat = Math.max(MIN_HALF_SPAN_LAT, (Math.max(...lats) - Math.min(...lats)) / 2);
-  return [
-    [centerLng - halfSpanLng, centerLat - halfSpanLat],
-    [centerLng + halfSpanLng, centerLat + halfSpanLat],
-  ];
+function longitudeArc(lngs: readonly number[]): { centre: number; halfSpan: number } {
+  const sorted = [...lngs].sort((a, b) => a - b);
+  let widestGap = sorted[0] + 360 - sorted[sorted.length - 1];
+  let arcStart = sorted[0];
+  for (let index = 1; index < sorted.length; index += 1) {
+    const gap = sorted[index] - sorted[index - 1];
+    if (gap > widestGap) {
+      widestGap = gap;
+      arcStart = sorted[index];
+    }
+  }
+  const span = 360 - widestGap;
+  return { centre: wrapLongitude(arcStart + span / 2), halfSpan: span / 2 };
 }
+
+/**
+ * The box a region's countries zoom to: two opposite corners as [lng, lat], and the
+ * longitude the projection is rotated to so the box sits in the middle of it. A corner
+ * past the 180° line wraps to the other side, which the rotation makes harmless. Null
+ * when no country resolves.
+ */
+export function zoomView(
+  points: readonly Point[],
+): { corners: [[number, number], [number, number]]; centreLng: number } | null {
+  if (points.length === 0) return null;
+  const lats = points.map(([, lat]) => lat);
+  const arc = longitudeArc(points.map(([lng]) => lng));
+  const centreLat = (Math.min(...lats) + Math.max(...lats)) / 2;
+  const halfSpanLng = Math.min(MAX_HALF_SPAN_LNG, Math.max(MIN_HALF_SPAN_LNG, arc.halfSpan));
+  const halfSpanLat = Math.max(MIN_HALF_SPAN_LAT, (Math.max(...lats) - Math.min(...lats)) / 2);
+  return {
+    corners: [
+      [wrapLongitude(arc.centre - halfSpanLng), centreLat - halfSpanLat],
+      [wrapLongitude(arc.centre + halfSpanLng), centreLat + halfSpanLat],
+    ],
+    centreLng: arc.centre,
+  };
+}
+
+/** The two corners of the zoom box alone, for a region clear of the 180° line. */
+export const zoomCorners = (points: readonly Point[]): [[number, number], [number, number]] | null =>
+  zoomView(points)?.corners ?? null;

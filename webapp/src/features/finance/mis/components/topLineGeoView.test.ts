@@ -64,6 +64,21 @@ describe("buildMapView", () => {
     }
   });
 
+  it("keeps a country near the 180° line inside the box, zoomed in rather than fitted to the whole world", () => {
+    const world = buildMapView("Global", []);
+    const { projection } = buildMapView("APAC", [[{ country: "New Zealand" }]]);
+    expect(inBox(projection(resolveCountryPoint("New Zealand") as [number, number]))).toBe(true);
+    expect(projection.scale()).toBeGreaterThan(world.projection.scale() * 2);
+  });
+
+  it("zooms to Australia and Samoa as the short arc across the 180° line, with every bubble in the box", () => {
+    const world = buildMapView("Global", []);
+    const names = ["Australia", "Samoa", "Japan"];
+    const { projection } = buildMapView("APAC", [names.map((country) => ({ country }))]);
+    for (const name of names) expect(inBox(projection(resolveCountryPoint(name) as [number, number]))).toBe(true);
+    expect(projection.scale()).toBeGreaterThan(world.projection.scale());
+  });
+
   it("falls back to the world when none of a region's countries can be placed", () => {
     expect(buildMapView("APAC", [[{ country: "Atlantis" }]])).toBe(buildMapView("Global", []));
   });

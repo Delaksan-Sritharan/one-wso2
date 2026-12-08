@@ -23,6 +23,7 @@ import {
   placeBubbles,
   unplacedSentence,
   zoomCorners,
+  zoomView,
 } from "./topLineGeoBubbles";
 import type { GeoCountry } from "./topLineGeoSpread";
 
@@ -120,5 +121,20 @@ describe("zoomCorners", () => {
 
   it("never shrinks below a neighbourhood, so one country still has geography around it", () => {
     expect(zoomCorners([[100, 10]])).toEqual([[88, 0], [112, 20]]);
+  });
+
+  it("fits the short arc across the 180° line, not the long way round the world", () => {
+    const view = zoomView([[170.6, -43.9], [-172.4, -13.6]]);
+    expect(view?.centreLng).toBeCloseTo(179.1, 1);
+    const [west, east] = view!.corners;
+    // Both corners wrap to valid longitudes, and the arc between them is the short one.
+    expect(Math.abs(west[0])).toBeLessThanOrEqual(180);
+    expect(Math.abs(east[0])).toBeLessThanOrEqual(180);
+  });
+
+  it("keeps a lone country near the line within the longitudes the globe has", () => {
+    const view = zoomView([[177.973, -17.823]]);
+    expect(view?.centreLng).toBeCloseTo(177.973, 3);
+    for (const [lng] of view!.corners) expect(Math.abs(lng)).toBeLessThanOrEqual(180);
   });
 });
