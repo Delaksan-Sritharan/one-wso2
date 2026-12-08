@@ -561,7 +561,7 @@ export interface OwnPost {
   publishedAt?: string | null;
   failedAt?: string | null;
   /** The post on LinkedIn, once published. */
-  postUrl?: string | null;
+  linkedinUrl?: string | null;
 }
 
 /** The rules a new own post must meet, with how much of the weekly limit the caller has used. */

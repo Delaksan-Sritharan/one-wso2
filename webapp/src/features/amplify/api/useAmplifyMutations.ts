@@ -38,7 +38,6 @@ import type {
   DashboardOperations,
   ConnectAuthorization,
   ExternalShare,
-  OwnPost,
   LedgerEntry,
   LinkedInConnection,
   LinkedInPage,
@@ -243,22 +242,6 @@ export function useCompleteLinkedInConnect() {
       ),
     onSuccess: async () => {
       await refreshNow(qc, amplifyKey("me", sub));
-    },
-  });
-}
-
-/**
- * POST /own-posts: the caller's own post, which Amplify publishes on LinkedIn as them; its points come once it is
- * published, with no review. Then refetches the caller's own posts.
- */
-export function useWriteOwnPost() {
-  const getAccessToken = useAccessToken();
-  const qc = useQueryClient();
-  const sub = useAmplifySub();
-  return useMutation<OwnPost | null, Error, { text: string }>({
-    mutationFn: async (body) => authedPost<OwnPost>(amplifyServiceUrls.ownPosts, await getAccessToken(), body),
-    onSuccess: async () => {
-      await refreshNow(qc, amplifyKey("my-own-posts", sub));
     },
   });
 }

@@ -46,7 +46,7 @@ describe("MyOwnPostsPanel", () => {
       data: {
         items: [
           post("p1", {}),
-          post("p2", { status: "PUBLISHED", postUrl: "https://www.linkedin.com/feed/update/urn:li:share:7/" }),
+          post("p2", { status: "PUBLISHED", linkedinUrl: "https://www.linkedin.com/feed/update/urn:li:share:7/" }),
           post("p3", { status: "FAILED", failureReason: "NEEDS_RECONNECT" }),
         ],
       },
@@ -62,11 +62,17 @@ describe("MyOwnPostsPanel", () => {
     expect(items[2].textContent).toContain("Your LinkedIn link expired. Link it again, then write the post again.");
   });
 
+  it("says LinkedIn couldn't be reached when a failed post has no reason", () => {
+    h.mine = { ...h.mine, isError: false, data: { items: [post("p5", { status: "FAILED", failureReason: null })] } };
+    render(<MyOwnPostsPanel />);
+    expect(screen.getByRole("listitem").textContent).toContain("LinkedIn couldn't be reached. Write the post again later.");
+  });
+
   it("never links outside LinkedIn", () => {
     h.mine = {
       ...h.mine,
       isError: false,
-      data: { items: [post("p4", { status: "PUBLISHED", postUrl: "https://evil.example/x" })] },
+      data: { items: [post("p4", { status: "PUBLISHED", linkedinUrl: "https://evil.example/x" })] },
     };
     render(<MyOwnPostsPanel />);
     expect(screen.queryByRole("link")).toBeNull();

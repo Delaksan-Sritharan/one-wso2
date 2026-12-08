@@ -18,40 +18,32 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render as rtlRender, screen } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { MemoryRouter } from "react-router";
-import { HttpError } from "@api/http";
 import type { OwnPostRules } from "../api/amplifyTypes";
 
-const h = vi.hoisted(() => ({ rules: undefined as OwnPostRules | undefined }));
+const h = vi.hoisted(() => ({ rules: undefined as OwnPostRules | undefined, isPending: false }));
 const mutate = vi.fn();
-const showSuccess = vi.fn();
-const showError = vi.fn();
-vi.mock("../api/useAmplifyMutations", () => ({ useWriteOwnPost: () => ({ mutate, isPending: false }) }));
+vi.mock("../api/useWriteOwnPost", () => ({ useWriteOwnPost: () => ({ mutate, isPending: h.isPending }) }));
 vi.mock("../api/useAmplifyData", () => ({
   usePointValues: () => ({ data: undefined }),
   useMyOwnPosts: () => ({ data: h.rules ? { items: [], rules: h.rules } : undefined }),
 }));
-vi.mock("@context/notifications/NotificationsContext", () => ({
-  useNotifications: () => ({ showError, showSuccess }),
-}));
 
-import WriteOwnPostDialog, { OWN_POST_QUEUED_MESSAGE, POSTS_AS_YOU_NOTE } from "./WriteOwnPostDialog";
+import WriteOwnPostDialog, { POSTS_AS_YOU_NOTE } from "./WriteOwnPostDialog";
 
 const render = (ui: ReactElement) => rtlRender(<MemoryRouter>{ui}</MemoryRouter>);
 
 const RULES: OwnPostRules = { weeklyLimit: 3, usedThisWeek: 1, minLength: 20, maxLength: 3000, requiredText: "#ChoreoLabs" };
 const GOOD = "We shipped the new low-code designer #ChoreoLabs";
-const problem = (status: number, code: string) =>
-  new HttpError("https://api.test/own-posts", status, JSON.stringify({ status, code }));
 
-const box = () => screen.getByLabelText(/Your post/);
-const postButton = () => screen.getByRole("button", { name: "Post on LinkedIn" }) as HTMLButtonElement;
+const box = () => screen.getByLabelText(/Your post/) as HTMLTextAreaElement;
+const postButton = () => screen.getByRole("button", { name: /Post on LinkedIn|Posting/ }) as HTMLButtonElement;
+const sentRequestId = (call: number) => (mutate.mock.calls[call][0] as { requestId: string }).requestId;
 
 describe("WriteOwnPostDialog", () => {
   beforeEach(() => {
     h.rules = RULES;
+    h.isPending = false;
     mutate.mockReset();
-    showSuccess.mockClear();
-    showError.mockClear();
   });
 
   it("says it posts as the employee, the points, the rules and what happens next", () => {
@@ -66,9 +58,9 @@ describe("WriteOwnPostDialog", () => {
     expect(screen.getByRole("link", { name: "My points & Coins" }).getAttribute("href")).toBe("/amplify/my-points");
   });
 
-  it("counts the characters against LinkedIn's limit", () => {
+  it("counts the characters as the API does: code points of the trimmed text", () => {
     render(<WriteOwnPostDialog open onClose={() => {}} />);
-    fireEvent.change(box(), { target: { value: "  Hello  " } });
+    fireEvent.change(box(), { target: { value: "  Hi 🎉🎉  " } });
     expect(screen.getByLabelText("5 of 3000 characters").textContent).toBe("5 / 3000");
   });
 
@@ -97,28 +89,59 @@ describe("WriteOwnPostDialog", () => {
     expect(postButton().disabled).toBe(false);
   });
 
-  it("sends the trimmed text, thanks the employee and closes", () => {
+  it("sends the trimmed text with the draft's request id, and closes once it's queued", () => {
     const onClose = vi.fn();
     mutate.mockImplementation((_body, opts) => opts.onSuccess());
     render(<WriteOwnPostDialog open onClose={onClose} />);
     fireEvent.change(box(), { target: { value: `  ${GOOD}  ` } });
     fireEvent.click(postButton());
-    expect(mutate.mock.calls[0][0]).toEqual({ text: GOOD });
-    expect(showSuccess).toHaveBeenCalledWith(OWN_POST_QUEUED_MESSAGE);
+    expect(mutate.mock.calls[0][0]).toEqual({ text: GOOD, requestId: expect.any(String) });
     expect(onClose).toHaveBeenCalled();
   });
 
-  it.each([
-    [409, "LINKEDIN_NOT_CONNECTED", "Link your LinkedIn account first."],
-    [429, "WEEKLY_LIMIT_REACHED", "You've posted this week's own posts through Amplify. Try again in a few days."],
-    [422, "POST_TEXT_MISSING_REQUIRED", "Your post is missing the text every post needs. Check the hint under the box."],
-  ])("explains a %i %s and keeps the dialog open", (status, code, message) => {
-    const onClose = vi.fn();
-    mutate.mockImplementation((_body, opts) => opts.onError(problem(status, code)));
-    render(<WriteOwnPostDialog open onClose={onClose} />);
+  it("keeps the request id across retries of one draft, and starts a new one after a post goes out", () => {
+    render(<WriteOwnPostDialog open onClose={() => {}} />);
+    fireEvent.change(box(), { target: { value: GOOD } });
+    fireEvent.click(postButton()); // the answer is lost: the hook shows the error, the dialog stays open
+    fireEvent.click(postButton());
+    expect(sentRequestId(1)).toBe(sentRequestId(0));
+
+    mutate.mockImplementationOnce((_body, opts) => opts.onSuccess());
+    fireEvent.click(postButton());
+    expect(sentRequestId(2)).toBe(sentRequestId(0));
     fireEvent.change(box(), { target: { value: GOOD } });
     fireEvent.click(postButton());
-    expect(showError).toHaveBeenCalledWith(message);
+    expect(sentRequestId(3)).not.toBe(sentRequestId(0));
+  });
+
+  it("opens again with an empty draft", () => {
+    const { rerender } = render(<WriteOwnPostDialog open onClose={() => {}} />);
+    fireEvent.change(box(), { target: { value: "A draft #ChoreoLabs" } });
+    fireEvent.blur(box());
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    rerender(
+      <MemoryRouter>
+        <WriteOwnPostDialog open onClose={() => {}} />
+      </MemoryRouter>,
+    );
+    expect(box().value).toBe("");
+    expect(screen.queryByText(/Write at least/)).toBeNull();
+  });
+
+  it("locks the draft while it's posting: no editing, no closing, no link away", () => {
+    h.isPending = true;
+    const onClose = vi.fn();
+    render(<WriteOwnPostDialog open onClose={onClose} />);
+    expect(postButton().textContent).toBe("Posting…");
+    expect(postButton().disabled).toBe(true);
+    expect(box().disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Cancel" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Close" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    const backdrop = document.querySelector(".MuiBackdrop-root");
+    if (backdrop) fireEvent.click(backdrop);
     expect(onClose).not.toHaveBeenCalled();
+    expect(screen.queryByRole("link", { name: "My points & Coins" })).toBeNull();
+    expect(screen.getByRole("region", { name: "What happens next" }).textContent).toContain("My points & Coins");
   });
 });

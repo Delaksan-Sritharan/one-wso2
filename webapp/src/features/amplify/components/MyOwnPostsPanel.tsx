@@ -28,7 +28,7 @@ import { SectionLabel } from "./DashboardParts";
 
 /** One own post: when it was written, where it is, and the post on LinkedIn or why it wasn't posted. */
 function WrittenPost({ post }: { post: OwnPost }) {
-  const url = post.postUrl;
+  const url = post.linkedinUrl;
   const failure = post.status === "FAILED" ? WRITTEN_POST_FAILURES[post.failureReason ?? "RETRIES_EXHAUSTED"] : null;
   return (
     <Box

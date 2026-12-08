@@ -16,7 +16,12 @@
 
 import { describe, expect, it } from "vitest";
 import { HttpError } from "@api/http";
-import { PAGE_CONNECTION_MESSAGES, describeAmplifyError, SELF_CORRECTION_MESSAGE } from "./amplifyError";
+import {
+  OWN_POST_MESSAGES,
+  PAGE_CONNECTION_MESSAGES,
+  describeAmplifyError,
+  SELF_CORRECTION_MESSAGE,
+} from "./amplifyError";
 
 const problem = (status: number, code: string) =>
   new HttpError("https://api.test/amplify/campaigns/c-1/shares", status, JSON.stringify({ status, code }));
@@ -35,11 +40,31 @@ describe("describeAmplifyError", () => {
 });
 
 describe("own posts and corrections", () => {
-  it("says a post was already submitted, and that today's limit is reached", () => {
+  it("says a claim was already submitted (a PO approval can still answer it)", () => {
     expect(describeAmplifyError(problem(409, "EVIDENCE_ALREADY_CLAIMED"))).toBe("This post has already been submitted.");
-    expect(describeAmplifyError(problem(429, "DAILY_LIMIT_REACHED"))).toBe(
-      "You've reached today's limit for submitting your own posts. Try again tomorrow.",
+  });
+
+  it.each([
+    ["POST_TEXT_REQUIRED", 422, "Write your post first."],
+    ["POST_TEXT_TOO_LONG", 422, "Your post is longer than LinkedIn allows. Shorten it and try again."],
+    ["POST_TEXT_TOO_SHORT", 422, "Your post is too short. Add a few more words."],
+    ["POST_TEXT_MISSING_REQUIRED", 422, "Your post is missing the text every post needs. Check the hint under the box."],
+    ["WEEKLY_LIMIT_REACHED", 429, "You've posted this week's own posts through Amplify. Try again in a few days."],
+  ])("explains a refused own post: %s", (code, status, message) => {
+    expect(describeAmplifyError(problem(status, code), OWN_POST_MESSAGES)).toBe(message);
+  });
+
+  it("says an own post sent twice is already on its way, and keeps the campaign share's meaning elsewhere", () => {
+    expect(describeAmplifyError(problem(409, "DUPLICATE_ACTION"), OWN_POST_MESSAGES)).toBe(
+      "This post is already on its way to LinkedIn.",
     );
+    expect(describeAmplifyError(problem(409, "DUPLICATE_ACTION"))).toBe("You've already shared this post.");
+  });
+
+  it("no longer has copy for the retired paste-link checks", () => {
+    for (const code of ["DAILY_LIMIT_REACHED", "CERTIFICATION_REQUIRED", "INVALID_EVIDENCE_URL", "EVIDENCE_URL_NOT_HTTPS"]) {
+      expect(describeAmplifyError(problem(422, code))).toBe("Something went wrong, please try again.");
+    }
   });
 
   it("tells a reviewer they can't decide on their own post", () => {

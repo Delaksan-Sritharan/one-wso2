@@ -144,13 +144,19 @@ export function useAmplifyCampaigns(status: "open" | "all") {
 /** How often the caller's shares are checked while one of them is still queued. */
 export const QUEUED_SHARE_POLL_MS = 30 * 1000;
 
-/** The shares query's refetch interval: every 30 s while a share is queued, otherwise none. */
-export function pollWhileQueued(shares: Share[] | undefined): number | false {
+/** Something Amplify posts on LinkedIn for the caller (a share or an own post) and where it is. */
+type Queueable = Pick<Share, "id" | "status">;
+
+/** The refetch interval of a list of shares or own posts: every 30 s while one is queued, otherwise none. */
+export function pollWhileQueued(shares: readonly Queueable[] | undefined): number | false {
   return shares?.some((s) => s.status === "QUEUED") ? QUEUED_SHARE_POLL_MS : false;
 }
 
-/** True when a share that was QUEUED in `before` is PUBLISHED in `after`: its points have just been awarded. */
-export function sharePublishedSince(before: Share[] | undefined, after: Share[]): boolean {
+/**
+ * True when a share or own post that was QUEUED in `before` is PUBLISHED in `after`: its points have just been
+ * awarded.
+ */
+export function sharePublishedSince(before: readonly Queueable[] | undefined, after: readonly Queueable[]): boolean {
   const queued = new Set((before ?? []).filter((s) => s.status === "QUEUED").map((s) => s.id));
   return after.some((s) => s.status === "PUBLISHED" && queued.has(s.id));
 }
@@ -264,14 +270,30 @@ export function useMyExternalShares() {
   return foldIdentityError(query, subState, retryIdentity);
 }
 
-/** The caller's own posts written in Amplify, newest first, and the rules a new one must meet (GET /me/own-posts). */
+/** The query name of the caller's own posts (`amplifyKey(MY_OWN_POSTS, sub)`), shared with the post mutation. */
+export const MY_OWN_POSTS = "my-own-posts";
+
+/**
+ * The caller's own posts written in Amplify, newest first, and the rules a new one must meet (GET /me/own-posts).
+ *
+ * Like `useMyShares`: while a post is queued the list is checked every 30 s, and when one comes back PUBLISHED the
+ * boards and the caller's points are refetched, so "Open on LinkedIn" and the new points show without a reload.
+ */
 export function useMyOwnPosts() {
   const { getAccessToken, subState, retryIdentity, userSub, ready } = useAmplifyQueryBasis();
+  const qc = useQueryClient();
+  const queryKey = amplifyKey(MY_OWN_POSTS, userSub);
   const query = useQuery<OwnPostList>({
-    queryKey: amplifyKey("my-own-posts", userSub),
+    queryKey,
     enabled: ready,
-    queryFn: async () => authedGet<OwnPostList>(amplifyServiceUrls.myOwnPosts, await getAccessToken()),
+    queryFn: async () => {
+      const before = qc.getQueryData<OwnPostList>(queryKey)?.items;
+      const mine = await authedGet<OwnPostList>(amplifyServiceUrls.myOwnPosts, await getAccessToken());
+      if (sharePublishedSince(before, mine.items)) void refreshBoards(qc, userSub);
+      return mine;
+    },
     staleTime: 30 * 1000,
+    refetchInterval: (q) => pollWhileQueued(q.state.data?.items),
     retry: amplifyRetry,
   });
   return foldIdentityError(query, subState, retryIdentity);

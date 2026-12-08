@@ -57,15 +57,34 @@ export function postsLeftThisWeek(rules: OwnPostRules): number | null {
 }
 
 /**
- * Why `text` can't be posted yet under `rules`, or null when it can. Mirrors amplify-api's checks (trimmed text,
- * minimum and maximum length, the required text without case) so the button only enables for a post the API
- * accepts; the API still decides.
+ * An own post's length as amplify-api counts it: Unicode code points of the trimmed text (Ballerina's
+ * `string.length()`), so an emoji is one character, not two UTF-16 units.
+ */
+export function postLength(text: string): number {
+  return [...text.trim()].length;
+}
+
+/** The rule lines under the box: the minimum, the required text, and how hashtags work. One wording for both. */
+export function ownPostRuleHints(rules: OwnPostRules): string[] {
+  const hints: string[] = [];
+  if (rules.minLength > 0) hints.push(`At least ${rules.minLength} characters.`);
+  const required = rules.requiredText?.trim();
+  if (required) hints.push(`Include ${required}.`);
+  hints.push("A #tag becomes a LinkedIn hashtag.");
+  return hints;
+}
+
+/**
+ * Why `text` can't be posted yet under `rules`, or null when it can. Mirrors amplify-api's checks (trimmed text in
+ * code points, minimum and maximum length, the required text without case) so the button only enables for a post the
+ * API accepts; the API still decides.
  */
 export function ownPostProblem(text: string, rules: OwnPostRules): string | null {
   const value = text.trim();
+  const length = postLength(value);
   if (!value) return "Write your post first.";
-  if (value.length > rules.maxLength) return `Keep it to ${rules.maxLength} characters.`;
-  if (rules.minLength > 0 && value.length < rules.minLength) return `Write at least ${rules.minLength} characters.`;
+  if (length > rules.maxLength) return `Keep it to ${rules.maxLength} characters.`;
+  if (rules.minLength > 0 && length < rules.minLength) return `Write at least ${rules.minLength} characters.`;
   const required = rules.requiredText?.trim();
   if (required && !value.toLowerCase().includes(required.toLowerCase())) return `Include ${required} in your post.`;
   return null;

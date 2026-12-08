@@ -37,7 +37,6 @@ import {
   useAdjustPoints,
   useApproveExternalShare,
   useArchiveCampaign,
-  useWriteOwnPost,
   useDeclineExternalShare,
   useFeatureExternalShare,
   useRegisterCampaign,
@@ -182,20 +181,6 @@ async function setupWithCached(...keys: unknown[][]) {
   for (const [i, queryKey] of keys.entries()) await qc.fetchQuery({ queryKey, queryFn: loads[i] });
   return { wrapper, loads };
 }
-
-describe("writing an own post", () => {
-  beforeEach(() => vi.clearAllMocks());
-
-  it("sends the text to POST /own-posts and refetches the caller's own posts", async () => {
-    const { wrapper, loads } = await setupWithCached(["amplify", "my-own-posts", "sub-1"]);
-    const { result } = renderHook(() => useWriteOwnPost(), { wrapper });
-    await act(async () => {
-      await result.current.mutateAsync({ text: "We shipped it #ChoreoLabs" });
-    });
-    expect(vi.mocked(authedPost).mock.calls[0]).toEqual(["/own-posts", "token", { text: "We shipped it #ChoreoLabs" }]);
-    expect(loads[0]).toHaveBeenCalledTimes(2);
-  });
-});
 
 describe("review decisions", () => {
   beforeEach(() => vi.clearAllMocks());

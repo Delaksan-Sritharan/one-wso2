@@ -25,6 +25,8 @@ import {
   REVIEW_TABS,
   ownPostAwards,
   ownPostProblem,
+  ownPostRuleHints,
+  postLength,
   postsLeftThisWeek,
 } from "./ownPosts";
 import { REASON_MAX_LENGTH } from "./points";
@@ -109,5 +111,27 @@ describe("writing an own post", () => {
     expect(postsLeftThisWeek(rules)).toBe(2);
     expect(postsLeftThisWeek({ ...rules, usedThisWeek: 5 })).toBe(0);
     expect(postsLeftThisWeek({ ...rules, weeklyLimit: 0 })).toBeNull();
+  });
+});
+
+describe("own post length and rule wording", () => {
+  it("counts code points of the trimmed text, as amplify-api does", () => {
+    expect(postLength("  Hi 🎉🎉  ")).toBe(5);
+    expect("Hi 🎉🎉".length).toBe(7);
+  });
+
+  it("checks the minimum in code points, so emoji count once", () => {
+    const rules = { ...DEFAULT_OWN_POST_RULES, minLength: 5 };
+    expect(ownPostProblem("Hi 🎉🎉", rules)).toBeNull();
+    expect(ownPostProblem("Hi 🎉", rules)).toBe("Write at least 5 characters.");
+  });
+
+  it("states each rule once, the same way the dialog shows it", () => {
+    expect(ownPostRuleHints({ ...DEFAULT_OWN_POST_RULES, minLength: 50, requiredText: " #ChoreoLabs " })).toEqual([
+      "At least 50 characters.",
+      "Include #ChoreoLabs.",
+      "A #tag becomes a LinkedIn hashtag.",
+    ]);
+    expect(ownPostRuleHints(DEFAULT_OWN_POST_RULES)).toEqual(["A #tag becomes a LinkedIn hashtag."]);
   });
 });

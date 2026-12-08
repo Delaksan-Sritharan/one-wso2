@@ -18,17 +18,19 @@ import { useState, type ReactNode } from "react";
 import { Link as RouterLink } from "react-router";
 import { Box, Button, Dialog, DialogActions, DialogContent, Link, TextField, Typography, alpha } from "@wso2/oxygen-ui";
 import { dialogPaperSx } from "@components/confirmation-dialog/dialogPaperSx";
-import { useNotifications } from "@context/notifications/NotificationsContext";
 import { AMPLIFY_MY_POINTS_PATH } from "@constants/perspectives";
 import { useMyOwnPosts, usePointValues } from "../api/useAmplifyData";
-import { useWriteOwnPost } from "../api/useAmplifyMutations";
-import { describeAmplifyError } from "../util/amplifyError";
-import { DEFAULT_OWN_POST_RULES, ownPostAwards, ownPostProblem, postsLeftThisWeek } from "../util/ownPosts";
+import { useWriteOwnPost } from "../api/useWriteOwnPost";
+import {
+  DEFAULT_OWN_POST_RULES,
+  ownPostAwards,
+  ownPostProblem,
+  ownPostRuleHints,
+  postLength,
+  postsLeftThisWeek,
+} from "../util/ownPosts";
 import { ClosableDialogTitle } from "./ShareDialog";
 import { amplifyRadiusSx } from "../util/radius";
-
-/** The toast once the post is on its way to LinkedIn. */
-export const OWN_POST_QUEUED_MESSAGE = "Your post is on its way to LinkedIn. Your points come once it's posted.";
 
 /** Under the box: whose name the post goes out under. */
 export const POSTS_AS_YOU_NOTE = "Amplify posts this on your LinkedIn, as you, for everyone to see.";
@@ -67,47 +69,40 @@ function Step({ n, children }: { n: number; children: ReactNode }) {
  * (POST /own-posts). Its points come once LinkedIn has it, with no review. The PO team's rules (GET /me/own-posts:
  * minimum length, required text, posts per week) show under the box, and the button stays off until the text
  * meets them; amplify-api still decides.
+ *
+ * Each draft carries one request id, kept across retries until a post succeeds, so a retry after a lost answer
+ * replays the first post instead of posting twice. The toasts come from `useWriteOwnPost`, so they show even if the
+ * dialog is gone by the time LinkedIn's answer comes.
  */
 export default function WriteOwnPostDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const write = useWriteOwnPost();
   const mine = useMyOwnPosts();
   const awards = ownPostAwards(usePointValues().data);
-  const { showError, showSuccess } = useNotifications();
   const [text, setText] = useState("");
   const [touched, setTouched] = useState(false);
+  const [requestId, setRequestId] = useState(() => crypto.randomUUID());
 
   const rules = mine.data?.rules ?? DEFAULT_OWN_POST_RULES;
   const left = postsLeftThisWeek(rules);
   const problem = ownPostProblem(text, rules);
   const busy = write.isPending;
   const canPost = problem === null && left !== 0 && !busy;
-  const length = text.trim().length;
+  const length = postLength(text);
 
+  // A new draft gets a new request id; a retry of the same draft keeps it.
   const close = () => {
     setText("");
     setTouched(false);
+    setRequestId(crypto.randomUUID());
     onClose();
   };
 
   const post = () => {
     if (!canPost) return;
-    write.mutate(
-      { text: text.trim() },
-      {
-        onSuccess: () => {
-          showSuccess(OWN_POST_QUEUED_MESSAGE);
-          close();
-        },
-        onError: (err) => showError(describeAmplifyError(err)),
-      },
-    );
+    write.mutate({ text: text.trim(), requestId }, { onSuccess: close });
   };
 
-  const hints: string[] = [];
-  if (rules.minLength > 0) hints.push(`At least ${rules.minLength} characters.`);
-  const required = rules.requiredText?.trim();
-  if (required) hints.push(`Include ${required}.`);
-  hints.push("A #tag becomes a LinkedIn hashtag.");
+  const hints = ownPostRuleHints(rules);
 
   return (
     <Dialog
@@ -196,9 +191,13 @@ export default function WriteOwnPostDialog({ open, onClose }: { open: boolean; o
               <Step n={1}>Amplify posts it on your LinkedIn within a few minutes.</Step>
               <Step n={2}>
                 Once it&apos;s posted, the points show in{" "}
-                <Link component={RouterLink} to={AMPLIFY_MY_POINTS_PATH} onClick={close}>
-                  My points &amp; Coins
-                </Link>
+                {busy ? (
+                  "My points & Coins"
+                ) : (
+                  <Link component={RouterLink} to={AMPLIFY_MY_POINTS_PATH} onClick={close}>
+                    My points &amp; Coins
+                  </Link>
+                )}
                 , with a link to the post.
               </Step>
               <Step n={3}>Points count toward your next Coins while the post stays on LinkedIn.</Step>
