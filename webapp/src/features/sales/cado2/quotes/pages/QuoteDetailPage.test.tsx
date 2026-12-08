@@ -247,7 +247,7 @@ describe("QuoteDetailPage — primary quote", () => {
     await user.click(screen.getByRole("menuitem", { name: "Make primary" }));
     const dialog = screen.getByRole("dialog");
     expect(dialog).toHaveTextContent(
-      "As a multi-year quote, it isn't written to Salesforce for now: Deal Desk and RevOps are emailed to update the opportunity by hand.",
+      "QuickQuote doesn't write multi-year quotes to Salesforce for now; RevOps updates the opportunity.",
     );
     expect(dialog).not.toHaveTextContent("Its products are written to the opportunity");
   });

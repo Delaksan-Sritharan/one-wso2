@@ -21,6 +21,7 @@ import {
 import LifecycleDialog from "@features/sales/cado2/quotes/components/detail/LifecycleDialog";
 import { useCado2Toast } from "@features/sales/cado2/components/toast/toastContext";
 import { primaryLabel } from "@features/sales/cado2/quotes/lifecycle/lifecycle";
+import { MULTI_YEAR_SALESFORCE_NOTE } from "@features/sales/cado2/quotes/components/MultiYearNotice";
 
 interface PrimaryDialogProps {
   readonly quoteId: number;
@@ -52,7 +53,7 @@ export default function PrimaryDialog({
     status !== "SUBMITTED" && status !== "APPROVED"
       ? ""
       : multiYearHeld
-        ? " As a multi-year quote, it isn't written to Salesforce for now: Deal Desk and RevOps are emailed to update the opportunity by hand."
+        ? ` ${MULTI_YEAR_SALESFORCE_NOTE}`
         : " Its products are written to the opportunity in Salesforce now, if syncing to Salesforce is on.";
   const setPrimary = useSetPrimary();
   const notify = useCado2Toast();

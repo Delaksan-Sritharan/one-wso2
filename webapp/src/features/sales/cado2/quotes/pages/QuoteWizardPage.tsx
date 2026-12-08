@@ -36,7 +36,7 @@ import {
 } from "@wso2/oxygen-ui";
 import { CloudUploadIcon, PencilIcon, RefreshCwIcon, ShieldCheckIcon, Trash2Icon } from "@wso2/oxygen-ui-icons-react";
 import OpportunityClosedNotice from "@features/sales/cado2/quotes/components/OpportunityClosedNotice";
-import MultiYearNotice from "@features/sales/cado2/quotes/components/MultiYearNotice";
+import MultiYearNotice, { MULTI_YEAR_SALESFORCE_NOTE } from "@features/sales/cado2/quotes/components/MultiYearNotice";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { useDebouncedValue } from "@hooks/useDebouncedValue";
 import { useLeaveGuard } from "@features/sales/cado2/quotes/form/useLeaveGuard";
@@ -880,15 +880,14 @@ export default function QuoteWizardPage(): JSX.Element {
                   Version {nextVersion} will be frozen and can&apos;t be edited. Once approved, you issue the order form to
                   the customer; its {settings.data ? `${settings.data.validityDays}-day ` : ""}expiry starts then.
                 </Typography>
-                <MultiYearNotice yearCount={values.yearCount} />
-                {/* D138: a primary quote is synced on submit; say so, with what changes, folded.
-                    D189, D194: not a multi-year one, for now; who updates Salesforce instead. */}
-                {saved?.quote.canSync && syncHeld ? (
-                  <Alert severity="info" variant="outlined">
-                    This multi-year quote isn&apos;t written to Salesforce for now. Deal Desk and RevOps are emailed to update
-                    the opportunity by hand.
-                  </Alert>
-                ) : saved?.quote.canSync ? (
+                {/* The multi-year notice, and in the same box, for a primary quote whose sync is
+                    held, what happens in Salesforce instead (D189, D194; 2026-12-08). */}
+                <MultiYearNotice
+                  yearCount={values.yearCount}
+                  note={saved?.quote.canSync && syncHeld ? MULTI_YEAR_SALESFORCE_NOTE : undefined}
+                />
+                {/* D138: a primary quote is synced on submit; say so, with what changes, folded. */}
+                {saved?.quote.canSync && !syncHeld ? (
                   <Paper variant="outlined" sx={{ p: 1.5, bgcolor: "action.hover" }}>
                     <Stack direction="row" alignItems="center" spacing={1}>
                       <CloudUploadIcon size={16} />
