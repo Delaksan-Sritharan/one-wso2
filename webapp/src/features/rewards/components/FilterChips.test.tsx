@@ -22,9 +22,9 @@ import FilterChips from "./FilterChips";
 type Pick = "a" | "b" | undefined;
 
 const OPTIONS = [
-  { value: undefined, label: "Everything", badge: 7 },
-  { value: "a" as const, label: "Alpha", badge: 0 },
-  { value: "b" as const, label: "Beta" },
+  { key: "everything", value: undefined, label: "Everything", badge: 7 },
+  { key: "a", value: "a" as const, label: "Alpha", badge: 0 },
+  { key: "b", value: "b" as const, label: "Beta" },
 ];
 
 function renderChips(selected: Pick, onSelect = vi.fn()) {

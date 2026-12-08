@@ -87,6 +87,7 @@ export default function PaymentsPage(): JSX.Element {
         <FilterChips
           aria-label="Filter payments"
           options={PAYMENT_FILTERS.map(({ status, label }) => ({
+            key: status ?? "open",
             value: status,
             label,
             badge: status ? data.counts[status] : openCount(data.counts),

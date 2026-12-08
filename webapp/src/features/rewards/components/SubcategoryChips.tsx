@@ -31,11 +31,12 @@ interface SubcategoryChipsProps {
 /** "All" and one chip per sub-category with its coin range ("8–10 coins"). The selected one is pressed. */
 export default function SubcategoryChips({ category, selectedId, onSelect }: SubcategoryChipsProps): JSX.Element {
   const labelId = useId();
+  // Keyed by id, and All by a key no id can be: names repeat, and a sub-category may be named "All" (id "all").
   const options = [
-    { value: "", label: "All", badge: undefined },
+    { key: "all", value: "", label: "All", badge: undefined },
     ...category.subcategories.map((s) => {
       const range = coinRange(s.activities);
-      return { value: s.id, label: s.name, badge: range ? coinsLabel(range) : undefined };
+      return { key: `sub:${s.id}`, value: s.id, label: s.name, badge: range ? coinsLabel(range) : undefined };
     }),
   ];
   return (

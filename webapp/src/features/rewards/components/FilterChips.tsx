@@ -19,6 +19,11 @@ import { alpha, Box, Chip } from "@wso2/oxygen-ui";
 
 /** One choice of a {@link FilterChips} group. */
 export interface FilterChipOption<T> {
+  /**
+   * Tells the chip apart from the others in its group, for React. It comes from what the chip stands for, never from
+   * its label: labels can repeat (the backend does not keep sub-category names unique), and a key must not.
+   */
+  readonly key: string;
   /** What choosing it selects, handed to `onSelect` and compared with `selected`. May be undefined: "All" or "Open". */
   readonly value: T;
   readonly label: string;
@@ -39,7 +44,7 @@ interface FilterChipsProps<T> {
 
 /**
  * A row of toggle chips, each with an optional badge: the one filter group of My Claims, of Payments and of the
- * claim form's sub-categories. The chosen chip is `aria-pressed`, outlined and tinted in the primary colour.
+ * Activities page's sub-categories. The chosen chip is `aria-pressed`, outlined and tinted in the primary colour.
  */
 export default function FilterChips<T>({
   options,
@@ -55,11 +60,11 @@ export default function FilterChips<T>({
       aria-labelledby={ariaLabelledby}
       sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}
     >
-      {options.map(({ value, label, badge }) => {
+      {options.map(({ key, value, label, badge }) => {
         const pressed = value === selected;
         return (
           <Chip
-            key={label}
+            key={key}
             variant="outlined"
             color={pressed ? "primary" : "default"}
             aria-pressed={pressed}

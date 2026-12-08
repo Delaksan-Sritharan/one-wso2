@@ -95,6 +95,7 @@ export default function MyClaimsPage(): JSX.Element {
         <FilterChips
           aria-label="Filter by status"
           options={STATUS_FILTERS.map(({ status, label }) => ({
+            key: status ?? "all",
             value: status,
             label,
             badge: status ? data.counts[status] : totalOf(data.counts),
