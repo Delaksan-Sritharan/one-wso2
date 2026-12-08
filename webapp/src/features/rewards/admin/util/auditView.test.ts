@@ -67,13 +67,11 @@ describe("auditFilterCodec", () => {
     });
   });
 
-  it("writes both parts, or nothing", () => {
+  it("writes both parts, or nothing: the type of a filter holds no other", () => {
     expect(auditFilterCodec.serialize({ entityType: "ACTIVITY", entityId: "fire-marshal" })).toBe(
       "entityType=ACTIVITY&entityId=fire-marshal",
     );
     expect(auditFilterCodec.serialize({})).toBe("");
-    expect(auditFilterCodec.serialize({ entityType: "ACTIVITY" })).toBe("");
-    expect(auditFilterCodec.serialize({ entityId: "fire-marshal" })).toBe("");
   });
 });
 
@@ -198,6 +196,13 @@ describe("valueText", () => {
     expect(valueText(null, "approver")).toBe("none");
   });
 
+  it("quotes the word none when it is the value itself, so it is never mistaken for a field with no value", () => {
+    expect(valueText("none")).toBe('"none"');
+    expect(valueText("none", "caption")).toBe('"none"');
+    expect(valueText("None")).toBe("None");
+    expect(valueText("")).toBe("none");
+  });
+
   it("writes anything else as JSON", () => {
     expect(valueText({ a: 1 })).toBe('{"a":1}');
     expect(valueText([1, 2])).toBe("[1,2]");
@@ -248,6 +253,44 @@ describe("auditChanges", () => {
       after: { name: "Safety", caption: "Keeping people safe" },
     });
     expect(auditChanges(entry)).toEqual([{ field: "Caption", before: "none", after: "Keeping people safe" }]);
+  });
+
+  it.each([
+    ["an empty caption becomes the word none", "", "none", "none", '"none"'],
+    ["the word none is blanked again", "none", "", '"none"', "none"],
+  ])("keeps a change when %s, whose two sides word alike without the quotes", (_name, was, now, before, after) => {
+    const entry = auditEntry({
+      entityType: "CATEGORY",
+      before: { name: "Safety", caption: was },
+      after: { name: "Safety", caption: now },
+    });
+    expect(auditChanges(entry)).toEqual([{ field: "Caption", before, after }]);
+  });
+
+  it.each([
+    ["an empty string and null", "", null],
+    ["null and a missing key", null, undefined],
+    ["an empty string and a missing key", "", undefined],
+  ])("does not list %s as a change: both hold no value", (_name, was, now) => {
+    const entry = auditEntry({
+      entityType: "CATEGORY",
+      before: { name: "Safety", caption: was },
+      after: now === undefined ? { name: "Safety" } : { name: "Safety", caption: now },
+    });
+    expect(auditChanges(entry)).toEqual([]);
+  });
+
+  it("does not list a value that is the same on both sides, a flag, a number or a structure included", () => {
+    const entry = auditEntry({
+      before: { coins: 0, hackathon: false, limitText: "none", extra: { a: [1, 2] } },
+      after: { coins: 0, hackathon: false, limitText: "none", extra: { a: [1, 2] } },
+    });
+    expect(auditChanges(entry)).toEqual([]);
+  });
+
+  it("lists a structure that differs", () => {
+    const entry = auditEntry({ before: { extra: { a: [1, 2] } }, after: { extra: { a: [1, 3] } } });
+    expect(auditChanges(entry)).toEqual([{ field: "Extra", before: '{"a":[1,2]}', after: '{"a":[1,3]}' }]);
   });
 
   it("shows the state of the item itself, as the backend stores it", () => {

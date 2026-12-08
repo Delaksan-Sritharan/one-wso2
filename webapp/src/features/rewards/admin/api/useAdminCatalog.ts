@@ -91,11 +91,11 @@ function toView(data: InfiniteData<RewardsAuditList, number>): RewardsAuditView 
 /**
  * The catalog's change history, newest first, fifty at a time (GET /admin/catalog/audit). `fetchNextPage` asks
  * for the next fifty at the offset of the changes already loaded; `hasNextPage` says whether any are left. A
- * filter narrows it to one kind of item, to one item (a kind and an id), or to an id of any kind. The history of
- * another item is another list: while it loads, nothing of the earlier one stays on screen, so a heading that
- * names one item never sits over the changes of another.
+ * filter narrows it to one item, by its kind and id together (an id is unique only within a kind), and none gives
+ * every change. The history of another item is another list: while it loads, nothing of the earlier one stays on
+ * screen, so a heading that names one item never sits over the changes of another.
  *
- * @param filter - What to narrow the history to; empty for every change
+ * @param filter - What to narrow the history to: an item's kind and id; empty for every change
  */
 export function useCatalogAudit(filter: AuditFilter): UseInfiniteQueryResult<RewardsAuditView, Error> {
   const { getToken, ready, key, subState, retryIdentity } = useRewardsBasis();

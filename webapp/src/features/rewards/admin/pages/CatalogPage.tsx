@@ -20,6 +20,7 @@ import { PlusIcon } from "@wso2/oxygen-ui-icons-react";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { useDocumentTitle } from "@hooks/useDocumentTitle";
 import { useUrlViewState } from "@hooks/useUrlViewState";
+import type { RewardsCatalogKind } from "@features/rewards/api/rewardsTypes";
 import ListLoading from "@features/rewards/components/ListLoading";
 import { messageFor } from "@features/rewards/util/rewardsError";
 import { useAdminCatalog } from "../api/useAdminCatalog";
@@ -34,6 +35,7 @@ import { catalogMessageFor } from "../util/catalogForm";
 import {
   catalogViewCodec,
   parentIdOf,
+  parentKindOf,
   visibleCatalog,
   type CatalogNode,
   type FormTarget,
@@ -42,9 +44,12 @@ import {
 /**
  * Where focus goes when a dialog or a move is done with an item: its own menu button, or when its row is gone (a
  * retire with Show retired off, a delete) the menu button of the category or sub-category it sat in, or when there
- * is none, the page's heading. The browser's own restore would aim at a button that is no longer on the page.
+ * is none, the page's heading. The browser's own restore would aim at a button that is no longer on the page. An id
+ * is unique only within a kind, so a button is named by its kind and id: the item's own, and its parent's, whose
+ * kind follows from the item's ({@link parentKindOf}).
  */
 interface Refocus {
+  readonly kind: RewardsCatalogKind;
   readonly id: string;
   readonly parentId?: string;
 }
@@ -81,10 +86,10 @@ function FormDialog({ target, onClose }: { readonly target: FormTarget; readonly
 /**
  * `/people-ops/rewards/catalog`: the tree of categories, sub-categories and activities, for Catalog Managers. Each
  * row has a menu: edit, move up or down, retire, restore, delete, and the item's history. Retired rows are listed
- * only under "Show retired" (`?retired=1`). A move runs at once, the tree held (every menu disabled, `aria-busy`)
- * until the tree has been read again, since the move changes the item's version and place; a refusal shows in an
- * alert above the tree. A retire, restore or delete asks first, in a dialog. Once a move or a dialog is done with an
- * item, focus is put on its menu button, or on its parent's or the heading when its row is gone.
+ * only under "Show retired" (`?retired=1`). A move runs at once, the tree held (every menu and every add disabled,
+ * `aria-busy`) until the tree has been read again, since the move changes the item's version and place; a refusal
+ * shows in an alert above the tree. A retire, restore or delete asks first, in a dialog. Once a move or a dialog is
+ * done with an item, focus is put on its menu button, or on its parent's or the heading when its row is gone.
  */
 export default function CatalogPage(): JSX.Element {
   useDocumentTitle("Catalog · Rewards");
@@ -99,6 +104,7 @@ export default function CatalogPage(): JSX.Element {
 
   const data = catalog.data;
   const fromItem = (kind: CatalogNode["kind"], id: string): Refocus => ({
+    kind,
     id,
     parentId: data ? parentIdOf(data.categories, kind, id) : undefined,
   });
@@ -106,12 +112,15 @@ export default function CatalogPage(): JSX.Element {
   // Runs once the render that asked for it is on screen: the dialog gone, and the tree as it was read again.
   useEffect(() => {
     if (!refocus) return;
-    if (tree.current?.focusMenu(refocus.id)) return;
-    if (refocus.parentId !== undefined && tree.current?.focusMenu(refocus.parentId)) return;
+    if (tree.current?.focusMenu(refocus.kind, refocus.id)) return;
+    const parentKind = parentKindOf(refocus.kind);
+    if (parentKind && refocus.parentId !== undefined && tree.current?.focusMenu(parentKind, refocus.parentId)) return;
     heading.current?.focus();
   }, [refocus]);
 
   const openForm = (target: FormTarget) => {
+    // A move still pending is not reset: that would drop its answer, and the focus it is to give back.
+    if (move.isPending) return;
     move.reset();
     setForm({ target, from: target.item ? fromItem(target.kind, target.item.id) : undefined });
   };
@@ -124,6 +133,7 @@ export default function CatalogPage(): JSX.Element {
     setAsked(null);
   };
   const act = (action: CatalogMenuAction, node: CatalogNode) => {
+    if (move.isPending) return;
     if (action === "up" || action === "down") {
       // Settled, whatever the answer: the menus were held, and the row may have moved.
       move.mutate(
@@ -168,6 +178,7 @@ export default function CatalogPage(): JSX.Element {
           <Button
             variant="contained"
             startIcon={<PlusIcon size={16} aria-hidden="true" />}
+            disabled={move.isPending}
             onClick={() => openForm({ kind: "CATEGORY" })}
           >
             New category

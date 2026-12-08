@@ -15,7 +15,7 @@
 // under the License.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
@@ -176,6 +176,42 @@ function withEmptyCategory(): RewardsAdminCatalog {
   const base = adminCatalog();
   const wellbeing = { ...base.categories[0], id: "wellbeing", name: "Wellbeing", subcategories: [] };
   return { categories: [...base.categories, wellbeing] };
+}
+
+/**
+ * The catalog with a category and a sub-category that share an id, as the backend allows: ids are unique only within
+ * a kind. Volunteering holds Volunteering projects, which has the same id, and Mentoring.
+ */
+function withSharedId(): RewardsAdminCatalog {
+  const base = adminCatalog();
+  const volunteering = {
+    id: "volunteering",
+    name: "Volunteering",
+    caption: "",
+    active: true,
+    version: 0,
+    subcategories: [
+      {
+        id: "volunteering",
+        categoryId: "volunteering",
+        name: "Volunteering projects",
+        active: true,
+        version: 0,
+        activities: [],
+      },
+      { id: "mentoring", categoryId: "volunteering", name: "Mentoring", active: true, version: 0, activities: [] },
+    ],
+  };
+  return { categories: [...base.categories, volunteering] };
+}
+
+/** The same catalog once Volunteering projects is gone. */
+function sharedIdWithoutProjects(): RewardsAdminCatalog {
+  const { categories } = withSharedId();
+  const volunteering = categories[categories.length - 1];
+  return {
+    categories: [...categories.slice(0, -1), { ...volunteering, subcategories: volunteering.subcategories.slice(1) }],
+  };
 }
 
 /** Holds the answer to the next write until the returned function is called. */
@@ -455,6 +491,74 @@ describe("the Catalog page", () => {
       expect(moved()).toHaveFocus();
     });
 
+    describe("while a move is pending", () => {
+      /** Starts a move of Learning that is answered only when the returned `fail` or `release` is called. */
+      async function startHeldMove() {
+        let fail: (reason: unknown) => void = () => {};
+        let release: () => void = () => {};
+        http.authedPost.mockImplementationOnce(
+          () =>
+            new Promise((resolve, reject) => {
+              release = () => resolve(null);
+              fail = reject;
+            }),
+        );
+        const user = renderPage();
+        await openMenu(user, "Learning");
+        await user.click(menuItem("Move down"));
+        await menuClosed();
+        await waitFor(() => expect(document.querySelector('[aria-busy="true"]')).not.toBeNull());
+        return { user, fail: (e: unknown) => act(() => fail(e)), release: () => act(() => release()) };
+      }
+
+      it("holds New category and every Add button, as it holds every menu", async () => {
+        const { release } = await startHeldMove();
+        expect(screen.getByRole("button", { name: "New category" })).toBeDisabled();
+        const adds = screen.getAllByRole("button", { name: /^Add (sub-category|activity) to / });
+        expect(adds.length).toBeGreaterThan(3);
+        for (const button of adds) expect(button).toBeDisabled();
+
+        release();
+        await waitFor(() => expect(screen.getByRole("button", { name: "New category" })).toBeEnabled());
+        for (const button of screen.getAllByRole("button", { name: /^Add (sub-category|activity) to / })) {
+          expect(button).toBeEnabled();
+        }
+      });
+
+      it("opens no form from them, and does not reset the move: its refusal still shows", async () => {
+        const { fail } = await startHeldMove();
+        fireEvent.click(screen.getByRole("button", { name: "New category" }));
+        fireEvent.click(screen.getByRole("button", { name: "Add activity to Safety" }));
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+        expect(document.querySelector('[aria-busy="true"]')).not.toBeNull();
+        for (const button of menuButtons()) expect(button).toBeDisabled();
+
+        fail(failure(503, "The catalog is busy. Try again in a moment.", "catalog_busy"));
+        expect(await screen.findByRole("alert")).toHaveTextContent("The catalog is busy. Try again in a moment.");
+        expect(document.querySelector('[aria-busy="true"]')).toBeNull();
+        for (const button of menuButtons()) expect(button).toBeEnabled();
+      });
+
+      it("gives focus to the moved item's menu button once it settles, as nothing reset it", async () => {
+        const { release } = await startHeldMove();
+        fireEvent.click(screen.getByRole("button", { name: "New category" }));
+        const [learning, workplace, tenure] = adminCatalog().categories;
+        withCatalog({ categories: [workplace, learning, tenure] });
+        act(() => (document.activeElement as HTMLElement | null)?.blur());
+        release();
+        await waitFor(() => expect(screen.getByRole("button", { name: "Actions for Learning" })).toBeEnabled());
+        expect(screen.getByRole("button", { name: "Actions for Learning" })).toHaveFocus();
+      });
+
+      it("opens a form again once the move has settled", async () => {
+        const { user, release } = await startHeldMove();
+        release();
+        await waitFor(() => expect(screen.getByRole("button", { name: "New category" })).toBeEnabled());
+        await user.click(screen.getByRole("button", { name: "New category" }));
+        expect(await screen.findByRole("dialog", { name: "New Category" })).toBeInTheDocument();
+      });
+    });
+
     it("a move refused for a deleted item says so in the catalog's words, not the server's", async () => {
       // The backend's real 404: a generic router message with no code.
       http.authedPost.mockRejectedValue(failure(404, "The requested resource was not found!"));
@@ -631,6 +735,45 @@ describe("the Catalog page", () => {
 
       expect(screen.queryByText("Wellbeing")).not.toBeInTheDocument();
       expect(screen.getByRole("heading", { level: 1, name: "Catalog" })).toHaveFocus();
+    });
+
+    describe("when a category and a sub-category share an id", () => {
+      /** Moves the item named `name` with its menu, and has focus lost the way a browser loses it on a re-read. */
+      async function moveAndLoseFocus(name: string, direction: "Move up" | "Move down") {
+        withCatalog(withSharedId());
+        const release = holdNextWrite();
+        const user = renderPage();
+        await openMenu(user, name);
+        await user.click(menuItem(direction));
+        await menuClosed();
+        act(() => (document.activeElement as HTMLElement | null)?.blur());
+        act(() => release());
+        await waitFor(() => expect(screen.getByRole("button", { name: `Actions for ${name}` })).toBeEnabled());
+      }
+
+      it("is the category's own menu button after the category moved, not the sub-category's", async () => {
+        await moveAndLoseFocus("Volunteering", "Move up");
+        expect(screen.getByRole("button", { name: "Actions for Volunteering" })).toHaveFocus();
+      });
+
+      it("is the sub-category's own menu button after the sub-category moved, not the category's", async () => {
+        await moveAndLoseFocus("Volunteering projects", "Move down");
+        expect(screen.getByRole("button", { name: "Actions for Volunteering projects" })).toHaveFocus();
+      });
+
+      it("is the category's menu button after the sub-category of its id was deleted", async () => {
+        withCatalog(withSharedId());
+        const user = renderPage();
+        await openMenu(user, "Volunteering projects");
+        await user.click(menuItem("Delete"));
+        const dialog = await screen.findByRole("dialog", { name: "Delete Volunteering projects?" });
+        withCatalog(sharedIdWithoutProjects());
+        await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+        await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+        expect(screen.queryByText("Volunteering projects")).not.toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Actions for Volunteering" })).toHaveFocus();
+      });
     });
 
     it("is the row's menu button again after Cancel", async () => {

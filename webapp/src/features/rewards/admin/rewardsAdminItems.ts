@@ -29,11 +29,14 @@ function approvalsTabPath(tab: ApprovalsTab): string {
   return tab === "mine" ? approvals : `${approvals}/${tab}`;
 }
 
-/** What the catalog's History is narrowed to: one kind of item, one item, or both. Neither means every change. */
-export interface AuditFilter {
-  readonly entityType?: RewardsCatalogKind;
-  readonly entityId?: string;
-}
+/**
+ * What the catalog's History is narrowed to: one item, named by its kind and its id together (an id is unique only
+ * within a kind), or nothing, which means every change. Either alone is no filter: the page reads an address that
+ * holds one as none, so the type does not let a link be made with one.
+ */
+export type AuditFilter =
+  | { readonly entityType: RewardsCatalogKind; readonly entityId: string }
+  | { readonly entityType?: undefined; readonly entityId?: undefined };
 
 /** Every admin path. The landing at the root sends each person to the first screen they may use. */
 export const rewardsAdminPaths = {
@@ -50,7 +53,7 @@ export const rewardsAdminPaths = {
   payments: `${REWARDS_ADMIN_PATH}/payments`,
   /** The catalog manager's screen: the tree of categories, sub-categories and activities. */
   catalog: `${REWARDS_ADMIN_PATH}/catalog`,
-  /** The catalog's History, narrowed to one item (`?entityType=ACTIVITY&entityId=fire-marshal`) when given one. */
+  /** The catalog's History, narrowed to one item (`?entityType=ACTIVITY&entityId=fire-marshal`) when given them. */
   catalogHistory: (filter: AuditFilter = {}): string =>
     withQuery(`${REWARDS_ADMIN_PATH}/catalog/history`, { entityType: filter.entityType, entityId: filter.entityId }),
 } as const;

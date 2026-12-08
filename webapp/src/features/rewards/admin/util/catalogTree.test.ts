@@ -26,6 +26,7 @@ import {
   itemNameOf,
   nodeOf,
   parentIdOf,
+  parentKindOf,
   restoreBlock,
   retireBlock,
   siblingPlace,
@@ -338,6 +339,17 @@ describe("parentIdOf", () => {
 
   it("finds the parent of a retired item too", () => {
     expect(parentIdOf(categories, "ACTIVITY", "first-aid-refresher")).toBe("safety");
+  });
+});
+
+describe("parentKindOf", () => {
+  it("is the kind of the row an item sits in: a category for a sub-category, a sub-category for an activity", () => {
+    expect(parentKindOf("SUBCATEGORY")).toBe("CATEGORY");
+    expect(parentKindOf("ACTIVITY")).toBe("SUBCATEGORY");
+  });
+
+  it("is undefined for a category, which sits in no row", () => {
+    expect(parentKindOf("CATEGORY")).toBeUndefined();
   });
 });
 

@@ -17,7 +17,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
 
 const http = vi.hoisted(() => ({ authedPost: vi.fn(), authedDelete: vi.fn() }));
 
@@ -40,6 +40,7 @@ vi.mock("@api/http", async (importOriginal) => ({
 
 import { HttpError } from "@api/http";
 import { rewardsServiceUrls } from "@config/apiConfig";
+import { CATALOG_REFRESH_WAIT_MS } from "../api/useCatalogMutations";
 import { CATALOG_COPY, CATALOG_GONE } from "../util/catalogForm";
 import type { CatalogNode } from "../util/catalogTree";
 import CatalogConfirmDialog from "./CatalogConfirmDialog";
@@ -60,6 +61,7 @@ const fireMarshal: CatalogNode = {
   parentActive: true,
 };
 const safety: CatalogNode = { ...fireMarshal, kind: "SUBCATEGORY", id: "safety", name: "Safety", version: 1 };
+const workplace: CatalogNode = { ...fireMarshal, kind: "CATEGORY", id: "workplace", name: "Workplace", version: 0 };
 
 const failure = (status: number, message: string, errorCode?: string) =>
   new HttpError(rewardsServiceUrls.adminCatalog, status, JSON.stringify({ message, errorCode }));
@@ -92,6 +94,7 @@ function renderDialog(action: Action, node: CatalogNode = fireMarshal) {
   const view = render(ui(node));
   return {
     user: userEvent.setup(),
+    client,
     onClose,
     invalidate,
     rerenderWith: (now: CatalogNode) => view.rerender(ui(now)),
@@ -154,6 +157,34 @@ describe("CatalogConfirmDialog", () => {
     ] as const)("announces what %s does with its question, as the dialog's description", (action, text) => {
       renderDialog(action);
       expect(dialog()).toHaveAccessibleDescription(expect.stringContaining(text));
+    });
+
+    it.each([
+      ["a category", workplace, "Delete Workplace?"],
+      ["a sub-category", safety, "Delete Safety?"],
+    ] as const)(
+      "says that %s is empty, so it is removed for good, and does not speak of claims",
+      (_kind, node, title) => {
+        renderDialog("delete", node);
+        const text = "It is empty, so it is removed for good. This can't be undone.";
+        expect(screen.getByRole("dialog", { name: title })).toHaveTextContent(text);
+        expect(dialog()).toHaveAccessibleDescription(text);
+        expect(dialog()).not.toHaveTextContent("claim");
+      },
+    );
+
+    it("keeps the claim wording for an activity, the one thing a claim can have used", () => {
+      renderDialog("delete", fireMarshal);
+      expect(dialog()).toHaveTextContent("No claim has used it, so it is removed for good. This can't be undone.");
+      expect(dialog()).not.toHaveTextContent("It is empty");
+    });
+
+    it.each([workplace, safety])("words a retire and a restore of a $kind alike, whatever the kind", (node) => {
+      renderDialog("retire", node);
+      expect(dialog()).toHaveTextContent("Employees stop seeing it within 5 minutes.");
+      cleanup();
+      renderDialog("restore", node);
+      expect(dialog()).toHaveTextContent("Employees see it again within 5 minutes.");
     });
 
     it("opens with focus held by the dialog, not left on the page behind it", () => {
@@ -232,6 +263,34 @@ describe("CatalogConfirmDialog", () => {
       await user.click(confirmButton());
       await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
       expect(invalidate).toHaveBeenCalledWith({ queryKey: TREE_KEY });
+    });
+  });
+
+  describe("when the read of the tree after the write does not answer", () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("closes after a few seconds, once the write has answered, and does not send it again", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      const { client, onClose } = renderDialog("retire");
+      // A page holds the tree, and its read never answers.
+      const observer = new QueryObserver(client, { queryKey: TREE_KEY, queryFn: () => new Promise(() => {}) });
+      const stop = observer.subscribe(() => {});
+      const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+
+      act(() => {
+        fireEvent.click(confirmButton());
+      });
+      await advance(CATALOG_REFRESH_WAIT_MS - 1);
+      expect(http.authedPost).toHaveBeenCalledTimes(1);
+      expect(onClose).not.toHaveBeenCalled();
+      expect(within(dialog()).getByRole("button", { name: "Retiring…" })).toBeDisabled();
+
+      await advance(10);
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(http.authedPost).toHaveBeenCalledTimes(1);
+      stop();
     });
   });
 
