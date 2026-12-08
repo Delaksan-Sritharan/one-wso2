@@ -234,6 +234,29 @@ export function parentIdOf(
   return undefined;
 }
 
+/**
+ * The name of the item of this kind and id in the tree, or undefined when it is not there (one that was deleted, or
+ * an id of another kind). It names an item the History has no change for: a seeded item has none until it is edited.
+ *
+ * @param categories - The catalog as GET /admin/catalog answers
+ * @param kind - What the item is
+ * @param id - The item
+ */
+export function itemNameOf(
+  categories: readonly RewardsAdminCategory[],
+  kind: RewardsCatalogKind,
+  id: string,
+): string | undefined {
+  const subcategories = categories.flatMap((c) => c.subcategories);
+  const items: readonly CatalogItem[] =
+    kind === "CATEGORY"
+      ? categories
+      : kind === "SUBCATEGORY"
+        ? subcategories
+        : subcategories.flatMap((s) => s.activities);
+  return items.find((item) => item.id === id)?.name;
+}
+
 /** What a kind of item is called on screen. */
 export function kindLabel(kind: RewardsCatalogKind): string {
   switch (kind) {

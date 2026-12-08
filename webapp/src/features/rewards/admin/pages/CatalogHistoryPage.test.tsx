@@ -20,12 +20,15 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { HttpError } from "@api/http";
 import type { RewardsAuditEntry } from "@features/rewards/api/rewardsTypes";
-import { auditEntry } from "@features/rewards/testing/fixtures";
+import { adminCatalog, auditEntry } from "@features/rewards/testing/fixtures";
 import { rewardsAdminPaths } from "../rewardsAdminItems";
 
 // The history is read through its own hook, which has its own tests: here it answers what each case needs.
-const hooks = vi.hoisted(() => ({ useCatalogAudit: vi.fn() }));
-vi.mock("../api/useAdminCatalog", () => ({ useCatalogAudit: hooks.useCatalogAudit }));
+const hooks = vi.hoisted(() => ({ useCatalogAudit: vi.fn(), useAdminCatalog: vi.fn() }));
+vi.mock("../api/useAdminCatalog", () => ({
+  useCatalogAudit: hooks.useCatalogAudit,
+  useAdminCatalog: hooks.useAdminCatalog,
+}));
 
 import CatalogHistoryPage from "./CatalogHistoryPage";
 
@@ -111,6 +114,7 @@ const retired = change({
 
 beforeEach(() => {
   hooks.useCatalogAudit.mockReset();
+  hooks.useAdminCatalog.mockReset().mockReturnValue({ data: undefined });
   refetch.mockReset();
   fetchNextPage.mockReset();
   history([edited]);
@@ -196,7 +200,7 @@ describe("the Catalog History page", () => {
       expect(lines.map((l) => l.textContent)).toEqual([
         "Name: Marshal → Fire marshal",
         "Coins: 5 → 7",
-        "Max per year: none → 2",
+        "Yearly limit: none → 2",
       ]);
     });
 
@@ -243,10 +247,71 @@ describe("the Catalog History page", () => {
       expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Changes to Fire marshal");
     });
 
-    it("names an item with no changes by its id", () => {
+    it("names an item with no changes, a seeded one, by its name in the catalog", () => {
       history([]);
+      hooks.useAdminCatalog.mockReturnValue({ data: adminCatalog() });
+      renderPage(ITEM);
+      expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Changes to Fire marshal");
+      expect(screen.getByRole("heading", { level: 2 })).not.toHaveTextContent("fire-marshal");
+    });
+
+    it("names a group by its name in the catalog, by its kind", () => {
+      history([]);
+      hooks.useAdminCatalog.mockReturnValue({ data: adminCatalog() });
+      renderPage("?entityType=SUBCATEGORY&entityId=safety");
+      expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Changes to Safety");
+      cleanup();
+      renderPage("?entityType=CATEGORY&entityId=learning");
+      expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Changes to Learning");
+    });
+
+    it("names the item by the catalog while its changes load", () => {
+      hooks.useCatalogAudit.mockReturnValue(answer([], { data: undefined, isPending: true }));
+      hooks.useAdminCatalog.mockReturnValue({ data: adminCatalog() });
+      renderPage(ITEM);
+      expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Changes to Fire marshal");
+    });
+
+    it("prefers the newest change's name to the catalog's", () => {
+      history([change({ before: { name: "Marshal" }, after: { name: "Fire warden" } })]);
+      hooks.useAdminCatalog.mockReturnValue({ data: adminCatalog() });
+      renderPage(ITEM);
+      expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Changes to Fire warden");
+    });
+
+    it("names an item with no changes that the catalog does not hold, a deleted one, by its id", () => {
+      history([]);
+      hooks.useAdminCatalog.mockReturnValue({ data: adminCatalog() });
+      renderPage("?entityType=ACTIVITY&entityId=deleted-one");
+      expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Changes to deleted-one");
+      cleanup();
+      // An id of another kind is not this item.
+      renderPage("?entityType=CATEGORY&entityId=fire-marshal");
+      expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Changes to fire-marshal");
+    });
+
+    it("names an item with no changes by its id when the catalog cannot be had", () => {
+      history([]);
+      hooks.useAdminCatalog.mockReturnValue({ data: undefined, isError: true });
       renderPage(ITEM);
       expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Changes to fire-marshal");
+    });
+
+    it("reads the catalog only when an item needs naming from it", () => {
+      const wanted = () => hooks.useAdminCatalog.mock.lastCall?.[0]?.enabled;
+      renderPage();
+      expect(wanted()).toBe(false);
+      cleanup();
+      renderPage(ITEM);
+      expect(wanted()).toBe(false);
+      cleanup();
+      history([]);
+      renderPage(ITEM);
+      expect(wanted()).toBe(true);
+      cleanup();
+      hooks.useCatalogAudit.mockReturnValue(answer([], { data: undefined, isPending: true }));
+      renderPage(ITEM);
+      expect(wanted()).toBe(true);
     });
 
     it("keeps the way back while the changes load or cannot be had", () => {

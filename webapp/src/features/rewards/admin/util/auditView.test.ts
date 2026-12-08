@@ -16,7 +16,15 @@
 
 import { describe, expect, it } from "vitest";
 import { auditEntry } from "@features/rewards/testing/fixtures";
-import { actionLabel, auditChanges, auditFilterCodec, auditItemName, fieldLabel, valueText } from "./auditView";
+import {
+  actionLabel,
+  auditChanges,
+  auditFieldLabel,
+  auditFilterCodec,
+  auditItemName,
+  fieldLabel,
+  valueText,
+} from "./auditView";
 
 describe("auditFilterCodec", () => {
   it("keeps a kind and an id that are both valid", () => {
@@ -116,6 +124,39 @@ describe("fieldLabel", () => {
   });
 });
 
+describe("auditFieldLabel", () => {
+  it.each([
+    ["name", "Name"],
+    ["caption", "Caption"],
+    ["hint", "Hint"],
+    ["coins", "Coins"],
+    ["maxPerYear", "Yearly limit"],
+    ["limitText", "Limit wording"],
+    ["approver", "Approver"],
+    ["hackathon", "Hackathon activity"],
+    ["active", "Active"],
+    ["sortOrder", "Place"],
+  ])("names %s as the form does: %s", (key, label) => {
+    expect(auditFieldLabel(key)).toBe(label);
+  });
+
+  it("names a snake_case key the same, as the label does not depend on the key's spelling", () => {
+    expect(auditFieldLabel("max_per_year")).toBe("Yearly limit");
+    expect(auditFieldLabel("limit_text")).toBe("Limit wording");
+    expect(auditFieldLabel("sort_order")).toBe("Place");
+  });
+
+  it("falls back to the humanised key for a field of a newer backend", () => {
+    expect(auditFieldLabel("eligibleGrade")).toBe("Eligible grade");
+    expect(auditFieldLabel("review_cycle")).toBe("Review cycle");
+  });
+
+  it("never reads the label of an inherited property off the map", () => {
+    expect(auditFieldLabel("constructor")).toBe("Constructor");
+    expect(auditFieldLabel("toString")).toBe("To string");
+  });
+});
+
 describe("valueText", () => {
   it("reads null as none", () => {
     expect(valueText(null)).toBe("none");
@@ -130,11 +171,31 @@ describe("valueText", () => {
     expect(valueText(false)).toBe("off");
   });
 
+  it("reads an empty string as none too, so a field is never shown blank", () => {
+    expect(valueText("")).toBe("none");
+    expect(valueText("", "caption")).toBe("none");
+  });
+
   it("writes numbers and strings as text", () => {
     expect(valueText(7)).toBe("7");
     expect(valueText(0)).toBe("0");
     expect(valueText("People Operations")).toBe("People Operations");
-    expect(valueText("")).toBe("");
+  });
+
+  it("words the approver as the form's Approver options do", () => {
+    expect(valueText("LEAD", "approver")).toBe("Lead");
+    expect(valueText("PEOPLE_OPS", "approver")).toBe("People Operations");
+    expect(valueText("HOUSE_OR_PEOPLE_OPS", "approver")).toBe("House organizer or People Operations");
+    expect(valueText("ORGANIZER", "approver")).toBe("Organizer");
+    expect(valueText("ORGANIZER_OR_PEOPLE_OPS", "approver")).toBe("Organizer or People Operations");
+    expect(valueText("AUTOMATIC", "approver")).toBe("Added automatically");
+  });
+
+  it("keeps an approver of a newer backend as it came, and leaves other keys' strings alone", () => {
+    expect(valueText("SOMEONE_NEW", "approver")).toBe("SOMEONE_NEW");
+    expect(valueText("LEAD", "name")).toBe("LEAD");
+    expect(valueText("LEAD")).toBe("LEAD");
+    expect(valueText(null, "approver")).toBe("none");
   });
 
   it("writes anything else as JSON", () => {
@@ -162,8 +223,31 @@ describe("auditChanges", () => {
     expect(auditChanges(entry)).toEqual([
       { field: "Name", before: "Marshal", after: "Fire marshal" },
       { field: "Coins", before: "5", after: "7" },
-      { field: "Max per year", before: "none", after: "2" },
+      { field: "Yearly limit", before: "none", after: "2" },
     ]);
+  });
+
+  it("names the fields as the form does and the approver as its options do", () => {
+    const entry = auditEntry({
+      before: { limitText: null, maxPerYear: 1, approver: "LEAD", hackathon: false, sortOrder: 2 },
+      after: { limitText: "Once", maxPerYear: 2, approver: "PEOPLE_OPS", hackathon: true, sortOrder: 3 },
+    });
+    expect(auditChanges(entry)).toEqual([
+      { field: "Limit wording", before: "none", after: "Once" },
+      { field: "Yearly limit", before: "1", after: "2" },
+      { field: "Approver", before: "Lead", after: "People Operations" },
+      { field: "Hackathon activity", before: "off", after: "on" },
+      { field: "Place", before: "2", after: "3" },
+    ]);
+  });
+
+  it("shows a caption that was empty as none, not as a blank", () => {
+    const entry = auditEntry({
+      entityType: "CATEGORY",
+      before: { name: "Safety", caption: "" },
+      after: { name: "Safety", caption: "Keeping people safe" },
+    });
+    expect(auditChanges(entry)).toEqual([{ field: "Caption", before: "none", after: "Keeping people safe" }]);
   });
 
   it("shows the state of the item itself, as the backend stores it", () => {
@@ -178,7 +262,7 @@ describe("auditChanges", () => {
       before: { name: "Fire marshal", active: true, sortOrder: 2 },
       after: { name: "Fire marshal", active: true, sortOrder: 1 },
     });
-    expect(auditChanges(moved)).toEqual([{ field: "Sort order", before: "2", after: "1" }]);
+    expect(auditChanges(moved)).toEqual([{ field: "Place", before: "2", after: "1" }]);
   });
 
   it("lists a key that only one side holds", () => {

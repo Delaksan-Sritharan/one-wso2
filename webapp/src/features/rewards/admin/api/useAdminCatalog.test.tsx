@@ -156,6 +156,21 @@ describe("useAdminCatalog", () => {
     second.unmount();
   });
 
+  it("asks nothing while it is not wanted, and reads the tree once it is", async () => {
+    const client = newClient();
+    const { result, rerender } = renderHook(({ wanted }) => useAdminCatalog({ enabled: wanted }), {
+      wrapper: providerFor(client),
+      initialProps: { wanted: false },
+    });
+    await settle();
+    expect(authedGet).not.toHaveBeenCalled();
+    expect(result.current.data).toBeUndefined();
+
+    rerender({ wanted: true });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(authedGet).toHaveBeenCalledTimes(1);
+  });
+
   it("does not retry a refusal", async () => {
     authedGet.mockRejectedValue(new HttpError(TREE, 403, "{}"));
     const { result } = renderHook(() => useAdminCatalog(), { wrapper: providerFor(newClient()) });

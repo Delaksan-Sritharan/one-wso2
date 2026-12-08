@@ -23,6 +23,7 @@ import {
   catalogViewCodec,
   deleteBlock,
   kindLabel,
+  itemNameOf,
   nodeOf,
   parentIdOf,
   restoreBlock,
@@ -337,5 +338,27 @@ describe("parentIdOf", () => {
 
   it("finds the parent of a retired item too", () => {
     expect(parentIdOf(categories, "ACTIVITY", "first-aid-refresher")).toBe("safety");
+  });
+});
+
+describe("itemNameOf", () => {
+  const { categories } = adminCatalog();
+
+  it("is the name of the item of that kind and id, whatever its level", () => {
+    expect(itemNameOf(categories, "CATEGORY", "learning")).toBe("Learning");
+    expect(itemNameOf(categories, "SUBCATEGORY", "safety")).toBe("Safety");
+    expect(itemNameOf(categories, "ACTIVITY", "fire-marshal")).toBe("Fire marshal");
+    expect(itemNameOf(categories, "ACTIVITY", "work-anniversary")).toBe("Work anniversary");
+  });
+
+  it("finds a retired item too", () => {
+    expect(itemNameOf(categories, "ACTIVITY", "first-aid-refresher")).toBe("First aid refresher");
+  });
+
+  it("is undefined for an item that is not in the tree, and for an id of another kind", () => {
+    expect(itemNameOf(categories, "ACTIVITY", "deleted-one")).toBeUndefined();
+    expect(itemNameOf(categories, "CATEGORY", "fire-marshal")).toBeUndefined();
+    expect(itemNameOf(categories, "SUBCATEGORY", "learning")).toBeUndefined();
+    expect(itemNameOf([], "CATEGORY", "learning")).toBeUndefined();
   });
 });

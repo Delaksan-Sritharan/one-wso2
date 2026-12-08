@@ -15,9 +15,15 @@
 // under the License.
 
 import type { UrlViewCodec } from "@hooks/useUrlViewState";
-import type { RewardsAuditAction, RewardsAuditEntry, RewardsCatalogKind } from "@features/rewards/api/rewardsTypes";
+import type {
+  RewardsApprover,
+  RewardsAuditAction,
+  RewardsAuditEntry,
+  RewardsCatalogKind,
+} from "@features/rewards/api/rewardsTypes";
 import { isCatalogSlug } from "@features/rewards/util/catalogView";
 import type { AuditFilter } from "../rewardsAdminItems";
+import { approverOptionLabel } from "./catalogTree";
 
 const KINDS: readonly RewardsCatalogKind[] = ["CATEGORY", "SUBCATEGORY", "ACTIVITY"];
 
@@ -78,13 +84,49 @@ export function fieldLabel(key: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
+/** What the form (and the tree) calls each field an item's change can carry, by its key as the backend spells it. */
+const FIELD_LABELS: Readonly<Record<string, string>> = {
+  name: "Name",
+  caption: "Caption",
+  hint: "Hint",
+  coins: "Coins",
+  maxPerYear: "Yearly limit",
+  limitText: "Limit wording",
+  approver: "Approver",
+  hackathon: "Hackathon activity",
+  active: "Active",
+  sortOrder: "Place",
+};
+
+/** A key in camelCase, whichever way it was spelled: "max_per_year" and "maxPerYear" are the same key. */
+function camelKey(key: string): string {
+  return key.replace(/_([a-z0-9])/g, (_, next: string) => next.toUpperCase());
+}
+
 /**
- * A field's value as text: "none" for null (a field the item does not have), "on" and "off" for a flag, a number
- * or a string as it is, and anything else as JSON.
+ * A field's label as the form that edits it says it: "Yearly limit", "Limit wording", "Hackathon activity". A person
+ * who has just used the form reads the same words in the History. A key it does not know (a field of a newer backend)
+ * falls back to {@link fieldLabel}, so it never depends on the key's spelling either.
  */
-export function valueText(value: unknown): string {
-  if (value === null || value === undefined) return "none";
+export function auditFieldLabel(key: string): string {
+  const known = camelKey(key);
+  return Object.hasOwn(FIELD_LABELS, known) ? FIELD_LABELS[known] : fieldLabel(key);
+}
+
+/**
+ * A field's value as text: "none" for null (a field the item does not have) and for an empty string (a caption that
+ * was never written), "on" and "off" for a flag, a number or a string as it is, and anything else as JSON. The
+ * approver is worded as the form's Approver options word it, so "PEOPLE_OPS" reads "People Operations".
+ *
+ * @param value - What the entry holds for the field
+ * @param key - The field's key, for the fields that are worded by what they are
+ */
+export function valueText(value: unknown, key?: string): string {
+  if (value === null || value === undefined || value === "") return "none";
   if (typeof value === "boolean") return value ? "on" : "off";
+  if (typeof value === "string" && key !== undefined && camelKey(key) === "approver") {
+    return approverOptionLabel(value as RewardsApprover);
+  }
   if (typeof value === "number" || typeof value === "string") return String(value);
   return JSON.stringify(value);
 }
@@ -106,7 +148,7 @@ export function auditChanges(entry: RewardsAuditEntry): AuditChange[] {
   if (!before || !after) return [];
   const keys = [...new Set([...Object.keys(after), ...Object.keys(before)])];
   return keys.flatMap((key) => {
-    const [was, now] = [valueText(before[key]), valueText(after[key])];
-    return was === now ? [] : [{ field: fieldLabel(key), before: was, after: now }];
+    const [was, now] = [valueText(before[key], key), valueText(after[key], key)];
+    return was === now ? [] : [{ field: auditFieldLabel(key), before: was, after: now }];
   });
 }

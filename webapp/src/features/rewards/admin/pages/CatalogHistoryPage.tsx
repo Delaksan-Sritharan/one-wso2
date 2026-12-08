@@ -24,11 +24,11 @@ import type { RewardsAuditEntry } from "@features/rewards/api/rewardsTypes";
 import ClaimsTableCard from "@features/rewards/components/ClaimsTableCard";
 import { formatInstant } from "@features/rewards/util/civilDate";
 import { messageFor } from "@features/rewards/util/rewardsError";
-import { useCatalogAudit } from "../api/useAdminCatalog";
+import { useAdminCatalog, useCatalogAudit } from "../api/useAdminCatalog";
 import CatalogTabs from "../components/CatalogTabs";
 import { rewardsAdminPaths } from "../rewardsAdminItems";
 import { actionLabel, auditChanges, auditFilterCodec, auditItemName } from "../util/auditView";
-import { kindLabel } from "../util/catalogTree";
+import { itemNameOf, kindLabel } from "../util/catalogTree";
 
 const COLUMNS = ["When", "Who", "Item", "Change", "Details"] as const;
 
@@ -77,6 +77,18 @@ export default function CatalogHistoryPage(): JSX.Element {
   const { view: filter } = useUrlViewState(auditFilterCodec);
   const audit = useCatalogAudit(filter);
   const data = audit.data;
+  const newest = data?.items[0];
+  // A seeded item has no change until it is first edited, so its name comes from the tree, which is cached when the
+  // manager came from it, and is read from the item's id when they came by a link. A deleted one is not in it. The
+  // tree is asked for only while an item is named and no change names it.
+  const tree = useAdminCatalog({ enabled: Boolean(filter.entityId) && !newest }).data;
+  // What the heading calls the item: the newest change's name (its latest), else the tree's, else its id.
+  const itemName =
+    filter.entityId &&
+    (newest
+      ? auditItemName(newest)
+      : (filter.entityType && tree && itemNameOf(tree.categories, filter.entityType, filter.entityId)) ||
+        filter.entityId);
 
   let body: JSX.Element;
   if (audit.isPending) {
@@ -150,8 +162,7 @@ export default function CatalogHistoryPage(): JSX.Element {
           sx={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", justifyContent: "space-between", gap: 2 }}
         >
           <Typography component="h2" variant="h6" sx={{ m: 0, wordBreak: "break-word" }}>
-            {/* The newest change names the item as it is now; with none loaded the id is all there is to say. */}
-            Changes to {data?.items[0] ? auditItemName(data.items[0]) : filter.entityId}
+            Changes to {itemName}
           </Typography>
           <Link component={RouterLink} to={rewardsAdminPaths.catalogHistory()}>
             Show all changes

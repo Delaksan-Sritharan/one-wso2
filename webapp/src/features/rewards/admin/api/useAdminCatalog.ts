@@ -44,17 +44,27 @@ export const AUDIT_PAGE_SIZE = 50;
  */
 const CATALOG_STALE_MS = 30_000;
 
+/** What {@link useAdminCatalog} can be told. */
+interface AdminCatalogOptions {
+  /** Whether to read the tree. False asks nothing, and an answer already cached is still returned. Default true. */
+  readonly enabled?: boolean;
+}
+
 /**
  * The whole catalog as its manager sees it (GET /admin/catalog): retired items too, each with the version a write
  * names. Catalog Managers only: anyone else is refused with a 403, which is the query's error. A failed identity
  * lookup shows as the query's error as well, and its refetch retries the lookup.
+ *
+ * @param options - `enabled: false` for a screen that only sometimes needs the tree (the History names an item by it)
  */
-export function useAdminCatalog(): UseQueryResult<RewardsAdminCatalog, Error> {
+export function useAdminCatalog({
+  enabled = true,
+}: AdminCatalogOptions = {}): UseQueryResult<RewardsAdminCatalog, Error> {
   const { getToken, ready, key, subState, retryIdentity } = useRewardsBasis();
   const query = useQuery<RewardsAdminCatalog, Error>({
     queryKey: key("admin", "catalog"),
     queryFn: async () => authedGet<RewardsAdminCatalog>(rewardsServiceUrls.adminCatalog, await getToken()),
-    enabled: ready,
+    enabled: ready && enabled,
     staleTime: CATALOG_STALE_MS,
     refetchOnMount: true,
     retry: rewardsRetry,
