@@ -30,6 +30,8 @@ const MyClaimsPage = lazy(() => import("./pages/MyClaimsPage"));
 // The claim drawer is not a page: it opens over My Claims, so it has no skeleton of its own while it loads.
 const ClaimDrawerRoute = lazy(() => import("./components/ClaimDrawerRoute"));
 const ApprovalsPage = lazy(() => import("./admin/pages/ApprovalsPage"));
+// The approval drawer is not a page either: it opens over an Approvals tab, with no skeleton of its own.
+const ApprovalDrawerRoute = lazy(() => import("./admin/components/ApprovalDrawerRoute"));
 
 const deferred = (page: ReactNode) => (
   <Suspense fallback={<Skeleton variant="rectangular" height={260} sx={{ borderRadius: 1.5 }} />}>{page}</Suspense>
@@ -73,7 +75,11 @@ const withinAdmin = (path: string): string => path.slice(`${REWARDS_ADMIN_PATH}/
  * leaf checks its own need (RewardsAdminRequires). App.tsx mounts this only
  * while the `rewards` preview flag is on.
  *
- * Each Approvals tab is a route. My Approvals is the Approvals address itself.
+ * Each Approvals tab is a route. My Approvals is the Approvals address itself. A claim number after a tab opens
+ * that claim over the tab's list through the page's outlet, so the list stays mounted (with its filters and
+ * scroll) while claims open and close. The claim route is a child of the tab route, so it sits behind the same
+ * role check, and the backend's email link (`approvals/{claimNo}`) opens the claim over My Approvals. A tab's name
+ * is a static segment, so it wins over `:claimNo` at the Approvals address.
  */
 export const rewardsAdminRoutes = (
   <Route element={<RewardsShell />}>
@@ -84,7 +90,16 @@ export const rewardsAdminRoutes = (
           key={t.tab}
           path={withinAdmin(rewardsAdminPaths.approvalsTab(t.tab))}
           element={<RewardsAdminRequires need={t.need}>{deferred(<ApprovalsPage tab={t.tab} />)}</RewardsAdminRequires>}
-        />
+        >
+          <Route
+            path=":claimNo"
+            element={
+              <Suspense fallback={null}>
+                <ApprovalDrawerRoute tab={t.tab} />
+              </Suspense>
+            }
+          />
+        </Route>
       ))}
     </Route>
   </Route>

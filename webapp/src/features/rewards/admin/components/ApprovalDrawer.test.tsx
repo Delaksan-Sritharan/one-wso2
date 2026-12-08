@@ -1,0 +1,591 @@
+// Copyright (c) 2026 WSO2 LLC. (https://www.wso2.com).
+//
+// WSO2 LLC. licenses this file to you under the Apache License,
+// Version 2.0 (the "License"); you may not use this file except
+// in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing,
+// software distributed under the License is distributed on an
+// "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+// KIND, either express or implied.  See the License for the
+// specific language governing permissions and limitations
+// under the License.
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { RewardsApprovalClaim } from "@features/rewards/api/rewardsTypes";
+import { approvalClaim } from "@features/rewards/testing/fixtures";
+
+const http = vi.hoisted(() => ({ authedGet: vi.fn() }));
+
+vi.mock("@asgardeo/react", () => ({
+  useAsgardeo: () => ({ isSignedIn: true }),
+}));
+vi.mock("@hooks/useAccessToken", () => ({
+  useAccessToken: () => async () => "token",
+}));
+vi.mock("@hooks/useAsgardeoSub", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@hooks/useAsgardeoSub")>()),
+  useAsgardeoSub: () => ({
+    state: { status: "ready", sub: "nimal" },
+    retry: vi.fn(),
+  }),
+}));
+vi.mock("@config/previewFeatures", () => ({ isPreviewEnabled: () => true }));
+vi.mock("@config/apiConfig", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@config/apiConfig")>()),
+  isRewardsBackendConfigured: () => true,
+}));
+vi.mock("@api/http", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@api/http")>()),
+  authedGet: http.authedGet,
+}));
+
+import { HttpError } from "@api/http";
+import { rewardsServiceUrls } from "@config/apiConfig";
+import ApprovalDrawer from "./ApprovalDrawer";
+
+/** A moment at noon on the viewer's own calendar date, so a test reads the same in every timezone. */
+const noon = (year: number, month: number, day: number): string => new Date(year, month - 1, day, 12).toISOString();
+/** A moment at a clock time on the viewer's own calendar date. */
+const at = (year: number, month: number, day: number, hour: number, minute: number): string =>
+  new Date(year, month - 1, day, hour, minute).toISOString();
+
+const ACTIVITY = "External certification passed (job-related)";
+const NOT_FOUND = "We couldn't find that claim, or it isn't one you can review.";
+const CLAIM_KEY = ["rewards", "nimal", "approvals", "claim", "RW-0012"];
+
+/** The present moment as the drawer reads it: five days after the waiting claim was sent. */
+const NOW = new Date(2026, 11, 8, 12, 30);
+
+const waiting = approvalClaim({
+  claimNo: "RW-0012",
+  dateCompleted: "2026-12-02",
+  createdAt: noon(2026, 12, 3),
+  updatedAt: noon(2026, 12, 3),
+  history: [{ type: "SUBMITTED", at: at(2026, 12, 3, 9, 5), by: "Sam Shopper" }],
+});
+const approved = approvalClaim({
+  ...waiting,
+  status: "APPROVED",
+  canDecide: false,
+  decision: {
+    outcome: "APPROVED",
+    reason: null,
+    byName: "Nimal Perera",
+    at: noon(2027, 3, 6),
+  },
+  history: [
+    { type: "SUBMITTED", at: at(2026, 12, 3, 9, 5), by: "Sam Shopper" },
+    { type: "APPROVED", at: at(2027, 3, 6, 11, 20), by: "Nimal Perera" },
+  ],
+});
+const rejected = approvalClaim({
+  ...waiting,
+  status: "REJECTED",
+  canDecide: false,
+  decision: {
+    outcome: "REJECTED",
+    reason: "Certificate is not job-related",
+    byName: "Nimal Perera",
+    at: noon(2027, 2, 6),
+  },
+  history: [
+    { type: "SUBMITTED", at: at(2026, 12, 3, 9, 5), by: "Sam Shopper" },
+    { type: "REJECTED", at: at(2027, 2, 6, 16, 40), by: "Nimal Perera" },
+  ],
+});
+const withdrawn = approvalClaim({
+  ...waiting,
+  status: "WITHDRAWN",
+  canDecide: false,
+  updatedAt: noon(2026, 12, 9),
+  history: [
+    { type: "SUBMITTED", at: at(2026, 12, 3, 9, 5), by: "Sam Shopper" },
+    { type: "WITHDRAWN", at: at(2026, 12, 9, 12, 0), by: "Sam Shopper" },
+  ],
+});
+
+/** What the backend answers, which a test changes before the drawer asks. */
+const server = {
+  claim: waiting as RewardsApprovalClaim,
+  fail: undefined as Error | undefined,
+};
+
+const gets = () => http.authedGet.mock.calls.map(([url]) => String(url));
+
+const failure = (status: number, message: string, errorCode?: string, claimNo = "RW-0012") =>
+  new HttpError(rewardsServiceUrls.approvalClaim(claimNo), status, JSON.stringify({ message, errorCode }));
+
+function newClient(): QueryClient {
+  return new QueryClient({
+    defaultOptions: { queries: { retry: false, retryDelay: 0 } },
+  });
+}
+
+function renderDrawer(claimNo = "RW-0012", client = newClient()) {
+  const onClose = vi.fn();
+  const view = render(
+    <QueryClientProvider client={client}>
+      <ApprovalDrawer claimNo={claimNo} onClose={onClose} />
+    </QueryClientProvider>,
+  );
+  return { user: userEvent.setup(), onClose, client, ...view };
+}
+
+/** The drawer once the claim is in. */
+const drawer = () => screen.findByRole("dialog", { name: ACTIVITY });
+const standing = () => screen.getByRole("status", { name: "Where it stands" });
+
+/** What the details list gives for a label such as "Date completed". */
+const detail = (label: string): string => {
+  const term = within(screen.getByRole("dialog")).getByText(label, {
+    selector: "dt",
+  });
+  return term.nextElementSibling?.textContent ?? "";
+};
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(NOW);
+  server.claim = waiting;
+  server.fail = undefined;
+  http.authedGet.mockReset().mockImplementation(async (url: string) => {
+    if (server.fail) throw server.fail;
+    if (url !== rewardsServiceUrls.approvalClaim(server.claim.claimNo)) throw new Error(`Unexpected GET ${url}`);
+    return server.claim;
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+describe("ApprovalDrawer", () => {
+  describe("the drawer", () => {
+    it("is a dialog named by the activity, with the claim number, the state and the path", async () => {
+      renderDrawer();
+      const dialog = await drawer();
+      expect(within(dialog).getByText("RW-0012")).toBeInTheDocument();
+      expect(within(dialog).getByText("Waiting")).toBeInTheDocument();
+      expect(within(dialog).getByRole("heading", { level: 2, name: ACTIVITY })).toBeInTheDocument();
+      expect(within(dialog).getByText("Learning › Certifications")).toBeInTheDocument();
+    });
+
+    it("asks GET /approvals/claims/{claimNo} for the claim it is opened on, and nothing else", async () => {
+      renderDrawer();
+      await drawer();
+      expect(gets()).toEqual([rewardsServiceUrls.approvalClaim("RW-0012")]);
+    });
+
+    it("holds the drawer with a loading state until the claim arrives", async () => {
+      renderDrawer();
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+      expect(screen.getByLabelText("Loading the claim")).toBeInTheDocument();
+      await drawer();
+      expect(screen.queryByLabelText("Loading the claim")).not.toBeInTheDocument();
+    });
+
+    it("moves focus into the dialog when it opens", async () => {
+      renderDrawer();
+      const dialog = await drawer();
+      expect(dialog).toContainElement(document.activeElement as HTMLElement);
+    });
+
+    it("closes with its Close button", async () => {
+      const { user, onClose } = renderDrawer();
+      await drawer();
+      await user.click(screen.getByRole("button", { name: "Close" }));
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it("closes with Escape", async () => {
+      const { user, onClose } = renderDrawer();
+      await drawer();
+      await user.keyboard("{Escape}");
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it("names the browser tab after the claim, never after the claimant, and gives the tab back", async () => {
+      const { unmount } = renderDrawer();
+      await drawer();
+      expect(document.title).toBe("RW-0012 · Rewards · One App");
+      expect(document.title).not.toContain("@");
+      expect(document.title).not.toContain("Sam");
+      unmount();
+      expect(document.title).toBe("One App");
+    });
+  });
+
+  describe("a waiting claim", () => {
+    it("shows the claimant, how long it has waited, who it was routed to, and its history", async () => {
+      renderDrawer();
+      const dialog = await drawer();
+      expect(detail("Employee")).toContain("Sam Shopper");
+      expect(detail("Employee")).toContain("sam.shopper@example.com");
+      expect(standing()).toHaveTextContent("Waiting for a decision since 3 Dec 2026 (5 days).");
+      expect(detail("Routed to")).toBe("Nimal Perera (lead)");
+      expect(within(dialog).getByText("Sent by Sam Shopper")).toBeInTheDocument();
+    });
+
+    it("says under a day for a claim sent a moment ago", async () => {
+      vi.setSystemTime(new Date(2026, 11, 3, 13, 0));
+      renderDrawer();
+      await drawer();
+      expect(standing()).toHaveTextContent("Waiting for a decision since 3 Dec 2026 (Under a day).");
+    });
+
+    it("lists the coins, the dates and the wallet the coins go to", async () => {
+      renderDrawer();
+      await drawer();
+      expect(detail("Coins")).toBe("10");
+      expect(detail("Date completed")).toBe("2 Dec 2026");
+      expect(detail("Sent")).toBe("3 Dec 2026");
+      expect(detail("Pay to")).toBe("Wallet …8F3A");
+    });
+
+    it("names who it was routed to for each kind of approver", async () => {
+      server.claim = {
+        ...waiting,
+        approver: { kind: "HOUSE_OR_PEOPLE_OPS", name: null, house: "Phoenix" },
+      };
+      renderDrawer();
+      await drawer();
+      expect(detail("Routed to")).toBe("Phoenix organizers or People Operations");
+    });
+
+    it("names the hackathon a claim was for", async () => {
+      server.claim = { ...waiting, eventName: "Choreo Hack 2027" };
+      renderDrawer();
+      await drawer();
+      expect(detail("Event")).toBe("Choreo Hack 2027");
+    });
+
+    it("has no event row for a claim that names none", async () => {
+      renderDrawer();
+      await drawer();
+      expect(
+        within(screen.getByRole("dialog")).queryByText("Event", {
+          selector: "dt",
+        }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("shows the email as text in the body, and nowhere as a link", async () => {
+      renderDrawer();
+      const dialog = await drawer();
+      expect(within(dialog).getByText("sam.shopper@example.com")).toBeInTheDocument();
+      expect(dialog.querySelector('a[href^="mailto:"]')).toBeNull();
+    });
+
+    it("shows the email once for a claimant whose token gave no name", async () => {
+      server.claim = {
+        ...waiting,
+        employee: { name: null, email: "sam.shopper@example.com" },
+      };
+      renderDrawer();
+      const dialog = await drawer();
+      expect(within(dialog).getAllByText("sam.shopper@example.com")).toHaveLength(1);
+      expect(detail("Employee")).toBe("sam.shopper@example.com");
+    });
+
+    it("shows the note as text, keeping its lines, never as markup", async () => {
+      server.claim = {
+        ...waiting,
+        note: "Line one\n<img src=x onerror=alert(1)>",
+      };
+      renderDrawer();
+      const dialog = await drawer();
+      const note = within(dialog).getByRole("region", {
+        name: "Employee's note",
+      });
+      expect(note).toHaveTextContent("Line one <img src=x onerror=alert(1)>");
+      expect(dialog.querySelector("img")).toBeNull();
+    });
+
+    it("shows the claimant's name as text, never as markup", async () => {
+      server.claim = {
+        ...waiting,
+        employee: { name: "<b>Sam</b>", email: "sam.shopper@example.com" },
+      };
+      renderDrawer();
+      const dialog = await drawer();
+      expect(within(dialog).getByText("<b>Sam</b>")).toBeInTheDocument();
+      expect(dialog.querySelector("b")).toBeNull();
+    });
+  });
+
+  describe("the evidence", () => {
+    it("opens a file in a new tab from its signed URL, named by the file", async () => {
+      renderDrawer();
+      await drawer();
+      const link = screen.getByRole("link", { name: "certificate.pdf" });
+      expect(link).toHaveAttribute(
+        "href",
+        "https://acc.blob.core.windows.net/rewards-evidence/certificate.pdf?sig=test",
+      );
+      expect(link).toHaveAttribute("target", "_blank");
+      expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    });
+
+    it("shows a user's https link as a link, and an http one as text that is never one to click", async () => {
+      server.claim = {
+        ...waiting,
+        links: ["https://example.com/badge/123", "http://insecure.example/badge"],
+      };
+      renderDrawer();
+      await drawer();
+      const evidence = screen.getByRole("region", { name: "Evidence" });
+      const link = within(evidence).getByRole("link", {
+        name: "https://example.com/badge/123",
+      });
+      expect(link).toHaveAttribute("target", "_blank");
+      expect(link).toHaveAttribute("rel", "noopener noreferrer");
+      expect(within(evidence).getByText("http://insecure.example/badge")).toBeInTheDocument();
+      expect(
+        within(evidence).queryByRole("link", {
+          name: "http://insecure.example/badge",
+        }),
+      ).not.toBeInTheDocument();
+      expect(evidence.querySelectorAll('a[href^="http:"]')).toHaveLength(0);
+    });
+
+    it("has no evidence section for a claim sent with neither files nor links", async () => {
+      server.claim = { ...waiting, evidence: [], links: [] };
+      renderDrawer();
+      await drawer();
+      expect(screen.queryByRole("region", { name: "Evidence" })).not.toBeInTheDocument();
+    });
+  });
+
+  describe("a claim already decided", () => {
+    it("shows the decision when an email link opens a claim that was approved", async () => {
+      server.claim = approved;
+      renderDrawer();
+      await drawer();
+      expect(standing()).toHaveTextContent("Approved by Nimal Perera on 6 Mar 2027.");
+      expect(within(screen.getByRole("dialog")).getByText("Approved")).toBeInTheDocument();
+      expect(screen.getByText("Approved by Nimal Perera")).toBeInTheDocument();
+    });
+
+    it("shows who rejected a claim and when, with the reason in a box of its own", async () => {
+      server.claim = rejected;
+      renderDrawer();
+      await drawer();
+      expect(standing()).toHaveTextContent("Rejected by Nimal Perera on 6 Feb 2027.");
+      expect(within(standing()).getByText("Reason:")).toBeInTheDocument();
+      expect(standing()).toHaveTextContent("Reason: Certificate is not job-related");
+    });
+
+    it("takes the reason from the decision, not from the history, which carries none", async () => {
+      server.claim = rejected;
+      renderDrawer();
+      const dialog = await drawer();
+      const history = within(dialog).getByRole("region", { name: "History" });
+      expect(history).toHaveTextContent("Rejected by Nimal Perera");
+      expect(history).not.toHaveTextContent("Certificate is not job-related");
+    });
+
+    it("rejects without a name when the decision has none, and without a reason box when it has none", async () => {
+      server.claim = {
+        ...rejected,
+        decision: {
+          outcome: "REJECTED",
+          reason: null,
+          byName: null,
+          at: noon(2027, 2, 6),
+        },
+      };
+      renderDrawer();
+      await drawer();
+      expect(standing()).toHaveTextContent("Rejected on 6 Feb 2027.");
+      expect(within(standing()).queryByText("Reason:")).not.toBeInTheDocument();
+    });
+
+    it("says who withdrew a withdrawn claim, and when", async () => {
+      server.claim = withdrawn;
+      renderDrawer();
+      await drawer();
+      expect(standing()).toHaveTextContent("Sam Shopper withdrew this claim on 9 Dec 2026.");
+    });
+
+    it("names the claimant by their email when they have no name", async () => {
+      server.claim = {
+        ...withdrawn,
+        employee: { name: null, email: "sam.shopper@example.com" },
+      };
+      renderDrawer();
+      await drawer();
+      expect(standing()).toHaveTextContent("sam.shopper@example.com withdrew this claim on 9 Dec 2026.");
+    });
+
+    it("gives each state a mark as well as words", async () => {
+      server.claim = rejected;
+      renderDrawer();
+      await drawer();
+      expect(standing().querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    });
+  });
+
+  describe("the history", () => {
+    it("is an ordered list, oldest first, with who and when", async () => {
+      server.claim = approved;
+      renderDrawer();
+      const dialog = await drawer();
+      const history = within(within(dialog).getByRole("region", { name: "History" })).getByRole("list");
+      expect(history.tagName).toBe("OL");
+      const items = within(history).getAllByRole("listitem");
+      expect(items).toHaveLength(2);
+      expect(items[0]).toHaveTextContent("Sent by Sam Shopper");
+      expect(items[0]).toHaveTextContent("3 Dec 2026, 09:05");
+      expect(items[1]).toHaveTextContent("Approved by Nimal Perera");
+      expect(items[1]).toHaveTextContent("6 Mar 2027, 11:20");
+    });
+  });
+
+  describe("a claim number that is not one", () => {
+    it("says so, and makes no request", async () => {
+      renderDrawer("RW-12x");
+      const dialog = screen.getByRole("dialog");
+      expect(within(dialog).getByText("RW-12x isn't a claim number.")).toBeInTheDocument();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(http.authedGet).not.toHaveBeenCalled();
+      expect(screen.queryByLabelText("Loading the claim")).not.toBeInTheDocument();
+    });
+
+    it("names the tab for a claim, not for the text that was typed", () => {
+      renderDrawer("<img src=x>");
+      expect(document.title).toBe("Claim · Rewards · One App");
+    });
+
+    it("can still be closed", async () => {
+      const { user, onClose } = renderDrawer("RW-12x");
+      await user.click(screen.getByRole("button", { name: "Close" }));
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it("shows what was typed as text only, and not all of a very long one", () => {
+      renderDrawer("<img src=x onerror=alert(1)>");
+      const dialog = screen.getByRole("dialog");
+      expect(dialog.querySelector("img")).toBeNull();
+      expect(dialog).toHaveTextContent("<img src=x onerror=alert(1)> isn't a claim number.");
+      cleanup();
+
+      renderDrawer("RW-".padEnd(500, "x"));
+      expect(screen.getByRole("dialog").textContent?.length).toBeLessThan(200);
+    });
+  });
+
+  describe("a claim that cannot be shown", () => {
+    it("says it could not be found for a claim that is unknown or not the reader's (404)", async () => {
+      server.fail = failure(404, "Claim not found", undefined, "RW-0099");
+      renderDrawer("RW-0099");
+      expect(await screen.findByText(NOT_FOUND)).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
+      expect(screen.getByRole("heading", { level: 2, name: "Claim details" })).toBeInTheDocument();
+    });
+
+    it("tells the claimant their own claim is for someone else to decide (403 own_claim)", async () => {
+      server.fail = failure(403, "You can't decide your own claim.", "own_claim");
+      renderDrawer();
+      expect(await screen.findByText("This is your own claim, so someone else decides it.")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
+      expect(screen.queryByText(/Couldn't load this claim/)).not.toBeInTheDocument();
+    });
+
+    it("says what failed for any other error, and Retry asks again", async () => {
+      server.fail = failure(503, "Rewards is busy.");
+      const { user } = renderDrawer();
+      expect(await screen.findByText(/Couldn't load this claim\. Rewards is busy\./)).toBeInTheDocument();
+
+      server.fail = undefined;
+      await user.click(screen.getByRole("button", { name: "Retry" }));
+      expect(await drawer()).toBeInTheDocument();
+      expect(screen.queryByText(/Couldn't load this claim/)).not.toBeInTheDocument();
+    });
+
+    it("treats a 403 with another code as a failure to load, not as the reader's own claim", async () => {
+      server.fail = failure(403, "Not allowed.", "forbidden");
+      renderDrawer();
+      expect(await screen.findByText(/Couldn't load this claim\. Not allowed\./)).toBeInTheDocument();
+      expect(screen.queryByText("This is your own claim, so someone else decides it.")).not.toBeInTheDocument();
+    });
+  });
+
+  describe("a claim that is asked for again", () => {
+    const busy = () => failure(503, "Rewards is busy.");
+
+    it("replaces the claim it has with the not-found notice when the refresh answers 404", async () => {
+      const { client } = renderDrawer();
+      await drawer();
+      expect(standing()).toHaveTextContent("Waiting for a decision since 3 Dec 2026 (5 days).");
+
+      // It is no longer the reader's to see (reassigned, or decided by someone else), so it is no longer shown.
+      server.fail = failure(404, "Claim not found");
+      await act(() => client.invalidateQueries({ queryKey: CLAIM_KEY }));
+
+      expect(await screen.findByText(NOT_FOUND)).toBeInTheDocument();
+      const dialog = screen.getByRole("dialog");
+      expect(within(dialog).queryByText("Sam Shopper")).not.toBeInTheDocument();
+      expect(within(dialog).queryByText("sam.shopper@example.com")).not.toBeInTheDocument();
+      expect(screen.queryByRole("status", { name: "Where it stands" })).not.toBeInTheDocument();
+      expect(
+        within(dialog).getByRole("heading", {
+          level: 2,
+          name: "Claim details",
+        }),
+      ).toBeInTheDocument();
+      expect(within(dialog).queryByText("Waiting")).not.toBeInTheDocument();
+      expect(screen.queryByText(/Couldn't refresh this claim/)).not.toBeInTheDocument();
+    });
+
+    it("does not show a claim it had cached when opened over one and the refresh answers 404", async () => {
+      const client = newClient();
+      // Cached long ago, so it is stale and the drawer asks again on opening.
+      client.setQueryData(CLAIM_KEY, waiting, { updatedAt: 0 });
+      server.fail = failure(404, "Claim not found");
+      renderDrawer("RW-0012", client);
+
+      expect(await screen.findByText(NOT_FOUND)).toBeInTheDocument();
+      expect(screen.queryByText("Sam Shopper")).not.toBeInTheDocument();
+      expect(screen.queryByRole("status", { name: "Where it stands" })).not.toBeInTheDocument();
+    });
+
+    it("keeps the claim it has and says it couldn't refresh it, and Retry asks again", async () => {
+      const { user, client } = renderDrawer();
+      await drawer();
+      expect(screen.queryByText(/Couldn't refresh this claim/)).not.toBeInTheDocument();
+
+      server.fail = busy();
+      await act(() => client.invalidateQueries({ queryKey: CLAIM_KEY }));
+      expect(await screen.findByText(/Couldn't refresh this claim\. Rewards is busy\./)).toBeInTheDocument();
+      // What was loaded stays: the claim and where it stands.
+      expect(screen.getByRole("dialog", { name: ACTIVITY })).toBeInTheDocument();
+      expect(standing()).toHaveTextContent("Waiting for a decision since 3 Dec 2026 (5 days).");
+      expect(screen.queryByText(/Couldn't load this claim/)).not.toBeInTheDocument();
+      expect(screen.queryByText(NOT_FOUND)).not.toBeInTheDocument();
+
+      server.claim = approved;
+      server.fail = undefined;
+      await user.click(screen.getByRole("button", { name: "Retry" }));
+      expect(await screen.findByText("Approved by Nimal Perera on 6 Mar 2027.")).toBeInTheDocument();
+      expect(screen.queryByText(/Couldn't refresh this claim/)).not.toBeInTheDocument();
+    });
+
+    it("shows a claim that was decided since it was last read, once the refresh brings the decision", async () => {
+      const { client } = renderDrawer();
+      await drawer();
+
+      server.claim = approved;
+      await act(() => client.invalidateQueries({ queryKey: CLAIM_KEY }));
+      expect(await screen.findByText("Approved by Nimal Perera on 6 Mar 2027.")).toBeInTheDocument();
+      expect(within(screen.getByRole("dialog")).queryByText("Waiting")).not.toBeInTheDocument();
+    });
+  });
+});

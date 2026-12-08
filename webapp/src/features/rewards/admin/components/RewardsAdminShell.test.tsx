@@ -198,6 +198,12 @@ describe("the Rewards admin landing and page guards", () => {
     expect(screen.getByTestId("where")).toHaveTextContent(/^\/people-ops\/rewards\/approvals$/);
   });
 
+  it("sends a named approver from a claim under All Waiting the same way, as the claim is no way round", async () => {
+    open("/people-ops/rewards/approvals/waiting/RW-0012");
+    expect(await screen.findByRole("heading", { name: "Approvals page: mine" })).toBeInTheDocument();
+    expect(screen.getByTestId("where")).toHaveTextContent(/^\/people-ops\/rewards\/approvals$/);
+  });
+
   it("opens All Waiting for People Ops", async () => {
     asPerson({ roles: ["people_ops"] });
     open("/people-ops/rewards/approvals/waiting");
