@@ -30,6 +30,8 @@ const state = {
   retry: vi.fn(),
   requests: [] as { labels: string[]; cut: { region?: string; subRegion?: string } }[],
   workbook: undefined as (() => unknown) | undefined,
+  heading: undefined as (() => { lines: string[] }) | undefined,
+  filename: undefined as (() => string) | undefined,
 };
 
 vi.mock("../api/useTopLineSnapshots", () => ({
@@ -53,8 +55,18 @@ vi.mock("../api/useMisAppConfigs", () => ({
   }),
 }));
 vi.mock("./MisExportMenu", () => ({
-  default: ({ workbook }: { workbook: () => unknown }) => {
+  default: ({
+    workbook,
+    heading,
+    filename,
+  }: {
+    workbook: () => unknown;
+    heading: () => { lines: string[] };
+    filename: () => string;
+  }) => {
     state.workbook = workbook;
+    state.heading = heading;
+    state.filename = filename;
     return <button type="button">Export</button>;
   },
 }));
@@ -95,6 +107,8 @@ beforeEach(() => {
   state.isLoading = false;
   state.requests = [];
   state.workbook = undefined;
+  state.heading = undefined;
+  state.filename = undefined;
   state.retry.mockClear();
 });
 afterEach(() => vi.useRealTimers());
@@ -213,5 +227,35 @@ describe("the ARR Customer Buckets tab", () => {
     const workbook = state.workbook?.() as { sheets: { name: string; rows: { cells: { value: unknown }[] }[] }[] };
     expect(workbook.sheets[0].name).toBe("ARR Customer Buckets");
     expect(workbook.sheets[0].rows[2].cells.map((cell) => cell.value)).toEqual(["ARR Band", "2022", "2023", "2024", "2025"]);
+  });
+
+  it("names the customer size by its label in the PDF heading, not its key", () => {
+    show();
+    choose(/customer size/i, "Unknown");
+    expect(state.heading?.().lines.join("\n")).toContain("Customer Size: Unknown");
+  });
+
+  it("keeps the filters that change the figures in the filename, and nothing for the defaults", () => {
+    show();
+    const plainName = state.filename?.();
+    fireEvent.click(screen.getByRole("button", { name: "% of total" }));
+    choose(/customer size/i, "Unknown");
+    const narrowed = state.filename?.();
+    expect(narrowed).not.toBe(plainName);
+    expect(narrowed).toMatch(/percent/i);
+    expect(narrowed).toMatch(/unknown/i);
+  });
+
+  it("shows a dash, not figures, for a period spanning the Moesif window while its book is missing", () => {
+    state.snapshots = [
+      ...state.snapshots,
+      { label: "2025-04-01", isError: false, accounts: [] },
+      { label: "2025-06-30", isError: true },
+    ];
+    show();
+    fireEvent.click(screen.getByRole("button", { name: "New" }));
+    const row = within(screen.getByRole("table", { name: "New by ARR band" })).getAllByRole("row");
+    const totals = within(row.find((r) => within(r).queryByText("Total")) as HTMLElement).getAllByRole("cell");
+    expect(totals.at(-1)).toHaveTextContent("–");
   });
 });

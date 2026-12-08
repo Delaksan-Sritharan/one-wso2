@@ -124,10 +124,11 @@ export default function TopLineBuckets() {
 
   const failedDays = snapshots.filter((snapshot) => snapshot.isError).map((snapshot) => snapshot.label);
   const saleTypeLabel = SALE_TYPE_OPTIONS.find((option) => option.value === saleType)?.label ?? saleType;
+  const customerSizeLabel = EMPLOYEE_BUCKETS.find((bucket) => bucket.key === customerSize)?.label ?? customerSize;
   const filterWords = [
     `Region: ${region}`,
     `Sub Region: ${subRegion}`,
-    `Customer Size: ${customerSize}`,
+    `Customer Size: ${customerSizeLabel}`,
     `Sale Type: ${saleTypeLabel}`,
   ];
   const minWidth = tableMinWidth(periods.length);
@@ -187,7 +188,7 @@ export default function TopLineBuckets() {
             <MisSegmentedControl label="Value" value={valueMode} options={BUCKET_VALUE_MODES} onChange={setValueMode} />
             <MisExportMenu
               scale="thousands"
-              heading={() => bucketsExportHeading({ periods, category, filters: filterWords })}
+              heading={() => bucketsExportHeading({ periods, category, valueMode, filters: filterWords })}
               workbook={() => bucketsWorkbook({ table, movement, valueMode, category })}
               filename={() =>
                 misExportFilename([
@@ -196,7 +197,10 @@ export default function TopLineBuckets() {
                   misFilenameWord(view),
                   misFilenameWord(category),
                   misFilenameWord(region),
+                  ...(subRegion === ALL_SUB_REGIONS ? [] : [misFilenameWord(subRegion)]),
+                  ...(customerSize === ALL_CUSTOMER_SIZES ? [] : [misFilenameWord(customerSizeLabel)]),
                   misFilenameWord(saleTypeLabel),
+                  ...(valueMode === "percent" ? [misFilenameWord(valueMode)] : []),
                 ])
               }
             />
