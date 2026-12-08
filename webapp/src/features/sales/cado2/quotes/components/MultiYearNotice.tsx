@@ -16,19 +16,24 @@
 
 import type { JSX } from "react";
 import { Alert, AlertTitle, type SxProps, type Theme } from "@wso2/oxygen-ui";
-import { isCado2MultiYearNoticeOn } from "@config/apiConfig";
+import { useFeatureFlags } from "@features/sales/cado2/quotes/api/useQuoteApi";
 
 /**
- * Asks the user to contact RevOps and Deal Desk about a multi-year quote.
- * Shown only for two or more years, and only while the environment turns it
- * on (ONE_WSO2_CADO2_MULTI_YEAR_NOTICE).
+ * The multi-year notice: shown only for two or more years, and only while
+ * the CPQ backend turns it on (CPQ_MULTI_YEAR_NOTICE, read from GET
+ * /feature-flags; D193), in the backend's wording (CPQ_MULTI_YEAR_NOTICE_TEXT).
+ * Hidden while that loads or fails, a failed re-read included (its earlier
+ * answer isn't trusted). Named for screen readers by its title, or its
+ * message without one.
  */
 export default function MultiYearNotice({ yearCount, sx }: { yearCount: number; sx?: SxProps<Theme> }): JSX.Element | null {
-  if (yearCount < 2 || !isCado2MultiYearNoticeOn()) return null;
+  const flags = useFeatureFlags();
+  const notice = flags.data?.multiYearNotice;
+  if (yearCount < 2 || flags.isError || !notice?.message) return null;
   return (
-    <Alert severity="warning" aria-label="Multi-year deal" sx={sx}>
-      <AlertTitle>Multi-year deal</AlertTitle>
-      For now, please contact RevOps and Deal Desk before creating or submitting a multi-year deal, as additional coordination is required.
+    <Alert severity="warning" aria-label={notice.title || notice.message} sx={sx}>
+      {notice.title ? <AlertTitle>{notice.title}</AlertTitle> : null}
+      {notice.message}
     </Alert>
   );
 }

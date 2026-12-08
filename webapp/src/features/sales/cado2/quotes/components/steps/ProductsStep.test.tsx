@@ -68,6 +68,9 @@ const plans = {
   updatedAt: null,
 };
 const quoteSettings: { supportPlans: unknown; error: Error | null } = { supportPlans: null, error: null };
+/** GET /feature-flags (D193): the multi-year notice, off unless a test turns it on. */
+const featureFlags = { on: false };
+const MULTI_YEAR_NOTICE = { title: "Multi-year deal", message: "For now, please contact RevOps and Deal Desk before creating or submitting a multi-year deal, as additional coordination is required." };
 const supportProducts = {
   data: [
     supportProduct("01tENT", "WSO2 Enterprise Support Plan", "SU-E"),
@@ -89,6 +92,7 @@ vi.mock("@features/sales/cado2/quotes/api/useQuoteApi", () => ({
   usePricingFormulas: () => empty,
   // The product dialog's live ceiling (D169): nothing priced in these tests.
   usePricingPreview: () => ({ data: undefined, isPlaceholderData: false }),
+  useFeatureFlags: () => ({ ...empty, data: { multiYearNotice: featureFlags.on ? MULTI_YEAR_NOTICE : null } }),
   useQuoteSettings: () =>
     quoteSettings.error
       ? { ...empty, data: undefined, error: quoteSettings.error }
@@ -425,16 +429,13 @@ describe("ProductsStep (Products & Pricing)", () => {
     expect(screen.getByRole("button", { name: "Add Year 2" })).toBeEnabled();
   });
 
-  // 2026-12-08: between Year 1 and Year 2, while ONE_WSO2_CADO2_MULTI_YEAR_NOTICE is on.
+  // 2026-12-08 (D193): between Year 1 and Year 2, while the CPQ backend has it on.
   describe("multi-year notice", () => {
-    const original = window.config;
     const notices = () => screen.queryAllByRole("alert", { name: "Multi-year deal" });
     const setNotice = (on: boolean) => {
-      window.config = { ...(original ?? {}), ONE_WSO2_CADO2_MULTI_YEAR_NOTICE: on } as Window["config"];
+      featureFlags.on = on;
     };
-    afterEach(() => {
-      window.config = original;
-    });
+    afterEach(() => setNotice(false));
 
     it("shows once before Year 2, stays with the years folded, and goes with Year 2", async () => {
       setNotice(true);

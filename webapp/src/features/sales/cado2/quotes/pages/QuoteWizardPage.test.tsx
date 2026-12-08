@@ -81,6 +81,7 @@ vi.mock("@features/sales/cado2/quotes/api/useQuoteApi", () => {
       },
     }),
     useQuoteSettings: () => ({ ...idle(), data: { validityDays: 30 } }),
+    useFeatureFlags: () => ({ ...idle(), data: { multiYearNotice: featureFlags.on ? MULTI_YEAR_NOTICE : null } }),
     useProductsByIds: () => ({ ...idle(), data: [] }),
     usePricingFormulas: () => ({ ...idle(), data: [] }),
     usePricingPreview: () => pricing,
@@ -97,6 +98,9 @@ vi.mock("@features/sales/cado2/quotes/api/useQuoteApi", () => {
 });
 
 const files = { preview: vi.fn(), download: vi.fn() };
+/** GET /feature-flags (D193): the multi-year notice, off unless a test turns it on. */
+const featureFlags = { on: false };
+const MULTI_YEAR_NOTICE = { title: "Multi-year deal", message: "For now, please contact RevOps and Deal Desk before creating or submitting a multi-year deal, as additional coordination is required." };
 
 const approvals = { data: undefined as unknown, isFetching: false, error: null };
 vi.mock("@features/sales/cado2/utils/scroll", () => ({ scrollMainToTop: vi.fn() }));
@@ -381,9 +385,8 @@ describe("QuoteWizardPage — review and submit", () => {
   });
 
   // 2026-12-08: a multi-year deal goes through RevOps and Deal Desk for now,
-  // while ONE_WSO2_CADO2_MULTI_YEAR_NOTICE is on.
+  // while the CPQ backend has it on (D193).
   describe("multi-year notice", () => {
-    const original = window.config;
     const [line] = ready.version.lines;
     const twoYears = {
       ...ready,
@@ -405,10 +408,10 @@ describe("QuoteWizardPage — review and submit", () => {
       return within(await screen.findByRole("dialog", { name: "Submit version 1?" }));
     };
     beforeEach(() => {
-      window.config = { ...(original ?? {}), ONE_WSO2_CADO2_MULTI_YEAR_NOTICE: true } as Window["config"];
+      featureFlags.on = true;
     });
     afterEach(() => {
-      window.config = original;
+      featureFlags.on = false;
     });
 
     it("asks to contact RevOps and Deal Desk when submitting a multi-year quote", async () => {
@@ -421,8 +424,8 @@ describe("QuoteWizardPage — review and submit", () => {
       expect((await submitDialog()).queryByText(notice)).toBeNull();
     });
 
-    it("says nothing while the setting is off", async () => {
-      window.config = original;
+    it("says nothing while the backend has it off", async () => {
+      featureFlags.on = false;
       Object.assign(version, { data: twoYears });
       expect((await submitDialog()).queryByText(notice)).toBeNull();
     });

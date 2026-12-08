@@ -14,27 +14,46 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import MultiYearNotice from "./MultiYearNotice";
 
-// 2026-12-08: multi-year deals go through RevOps and Deal Desk for now,
-// behind ONE_WSO2_CADO2_MULTI_YEAR_NOTICE.
+/** GET /feature-flags as the CPQ backend answers (D193); undefined while loading or failed. */
+type Notice = { title: string; message: string };
+const flags: { data: { multiYearNotice: Notice | null } | undefined; isError: boolean } = { data: undefined, isError: false };
+const DEFAULT: Notice = { title: "Multi-year deal", message: "For now, please contact RevOps and Deal Desk before creating or submitting a multi-year deal, as additional coordination is required." };
+
+vi.mock("@features/sales/cado2/quotes/api/useQuoteApi", () => ({
+  useFeatureFlags: () => ({ data: flags.data, isError: flags.isError, error: flags.isError ? new Error("down") : null, isPending: false }),
+}));
+
+// 2026-12-08 (D193): multi-year deals go through RevOps and Deal Desk for now,
+// behind CPQ_MULTI_YEAR_NOTICE on the CPQ backend, in its wording.
 describe("MultiYearNotice", () => {
-  const original = window.config;
-  const configure = (on: unknown) => {
-    window.config = { ...(original ?? {}), ONE_WSO2_CADO2_MULTI_YEAR_NOTICE: on } as Window["config"];
-  };
-  beforeEach(() => configure(true));
-  afterEach(() => {
-    window.config = original;
+  beforeEach(() => {
+    flags.data = { multiYearNotice: DEFAULT };
+    flags.isError = false;
   });
 
   it.each([2, 3])("asks to contact RevOps and Deal Desk on a %i-year quote", (years) => {
     render(<MultiYearNotice yearCount={years} />);
     const notice = screen.getByLabelText("Multi-year deal");
     expect(notice).toHaveTextContent("Multi-year deal");
-    expect(notice).toHaveTextContent("For now, please contact RevOps and Deal Desk before creating or submitting a multi-year deal, as additional coordination is required.");
+    expect(notice).toHaveTextContent(DEFAULT.message);
+  });
+
+  it("shows the backend's wording, with or without a title", () => {
+    flags.data = { multiYearNotice: { title: "Heads up", message: "Talk to Deal Desk first." } };
+    const { unmount } = render(<MultiYearNotice yearCount={2} />);
+    // Named by the title screen readers hear, the same one sighted users see.
+    const titled = screen.getByRole("alert", { name: "Heads up" });
+    expect(titled).toHaveTextContent("Heads up");
+    expect(titled).toHaveTextContent("Talk to Deal Desk first.");
+    unmount();
+
+    flags.data = { multiYearNotice: { title: "", message: "Talk to Deal Desk first." } };
+    render(<MultiYearNotice yearCount={2} />);
+    expect(screen.getByRole("alert", { name: "Talk to Deal Desk first." })).toHaveTextContent(/^Talk to Deal Desk first\.$/);
   });
 
   it("shows nothing on a one-year quote", () => {
@@ -42,15 +61,22 @@ describe("MultiYearNotice", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it.each([undefined, false, "false"])("shows nothing while the setting is %s", (on) => {
-    configure(on);
+  it("shows nothing while the backend has it off", () => {
+    flags.data = { multiYearNotice: null };
     const { container } = render(<MultiYearNotice yearCount={2} />);
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('takes the setting as the string "true" too', () => {
-    configure("true");
-    render(<MultiYearNotice yearCount={2} />);
-    expect(screen.getByLabelText("Multi-year deal")).toBeInTheDocument();
+  // A failed re-read keeps its earlier answer: not trusted, so hidden.
+  it("shows nothing when the flags can't be read again", () => {
+    flags.isError = true;
+    const { container } = render(<MultiYearNotice yearCount={2} />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("shows nothing while the flags load, or when they can't be read", () => {
+    flags.data = undefined;
+    const { container } = render(<MultiYearNotice yearCount={2} />);
+    expect(container).toBeEmptyDOMElement();
   });
 });
