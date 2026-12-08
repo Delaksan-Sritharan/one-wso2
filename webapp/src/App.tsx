@@ -1237,7 +1237,7 @@ export default function App() {
               depend on the Echo backend, and each handles its own access. */}
           {isPreviewEnabled("salesDashboard") && (
             <Route
-              path="sales/dashboard"
+              path="sales/overview"
               element={
                 <Suspense fallback={<Skeleton variant="rectangular" height={260} sx={{ borderRadius: 1.5 }} />}>
                   <SalesOverviewPage />

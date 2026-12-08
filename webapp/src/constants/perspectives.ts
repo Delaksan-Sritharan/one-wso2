@@ -95,7 +95,7 @@ import { INFRA_APPS } from "@constants/infraApps";
 import { UMT_PATH, umtPaths } from "@features/umt/lib/umtPaths";
 import { UMT_DOCUMENTATION_ITEM_ID, openUmtDocumentation } from "@features/umt/lib/umtDocumentation";
 import { SMART_SEARCH_LIBRARY_PATH } from "@features/sales/smartSearch/smartSearchPaths";
-import { ECHO_STATS_PATH, SALES_DASHBOARD_PATH } from "@features/sales/util/salesPaths";
+import { ECHO_STATS_PATH, SALES_OVERVIEW_PATH } from "@features/sales/util/salesPaths";
 import { SALES_FLIGHT_DECK_HOME_PATH, SALES_FLIGHT_DECK_LIBRARY_PATH } from "@features/sales/flight-deck/flightDeckPaths";
 import { FLIGHT_DECK_ADMIN_GROUP_ID, FLIGHT_DECK_ADMIN_ROW_ID, FLIGHT_DECK_EDITOR_ID, FLIGHT_DECK_INSIGHTS_ID, FLIGHT_DECK_SEARCH_INDEX_ID, SALES_ADMIN_EDITOR_PATH, SALES_ADMIN_INSIGHTS_PATH, SALES_ADMIN_PATH, SALES_ADMIN_SEARCH_INDEX_PATH } from "@features/sales/flight-deck/admin/adminPaths";
 import { rewardsPaths } from "@features/rewards/rewardsPaths";
@@ -805,7 +805,7 @@ const SALES_DASHBOARD_ROW: PerspectiveSection = {
   id: "sales-dashboard",
   label: "Overview",
   icon: LayoutDashboardIcon,
-  path: SALES_DASHBOARD_PATH,
+  path: SALES_OVERVIEW_PATH,
 };
 
 // Echo's group while the `salesDashboard` flag is on: Calls and, for admins, its numbers, which

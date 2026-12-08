@@ -742,7 +742,7 @@ export const DIRECTORY_CATALOG: readonly DirectoryEntry[] = [
     title: "Sales Overview",
     label: "Open Sales Overview",
     hint: "Where Sales opens",
-    href: "/sales/dashboard",
+    href: "/sales/overview",
     icon: LayoutDashboardIcon,
     previewFlag: "salesDashboard",
     category: "Sales",

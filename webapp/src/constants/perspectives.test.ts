@@ -301,7 +301,7 @@ describe("The Sales rail across the `flightDeck` and `salesDashboard` flags", ()
       const perspectives = await load(preview);
       expect(idsOf(perspectives)).toEqual(["sales-deals", "sales-echo", "sales-pitstop"]);
       const paths = sectionsOf(perspectives).flatMap((section) => [section.path, ...(section.children ?? []).map((c) => c.path)]);
-      expect(paths).not.toContain("/sales/dashboard");
+      expect(paths).not.toContain("/sales/overview");
       expect([...perspectives.SALES_ITEM_IDS]).toEqual(["sales-deals", "sales-echo", "sales-meetings", "sales-echo-stats"]);
     }
   });
@@ -319,7 +319,7 @@ describe("The Sales rail across the `flightDeck` and `salesDashboard` flags", ()
     const perspectives = await load({ salesDashboard: true });
     expect(idsOf(perspectives)).toEqual(["sales-dashboard", "sales-deals", "sales-echo", "sales-pitstop"]);
     const dashboard = sectionsOf(perspectives)[0];
-    expect([dashboard.label, dashboard.path]).toEqual(["Overview", "/sales/dashboard"]);
+    expect([dashboard.label, dashboard.path]).toEqual(["Overview", "/sales/overview"]);
     expect(dashboard.children).toBeUndefined();
     // Sales forwards to its first visible row, so with the flag on that is the Overview.
     expect(perspectives.findPerspectiveByKey("sales")?.forwardsToFirstItem).toBe(true);
@@ -378,7 +378,7 @@ describe("The Sales rail across the `flightDeck` and `salesDashboard` flags", ()
   it("lights the Overview on its own address and Opportunities on a deal, not the other way round", async () => {
     const sections = sectionsOf(await load({ salesDashboard: true }));
     const lit = (pathname: string) => activeItemId({ sections, pathname, overviewPath: "/sales", overviewId: "overview" });
-    expect(lit("/sales/dashboard")).toBe("sales-dashboard");
+    expect(lit("/sales/overview")).toBe("sales-dashboard");
     expect(lit("/sales/deals")).toBe("sales-deals");
     expect(lit("/sales/deals/006A")).toBe("sales-deals");
     expect(lit("/sales/meetings/12")).toBe("sales-meetings");
