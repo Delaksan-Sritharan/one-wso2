@@ -25,29 +25,51 @@ export interface ListPage<T> {
 }
 
 /**
+ * Whether `later` is the copy to show instead of `earlier`, the same claim read on an earlier page. Claims that carry
+ * `updatedAt` are compared by it: the later page was read later, so a decision made in between shows. Equal times,
+ * or a time that cannot be read, take the later page's copy. A claim without `updatedAt` has nothing to compare, so
+ * the first copy stays.
+ */
+function newerByUpdatedAt(later: { readonly updatedAt?: string }, earlier: { readonly updatedAt?: string }): boolean {
+  if (later.updatedAt === undefined || earlier.updatedAt === undefined) return false;
+  return !(Date.parse(earlier.updatedAt) > Date.parse(later.updatedAt));
+}
+
+/**
  * The pages as one list. An item added or decided between two pages shifts the next offset, so an item can come
- * twice: each is kept once, as its first page gave it.
+ * twice: each is shown once, where it first stood. It is shown as its first page gave it, unless `isNewer` says a
+ * later copy is the one to show.
  *
  * @param pages - The pages, first to last
  * @param keyOf - What makes two items the same item
+ * @param isNewer - Whether a later page's copy of an item stands in for the earlier one; omit it for items that
+ *   carry nothing to tell the copies apart, and the first copy stays
  */
 export function joinPagesBy<T>(
   pages: readonly { readonly items: readonly T[] }[],
   keyOf: (item: T) => string | number,
+  isNewer?: (later: T, earlier: T) => boolean,
 ): T[] {
   const seen = new Map<string | number, T>();
   for (const page of pages) {
     for (const item of page.items) {
       const key = keyOf(item);
-      if (!seen.has(key)) seen.set(key, item);
+      const earlier = seen.get(key);
+      // Setting a key that is already there keeps its place in the list.
+      if (earlier === undefined || isNewer?.(item, earlier)) seen.set(key, item);
     }
   }
   return [...seen.values()];
 }
 
-/** The claims of the pages as one list, each claim once, as its first page gave it. */
-export function joinPages<T extends { claimNo: string }>(pages: readonly { readonly items: readonly T[] }[]): T[] {
-  return joinPagesBy(pages, (claim) => claim.claimNo);
+/**
+ * The claims of the pages as one list, each claim once, where it first stood. A claim that carries `updatedAt` is
+ * shown as its newer copy (see {@link newerByUpdatedAt}); one that does not is shown as its first page gave it.
+ */
+export function joinPages<T extends { claimNo: string; updatedAt?: string }>(
+  pages: readonly { readonly items: readonly T[] }[],
+): T[] {
+  return joinPagesBy(pages, (claim) => claim.claimNo, newerByUpdatedAt);
 }
 
 /**
@@ -60,6 +82,28 @@ export function nextOffset<T>(
 ): number | undefined {
   const loaded = pages.reduce((n, page) => n + page.items.length, 0);
   return last.items.length > 0 && loaded < last.total ? loaded : undefined;
+}
+
+/** What a page says of the list it was read from: how many it holds, and, where it reports them, how many per state. */
+export interface PageTotals {
+  readonly total: number;
+  readonly counts?: Readonly<Record<string, number>>;
+}
+
+/**
+ * Whether the pages were read from different lists. Every page reports the totals as they stood when it was read, so
+ * pages that disagree were read either side of a change: a claim that left the list moved every later claim up one
+ * place, so the claim on the page boundary was never asked for, and one that arrived moved them down. The offset
+ * cannot tell, so the list is read again from the start. Pages that agree can still have shifted (a claim left and
+ * another arrived), which `joinPages` copes with by showing a repeat once.
+ */
+export function isSkewed(pages: readonly PageTotals[]): boolean {
+  const newest = pages[pages.length - 1];
+  if (!newest) return false;
+  const states = Object.keys(newest.counts ?? {});
+  return pages.some(
+    (page) => page.total !== newest.total || states.some((state) => page.counts?.[state] !== newest.counts?.[state]),
+  );
 }
 
 /**

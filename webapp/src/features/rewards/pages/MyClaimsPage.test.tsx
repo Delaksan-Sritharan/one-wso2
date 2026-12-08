@@ -147,9 +147,9 @@ const where = (): string => screen.getByTestId("where").textContent ?? "";
 /** How the router last moved: POP for the first address, PUSH or REPLACE after. */
 const how = (): string => screen.getByTestId("how").textContent ?? "";
 
-function renderPage(path: string | { pathname: string; search: string; state: unknown } = "/rewards/claims") {
-  // The app's own refetch defaults (AppWithConfig.tsx), so a hook's own `refetchOnMount` is what counts.
-  const client = new QueryClient({
+/** A client with the app's own refetch defaults (AppWithConfig.tsx), so a hook's own `refetchOnMount` is what counts. */
+function newClient(): QueryClient {
+  return new QueryClient({
     defaultOptions: {
       queries: {
         refetchOnWindowFocus: false,
@@ -160,6 +160,12 @@ function renderPage(path: string | { pathname: string; search: string; state: un
       },
     },
   });
+}
+
+function renderPage(
+  path: string | { pathname: string; search: string; state: unknown } = "/rewards/claims",
+  client = newClient(),
+) {
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
@@ -682,6 +688,28 @@ describe("MyClaimsPage", () => {
       expect(screen.queryByText("No claims yet")).not.toBeInTheDocument();
       expect(filter("Approved 0")).toHaveAttribute("aria-pressed", "true");
       expect(filter("All 1")).toBeInTheDocument();
+    });
+
+    it("says the refresh failed when the list it kept is empty, with Retry, above the empty state", async () => {
+      // The caller sent their first claim and came here: what was cached still says there are none.
+      const client = newClient();
+      client.setQueryData(
+        ["rewards", "sam", "claims", "all"],
+        { pages: [{ items: [], total: 0, counts: claimCounts() }], pageParams: [0] },
+        { updatedAt: 0 },
+      );
+      server.fail = new HttpError(rewardsServiceUrls.claims, 403, JSON.stringify({ message: "Not for you." }));
+      const user = renderPage("/rewards/claims", client);
+      const notice = await screen.findByRole("alert");
+      expect(notice).toHaveTextContent("Couldn't refresh your claims.");
+      expect(screen.getByText("No claims yet")).toBeInTheDocument();
+
+      server.fail = undefined;
+      server.claims = [waitingLead];
+      await user.click(within(notice).getByRole("button", { name: /Retry/ }));
+      expect(await rows()).toHaveLength(1);
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(screen.queryByText("No claims yet")).not.toBeInTheDocument();
     });
 
     it("keeps the sent banner above the empty state", async () => {

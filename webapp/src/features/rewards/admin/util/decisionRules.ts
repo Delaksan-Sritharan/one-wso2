@@ -32,7 +32,7 @@ const REASON_COPY: Readonly<Record<string, string>> = {
   reason_too_long: REASON_TOO_LONG_COPY,
 };
 
-/** What a state conflict says to an approver: M1's "already decided" is wrong for one, who has not decided it. */
+/** What a state conflict says to an approver: M1's words, about a claim that "can't be withdrawn", are not for one. */
 const STATE_CONFLICT_COPY = "This claim changed since you opened it. Reload it and try again.";
 
 /** How many characters a reason has once its blanks are trimmed, counting each code point once, as the backend does. */

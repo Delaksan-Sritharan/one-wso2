@@ -14,6 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
+import { useEffect } from "react";
 import {
   useInfiniteQuery,
   useQuery,
@@ -25,13 +26,14 @@ import { authedGet } from "@api/http";
 import { rewardsServiceUrls } from "@config/apiConfig";
 import { foldIdentityError } from "@hooks/useAsgardeoSub";
 import { useRewardsBasis, type RewardsKey } from "@features/rewards/api/rewardsBasis";
+import { CLAIM_REFRESH_MS } from "@features/rewards/api/useClaims";
 import type {
   RewardsApprovalClaim,
   RewardsApprovalItem,
   RewardsApprovalList,
 } from "@features/rewards/api/rewardsTypes";
 import { isClaimNumber } from "@features/rewards/util/claimView";
-import { joinPages, nextOffset, previousOfSubject } from "@features/rewards/util/pagedList";
+import { isSkewed, joinPages, nextOffset, previousOfSubject } from "@features/rewards/util/pagedList";
 import { rewardsRetry } from "@features/rewards/util/rewardsError";
 import type { ApprovalsTab } from "../rewardsAdminItems";
 
@@ -57,6 +59,8 @@ export interface RewardsApprovalsView {
   readonly items: readonly RewardsApprovalItem[];
   /** The claims in the list, loaded or not. */
   readonly total: number;
+  /** True when the pages were not read from one list: see {@link isSkewed}. */
+  readonly skewed: boolean;
 }
 
 /** Where each tab's list is read from. */
@@ -66,9 +70,12 @@ const TAB_URLS: Readonly<Record<ApprovalsTab, string>> = {
   decided: rewardsServiceUrls.approvalsDecided,
 };
 
-/** The pages as one list, each claim once, with the total the newest page reported. */
+/**
+ * The pages as one list, each claim once, with the total the newest page reported, and whether the pages were read
+ * from one list. An item carries no `updatedAt`, so a claim that came on two pages is shown as its first copy.
+ */
 function toView(data: InfiniteData<RewardsApprovalList, number>): RewardsApprovalsView {
-  return { items: joinPages(data.pages), total: data.pages[data.pages.length - 1].total };
+  return { items: joinPages(data.pages), total: data.pages[data.pages.length - 1].total, skewed: isSkewed(data.pages) };
 }
 
 /**
@@ -77,7 +84,9 @@ function toView(data: InfiniteData<RewardsApprovalList, number>): RewardsApprova
  * and `decided` the claims they decided (GET /approvals/decided). `fetchNextPage` asks for the next fifty at the
  * offset of the claims already loaded; `hasNextPage` says whether any are left. The lists the filters narrow are
  * `mine` and `waiting`: Decided by Me sends none, and ignores any it is given. The earlier filter's list stays on
- * screen while another filter of the same tab loads, but never another tab's or another person's.
+ * screen while another filter of the same tab loads, but never another tab's or another person's. The backend pages
+ * by offset, so when the pages loaded disagree about the total (a claim was decided, or sent, in between), they are
+ * read again from the start, once, and a read that fails is left to Retry.
  *
  * @param tab - Which list to read
  * @param filters - Catalog ids to narrow the list to; resolve them against the catalog first
@@ -111,6 +120,12 @@ export function useApprovals(
       previousQuery?.queryKey[3] === tab ? previousOfSubject(sub, previous, previousQuery) : undefined,
     retry: rewardsRetry,
   });
+  const { refetch, isFetching, isError } = query;
+  const skewed = query.data?.skewed === true;
+  useEffect(() => {
+    // Only when nothing is on its way and the last read did not fail, so a read that fails is not asked again at once.
+    if (skewed && !isFetching && !isError) void refetch();
+  }, [skewed, isFetching, isError, refetch]);
   // The folded result spreads the whole query, so `fetchNextPage` and `hasNextPage` come through it.
   return foldIdentityError(query, subState, retryIdentity) as UseInfiniteQueryResult<RewardsApprovalsView, Error>;
 }
@@ -118,8 +133,9 @@ export function useApprovals(
 /**
  * One whole claim as its approver sees it (GET /approvals/claims/{claimNo}), with the claimant, its note, files,
  * links and history. Its files carry download URLs that last 15 minutes, so a claim is asked again on every
- * mount once it is 30 seconds old. Asks nothing for a claim number that does not look like one, so an address
- * typed by hand never reaches the backend.
+ * mount once it is 30 seconds old, every ten minutes while it is shown, and when the window gets focus back (a
+ * tab in the background does not ask on the timer). Asks nothing for a claim number that does not look like one,
+ * so an address typed by hand never reaches the backend.
  *
  * @param claimNo - The claim number, such as "RW-0012"
  */
@@ -132,6 +148,8 @@ export function useApprovalClaim(claimNo: string | undefined): UseQueryResult<Re
     enabled: ready && isClaimNumber(claimNo),
     staleTime: APPROVALS_STALE_MS,
     refetchOnMount: true,
+    refetchOnWindowFocus: true,
+    refetchInterval: CLAIM_REFRESH_MS,
     retry: rewardsRetry,
   });
   return foldIdentityError(query, subState, retryIdentity);

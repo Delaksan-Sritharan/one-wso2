@@ -293,6 +293,12 @@ describe("approverLabel", () => {
   it("says People Operations", () => {
     expect(approverLabel({ kind: "PEOPLE_OPS", name: null, house: null })).toBe("People Operations");
   });
+
+  it("says 'A decision' for a kind it does not know, as Where it stands does, and never nothing", () => {
+    const unknown = { kind: "BOSS", name: "Nimal Perera", house: null } as unknown as RewardsClaimApprover;
+    expect(approverLabel(unknown)).toBe("A decision");
+    expect(approverLabel(unknown).toLowerCase()).toBe(waitingFor(unknown));
+  });
 });
 
 describe("sentState and sentApproverFrom", () => {
@@ -366,6 +372,18 @@ describe("decidedLine", () => {
   it("says only the state when there is no decision", () => {
     expect(decidedLine("Approved", null)).toBe("Approved.");
     expect(decidedLine("Rejected", null)).toBe("Rejected.");
+  });
+
+  it("is the sentence the list's line for a rejection is cut from, so the two cannot word it differently", () => {
+    for (const byName of ["Nimal Perera", null]) {
+      const rejection = { outcome: "REJECTED", reason: "No", byName, at: noon(2027, 2, 6) } as const;
+      expect(`${whereItStands(claimSummary({ status: "REJECTED", decision: rejection }))}.`).toBe(
+        decidedLine("Rejected", rejection),
+      );
+    }
+    expect(`${whereItStands(claimSummary({ status: "REJECTED", decision: null }))}.`).toBe(
+      decidedLine("Rejected", null),
+    );
   });
 });
 

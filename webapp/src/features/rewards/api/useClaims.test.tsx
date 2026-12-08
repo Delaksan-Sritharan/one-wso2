@@ -16,7 +16,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { claim, claimCounts, claimList, claimSummary } from "../testing/fixtures";
 import type { RewardsClaimList, RewardsClaimStatus, RewardsClaimSummary } from "./rewardsTypes";
@@ -137,7 +137,7 @@ describe("useClaims", () => {
     authedGet.mockResolvedValue(list);
     const { result } = renderHook(() => useClaims(), { wrapper: providerFor(newClient()) });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(result.current.data).toEqual({ items: list.items, total: 2, counts: list.counts });
+    expect(result.current.data).toEqual({ items: list.items, total: 2, counts: list.counts, skewed: false });
   });
 
   it("is cached per subject and state", async () => {
@@ -264,31 +264,153 @@ describe("useClaims", () => {
     expect(result.current.hasNextPage).toBe(false);
   });
 
-  it("shows a claim once when a newer one pushes the next page's offset back by one", async () => {
+  it("shows a claim once when two pages hold it and nothing in the totals says the list changed", async () => {
+    // A claim was sent and another left the state in between, so the totals agree and the next offset is off by one.
     const first = claims(50);
     const shifted = [claimSummary({ claimNo: "RW-0099" }), ...first, ...claims(9, 51)];
     authedGet
       .mockResolvedValueOnce({ items: first, total: 59, counts: claimCounts({ WAITING: 59 }) })
-      .mockResolvedValueOnce({ items: shifted.slice(50), total: 60, counts: claimCounts({ WAITING: 60 }) });
+      .mockResolvedValueOnce({ items: shifted.slice(50), total: 59, counts: claimCounts({ WAITING: 59 }) });
     const { result } = renderHook(() => useClaims(), { wrapper: providerFor(newClient()) });
     await waitFor(() => expect(result.current.data?.items).toHaveLength(50));
     await act(async () => {
       await result.current.fetchNextPage();
     });
-    await waitFor(() => expect(result.current.data?.total).toBe(60));
+    await waitFor(() => expect(result.current.data?.items).toHaveLength(59));
     const numbers = result.current.data?.items.map((c) => c.claimNo) ?? [];
-    // The newer claim is above what is loaded; the repeat of RW-0050 is dropped, not shown twice.
-    expect(numbers).toHaveLength(59);
+    // The repeat of RW-0050 is dropped, not shown twice.
     expect(new Set(numbers).size).toBe(numbers.length);
   });
 
-  it("reads the counts and total from the newest page", async () => {
+  describe("when a claim comes on two pages", () => {
+    const WAITING_AT = "2027-03-03T09:00:00Z";
+    const DECIDED_AT = "2027-03-04T09:00:00Z";
+    const decision = { outcome: "APPROVED", reason: null, byName: "Nimal Perera", at: DECIDED_AT } as const;
+    const waitingCopy = claimSummary({ claimNo: "RW-0050", updatedAt: WAITING_AT });
+    const approvedCopy = claimSummary({
+      claimNo: "RW-0050",
+      status: "APPROVED",
+      decision,
+      updatedAt: DECIDED_AT,
+    });
+
+    /** Loads a first page ending in `onFirst` and a second page starting with `onSecond`. */
+    async function loadBoth(onFirst: RewardsClaimSummary, onSecond: RewardsClaimSummary) {
+      const first = [...claims(49), onFirst];
+      authedGet
+        .mockResolvedValueOnce({ items: first, total: 59, counts: claimCounts({ WAITING: 59 }) })
+        .mockResolvedValueOnce({
+          items: [onSecond, ...claims(9, 51)],
+          total: 59,
+          counts: claimCounts({ WAITING: 59 }),
+        });
+      const { result } = renderHook(() => useClaims(), { wrapper: providerFor(newClient()) });
+      await waitFor(() => expect(result.current.data?.items).toHaveLength(50));
+      await act(async () => {
+        await result.current.fetchNextPage();
+      });
+      await waitFor(() => expect(result.current.data?.items).toHaveLength(59));
+      return result.current.data?.items ?? [];
+    }
+
+    it("shows the newer copy, which the later page has read, where the claim first stood", async () => {
+      const items = await loadBoth(waitingCopy, approvedCopy);
+      expect(items[49]).toEqual(approvedCopy);
+      expect(items.filter((c) => c.claimNo === "RW-0050")).toHaveLength(1);
+    });
+
+    it("keeps the first copy when the later page holds an older one", async () => {
+      const items = await loadBoth(approvedCopy, waitingCopy);
+      expect(items[49]).toEqual(approvedCopy);
+    });
+  });
+
+  describe("when the list changes between two pages", () => {
+    /** Serves `server.all` a page at a time, as the backend does. */
+    function serve(server: { all: RewardsClaimSummary[] }) {
+      authedGet.mockImplementation(async (url: string) => {
+        const params = new URLSearchParams(url.split("?")[1]);
+        return pageOf(server.all, Number(params.get("offset")), Number(params.get("limit")));
+      });
+    }
+    const numbersOf = (view: { items: readonly RewardsClaimSummary[] } | undefined) =>
+      view?.items.map((c) => c.claimNo) ?? [];
+
+    it("reads the pages again from the start, so a claim on the page boundary is not skipped", async () => {
+      const server = { all: claims(51) };
+      serve(server);
+      const { result } = renderHook(() => useClaims(), { wrapper: providerFor(newClient()) });
+      await waitFor(() => expect(result.current.data?.items).toHaveLength(50));
+      expect(result.current.hasNextPage).toBe(true);
+
+      // RW-0005 is decided and leaves the state: every claim after it moves up one place, RW-0051 onto the first page.
+      server.all = server.all.filter((c) => c.claimNo !== "RW-0005");
+      await act(async () => {
+        await result.current.fetchNextPage();
+      });
+      await waitFor(() => expect(numbersOf(result.current.data)).toContain("RW-0051"));
+      expect(numbersOf(result.current.data)).not.toContain("RW-0005");
+      expect(result.current.data?.items).toHaveLength(50);
+      expect(result.current.hasNextPage).toBe(false);
+    });
+
+    it("reads the pages again when a claim was sent meanwhile, and shows each claim once", async () => {
+      const server = { all: claims(51) };
+      serve(server);
+      const { result } = renderHook(() => useClaims(), { wrapper: providerFor(newClient()) });
+      await waitFor(() => expect(result.current.data?.items).toHaveLength(50));
+
+      server.all = [claimSummary({ claimNo: "RW-0099" }), ...server.all];
+      await act(async () => {
+        await result.current.fetchNextPage();
+      });
+      await waitFor(() => expect(result.current.data?.items).toHaveLength(52));
+      const numbers = numbersOf(result.current.data);
+      expect(numbers[0]).toBe("RW-0099");
+      expect(new Set(numbers).size).toBe(52);
+    });
+
+    it("reads nothing again when the pages agree", async () => {
+      serve({ all: claims(60) });
+      const { result } = renderHook(() => useClaims(), { wrapper: providerFor(newClient()) });
+      await waitFor(() => expect(result.current.data?.items).toHaveLength(50));
+      await act(async () => {
+        await result.current.fetchNextPage();
+      });
+      await waitFor(() => expect(result.current.data?.items).toHaveLength(60));
+      await settle();
+      expect(authedGet).toHaveBeenCalledTimes(2);
+    });
+
+    it("reads them again once only: a refused read is left to Retry, not asked again by itself", async () => {
+      const server = { all: claims(51) };
+      serve(server);
+      const { result } = renderHook(() => useClaims(), { wrapper: providerFor(newClient()) });
+      await waitFor(() => expect(result.current.data?.items).toHaveLength(50));
+
+      // The second page answers, and shows the list changed; the read from the start that follows is refused.
+      server.all = server.all.filter((c) => c.claimNo !== "RW-0005");
+      authedGet.mockImplementationOnce(async () => pageOf(server.all, 50, 50));
+      authedGet.mockRejectedValueOnce(new HttpError(CLAIMS, 403, "{}"));
+      await act(async () => {
+        await result.current.fetchNextPage();
+      });
+      await waitFor(() => expect(result.current.isError).toBe(true));
+      await settle();
+      expect(authedGet).toHaveBeenCalledTimes(3);
+    });
+  });
+
+  it("shows the counts and total of the newest read", async () => {
     const all = claims(60);
-    authedGet
-      .mockResolvedValueOnce({ ...pageOf(all, 0, 50), counts: claimCounts({ WAITING: 60 }) })
-      .mockResolvedValueOnce({ ...pageOf(all, 50, 50), counts: claimCounts({ WAITING: 59, APPROVED: 1 }) });
+    let counts = claimCounts({ WAITING: 60 });
+    authedGet.mockImplementation(async (url: string) => {
+      const params = new URLSearchParams(url.split("?")[1]);
+      return { ...pageOf(all, Number(params.get("offset")), Number(params.get("limit"))), counts };
+    });
     const { result } = renderHook(() => useClaims(), { wrapper: providerFor(newClient()) });
     await waitFor(() => expect(result.current.data?.counts).toEqual(claimCounts({ WAITING: 60 })));
+    counts = claimCounts({ WAITING: 59, APPROVED: 1 });
     await act(async () => {
       await result.current.fetchNextPage();
     });
@@ -450,6 +572,43 @@ describe("useClaim", () => {
     await waitFor(() => expect(authedGet).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(second.result.current.data?.status).toBe("APPROVED"));
     second.unmount();
+  });
+
+  it("asks again every ten minutes while it is shown, as the signed file links it carries last fifteen", async () => {
+    vi.useFakeTimers();
+    const { unmount } = renderHook(() => useClaim("RW-0012"), { wrapper: providerFor(newClient()) });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(authedGet).toHaveBeenCalledTimes(1);
+
+    await act(() => vi.advanceTimersByTimeAsync(9 * 60_000));
+    expect(authedGet).toHaveBeenCalledTimes(1);
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(authedGet).toHaveBeenCalledTimes(2);
+    await act(() => vi.advanceTimersByTimeAsync(10 * 60_000));
+    expect(authedGet).toHaveBeenCalledTimes(3);
+
+    unmount();
+    await act(() => vi.advanceTimersByTimeAsync(20 * 60_000));
+    expect(authedGet).toHaveBeenCalledTimes(3);
+  });
+
+  it("asks again when the window gets focus back after the answer has gone stale, whatever the app's defaults", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const { result } = renderHook(() => useClaim("RW-0012"), { wrapper: providerFor(newClient()) });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(authedGet).toHaveBeenCalledTimes(1);
+
+    act(() => focusManager.setFocused(false));
+    vi.setSystemTime(Date.now() + 29_000);
+    act(() => focusManager.setFocused(true));
+    await settle();
+    expect(authedGet).toHaveBeenCalledTimes(1);
+
+    act(() => focusManager.setFocused(false));
+    vi.setSystemTime(Date.now() + 2_000);
+    act(() => focusManager.setFocused(true));
+    await waitFor(() => expect(authedGet).toHaveBeenCalledTimes(2));
+    act(() => focusManager.setFocused(undefined));
   });
 
   it("does not retry a claim that is not there", async () => {

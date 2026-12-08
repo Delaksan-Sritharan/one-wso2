@@ -16,20 +16,10 @@
 
 import type { JSX, ReactNode, RefObject } from "react";
 import { alpha, Box, Typography } from "@wso2/oxygen-ui";
-import { CheckIcon, ClockIcon, MinusIcon, XIcon } from "@wso2/oxygen-ui-icons-react";
 import type { RewardsClaimStatus } from "../api/rewardsTypes";
+import { STATUS_ICON, STATUS_TONE } from "./claimStatusLook";
 
 const MARK_SIZE = 18;
-
-/** Each state's colour and mark in the box. The mark differs as well as the colour, so colour is never alone. */
-const STANDING_LOOK: Readonly<
-  Record<RewardsClaimStatus, { tone: "warning" | "success" | "error" | "neutral"; icon: ReactNode }>
-> = {
-  WAITING: { tone: "warning", icon: <ClockIcon size={MARK_SIZE} aria-hidden="true" /> },
-  APPROVED: { tone: "success", icon: <CheckIcon size={MARK_SIZE} aria-hidden="true" /> },
-  REJECTED: { tone: "error", icon: <XIcon size={MARK_SIZE} aria-hidden="true" /> },
-  WITHDRAWN: { tone: "neutral", icon: <MinusIcon size={MARK_SIZE} aria-hidden="true" /> },
-};
 
 interface StandingBoxProps {
   readonly status: RewardsClaimStatus;
@@ -45,7 +35,8 @@ interface StandingBoxProps {
  * can be given focus (`tabIndex` -1), which a drawer does once the control the reader was on is gone.
  */
 export default function StandingBox({ status, boxRef, lines }: StandingBoxProps): JSX.Element {
-  const { tone, icon } = STANDING_LOOK[status];
+  const tone = STATUS_TONE[status];
+  const Icon = STATUS_ICON[status];
   return (
     <Box
       ref={boxRef}
@@ -66,7 +57,7 @@ export default function StandingBox({ status, boxRef, lines }: StandingBoxProps)
       })}
     >
       <Box sx={{ display: "flex", mt: 0.25, color: tone === "neutral" ? "text.secondary" : `${tone}.main` }}>
-        {icon}
+        <Icon size={MARK_SIZE} aria-hidden="true" />
       </Box>
       <Box sx={{ minWidth: 0, display: "flex", flexDirection: "column", gap: 1 }}>
         {lines.map((line, i) => (
