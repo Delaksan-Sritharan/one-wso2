@@ -46,8 +46,13 @@ describe("isActingOnBehalf", () => {
 
 describe("trailActor", () => {
   it("renders on-behalf-of", () => {
-    expect(trailActor({ createdByName: "Asela", createdBy: "u1", onBehalfOf: { userId: 3, name: "Nevi" } })).toBe(
-      "Asela, on behalf of Nevi",
+    expect(trailActor({ createdByName: "Jane Doe", createdBy: "u1", onBehalfOf: { userId: 3, name: "John Doe" } })).toBe(
+      "Jane Doe, on behalf of John Doe",
+    );
+  });
+  it("falls back to the user id when the on-behalf name is empty", () => {
+    expect(trailActor({ createdByName: "Jane Doe", createdBy: "u1", onBehalfOf: { userId: 3, name: "" } })).toBe(
+      "Jane Doe, on behalf of #3",
     );
   });
   it("falls back to the plain actor", () => {

@@ -85,12 +85,21 @@ export default function GrantEditorDialog({ open, user, roles, onClose, onChange
   const [savedManagedIds, setSavedManagedIds] = useState<number[]>([]);
   const [candidates, setCandidates] = useState<AdminUser[]>([]);
   const [managedLoading, setManagedLoading] = useState(false);
+  // True only once the current user's set loaded; editing and saving stay off
+  // until then, since a save replaces the whole stored set.
+  const [managedLoaded, setManagedLoaded] = useState(false);
   const [managedSaving, setManagedSaving] = useState(false);
   const [managedError, setManagedError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open || !user || !isAuditorAdmin) return;
     let cancelled = false;
+    // Drop whatever the previous user (or a failed load) left behind, so the
+    // picker can never show, or save, another admin's set.
+    setManagedIds([]);
+    setSavedManagedIds([]);
+    setCandidates([]);
+    setManagedLoaded(false);
     setManagedLoading(true);
     setManagedError(null);
     Promise.all([fetchManagedAuditors(authFetch, user.id), fetchAdminUsers(authFetch)])
@@ -100,6 +109,7 @@ export default function GrantEditorDialog({ open, user, roles, onClose, onChange
         setManagedIds(ids);
         setSavedManagedIds(ids);
         setCandidates(auditorCandidates(users, user.id));
+        setManagedLoaded(true);
       })
       .catch((e) => {
         if (!cancelled) setManagedError(e instanceof Error ? e.message : "Failed to load managed auditors");
@@ -278,14 +288,14 @@ export default function GrantEditorDialog({ open, user, roles, onClose, onChange
               loading={managedLoading}
               value={managedIds}
               onChange={setManagedIds}
-              disabled={managedLoading || managedSaving}
+              disabled={!managedLoaded || managedLoading || managedSaving}
             />
             <Box sx={{ display: "flex", justifyContent: "flex-end", mt: 1 }}>
               <Button
                 variant="contained"
                 size="small"
                 onClick={saveManaged}
-                disabled={!managedDirty || managedLoading || managedSaving}
+                disabled={!managedLoaded || !managedDirty || managedLoading || managedSaving}
               >
                 {managedSaving ? "Saving…" : "Save managed auditors"}
               </Button>
@@ -297,7 +307,7 @@ export default function GrantEditorDialog({ open, user, roles, onClose, onChange
         <Typography variant="body2" fontWeight={700} sx={{ mb: 0.5 }}>
           Add a grant
         </Typography>
-        <GrantPicker roles={roles} onAdd={handleAdd} userType={user?.userType} />
+        <GrantPicker roles={roles} onAdd={handleAdd} userType={user?.userType} targetUser={user ?? undefined} />
       </DialogContent>
 
       <Divider />

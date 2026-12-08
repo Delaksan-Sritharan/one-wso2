@@ -59,5 +59,8 @@ export function isActingOnBehalf(
 /** History actor label: "<actor>, on behalf of <name>" when an auditor admin acted for a managed auditor. */
 export function trailActor(e: Pick<TrailEntry, "createdByName" | "createdBy" | "onBehalfOf">): string {
   const actor = e.createdByName || e.createdBy;
-  return e.onBehalfOf?.name ? `${actor}, on behalf of ${e.onBehalfOf.name}` : actor;
+  // Key on the object, not the name: the name can come back empty when the
+  // directory lookup fails, and the delegation must still show.
+  if (!e.onBehalfOf) return actor;
+  return `${actor}, on behalf of ${e.onBehalfOf.name || `#${e.onBehalfOf.userId}`}`;
 }

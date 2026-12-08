@@ -60,6 +60,12 @@ interface GrantPickerProps {
   // Omit while the person's type isn't chosen yet; the backend enforces the
   // same rule regardless of what this offers.
   userType?: "INTERNAL" | "EXTERNAL";
+  // The person being granted, when they already exist (GrantEditorDialog).
+  // Used to keep them out of their own managed-auditor candidates, and to stop
+  // offering External Auditor Admin to someone who already holds it — a
+  // re-grant would replace the stored managed set from a picker that starts
+  // empty. Edit the set in the Managed auditors panel instead.
+  targetUser?: { id: number; grants: { roleName: string }[] };
 }
 
 // Centres the resting label; the theme's top:-7px needs !important to undo.
@@ -83,7 +89,7 @@ const hubLabel: Record<Role["module"], string> = {
 // GrantEditorDialog. Scope locks to Global when the role is globalOnly (SHARED,
 // EXTERNAL-assignable, or backend-flagged GLOBAL-only); otherwise Global or a
 // team, per the role's module/scopeBasis.
-export default function GrantPicker({ roles, onAdd, userType }: GrantPickerProps): JSX.Element {
+export default function GrantPicker({ roles, onAdd, userType, targetUser }: GrantPickerProps): JSX.Element {
   const authFetch = useAuthApiClient();
   const [roleId, setRoleId] = useState<number | "">("");
   const [scopeId, setScopeId] = useState<number | "GLOBAL">("GLOBAL");
@@ -93,7 +99,9 @@ export default function GrantPicker({ roles, onAdd, userType }: GrantPickerProps
   const [auditorUsers, setAuditorUsers] = useState<AdminUser[]>([]);
   const [auditorsLoading, setAuditorsLoading] = useState(false);
 
-  const offeredRoles = userType === "EXTERNAL" ? roles.filter((r) => r.assignableUserType === "EXTERNAL") : roles;
+  const holdsAuditorAdmin = !!targetUser?.grants.some((g) => g.roleName === EXTERNAL_AUDITOR_ADMIN_ROLE);
+  const byType = userType === "EXTERNAL" ? roles.filter((r) => r.assignableUserType === "EXTERNAL") : roles;
+  const offeredRoles = holdsAuditorAdmin ? byType.filter((r) => r.roleName !== EXTERNAL_AUDITOR_ADMIN_ROLE) : byType;
   const selectedRole = offeredRoles.find((r) => r.id === roleId);
 
   // Reset a selection that's no longer offered (e.g. the person's type just
@@ -283,7 +291,7 @@ export default function GrantPicker({ roles, onAdd, userType }: GrantPickerProps
       </Stack>
       {isAuditorAdminRole && (
         <ManagedAuditorsPicker
-          candidates={auditorCandidates(auditorUsers)}
+          candidates={auditorCandidates(auditorUsers, targetUser?.id)}
           loading={auditorsLoading}
           value={managedAuditorIds}
           onChange={setManagedAuditorIds}
