@@ -22,6 +22,7 @@ import {
   ARR_CATEGORIES,
   MOESIF_BOOK,
   civilDateKey,
+  moesifBooksNeeded,
   summarizeDealSize,
   type ArrCategory,
   type ArrFigure,
@@ -30,8 +31,7 @@ import {
   type MeasureField,
 } from "./topLineDealSize";
 
-// ARR Customer Buckets' figures and tables, ported from the MIS app's
-// `ArrCustomerBuckets` and `arrCustomerBucketsApi.js`. Every cell is built here as
+// ARR Customer Buckets' figures and tables. Every cell is built here as
 // both the text the screen shows and the number an export writes, so the two
 // cannot disagree. Sale Type and Customer Size only change what is read out of
 // books already fetched.
@@ -46,6 +46,8 @@ export const BUCKET_VALUE_MODES: readonly { value: BucketValueMode; label: strin
 ];
 
 const UNAVAILABLE = "–";
+
+const ACQUISITION_CATEGORIES: ReadonlySet<ArrCategory> = new Set(["New", "Acquired", "Expansion"]);
 
 /** One summary per ARR Category. A category is absent when a book it needs did not load. */
 export type PeriodSummaries = Partial<Record<ArrCategory, DealSizeSummary>>;
@@ -94,17 +96,24 @@ export function summarizeBucketPeriods(input: {
   };
 
   return periods.map((period) => {
-    const current = books[civilDateKey(period.asOf)];
-    const prior = books[civilDateKey(period.comparedTo)];
+    const columnStart = civilDateKey(period.comparedTo);
+    const columnEnd = civilDateKey(period.asOf);
+    const current = books[columnEnd];
+    const prior = books[columnStart];
+    // A period spanning the Moesif window needs both window books to split Acquired out of
+    // New and Expansion. Until they load, or if one fails, those three are unavailable: a
+    // dash, not figures that count the acquisition as organic growth.
+    const windowBookMissing = moesifBooksNeeded(measureField, columnStart, columnEnd).some((key) => !books[key]);
     const summaries: PeriodSummaries = {};
     for (const category of ARR_CATEGORIES) {
       const isExit = category === "Exit";
       if (!current || (!isExit && !prior)) continue;
+      if (windowBookMissing && ACQUISITION_CATEGORIES.has(category)) continue;
       summaries[category] = summarizeDealSize(current, isExit ? [] : (prior ?? []), {
         category,
         measureField,
-        columnStart: civilDateKey(period.comparedTo),
-        columnEnd: civilDateKey(period.asOf),
+        columnStart,
+        columnEnd,
         moesifByDate,
       });
     }

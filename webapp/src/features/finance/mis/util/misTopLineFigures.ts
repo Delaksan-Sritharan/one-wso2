@@ -14,8 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-// The number formats and arithmetic every Top Line table shares. Ported from the
-// MIS app's `topLineFormat.js` and `topLineShared.js`.
+// The number formats and arithmetic every Top Line table shares.
 
 const usdThousands = new Intl.NumberFormat("en-US", {
   style: "currency",
@@ -30,8 +29,9 @@ const wholeNumber = new Intl.NumberFormat("en-US");
  * still renders.
  */
 export function formatArrThousands(value: number): string {
-  const thousands = Math.round(value / 1000);
-  return thousands === 0 ? "$ -" : usdThousands.format(thousands);
+  if (value === 0) return "$ -";
+  // Rounded on the magnitude, so -1,500 and 1,500 round alike.
+  return usdThousands.format(Math.sign(value) * Math.round(Math.abs(value) / 1000));
 }
 
 export const formatCount = (value: number): string => wholeNumber.format(value);

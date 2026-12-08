@@ -19,9 +19,8 @@ import { endOfYear, type MisCivilDate } from "../util/misPacificTime";
 import { closedQuarterPeriods, closedYearPeriods } from "../util/misTopLinePeriods";
 import { MOESIF_BOOK, civilDateKey } from "./topLineDealSize";
 
-// The columns of ARR Customer Buckets and the books they need. Ported from the
-// MIS app's `arrCustomerBucketsApi.js`. Every column is closed, and each carries
-// the book its ARR Category comparison reads against.
+// The columns of ARR Customer Buckets and the books they need. Every column is
+// closed, and each carries the book its ARR Category comparison reads against.
 
 export type BucketView = "annual" | "quarterly";
 
