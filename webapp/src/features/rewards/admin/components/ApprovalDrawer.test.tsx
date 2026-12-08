@@ -910,7 +910,7 @@ describe("ApprovalDrawer", () => {
       for (const key of LIST_KEYS) expect(isStale(client, key)).toBe(true);
     });
 
-    it("puts focus on the not-found notice after a 404, as neither the dialog nor Reject is left to hold it", async () => {
+    it("puts focus on the not-found notice after a 404, and shows no generic backend message beside it", async () => {
       const { user } = renderDrawer();
       await drawer();
       await askToReject(user);
@@ -919,7 +919,7 @@ describe("ApprovalDrawer", () => {
       await confirm(user);
 
       const notice = (await screen.findByText(NOT_FOUND)).closest('[role="alert"]') as HTMLElement;
-      expect(await screen.findByText("The requested resource was not found!")).toBeInTheDocument();
+      expect(screen.queryByText("The requested resource was not found!")).not.toBeInTheDocument();
       await waitFor(() => expect(dialogNamed("Reject RW-0012?")).not.toBeInTheDocument());
       await waitFor(() => expect(notice).toHaveFocus());
       expect(document.body).not.toHaveFocus();
@@ -1246,7 +1246,7 @@ describe("ApprovalDrawer", () => {
       for (const key of LIST_KEYS) expect(isStale(client, key)).toBe(true);
     });
 
-    it("puts focus on the not-found notice after an approval answers 404, with the message above it", async () => {
+    it("puts focus on the not-found notice after an approval answers 404, with no generic backend message beside it", async () => {
       const { user } = renderDrawer();
       await drawer();
       await askToApprove(user);
@@ -1255,7 +1255,7 @@ describe("ApprovalDrawer", () => {
       await confirm(user);
 
       const notice = (await screen.findByText(NOT_FOUND)).closest('[role="alert"]') as HTMLElement;
-      expect(await screen.findByText("The requested resource was not found!")).toBeInTheDocument();
+      expect(screen.queryByText("The requested resource was not found!")).not.toBeInTheDocument();
       await waitFor(() => expect(dialogNamed(questionName)).not.toBeInTheDocument());
       await waitFor(() => expect(notice).toHaveFocus());
       expect(document.body).not.toHaveFocus();

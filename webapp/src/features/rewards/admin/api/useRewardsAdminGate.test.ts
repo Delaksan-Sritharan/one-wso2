@@ -221,14 +221,34 @@ describe("useRewardsAdminRailGate", () => {
     expect(visible(result.current)).toEqual([]);
   });
 
-  it("a failed check hides every row, even with an earlier answer cached, and says why", () => {
-    state.me = { ...state.me, data: approver(), isError: true, error: new Error("gateway timeout") };
+  it("a failed first check hides every row, and says why", () => {
+    state.me = { ...state.me, data: undefined, isError: true, error: new Error("gateway timeout") };
     const { result } = renderHook(() => useRewardsAdminRailGate(true));
     expect(visible(result.current)).toEqual([]);
     expect(result.current.isError).toBe(true);
     expect(result.current.errorMessage).toBe("gateway timeout");
     result.current.retry();
     expect(state.refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the rows an answer it holds opens when a later check fails, and reports nothing", () => {
+    state.me = { ...state.me, data: approver(), isError: true, error: new Error("gateway timeout") };
+    const { result } = renderHook(() => useRewardsAdminRailGate(true));
+    // The rows this answer opens, as a settled one shows them.
+    const opened = rows.filter((id) => rewardsAdminCanSee(id, rewardsAdminAccess(approver())));
+    expect(opened).toContain(REWARDS_ADMIN_SCREENS.approvals.id);
+    expect(visible(result.current)).toEqual(opened);
+    expect(result.current.isResolving).toBe(false);
+    expect(result.current.isError).toBe(false);
+    expect(result.current.errorMessage).toBeUndefined();
+    expect(rewardsAdminVisibility(result.current).error).toBeUndefined();
+  });
+
+  it("still hides the rows a held answer does not open when a later check fails", () => {
+    state.me = { ...state.me, data: me(), isError: true, error: new Error("gateway timeout") };
+    const { result } = renderHook(() => useRewardsAdminRailGate(true));
+    expect(visible(result.current)).toEqual([]);
+    expect(result.current.isError).toBe(false);
   });
 
   it("takes Rewards' refusal of someone outside WSO2 as an answer of no access, not as a failed check", () => {

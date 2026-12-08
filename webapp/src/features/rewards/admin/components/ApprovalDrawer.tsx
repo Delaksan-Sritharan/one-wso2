@@ -70,7 +70,7 @@ const isOwnClaim = (error: unknown): boolean =>
  * changed first is read again and shown as it is now, with what the backend said of it kept above it until the
  * reader dismisses it, asks a decision question again, or the drawer closes; so is a claim whose approval got no
  * answer (it may have been stored), with words that say it could not be told. A claim that is no longer the reader's
- * (a 404) says so, with the same message above it. Either way the box that says where the claim stands takes focus
+ * (a 404) says so in the not-found notice alone. Either way the box that says where the claim stands takes focus
  * (the notice, when there is no claim), as the button the reader was on is gone.
  */
 export default function ApprovalDrawer({ claimNo, onClose }: ApprovalDrawerProps): JSX.Element {
@@ -122,14 +122,12 @@ export default function ApprovalDrawer({ claimNo, onClose }: ApprovalDrawerProps
     body = <Alert severity="warning">{notClaimNumberCopy(claimNo)}</Alert>;
   } else if (gone) {
     // An unknown number and another approver's claim are the same 404, so neither is told apart. The notice is
-    // focusable, for focus to land on once a decision's 404 has taken the dialog and the Reject button away.
+    // focusable, for focus to land on once a decision's 404 has taken the dialog and the Reject button away; the
+    // backend's own words for a 404 are generic, so this notice stands in for them.
     body = (
-      <>
-        {conflictNotice}
-        <Alert severity="info" ref={goneRef} tabIndex={-1}>
-          We couldn&apos;t find that claim, or it isn&apos;t one you can review.
-        </Alert>
-      </>
+      <Alert severity="info" ref={goneRef} tabIndex={-1}>
+        We couldn&apos;t find that claim, or it isn&apos;t one you can review.
+      </Alert>
     );
   } else if (claim) {
     body = (
