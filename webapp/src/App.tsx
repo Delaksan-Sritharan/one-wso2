@@ -219,6 +219,8 @@ const SickNotesReportTab = lazy(
 );
 // Sales Library: loaded when its page is opened.
 const LibraryPage = lazy(() => import("@features/sales/smartSearch/pages/LibraryPage"));
+// Sales Overview: loaded when its page is opened.
+const SalesOverviewPage = lazy(() => import("@features/sales/dashboard/pages/SalesOverviewPage"));
 // Flight Deck Home, and the page a link to a not-yet-moved Flight Deck page lands on: loaded when opened.
 const FlightDeckHomePage = lazy(() => import("@features/sales/flight-deck/pages/FlightDeckHomePage"));
 const FlightDeckSoonPage = lazy(() => import("@features/sales/flight-deck/pages/FlightDeckSoonPage"));
@@ -278,6 +280,7 @@ import { adminRoutes } from "@features/security/grc/modules/admin/routes";
 import { evidenceRoutes } from "@features/security/evidence-portal/routes";
 import { cado2Routes } from "@features/sales/cado2/routes";
 import { swagStoreAdminRoutes, swagStoreShopRoutes } from "@features/swag-store/routes";
+import { rewardsRoutes } from "@features/rewards/routes";
 import { engagementRoutes, myEngagementRoutes } from "@features/finance/engagement-app/routes";
 import { procurementRoutes } from "@features/procurement/routes";
 import { procurementWorkspaceRoutes } from "@features/procurement/workspace/routes";
@@ -1225,10 +1228,22 @@ export default function App() {
               {marketingCalendarViewRoutes}
             </Route>
           )}
-          {/* Sales opens on the first rail row the caller can see, which is
-              Opportunities (`forwardsToFirstItem`); someone the backend
-              refuses is told so here, by PerspectiveLanding. */}
+          {/* Sales opens on the first rail row the caller can see (`forwardsToFirstItem`):
+              Overview with the `salesDashboard` flag on, Opportunities without it. Someone
+              the backend refuses is told so here, by PerspectiveLanding, when no row is left. */}
           <Route path="sales" element={<PerspectiveLanding />} />
+          {/* Sales → Overview, behind the `salesDashboard` flag. Not inside SalesShell: its sections do not all
+              depend on the Echo backend, and each handles its own access. */}
+          {isPreviewEnabled("salesDashboard") && (
+            <Route
+              path="sales/dashboard"
+              element={
+                <Suspense fallback={<Skeleton variant="rectangular" height={260} sx={{ borderRadius: 1.5 }} />}>
+                  <SalesOverviewPage />
+                </Suspense>
+              }
+            />
+          )}
           {/* Echo → Meetings: the recorded meetings. Scheduling stays in the
               calendar add-on. No route-level guard: the backend behind
               ONE_WSO2_REVOPS_BACKEND_URL refuses a caller in no authorised
@@ -1437,6 +1452,9 @@ export default function App() {
           {/* Swag Store's shop, behind its preview flag like the rail entry and
               the top-bar button. SwagStoreShell resolves access for every page. */}
           {isPreviewEnabled("swagStore") && swagStoreShopRoutes}
+          {/* Rewards, behind its preview flag like its rail entry. RewardsShell
+              resolves access for every page. */}
+          {isPreviewEnabled("rewards") && rewardsRoutes}
           {/* Legal perspective — currently just a second entry point into Due
               Diligence, alongside Finance (see the finance/ routes below and
               DUE_DILIGENCE_APPS). */}

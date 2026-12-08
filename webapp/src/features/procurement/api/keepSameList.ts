@@ -14,13 +14,16 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { isacUrl } from "@config/apiConfig";
-import { httpUrl } from "./leadFormat";
-
-// Screens not hosted in One yet open in ISAC itself, when its address is set.
-export function isacPageUrl(path: string): string | null {
-  const base = httpUrl(isacUrl);
-  return base ? `${base.replace(/\/+$/, "")}${path}` : null;
-}
-
-export const isacCompanyUrl = (companyId: number) => isacPageUrl(`/companies/${companyId}`);
+/**
+ * Keeps the rows of the page that was open while another page of the same list loads, and keeps none when the list
+ * itself changed, so rows of one filter are never shown for another. Page and page size are the last two parts of a
+ * list's key.
+ *
+ * @param key - The key of the list being asked for
+ */
+export const keepSameList =
+  <T>(key: readonly unknown[]) =>
+  (previous: T | undefined, previousQuery?: { queryKey: readonly unknown[] }): T | undefined =>
+    previousQuery && JSON.stringify(previousQuery.queryKey.slice(0, -2)) === JSON.stringify(key.slice(0, -2))
+      ? previous
+      : undefined;

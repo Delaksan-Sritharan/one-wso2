@@ -71,6 +71,10 @@ declare global {
       // Optional — when absent (and the `swagStore` preview flag is on) the
       // store's pages show a not-connected state and make no requests.
       ONE_WSO2_SWAG_STORE_BACKEND_URL?: string;
+      // Base URL for the Rewards backend, version segment included. Optional —
+      // when absent (and the `rewards` preview flag is on) Rewards' pages show
+      // a not-connected state and make no requests.
+      ONE_WSO2_REWARDS_BACKEND_URL?: string;
       // Base URL for the Engagement App Backend (Finance → Engagement App and
       // the Engagement App pages under Me), version segment included. Optional —
       // when absent the Engagement App is hidden: no rail entries, no routes
@@ -193,6 +197,9 @@ declare global {
       // from Ask Novera search, and opened in a new tab.
       // Optional — an app with no http(s) address is left out.
       ONE_WSO2_OTHER_APP_URLS?: Record<string, string>;
+      // The Asgardeo groups that may see each of those apps, keyed by app id.
+      // Optional — an app with no groups is shown to everyone. See apiConfig.ts.
+      ONE_WSO2_OTHER_APP_GROUPS?: Record<string, string[]>;
 
       // URL of the remoteEntry.js served by the CSM deployment. Optional —
       // when set, /csm renders CSM inside this app. See apiConfig.ts.

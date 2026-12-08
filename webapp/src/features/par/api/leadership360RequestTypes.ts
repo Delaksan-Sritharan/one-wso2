@@ -38,8 +38,8 @@ export interface Leadership360GroupCandidates {
   people: Leadership360Candidate[];
 }
 
-/** A member of the leadership team and the people to ask about them. Nobody is listed twice, and never the leader,
- * their PAR lead or the PAR admin asking. */
+/** A member of the leadership team and the people to ask about them. Nobody is listed twice, and never the leader or
+ * their PAR lead. */
 export interface Leadership360RequestLeader {
   workEmail: string;
   employeeName: string;
@@ -51,10 +51,7 @@ export interface Leadership360RequestLeader {
   parLeadEmail?: string | null;
   /** One list per leadership group they're in, most senior first. */
   groups: Leadership360GroupCandidates[];
-  peerLeads: Leadership360Candidate[];
   directReports: Leadership360Candidate[];
-  /** Some peer leads are in the group lists instead. */
-  peerLeadsInGroups: boolean;
   /** Some direct reports are in the group lists instead. */
   directReportsInGroups: boolean;
 }

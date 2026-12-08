@@ -261,13 +261,39 @@ describe("ParSelfReviewForm", () => {
     vi.useFakeTimers();
     show("DRAFT");
     fireEvent.change(screen.getByRole("textbox", { name: "Impact this cycle" }), {
-      target: { value: `<p>${"x".repeat(5000)}</p>` },
+      target: { value: `<p><strong>${"x".repeat(10001)}</strong></p>` },
     });
     act(() => vi.advanceTimersByTime(1500));
     expect(saveMutateAsync).not.toHaveBeenCalled();
-    expect(screen.getByText("Too long by 7 characters (formatting counts too). Shorten it to save.")).toBeInTheDocument();
+    expect(screen.getByText("Too long by 1 character. Shorten it to save.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Share with lead" }));
     expect(screen.getByText(/Impact this cycle is too long/)).toBeInTheDocument();
+  });
+
+  it("shows how long an answer is only once it's near its limit, formatting not counted", () => {
+    vi.useFakeTimers();
+    show("DRAFT");
+    const impact = screen.getByRole("textbox", { name: "Impact this cycle" });
+    fireEvent.change(impact, { target: { value: `<p><strong>${"x".repeat(8999)}</strong></p>` } });
+    expect(screen.queryByText(/of 10,000 characters/)).not.toBeInTheDocument();
+    fireEvent.change(impact, { target: { value: `<p><strong>${"x".repeat(10000)}</strong></p>` } });
+    expect(screen.getByText("10,000 of 10,000 characters")).toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(1500));
+    expect(saveMutateAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it("doesn't save an answer with more formatting than can be stored", () => {
+    vi.useFakeTimers();
+    show("DRAFT");
+    // 1,500 characters of text, each one bold, italic and underlined on its own: 51,000 characters stored.
+    fireEvent.change(screen.getByRole("textbox", { name: "Impact this cycle" }), {
+      target: { value: `<p>${"<strong><em><u>x</u></em></strong>".repeat(1500)}</p>` },
+    });
+    act(() => vi.advanceTimersByTime(1500));
+    expect(saveMutateAsync).not.toHaveBeenCalled();
+    expect(screen.getByText("Too much formatting to save. Remove some formatting or links.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Share with lead" }));
+    expect(screen.getByText(/Impact this cycle has too much formatting/)).toBeInTheDocument();
   });
 
   it("shows a shared answer's formatting, and one written before the editor as paragraphs", () => {

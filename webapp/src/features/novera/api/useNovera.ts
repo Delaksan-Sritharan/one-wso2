@@ -14,8 +14,9 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { authedPost } from "@api/http";
+import { useMutation } from "@tanstack/react-query";
+import { authedPost, HttpError, humanizeHttpError, RequestTimeoutError } from "@api/http";
+import { isNetworkFailure } from "@api/errors";
 import { isNoveraConfigured, noveraUrls } from "@config/apiConfig";
 import { useAccessToken } from "@hooks/useAccessToken";
 
@@ -90,23 +91,34 @@ export function useNoveraChat() {
   });
 }
 
-// Whether Novera is configured and up (GET /health), so the chat can say so
-// instead of failing on the first question.
-export function useNoveraAvailability(enabled: boolean) {
-  const configured = isNoveraConfigured();
-  const health = useQuery({
-    queryKey: ["novera", "health"],
-    enabled: enabled && configured,
-    queryFn: async () => {
-      const res = await fetch(noveraUrls.health);
-      if (!res.ok) throw new Error(`Novera health check failed (${res.status})`);
-      return true;
-    },
-    staleTime: 60_000,
-    retry: 1,
-  });
-  return {
-    available: configured && health.data === true,
-    checking: configured && health.isLoading,
-  };
+// Whether Novera is configured (ONE_WSO2_NOVERA_URL is set). No health check
+// before a question: the platform's health probes keep an instance that isn't
+// running out of service, and a question that fails anyway shows its error in
+// the chat (noveraErrorText). Checking first only delayed every question by a
+// round trip to the gateway.
+export function isNoveraAvailable(): boolean {
+  return isNoveraConfigured();
+}
+
+/**
+ * What the chat says when a question fails. With no check before a question,
+ * this is how a user learns Novera is down, so it is never a gateway's body or
+ * the browser's own words ("Failed to fetch"):
+ * - not reached (network, CORS-less refusal) or a 5xx: try again in a moment;
+ * - 401: sign in again;
+ * - a timeout keeps its own text ("…did not answer within 120 seconds…");
+ * - anything else as before (humanizeHttpError: a `message` from the
+ *   orchestrator, else "Something went wrong (HTTP n)").
+ */
+export const NOVERA_UNREACHABLE = "Novera couldn't be reached. Try again in a moment.";
+export const NOVERA_SIGN_IN = "Novera couldn't confirm your sign-in. Refresh the page, sign in if asked, and try again.";
+
+export function noveraErrorText(error: unknown): string {
+  if (error instanceof RequestTimeoutError) return error.message;
+  if (isNetworkFailure(error)) return NOVERA_UNREACHABLE;
+  if (error instanceof HttpError) {
+    if (error.status === 401) return NOVERA_SIGN_IN;
+    if (error.status >= 500) return NOVERA_UNREACHABLE;
+  }
+  return humanizeHttpError(error);
 }

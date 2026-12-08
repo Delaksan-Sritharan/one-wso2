@@ -1865,6 +1865,34 @@ export function readOtherAppUrls(configured: unknown): Record<string, string> {
 }
 
 /**
+ * The Asgardeo groups that may see each linked app, keyed by the app ids in
+ * `@constants/otherApps`. An app listed here is shown only to someone in at
+ * least one of its groups (the id_token's `groups` claim); an app not listed
+ * is shown to everyone, as before. Presentation only: the app itself still
+ * decides who may use it.
+ */
+export const otherAppGroups: Readonly<Record<string, readonly string[]>> = readOtherAppGroups(
+  window.config?.ONE_WSO2_OTHER_APP_GROUPS,
+);
+
+/**
+ * Keeps the entries of `configured` that name at least one group.
+ *
+ * @param configured - The raw `ONE_WSO2_OTHER_APP_GROUPS` value, if any.
+ * @returns App id → trimmed group names, for the entries that name a group.
+ */
+export function readOtherAppGroups(configured: unknown): Record<string, readonly string[]> {
+  if (!configured || typeof configured !== "object" || Array.isArray(configured)) return {};
+  const groups: Record<string, readonly string[]> = {};
+  for (const [id, value] of Object.entries(configured)) {
+    const list = Array.isArray(value) ? value : [value];
+    const names = list.flatMap((name) => (typeof name === "string" && name.trim() ? [name.trim()] : []));
+    if (names.length > 0) groups[id] = names;
+  }
+  return groups;
+}
+
+/**
  * A value that can be written into a link: a trimmed http(s) URL, or "" for
  * anything else, including javascript: and data: values. The scheme must be
  * followed by "//": `https:travel.example` parses as a URL, but the browser
@@ -2498,11 +2526,12 @@ export const procurementServiceUrls = {
   teamMembers: `${procurementBackendUrl}/procurement/team`,
   directoryEmployees: (query: string, leadsOnly: boolean): string =>
     `${procurementBackendUrl}/directory/employees?query=${encodeSegment(query)}${leadsOnly ? "&leadsOnly=true" : ""}`,
-  requests: (limit: number): string => `${procurementBackendUrl}/requests?limit=${encodeSegment(limit)}`,
-  approvals: (limit: number, status?: string): string =>
-    `${procurementBackendUrl}/approvals?limit=${encodeSegment(limit)}${status ? `&status=${encodeSegment(status)}` : ""}`,
-  teamQueue: (limit: number, status?: string, priority?: string, offset = 0): string =>
-    `${procurementBackendUrl}/procurement/requests?limit=${encodeSegment(limit)}${status ? `&status=${encodeSegment(status)}` : ""}${priority ? `&priority=${encodeSegment(priority)}` : ""}${offset > 0 ? `&offset=${encodeSegment(offset)}` : ""}`,
+  requests: (limit: number, offset = 0): string =>
+    `${procurementBackendUrl}/requests?limit=${encodeSegment(limit)}${offset > 0 ? `&offset=${encodeSegment(offset)}` : ""}`,
+  approvals: (limit: number, status?: string, offset = 0): string =>
+    `${procurementBackendUrl}/approvals?limit=${encodeSegment(limit)}${status ? `&status=${encodeSegment(status)}` : ""}${offset > 0 ? `&offset=${encodeSegment(offset)}` : ""}`,
+  teamQueue: (limit: number, status?: string, priority?: string, offset = 0, assignee?: string): string =>
+    `${procurementBackendUrl}/procurement/requests?limit=${encodeSegment(limit)}${status ? `&status=${encodeSegment(status)}` : ""}${priority ? `&priority=${encodeSegment(priority)}` : ""}${assignee ? `&assignee=${encodeSegment(assignee)}` : ""}${offset > 0 ? `&offset=${encodeSegment(offset)}` : ""}`,
   assignRequest: (requestId: string, email?: string): string =>
     `${procurementBackendUrl}/requests/${encodeSegment(requestId)}/assign${email ? `/${encodeSegment(email)}` : ""}`,
   unassignRequest: (requestId: string): string => `${procurementBackendUrl}/requests/${encodeSegment(requestId)}/unassign`,
@@ -2567,6 +2596,7 @@ export const cado2ServiceUrls = {
   pricebooks: (currency: string): string => `${cado2BackendUrl}/pricebooks?currency=${encodeSegment(currency)}`,
   currencies: `${cado2BackendUrl}/currencies`,
   quoteSettings: `${cado2BackendUrl}/quote-settings`,
+  featureFlags: `${cado2BackendUrl}/feature-flags`,
   pricingPreview: `${cado2BackendUrl}/pricing/preview`,
   quotes: `${cado2BackendUrl}/quotes`,
   // The Quotes page: scope "mine" (the default) or "all" (every AM's quotes,
@@ -2656,7 +2686,7 @@ export const cado2ServiceUrls = {
   approvalOnBehalf: (quoteId: number, version: number, stepId: number): string =>
     `${cado2BackendUrl}/quotes/${encodeSegment(quoteId)}/versions/${encodeSegment(version)}/approval/steps/${encodeSegment(stepId)}/approve-on-behalf`,
   approvalInbox: `${cado2BackendUrl}/approvals/inbox`,
-  /** D193: the caller's own decisions, a page at a time; only the set parameters are sent. */
+  /** D195: the caller's own decisions, a page at a time; only the set parameters are sent. */
   approvalDecided: (p: Record<string, string>): string => {
     const q = new URLSearchParams(Object.entries(p).filter(([, v]) => v !== ""));
     return `${cado2BackendUrl}/approvals/decided?${q.toString()}`;
@@ -2766,7 +2796,7 @@ export const engagementServiceUrls = {
   userInfo: ea("/user-info"),
   referenceData: ea("/reference-data"),
   orgStructure: ea("/org-structure"),
-  accounts: (search: string): string => ea("/accounts", { search, limit: 8 }),
+  accounts: (search: string, limit = 8): string => ea("/accounts", { search, limit }),
   accountOpportunities: (accountId: string, engagementTypeId?: number): string =>
     ea(`/accounts/${encodeSegment(accountId)}/opportunities`, { engagementTypeId }),
   campaigns: (search: string): string => ea("/campaigns", { search, limit: 20 }),
@@ -3021,7 +3051,10 @@ export const flightDeckServiceUrls = {
   content: (contentId: number): string => `${smartSearchBackendUrl}/contents/${contentId}`,
   transcriptLink: (contentId: number): string => `${smartSearchBackendUrl}/contents/${contentId}/transcript-link`,
   homeLayout: (): string => `${smartSearchBackendUrl}/home-layout`,
-  publishHomeLayout: (): string => `${smartSearchBackendUrl}/admin/home-layout`,
+  // basedOn: when the layout the admin started from was published ("none" when nothing was); the backend refuses a publish if a newer one exists.
+  publishHomeLayout: (basedOn: string): string => `${smartSearchBackendUrl}/admin/home-layout?basedOn=${encodeURIComponent(basedOn)}`,
+  // The Home quick links and cards that go when that page, section or content is deleted.
+  homeUsage: (kind: "routeId" | "sectionId" | "contentId", id: number): string => `${smartSearchBackendUrl}/admin/home-usage?${kind}=${id}`,
   pin: (): string => `${smartSearchBackendUrl}/users/me/pinned-contents`,
   unpin: (contentId: number): string => `${smartSearchBackendUrl}/users/me/pinned-contents/${contentId}`,
   // The backend flips the caller's like each time this is called.
@@ -3289,6 +3322,45 @@ export const swagStoreServiceUrls = {
   },
 };
 
+// Rewards — employees claim coins for activities, with evidence, and follow the
+// claims. Its own backend, configured with the version segment included and no
+// `/api` prefix after it. Unset means "not connected": Rewards' pages say so and
+// make no requests. Gated as a whole by the `rewards` preview flag as well
+// (previewFeatures.ts).
+export const rewardsBackendUrl: string = stripTrailingSlashes(
+  window.config?.ONE_WSO2_REWARDS_BACKEND_URL ?? "",
+);
+
+/** Whether the Rewards backend URL is set. */
+export function isRewardsBackendConfigured(): boolean {
+  return Boolean(rewardsBackendUrl);
+}
+
+/** Every endpoint of the Rewards backend. Path parameters are encoded here. */
+export const rewardsServiceUrls = {
+  /** The caller and what HR says about them. 403 `not_wso2` outside WSO2. */
+  me: `${rewardsBackendUrl}/users/me`,
+  /** The caller's yearly limits; `?year=` picks the year. */
+  limits: `${rewardsBackendUrl}/users/me/limits`,
+  /** The launch date, the claim window and every activity. Cached by the browser for five minutes. */
+  catalog: `${rewardsBackendUrl}/catalog`,
+  /** The caller's own wallets, default first. Never cached by the backend. */
+  wallets: `${rewardsBackendUrl}/wallets`,
+  /** Organizer search; `?q=` needs at least three characters. */
+  employees: `${rewardsBackendUrl}/employees`,
+  /** POST one evidence file as multipart/form-data. */
+  evidence: `${rewardsBackendUrl}/evidence`,
+  /** DELETE one of the caller's uploads that no claim has taken. */
+  evidenceFile: (id: string): string => `${rewardsBackendUrl}/evidence/${encodeURIComponent(id)}`,
+  /** GET lists the caller's claims; POST sends one. */
+  claims: `${rewardsBackendUrl}/claims`,
+  /** One of the caller's claims, whole, with its evidence and history. */
+  claim: (claimNo: string): string => `${rewardsBackendUrl}/claims/${encodeURIComponent(claimNo)}`,
+  /** POST withdraws a waiting claim. */
+  claimWithdrawal: (claimNo: string): string =>
+    `${rewardsBackendUrl}/claims/${encodeURIComponent(claimNo)}/withdrawal`,
+};
+
 // Novera, WSO2's digital assistant: the agent orchestrator, called directly
 // with the user's token. Independent of every One WSO2 app backend.
 export const noveraUrl: string = (window.config?.ONE_WSO2_NOVERA_URL ?? "").replace(/\/+$/, "");
@@ -3300,5 +3372,4 @@ export function isNoveraConfigured(): boolean {
 export const noveraUrls = {
   // POST { message, session_id?, context: { channel, timezone } }
   chat: `${noveraUrl}/chat`,
-  health: `${noveraUrl}/health`,
 };

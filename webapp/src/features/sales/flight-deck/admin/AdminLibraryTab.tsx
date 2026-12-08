@@ -51,6 +51,8 @@ import { typeName } from "./contentForm";
 import { serverReason } from "./serverReason";
 import PageDrill from "./PageDrill";
 import { verificationOf } from "./verification";
+import { HomeUsageNote } from "./HomeUsage";
+import { useHomeUsage } from "./useHomeUsage";
 import { ADMIN_PAGE_SIZE, useAdminContents, useDeleteContent, useSetMustRead, useUpdateContent, type AdminContentQuery } from "./useAdminContent";
 
 type Status = AdminContentQuery["status"];
@@ -69,6 +71,7 @@ export default function AdminLibraryTab({ onMessage }: { onMessage: (message: st
   const [page, setPage] = useState(0);
   const [editing, setEditing] = useState<AdminContentRow | "new" | null>(null);
   const [deleting, setDeleting] = useState<AdminContentRow | null>(null);
+  const homeUsage = useHomeUsage(deleting ? { kind: "contentId", id: deleting.contentId } : null);
   const [buttonsFor, setButtonsFor] = useState<AdminContentRow | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [now] = useState(() => Date.now());
@@ -263,10 +266,11 @@ export default function AdminLibraryTab({ onMessage }: { onMessage: (message: st
           <DialogContentText>
             “{deleting?.description?.trim() || "(No title)"}” will be deleted and never shown again, in the Library, search or any list. Retiring it instead keeps it here, ready to restore.
           </DialogContentText>
+          {deleting && <HomeUsageNote usage={homeUsage} />}
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setDeleting(null)} disabled={remove.isPending}>Cancel</Button>
-          <Button color="error" variant="contained" onClick={() => void confirmDelete()} disabled={remove.isPending}>{remove.isPending ? "Deleting…" : "Delete"}</Button>
+          <Button color="error" variant="contained" onClick={() => void confirmDelete()} disabled={remove.isPending || homeUsage.isPending}>{remove.isPending ? "Deleting…" : "Delete"}</Button>
         </DialogActions>
       </Dialog>
     </Box>

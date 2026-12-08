@@ -126,7 +126,7 @@ function DecidedRow({ it }: { it: DecidedApproval }): JSX.Element {
 }
 
 /**
- * "Decided by you" (D193): every approval step the caller approved or
+ * "Decided by you" (D195): every approval step the caller approved or
  * returned, newest first, read from the server a page at a time. A decision
  * carried over to a resubmission shows once; one Deal Desk gave on behalf of
  * an approver shows for the Deal Desk member.

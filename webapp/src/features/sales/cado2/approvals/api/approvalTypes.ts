@@ -178,7 +178,7 @@ export interface ApprovalInboxItem {
   readonly submittedAt: string | null;
 }
 
-/** One of the caller's decisions in "Decided by you" (D193). */
+/** One of the caller's decisions in "Decided by you" (D195). */
 export interface DecidedApproval {
   readonly stepId: number;
   /** The role decided as, e.g. "Regional Director · NA". */

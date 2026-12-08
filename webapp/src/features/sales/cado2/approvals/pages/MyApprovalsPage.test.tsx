@@ -22,7 +22,7 @@ import type { ApprovalInboxItem, DecidedApproval } from "@features/sales/cado2/a
 import MyApprovalsPage from "./MyApprovalsPage";
 
 const inbox = { data: [] as ApprovalInboxItem[], isPending: false, error: null, isFetching: false, refetch: vi.fn() };
-// D193: "Decided by you", one page; the last query asked for is kept.
+// D195: "Decided by you", one page; the last query asked for is kept.
 const decided = { data: { items: [] as DecidedApproval[], total: 0 }, isPending: false, error: null, isFetching: false, refetch: vi.fn() };
 const decidedQueries: Record<string, string>[] = [];
 vi.mock("@features/sales/cado2/approvals/api/useApprovalApi", () => ({
@@ -149,7 +149,7 @@ describe("MyApprovalsPage", () => {
   });
 });
 
-// D193: what the caller decided, a page at a time from the server.
+// D195: what the caller decided, a page at a time from the server.
 describe("MyApprovalsPage — Decided by you", () => {
   const decision = (o: Partial<DecidedApproval> & { stepId: number }): DecidedApproval => ({
     roleLabel: "Regional Director · NA", decision: "APPROVED", decidedAt: "2026-12-03T10:00:00Z", onBehalf: false, comment: null,

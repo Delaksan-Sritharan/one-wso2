@@ -152,7 +152,7 @@ export default function SummaryPanel({ values: v, legalEntityName, totals, prici
   return (
     <Paper
       variant="outlined"
-      sx={{ borderRadius: 2, overflow: "hidden", position: { lg: "sticky" }, top: { lg: 16 } }}
+      sx={{ borderRadius: 2, overflow: "hidden" }}
       aria-label="Quote summary"
       component="aside"
     >

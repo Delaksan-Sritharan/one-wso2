@@ -147,14 +147,17 @@ export function stepChecks(
   return [overview, products, commercial, legalStep];
 }
 
+/** The wizard's last step, Review (0-based). */
+export const REVIEW_STEP = 4;
+
 /**
  * The furthest step the AM may open: the first incomplete step (they are
  * filled in order), or Review when steps 1–4 are all complete. `extra` adds
  * problems found elsewhere, e.g. lines the live pricing refused.
  */
 export function reachableStep(checks: readonly (readonly StepCheck[])[], extra: readonly number[] = []): number {
-  for (let i = 0; i < 4; i++) if ((checks[i]?.length ?? 0) + (extra[i] ?? 0) > 0) return i;
-  return 4;
+  for (let i = 0; i < REVIEW_STEP; i++) if ((checks[i]?.length ?? 0) + (extra[i] ?? 0) > 0) return i;
+  return REVIEW_STEP;
 }
 
 /** "Choose the billing frequency" or "Choose the currency (+2 more)". */

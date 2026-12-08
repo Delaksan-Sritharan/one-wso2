@@ -30,7 +30,6 @@ function renderMessages(props: Partial<Parameters<typeof ChatMessages>[0]> = {})
     <ChatMessages
       messages={[]}
       available
-      checking={false}
       busy={false}
       pending={false}
       onAsk={onAsk}
@@ -55,11 +54,6 @@ describe("ChatMessages", () => {
     renderMessages({ available: false });
     expect(screen.getByText("Novera isn't available to you yet.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /annual leave/ })).toBeDisabled();
-  });
-
-  it("says nothing about availability while still checking", () => {
-    renderMessages({ available: false, checking: true });
-    expect(screen.queryByText("Novera isn't available to you yet.")).not.toBeInTheDocument();
   });
 
   it("shows questions, answers, refusals and errors, each in its own way", () => {
@@ -161,7 +155,7 @@ describe("ChatMessages", () => {
 
   it("announces Thinking… in a live region that is always on the page", () => {
     const { rerender } = render(
-      <ChatMessages messages={[msg("1", { role: "user", text: "Q?" })]} available checking={false} busy={false} pending={false} onAsk={vi.fn()} onOpenLink={vi.fn()} />,
+      <ChatMessages messages={[msg("1", { role: "user", text: "Q?" })]} available busy={false} pending={false} onAsk={vi.fn()} onOpenLink={vi.fn()} />,
     );
     // Present, and empty, before anything is pending: a region must exist before
     // its text changes for screen readers to announce the change.
@@ -170,7 +164,7 @@ describe("ChatMessages", () => {
     expect(status).toBeEmptyDOMElement();
 
     rerender(
-      <ChatMessages messages={[msg("1", { role: "user", text: "Q?" })]} available checking={false} busy pending onAsk={vi.fn()} onOpenLink={vi.fn()} />,
+      <ChatMessages messages={[msg("1", { role: "user", text: "Q?" })]} available busy pending onAsk={vi.fn()} onOpenLink={vi.fn()} />,
     );
     // The same region now holds the text; the dots are hidden from screen readers.
     expect(screen.getByRole("status")).toBe(status);
@@ -178,7 +172,7 @@ describe("ChatMessages", () => {
     expect(status.querySelector('[aria-hidden="true"]')).not.toBeNull();
 
     rerender(
-      <ChatMessages messages={[msg("1", { role: "user", text: "Q?" })]} available checking={false} busy={false} pending={false} onAsk={vi.fn()} onOpenLink={vi.fn()} />,
+      <ChatMessages messages={[msg("1", { role: "user", text: "Q?" })]} available busy={false} pending={false} onAsk={vi.fn()} onOpenLink={vi.fn()} />,
     );
     expect(screen.queryByText("Thinking…")).not.toBeInTheDocument();
     expect(screen.getByRole("status")).toBe(status);

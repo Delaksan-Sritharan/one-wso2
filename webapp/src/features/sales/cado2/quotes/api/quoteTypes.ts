@@ -817,7 +817,7 @@ export interface QuoteView {
   readonly canSync?: boolean;
   /**
    * D189 (temporary): multi-year quotes aren't synced to Salesforce for now; a primary quote
-   * with more than one year isn't written, and Deal Desk and RevOps are emailed instead (D190).
+   * with more than one year isn't written, and Deal Desk and RevOps are emailed instead (D194).
    */
   readonly multiYearSyncOff?: boolean;
   /** An Admin switched the Salesforce sync on (D84): shown greyed on a non-primary draft (D137). */
@@ -926,6 +926,21 @@ export interface AuditEvent {
   readonly metadata: Record<string, unknown> | null;
 }
 
+/** GET /feature-flags: temporary switches set on the CPQ backend per environment (D193). */
+export interface FeatureFlags {
+  /**
+   * The notice on a quote of two or more years (CPQ_MULTI_YEAR_NOTICE), worded
+   * on the backend (CPQ_MULTI_YEAR_NOTICE_TEXT); null while it is off.
+   */
+  readonly multiYearNotice: Notice | null;
+}
+
+/** A notice's wording from the backend: a bold title ("" for none) and its message. */
+export interface Notice {
+  readonly title: string;
+  readonly message: string;
+}
+
 /** GET /quote-settings. */
 export interface QuoteSettings {
   /** Expiry = submission date (UTC) + this many days. */
@@ -989,8 +1004,9 @@ export interface DocumentView {
 
 /** A version's documents and what the caller may do now. */
 export interface DocumentsView {
-  /** The owner, on an approved version not yet issued (DGD-2, DGD-3). */
+  /** Anyone who can open the quote, from the draft until the order form is issued (D190). */
   readonly canPreview: boolean;
+  /** The owner, on an approved version not yet issued (DGD-2). */
   readonly canIssue: boolean;
   /** What issuing today would set. */
   readonly issueDate: string;

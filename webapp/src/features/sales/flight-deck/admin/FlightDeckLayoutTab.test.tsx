@@ -33,6 +33,7 @@ const mocks = vi.hoisted(() => ({
   recent: {} as Record<string, unknown>,
   must: {} as Record<string, unknown>,
   publish: vi.fn(),
+  basedOn: undefined as unknown,
   refetch: vi.fn(),
   list: vi.fn(),
   hasNext: false,
@@ -43,7 +44,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("../api/useContentButtons", () => ({ useContentButtons: () => ({ data: [] }) }));
 vi.mock("../api/useLinkCheck", () => ({ useBlockedFrames: () => ({ data: [] }), useLinkCheck: () => ({ isPending: false, data: undefined }) }));
 
-vi.mock("../api/useHomeLayout", () => ({ useHomeLayout: () => mocks.published, usePublishHomeLayout: () => ({ mutateAsync: mocks.publish, isPending: false }) }));
+vi.mock("../api/useHomeLayout", () => ({ useHomeLayout: () => mocks.published, usePublishHomeLayout: (basedOn: string | null) => { mocks.basedOn = basedOn; return { mutateAsync: mocks.publish, isPending: false }; } }));
 vi.mock("../api/useFlightDeckPages", () => ({ useRoutes: () => mocks.routes }));
 vi.mock("../api/useFlightDeckHome", () => ({ useRecentlyViewed: () => mocks.recent, useMustReadsCard: () => mocks.must, useTrackView: () => vi.fn() }));
 vi.mock("./useAdminContent", () => ({
@@ -84,6 +85,8 @@ const row = (contentId: number, over: Partial<AdminContentRow> = {}): AdminConte
 const q = (over: Record<string, unknown>) => ({ data: undefined, isPending: false, isError: false, refetch: mocks.refetch, ...over });
 const published = (layout: HomeLayout, by: string | null = "admin@example.com") => q({ data: { layout, publishedBy: by, publishedAt: by ? "2026-11-20 10:00:00.000000" : null } });
 
+const newerLayout = () => ({ layout: SIX_CARD_LAYOUT, publishedBy: "someone@example.com", publishedAt: "2026-11-21 09:00:00.000000" });
+
 const onMessage = vi.fn();
 const renderTab = () => render(<MemoryRouter><FlightDeckLayoutTab onMessage={onMessage} /></MemoryRouter>);
 const publishButton = () => screen.getByRole("button", { name: "Publish" });
@@ -107,6 +110,7 @@ beforeEach(() => {
   [mocks.publish, mocks.refetch, mocks.list, mocks.fetchNext, onMessage].forEach((m) => m.mockReset());
   mocks.hasNext = false;
   mocks.publish.mockResolvedValue(undefined);
+  mocks.refetch.mockResolvedValue({ isError: false, data: newerLayout() });
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -661,6 +665,72 @@ describe("publishing", () => {
     await user.click(publishButton());
     expect(onMessage).toHaveBeenCalledWith("At most four quick links can be added.", "error");
     expect(publishButton()).toBeEnabled();
+  });
+
+  it("publishes on top of the layout it started from, so a newer one made by someone else isn't overwritten", () => {
+    renderTab();
+    expect(mocks.basedOn).toBe("2026-11-20 10:00:00.000000");
+  });
+
+  it("says it started from nothing when no layout was published yet", () => {
+    mocks.published = published(SIX_CARD_LAYOUT, null);
+    renderTab();
+    expect(mocks.basedOn).toBeNull();
+  });
+
+  it("explains a refused publish: someone else published first", async () => {
+    const user = userEvent.setup();
+    mocks.publish.mockRejectedValueOnce(new HttpError("u", 409, JSON.stringify({ message: "Someone else published a newer Home layout. Load it again, then make your changes again." })));
+    renderTab();
+    await user.click(screen.getByLabelText("Show Content feed"));
+    await user.click(publishButton());
+    expect(mocks.refetch).toHaveBeenCalledTimes(1);
+    expect(onMessage).toHaveBeenCalledWith("Someone else published a newer Home layout. It is loaded now, so make your changes again.", "error");
+  });
+
+  it("does not say the newer layout is loaded when reading it again failed", async () => {
+    const user = userEvent.setup();
+    mocks.publish.mockRejectedValueOnce(new HttpError("u", 409, ""));
+    mocks.refetch.mockResolvedValue({ isError: true, data: { layout: SIX_CARD_LAYOUT, publishedBy: "admin@example.com", publishedAt: "2026-11-20 10:00:00.000000" } });
+    renderTab();
+    await user.click(screen.getByLabelText("Show Content feed"));
+    await user.click(publishButton());
+    expect(onMessage).toHaveBeenCalledWith("Someone else published a newer Home layout, but it couldn't be loaded. Use Reload above, then make your changes again.", "error");
+    expect(onMessage).not.toHaveBeenCalledWith(expect.stringContaining("It is loaded now"), "error");
+  });
+
+  it("says the newer layout is loaded when an earlier read already brought it in, even though this read failed", async () => {
+    const user = userEvent.setup();
+    mocks.publish.mockRejectedValueOnce(new HttpError("u", 409, ""));
+    mocks.refetch.mockResolvedValue({ isError: true, data: newerLayout() });
+    renderTab();
+    await user.click(screen.getByLabelText("Show Content feed"));
+    await user.click(publishButton());
+    expect(onMessage).toHaveBeenCalledWith("Someone else published a newer Home layout. It is loaded now, so make your changes again.", "error");
+  });
+
+  it("does not say it is loaded when nothing was read at all", async () => {
+    const user = userEvent.setup();
+    mocks.publish.mockRejectedValueOnce(new HttpError("u", 409, ""));
+    mocks.refetch.mockResolvedValue({ isError: true, data: undefined });
+    renderTab();
+    await user.click(screen.getByLabelText("Show Content feed"));
+    await user.click(publishButton());
+    expect(onMessage).toHaveBeenCalledWith("Someone else published a newer Home layout, but it couldn't be loaded. Use Reload above, then make your changes again.", "error");
+  });
+
+  it("offers a Reload above the editor while the newest layout could not be read, and reads it again from there", async () => {
+    const user = userEvent.setup();
+    mocks.published = { ...published(SIX_CARD_LAYOUT), isError: true };
+    renderTab();
+    expect(screen.getByText(/Couldn't load the newest Home layout, so what you see may be out of date/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Reload" }));
+    expect(mocks.refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows no such notice when the layout was read fine", () => {
+    renderTab();
+    expect(screen.queryByText(/Couldn't load the newest Home layout/)).not.toBeInTheDocument();
   });
 
   it("falls back to plain words when the failure has no message", async () => {

@@ -59,7 +59,8 @@ Runtime config is read from `window.config`, set by `public/config.js`.
 [`public/config.js.example`](public/config.js.example) is the full, commented list of keys.
 `ONE_WSO2_OTHER_APP_URLS` can instead be set in [`public/other-apps.js`](public/other-apps.js),
 which loads after `config.js` and is replaced per environment at deploy time; the committed copy
-sets nothing. A replacement sets only `window.config.ONE_WSO2_OTHER_APP_URLS` and never replaces
+sets nothing. A replacement sets only `window.config.ONE_WSO2_OTHER_APP_URLS` (and
+`ONE_WSO2_OTHER_APP_GROUPS`, if some apps are for some groups only) and never replaces
 `window.config` with a new object, which would drop every key `config.js` set. Serve it with the same caching
 as `config.js`, so a changed link reaches browsers without a redeploy.
 
@@ -99,6 +100,7 @@ naming the key and makes no requests.
 | Sales meetings | `ONE_WSO2_REVOPS_BACKEND_URL` |
 | CadO2 (quotes and approvals) | `ONE_WSO2_CADO2_BACKEND_URL`, `ONE_WSO2_SALESFORCE_BASE_URL` (also needs `quickquote` in `ONE_WSO2_PREVIEW_FEATURES`) |
 | Swag Store | `ONE_WSO2_SWAG_STORE_BACKEND_URL` (also needs `swagStore` in `ONE_WSO2_PREVIEW_FEATURES`) |
+| Rewards | `ONE_WSO2_REWARDS_BACKEND_URL` (also needs `rewards` in `ONE_WSO2_PREVIEW_FEATURES`) |
 | Engagement App (engagements, allocations, travel requests, invoices and payments; Me travel, passport and allocations) | `ONE_WSO2_ENGAGEMENT_APP_BACKEND_URL` (the backend runs locally on `http://localhost:8190`) |
 | Marketing Ops | `ONE_WSO2_MARKETINGOPS_BACKEND_URL`, `ONE_WSO2_MARKETINGOPS_ISAC_URL`, `ONE_WSO2_PARDOT_BASE_URL`, `ONE_WSO2_SALESFORCE_BASE_URL` |
 | ISAC (under Marketing Ops) | `ONE_WSO2_ISAC_BACKEND_URL`, including `/api/v1` (also needs `isac` in `ONE_WSO2_PREVIEW_FEATURES`) |
@@ -107,9 +109,11 @@ naming the key and makes no requests.
 | Finance MIS | `ONE_WSO2_MIS_ARR_BACKEND_URL` |
 | Infra Portal | `ONE_WSO2_INFRA_BACKEND_URL` |
 | Sales Library (Smart Search over Pitstop content) | `ONE_WSO2_SMART_SEARCH_BACKEND_URL` |
+| Sales Overview (Overview row and the Operations group: Opportunities, Calls, Stats) | None of its own. Needs `salesDashboard` in `ONE_WSO2_PREVIEW_FEATURES`; its Operations section uses `ONE_WSO2_ECHO_BACKEND_URL` and `ONE_WSO2_REVOPS_BACKEND_URL`, its Flight Deck section needs `flightDeck` as well |
 | Flight Deck (Home, Library and Admin Panel, with Ask Sales under it) | `ONE_WSO2_SMART_SEARCH_BACKEND_URL` (also needs `flightDeck` in `ONE_WSO2_PREVIEW_FEATURES`; without it Sales shows the Sales Pitstop group with Ask Sales, as before) |
 | CSM portal (linked from Customer Success, opened in a new tab) | `ONE_WSO2_CSM_URL` |
 | Other apps (WSO2 tools linked from the rail and found by Ask Novera search, opened in a new tab; an app with no address is not shown) | `ONE_WSO2_OTHER_APP_URLS` |
+| Who sees each of those apps (Asgardeo groups by app id; an app with none is shown to everyone) | `ONE_WSO2_OTHER_APP_GROUPS` |
 
 ## Import aliases
 

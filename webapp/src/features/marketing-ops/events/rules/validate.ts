@@ -30,7 +30,8 @@
 // round trip in front of every keystroke bought nothing and cost the feel of the screen.
 
 import {
-  COMPUTED_FIELDS, MULTI_SEPARATOR, OPT_IN_IMPORTABLE, OPT_IN_STATUS_VALUES, SPECIAL,
+  COMPUTED_FIELDS, EMPTIED_BY_PERSON, LIST_CLEARED, LIST_FILLED, LIST_FILLED_FIELDS, MULTI_SEPARATOR,
+  OPT_IN_IMPORTABLE, OPT_IN_STATUS_VALUES, SPECIAL, fromListKey,
   defsOf, labelOf, scoreOf, slug, splitMulti,
   type EventsConfig, type Field, type Tab,
 } from './schema'
@@ -99,6 +100,10 @@ export interface EventContext {
   date: string          // ISO yyyy-mm-dd
   /** The Salesforce campaign URL given when the submission was started. */
   campaignUrl?: string | null
+  /** What the list gives every row the file left without one, by field
+   *  (LIST_FILLED_FIELDS): its opt-in status ("Confirmed" or "Pending") and its areas of
+   *  interest. A field left out, or empty: rows keep only what they have. */
+  fill?: Record<Field, string | null | undefined>
 }
 
 // A Salesforce campaign ID: the 701 key prefix, 12 more characters, and optionally the
@@ -222,6 +227,26 @@ export function derive(row: Row, tab: Tab, event: EventContext, config: EventsCo
   // is a flat file with nowhere else to carry it. Always set, even to '', so a URL that
   // was cleared does not leave the old ID behind.
   next.campaign_id = campaignIdFrom(event.campaignUrl)
+  // The list's own values fill an empty cell, and follow the list's choice in a cell they
+  // filled before. A value from the file or a person is theirs and stays.
+  // A cell a person emptied stays empty. See fromListKey for the marks. Only a column this
+  // lead type has is filled: the list's areas don't add a column to one without it.
+  const own = new Set(defsOf(config, tab).filter(d => !d.computed).map(d => slug(d.field_name)))
+  for (const f of LIST_FILLED_FIELDS) {
+    if (!own.has(f)) continue
+    const marker = fromListKey(f)
+    const mark = next[marker]
+    const value = (event.fill?.[f] ?? '').trim()
+    if (mark === EMPTIED_BY_PERSON) continue
+    if ((next[f] ?? '').trim() && mark !== LIST_FILLED) continue
+    if (value) {
+      next[f] = value
+      next[marker] = LIST_FILLED
+    } else if (mark === LIST_FILLED) {
+      next[f] = ''
+      next[marker] = LIST_CLEARED
+    }
+  }
   for (const def of defsOf(config, tab)) {
     if (def.computed || def.data_type !== 'multipicklist') continue
     const f = slug(def.field_name)

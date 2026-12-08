@@ -23,11 +23,11 @@ import NoveraChatWindow from "./NoveraChatWindow";
 // Novera's availability and answers, set per test.
 const novera = vi.hoisted(() => ({
   available: true,
-  checking: false,
   ask: vi.fn(),
 }));
-vi.mock("./api/useNovera", () => ({
-  useNoveraAvailability: () => ({ available: novera.available, checking: novera.checking }),
+vi.mock("./api/useNovera", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./api/useNovera")>()),
+  isNoveraAvailable: () => novera.available,
   useNoveraChat: () => ({ mutateAsync: novera.ask }),
 }));
 
@@ -67,7 +67,6 @@ const composer = () => screen.getByRole("textbox", { name: "Message Novera" });
 beforeEach(() => {
   localStorage.clear();
   novera.available = true;
-  novera.checking = false;
   novera.ask.mockReset();
 });
 afterEach(() => {
@@ -90,6 +89,14 @@ describe("NoveraChatWindow: a conversation", () => {
     expect(await screen.findByText("Second answer.")).toBeInTheDocument();
     // The follow-up carries Novera's session; an answer without one keeps it.
     expect(novera.ask).toHaveBeenLastCalledWith({ question: "Second question", sessionId: "s1" });
+  });
+
+  it("when Novera can't be reached, the chat says so in plain words, not the browser's", async () => {
+    novera.ask.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    renderChat();
+    await userEvent.setup().type(composer(), "Hello{Enter}");
+    expect(await screen.findByText("Novera couldn't be reached. Try again in a moment.")).toBeInTheDocument();
+    expect(screen.queryByText("Failed to fetch")).not.toBeInTheDocument();
   });
 
   it("a failed request shows its error in the chat", async () => {
@@ -129,17 +136,12 @@ describe("NoveraChatWindow: a conversation", () => {
 });
 
 describe("NoveraChatWindow: a question from the search", () => {
-  it("waits while Novera's availability is being checked, then asks it", async () => {
-    novera.checking = true;
-    novera.available = false;
+  it("asks it straight away, without waiting for a check", async () => {
     novera.ask.mockResolvedValue({ answer: "Answered.", outOfScope: false });
-    const { rerenderWith } = renderChat({ question: "From the search", nonce: 1 });
-    expect(novera.ask).not.toHaveBeenCalled();
-    novera.checking = false;
-    novera.available = true;
-    rerenderWith({ question: "From the search", nonce: 1 });
-    expect(await screen.findByText("Answered.")).toBeInTheDocument();
+    renderChat({ question: "From the search", nonce: 1 });
+    // Sent as the window opens: the question shows, then the answer.
     expect(novera.ask).toHaveBeenCalledWith({ question: "From the search", sessionId: undefined });
+    expect(await screen.findByText("Answered.")).toBeInTheDocument();
   });
 
   it("a question over the length limit waits in the composer instead of being sent", () => {

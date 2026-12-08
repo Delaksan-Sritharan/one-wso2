@@ -148,7 +148,7 @@ export function useApprovalInbox(enabled = true) {
   });
 }
 
-/** The caller's own decisions, a page at a time ("Decided by you", D193). */
+/** The caller's own decisions, a page at a time ("Decided by you", D195). */
 export function useDecidedApprovals(params: Record<string, string>, enabled = true) {
   const { getToken, ready, key } = useCado2Basis();
   const url = cado2ServiceUrls.approvalDecided(params);

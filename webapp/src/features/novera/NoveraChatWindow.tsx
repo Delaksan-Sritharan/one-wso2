@@ -18,8 +18,7 @@ import { useEffect, useRef, useState, type JSX } from "react";
 import { Box, Dialog, IconButton, Tooltip, Typography, useMediaQuery, useTheme } from "@wso2/oxygen-ui";
 import { PanelLeftIcon, PlusIcon, XIcon } from "@wso2/oxygen-ui-icons-react";
 import { useNavigate } from "react-router";
-import { humanizeHttpError } from "@api/http";
-import { useNoveraAvailability, useNoveraChat } from "./api/useNovera";
+import { isNoveraAvailable, noveraErrorText, useNoveraChat } from "./api/useNovera";
 import ChatHistory from "./components/ChatHistory";
 import ChatMessages from "./components/ChatMessages";
 import Composer, { MAX_QUESTION_LENGTH } from "./components/Composer";
@@ -69,7 +68,7 @@ const CLOSE_HINT_MS = 4000;
  */
 export default function NoveraChatWindow({ open, onClose, initial, chatId, onChatChange }: NoveraChatWindowProps): JSX.Element {
   const navigate = useNavigate();
-  const { available, checking } = useNoveraAvailability(open);
+  const available = isNoveraAvailable();
   const ask = useNoveraChat();
   const { chats, addChat, updateChat, removeChat } = useNoveraHistory();
 
@@ -202,17 +201,16 @@ export default function NoveraChatWindow({ open, onClose, initial, chatId, onCha
       .catch((err: unknown) =>
         updateChat(target, (c) => ({
           ...c,
-          messages: [...c.messages, message({ role: "novera", text: humanizeHttpError(err), error: true })],
+          messages: [...c.messages, message({ role: "novera", text: noveraErrorText(err), error: true })],
         })),
       )
       .finally(() => setPendingChatId(null));
   };
 
-  // A question from the search starts a new chat, once the backend says Novera
-  // is on. Until then it waits in the composer.
+  // A question from the search starts a new chat as the window opens. When
+  // Novera isn't configured, it waits in the composer.
   useEffect(() => {
     if (!open || !initial || handledNonce.current === initial.nonce) return;
-    if (checking) return;
     handledNonce.current = initial.nonce;
     setCurrentId(null);
     // A question over the limit waits in the composer, where its counter says why.
@@ -222,7 +220,7 @@ export default function NoveraChatWindow({ open, onClose, initial, chatId, onCha
       setDraft(initial.question);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs per new question
-  }, [open, initial, checking, available]);
+  }, [open, initial, available]);
 
   useEffect(() => {
     if (open) requestAnimationFrame(() => inputRef.current?.focus());
@@ -340,7 +338,6 @@ export default function NoveraChatWindow({ open, onClose, initial, chatId, onCha
           <ChatMessages
             messages={current?.messages ?? []}
             available={available}
-            checking={checking}
             busy={busy}
             pending={busy && pendingChatId === current?.id}
             onAsk={(text) => send(text, null)}
@@ -361,7 +358,6 @@ export default function NoveraChatWindow({ open, onClose, initial, chatId, onCha
           onSend={() => send(draft)}
           available={available}
           busy={busy}
-          checking={checking}
           newChat={!current || current.messages.length === 0}
         />
       </Box>
