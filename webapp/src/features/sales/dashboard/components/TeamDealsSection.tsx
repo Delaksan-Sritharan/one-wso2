@@ -15,7 +15,8 @@
 // under the License.
 
 import { useState } from "react";
-import { Alert, Box, MenuItem, Skeleton, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from "@wso2/oxygen-ui";
+import { Link as RouterLink } from "react-router";
+import { Alert, Box, Link, MenuItem, Skeleton, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from "@wso2/oxygen-ui";
 import { isEchoBackendConfigured, useDeals } from "../../meddpicc/api/useMeddpiccData";
 import { SALES_REGIONS } from "../../meddpicc/util/salesRegions";
 import { formatSalesforceDate } from "../../meddpicc/util/meddpiccFormat";
@@ -30,8 +31,9 @@ import {
   mostCommonRegion,
   summariseDeals,
   type DealGroupRow,
+  type DealShow,
 } from "../util/overviewDeals";
-import { dealListSx } from "../util/dealListLayout";
+import { dealListSx, opportunitiesPath, type OpportunitiesFilter } from "../util/dealListLayout";
 import { DealLine, SeeAll, Stat } from "./DealParts";
 import OverviewCard from "./OverviewCard";
 
@@ -65,7 +67,34 @@ function lastCallText(lastCallAt: string | null): string {
 }
 
 /** A breakdown of open deals: per owner in a region, per region overall. */
-function BreakdownTable({ title, groupLabel, rows, showLastCall }: { title: string; groupLabel: string; rows: DealGroupRow[]; showLastCall: boolean }) {
+function BreakdownTable({
+  title,
+  groupLabel,
+  rows,
+  showLastCall,
+  base,
+}: {
+  title: string;
+  groupLabel: string;
+  rows: DealGroupRow[];
+  showLastCall: boolean;
+  base: OpportunitiesFilter;
+}) {
+  // A count opens that group's deals, narrowed to the slice the column counts.
+  const rowFilter = (row: DealGroupRow, show?: DealShow): OpportunitiesFilter => ({
+    ...base,
+    owner: row.owner ?? base.owner,
+    region: row.region ?? base.region,
+    show,
+  });
+  const count = (row: DealGroupRow, n: number, show?: DealShow) =>
+    n > 0 && (row.owner || row.region) ? (
+      <Link component={RouterLink} to={opportunitiesPath(rowFilter(row, show))} underline="hover">
+        {n}
+      </Link>
+    ) : (
+      n
+    );
   return (
     <OverviewCard title={title}>
       {rows.length === 0 ? (
@@ -92,10 +121,10 @@ function BreakdownTable({ title, groupLabel, rows, showLastCall }: { title: stri
                   <TableCell component="th" scope="row">
                     {row.label}
                   </TableCell>
-                  <TableCell align="right">{row.open}</TableCell>
-                  <TableCell align="right">{row.flagged}</TableCell>
-                  <TableCell align="right">{row.withProposals}</TableCell>
-                  <TableCell align="right">{row.closingSoon}</TableCell>
+                  <TableCell align="right">{count(row, row.open)}</TableCell>
+                  <TableCell align="right">{count(row, row.flagged, "attention")}</TableCell>
+                  <TableCell align="right">{count(row, row.withProposals, "proposals")}</TableCell>
+                  <TableCell align="right">{count(row, row.closingSoon, "closing")}</TableCell>
                   <TableCell align="right">{valueText(row.value)}</TableCell>
                   {showLastCall ? <TableCell align="right">{lastCallText(row.lastCallAt)}</TableCell> : null}
                 </TableRow>
@@ -109,23 +138,37 @@ function BreakdownTable({ title, groupLabel, rows, showLastCall }: { title: stri
 }
 
 /** The numbers, the breakdown and the flagged deals for a list of open deals that are not just the caller's. */
-function TeamDealsBody({ deals, now, byRegion, scopeText }: { deals: DealSummary[]; now: Date; byRegion: boolean; scopeText: string }) {
+function TeamDealsBody({
+  deals,
+  now,
+  byRegion,
+  scopeText,
+  base,
+}: {
+  deals: DealSummary[];
+  now: Date;
+  byRegion: boolean;
+  scopeText: string;
+  /** The Opportunities filter that matches these deals. */
+  base: OpportunitiesFilter;
+}) {
+  const link = (show?: DealShow) => opportunitiesPath({ ...base, show });
   const summary = summariseDeals(deals, now);
   const attention = dealsNeedingAttention(deals);
   return (
     <Stack spacing={2}>
       <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: { xs: "1fr 1fr", md: "repeat(4, 1fr)" } }}>
-        <Stat label="Open deals" value={summary.open} />
-        <Stat label="Need attention" value={summary.needingAttention} />
-        <Stat label="With proposals to review" value={summary.withProposals} />
-        <Stat label={`Closing in ${CLOSING_SOON_DAYS} days`} value={summary.closingSoon} />
+        <Stat label="Open deals" value={summary.open} to={link()} />
+        <Stat label="Need attention" value={summary.needingAttention} to={link("attention")} />
+        <Stat label="With proposals to review" value={summary.withProposals} to={link("proposals")} />
+        <Stat label={`Closing in ${CLOSING_SOON_DAYS} days`} value={summary.closingSoon} to={link("closing")} />
       </Box>
       {byRegion ? (
-        <BreakdownTable title="By region" groupLabel="Region" rows={dealsByRegion(deals, now)} showLastCall={false} />
+        <BreakdownTable title="By region" groupLabel="Region" rows={dealsByRegion(deals, now)} showLastCall={false} base={base} />
       ) : (
-        <BreakdownTable title="By owner" groupLabel="Owner" rows={dealsByOwner(deals, now)} showLastCall />
+        <BreakdownTable title="By owner" groupLabel="Owner" rows={dealsByOwner(deals, now)} showLastCall base={base} />
       )}
-      <OverviewCard title="Needs attention" action={<SeeAll count={attention.length} />}>
+      <OverviewCard title="Needs attention" action={<SeeAll count={attention.length} to={link("attention")} />}>
         {attention.length === 0 ? (
           <Typography variant="body2" color="text.secondary">
             None of {scopeText} open deals is flagged.
@@ -232,7 +275,7 @@ function RegionDeals({ region, now }: { region: string; now: Date }) {
   if (isForbidden(query.error)) return null;
   if (query.error) return <Alert severity="error">The deals in {region} did not load. {describeError(query.error)}</Alert>;
   if (query.isLoading || !query.data) return <Loading />;
-  return <TeamDealsBody deals={query.data.items} now={now} byRegion={false} scopeText={`${region}'s`} />;
+  return <TeamDealsBody deals={query.data.items} now={now} byRegion={false} scopeText={`${region}'s`} base={{ scope: "all", region }} />;
 }
 
 /**
@@ -245,5 +288,5 @@ export function GlobalDealsSection({ now }: { now: Date }) {
   if (!configured || isForbidden(query.error)) return null;
   if (query.error) return <Alert severity="error">The deals did not load. {describeError(query.error)}</Alert>;
   if (query.isLoading || !query.data) return <Loading />;
-  return <TeamDealsBody deals={query.data.items} now={now} byRegion scopeText="the" />;
+  return <TeamDealsBody deals={query.data.items} now={now} byRegion scopeText="the" base={{ scope: "all" }} />;
 }

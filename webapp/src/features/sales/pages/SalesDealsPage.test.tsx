@@ -60,12 +60,12 @@ function Where() {
   return <div data-testid="where">{useLocation().pathname}</div>;
 }
 
-function renderPage() {
+function renderPage(entry = "/sales/deals") {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
   });
   return render(
-    <MemoryRouter initialEntries={["/sales/deals"]}>
+    <MemoryRouter initialEntries={[entry]}>
       <Where />
       <QueryClientProvider client={client}>
         <SalesDealsPage />
@@ -79,6 +79,22 @@ beforeEach(() => resetMockStore());
 // A page full of MUI selects and tooltips, driven by userEvent: well under a
 // second each on an idle machine, but the default 5s is too tight on a busy runner.
 describe("SalesDealsPage", { timeout: 20000 }, () => {
+  it("opens filtered as the Overview linked to it, and the slice can be cleared", async () => {
+    renderPage("/sales/deals?scope=mine&region=EU&show=attention");
+    expect(await screen.findByText("Deals that need attention")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Mine" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("combobox", { name: "Region" })).toHaveTextContent("EU");
+    await userEvent.click(screen.getByTestId("CancelIcon"));
+    expect(screen.queryByText("Deals that need attention")).not.toBeInTheDocument();
+  });
+
+  it("ignores a region or slice it does not know", async () => {
+    renderPage("/sales/deals?region=MARS&show=everything");
+    expect(await screen.findByRole("columnheader", { name: "Opportunity" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Region" })).not.toHaveTextContent("MARS");
+    expect(screen.queryByText("Deals that need attention")).not.toBeInTheDocument();
+  });
+
   it("lists the demo deals, one row each, with their stage, activity, circles and count to review", async () => {
     renderPage();
 

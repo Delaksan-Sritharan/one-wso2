@@ -81,6 +81,16 @@ describe("GlobalDealsSection", () => {
     expect(screen.getByText("Open deals").previousSibling).toHaveTextContent("4");
   });
 
+  it("opens a region's deals from its row and every deal from the tiles", () => {
+    state.results = () => ok([deal("a", { salesRegion: "EU", pendingCount: 1 }), deal("c", { salesRegion: "APAC" })]);
+    wrap(<GlobalDealsSection now={NOW} />);
+    expect(screen.getByRole("link", { name: /^2 Open deals/ })).toHaveAttribute("href", "/sales/deals?scope=all");
+    const eu = within(screen.getByRole("rowheader", { name: "EU" }).closest("tr") as HTMLElement);
+    const [open, proposals] = eu.getAllByRole("link");
+    expect(open).toHaveAttribute("href", "/sales/deals?scope=all&region=EU");
+    expect(proposals).toHaveAttribute("href", "/sales/deals?scope=all&region=EU&show=proposals");
+  });
+
   it("shows nothing when the backend refuses the caller", () => {
     state.results = () => ({ data: undefined, error: new HttpError("https://x/deals", 403, ""), isLoading: false });
     const { container } = wrap(<GlobalDealsSection now={NOW} />);
