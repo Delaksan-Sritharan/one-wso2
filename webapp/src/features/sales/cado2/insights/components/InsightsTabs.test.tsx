@@ -77,7 +77,7 @@ const reportData: QuoteReport = {
   ...meta, total: 120, page: 1, pageSize: 50, truncated: false,
   rows: [{
     quoteId: 31, quoteNumber: "Q-26-00031", versionNumber: 2, status: "SUBMITTED", accountName: "Northwind", opportunityName: "Renewal",
-    region: "NA", partnerName: null, channel: "DIRECT", dealKind: "RENEWAL", recordTypeName: "Renewal", currency: "EUR", tcv: "738000.00", tcvConverted: "820000.00",
+    region: "NA", partnerName: null, channel: "DIRECT", dealKind: "RENEWAL", recordTypeName: "Renewal", currency: "EUR", years: 3, isPrimary: true, tcv: "738000.00", tcvConverted: "820000.00",
     arrConverted: "273333.33", maxDiscretionaryPercent: "12.50", ownerEmail: "rep@wso2.com", createdAt: "2026-10-01T09:00:00Z",
     submittedAt: "2026-10-18T09:00:00Z", approvedAt: null, daysInApproval: 4, waitingOn: ["CFO"],
   }],
@@ -189,10 +189,26 @@ describe("Quote Report (D106)", () => {
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "More filters" }));
     const panel = within(screen.getByRole("region", { name: "More filters" }));
-    expect(panel.getByText("Deal")).toBeInTheDocument();
+    // Every control labelled above it, one per cell (2026-12-08).
+    expect(panel.getByRole("combobox", { name: /^Deal type/ })).toBeInTheDocument();
+    expect(panel.getByRole("combobox", { name: /^Waiting on/ })).toBeInTheDocument();
+    expect(panel.getByRole("combobox", { name: /^Total contract value \(USD\)/ })).toBeInTheDocument();
     expect(panel.getByRole("group", { name: "Channel" })).toBeInTheDocument();
     await user.click(panel.getByRole("button", { name: "Partner" }));
     expect(onChange).toHaveBeenCalledWith({ page: 1, channel: "PARTNER" });
+    // D191: one year or multi-year, a toggle beside Channel.
+    const length = within(panel.getByRole("group", { name: "Contract length" }));
+    expect(length.getAllByRole("button").map((b) => b.textContent)).toEqual(["Any", "One year", "Multi-year"]);
+    await user.click(length.getByRole("button", { name: "Multi-year" }));
+    expect(onChange).toHaveBeenCalledWith({ page: 1, contractLength: "MULTI_YEAR" });
+    // D192: primary quotes only, or the others.
+    const primary = within(panel.getByRole("group", { name: "Primary quote" }));
+    expect(primary.getAllByRole("button").map((b) => b.textContent)).toEqual(["All", "Primary", "Not primary"]);
+    await user.click(primary.getByRole("button", { name: "Primary" }));
+    expect(onChange).toHaveBeenCalledWith({ page: 1, primary: "true" });
+    // Reset these filters clears them too.
+    await user.click(panel.getByRole("button", { name: "Reset these filters" }));
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ contractLength: "", primary: "", channel: "", page: 1 }));
     await user.click(screen.getByRole("button", { name: "Clear all" }));
     expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ status: "", dealKind: "", size: "", page: 1 }));
   });
@@ -206,12 +222,16 @@ describe("Quote Report (D106)", () => {
     expect(screen.getByText("Submitted 1 Aug 2026 – today")).toBeInTheDocument();
   });
 
-  it("keeps the grid to 7 columns, combining related facts", () => {
+  it("keeps the grid to 8 columns, combining related facts", () => {
     const { rerender } = render(<MemoryRouter><QuoteReportTab filters={DEFAULT_FILTERS} onChange={vi.fn()} /></MemoryRouter>);
     const table = within(screen.getByRole("table", { name: "Quote report" }));
     expect(table.getAllByRole("columnheader").map((h) => h.textContent)).toEqual([
-      "Quote", "Account", "Status", "Deal", "TCV (USD)", "Submitted", "Days in approval",
+      "Quote", "Account", "Status", "Deal", "Years", "TCV (USD)", "Submitted", "Days in approval",
     ]);
+    // D191: the contract years.
+    expect(table.getAllByRole("row")[1]).toHaveTextContent(/Direct3/);
+    // D192: the primary quote, under its number.
+    expect(table.getAllByRole("row")[1]).toHaveTextContent(/^Q-26-00031Version 2Primary/);
     expect(table.getByText("Version 2")).toBeInTheDocument();
     expect(table.getByText("Waiting on CFO")).toBeInTheDocument();
     expect(table.getAllByText("Renewal")).toHaveLength(2); // the deal type, and this test opportunity's name

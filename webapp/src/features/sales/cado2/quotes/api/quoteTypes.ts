@@ -819,6 +819,11 @@ export interface QuoteView {
   readonly isPrimary: boolean;
   /** The caller may "Sync to Salesforce": sync on, primary, may change it (D77). */
   readonly canSync?: boolean;
+  /**
+   * D189 (temporary): multi-year quotes aren't synced to Salesforce for now; a primary quote
+   * with more than one year isn't written, and Deal Desk and RevOps are emailed instead (D194).
+   */
+  readonly multiYearSyncOff?: boolean;
   /** An Admin switched the Salesforce sync on (D84): shown greyed on a non-primary draft (D137). */
   readonly syncSwitchOn?: boolean;
   /** The last sync to Salesforce (D77); null until the first. */

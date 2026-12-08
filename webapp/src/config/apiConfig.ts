@@ -2686,6 +2686,11 @@ export const cado2ServiceUrls = {
   approvalOnBehalf: (quoteId: number, version: number, stepId: number): string =>
     `${cado2BackendUrl}/quotes/${encodeSegment(quoteId)}/versions/${encodeSegment(version)}/approval/steps/${encodeSegment(stepId)}/approve-on-behalf`,
   approvalInbox: `${cado2BackendUrl}/approvals/inbox`,
+  /** D195: the caller's own decisions, a page at a time; only the set parameters are sent. */
+  approvalDecided: (p: Record<string, string>): string => {
+    const q = new URLSearchParams(Object.entries(p).filter(([, v]) => v !== ""));
+    return `${cado2BackendUrl}/approvals/decided?${q.toString()}`;
+  },
   approvalMatrix: `${cado2BackendUrl}/admin/approval-matrix`,
   approvalMatrixChanges: `${cado2BackendUrl}/admin/approval-matrix/changes`,
   approvalMatrixProducts: `${cado2BackendUrl}/admin/approval-matrix/products`,
