@@ -611,6 +611,47 @@ describe("useClaim", () => {
     act(() => focusManager.setFocused(undefined));
   });
 
+  describe("and the list behind it", () => {
+    /** The list as the backend answers it, and the claim on its own, both in `status`. */
+    function serve(status: RewardsClaimStatus) {
+      authedGet.mockImplementation(async (url: string) =>
+        url.startsWith(`${CLAIMS}?`)
+          ? claimList([claimSummary({ claimNo: "RW-0012", status })])
+          : claim({ claimNo: "RW-0012", status }),
+      );
+    }
+    const listAsks = () => authedGet.mock.calls.filter(([url]) => String(url).startsWith(`${CLAIMS}?`)).length;
+
+    /** My Claims with the list loaded and the claim waiting in it; the claim opens when `open` is set. */
+    async function listThenClaim() {
+      serve("WAITING");
+      const view = renderHook(({ open }) => ({ list: useClaims(), claim: useClaim(open ? "RW-0012" : undefined) }), {
+        initialProps: { open: false },
+        wrapper: providerFor(newClient()),
+      });
+      await waitFor(() => expect(view.result.current.list.data?.items[0]?.status).toBe("WAITING"));
+      return view;
+    }
+
+    it("asks for the list again when the claim has been decided since the list was read", async () => {
+      const { result, rerender } = await listThenClaim();
+      serve("APPROVED");
+      rerender({ open: true });
+      await waitFor(() => expect(result.current.claim.data?.status).toBe("APPROVED"));
+      await waitFor(() => expect(result.current.list.data?.items[0]?.status).toBe("APPROVED"));
+      expect(result.current.list.data?.counts).toEqual(claimCounts({ APPROVED: 1 }));
+      expect(listAsks()).toBe(2);
+    });
+
+    it("leaves the list alone when the claim stands where the list has it", async () => {
+      const { result, rerender } = await listThenClaim();
+      rerender({ open: true });
+      await waitFor(() => expect(result.current.claim.data?.status).toBe("WAITING"));
+      await settle();
+      expect(listAsks()).toBe(1);
+    });
+  });
+
   it("does not retry a claim that is not there", async () => {
     authedGet.mockRejectedValue(new HttpError(`${CLAIMS}/RW-0099`, 404, "{}"));
     const { result } = renderHook(() => useClaim("RW-0099"), { wrapper: providerFor(newClient()) });

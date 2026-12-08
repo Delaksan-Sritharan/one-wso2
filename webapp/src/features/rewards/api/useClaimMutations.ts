@@ -110,6 +110,9 @@ export function useWithdrawClaim(claimNo: string): UseMutationResult<RewardsClai
   };
   const refreshClaim = (): Promise<void> => client.invalidateQueries({ queryKey: key("claim", claimNo) });
   return useMutation<RewardsClaim | null, Error, void>({
+    // Never paused for a lost connection: the dialog cannot be closed while the withdrawal is pending, so a paused one
+    // would hold it on "Withdrawing…" until the connection came back. Offline, it fails, and the dialog says so.
+    networkMode: "always",
     mutationFn: async () => authedPost<RewardsClaim>(rewardsServiceUrls.claimWithdrawal(claimNo), await getToken(), {}),
     onSuccess: async (claim) => {
       refreshLists();

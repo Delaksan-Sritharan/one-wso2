@@ -643,6 +643,20 @@ describe("MyClaimsPage", () => {
         expect((await banner()).textContent).toBe("Claim RW-0011 sent.");
       });
 
+      it("stops saying it once the list shows the claim is no longer waiting, though the send named an approver", async () => {
+        // The claimant opened the claim just sent and withdrew it; the list behind the drawer is read again.
+        server.claims = [claimSummary({ claimNo: "RW-0013", approver: lead })];
+        const client = newClient();
+        renderPage(sentFrom("RW-0013", lead), client);
+        await rows();
+        expect((await banner()).textContent).toBe("Claim RW-0013 sent. It is waiting for your lead, Nimal Perera.");
+
+        server.claims = [claimSummary({ claimNo: "RW-0013", approver: lead, status: "WITHDRAWN" })];
+        await client.invalidateQueries({ queryKey: ["rewards", "sam", "claims"] });
+        await waitFor(async () => expect(chipIn(await rowOf("RW-0013"))).toHaveTextContent("Withdrawn"));
+        expect(screen.getByRole("status").textContent).toBe("Claim RW-0013 sent.");
+      });
+
       it("ignores router state that was left by the send of another claim", async () => {
         renderPage(sentFrom("RW-0013", lead, "?sent=RW-0099"));
         await rows();
