@@ -93,12 +93,12 @@ describe("approverLabel", () => {
 
 const byApprover = (approver: RewardsApprover): RewardsCatalogActivity => activity({ approver });
 
-describe("approverLine: the approver table of frontend-spec 6.2", () => {
+describe("approverLine: who approves the claim for each approver type", () => {
   describe("a lead activity", () => {
     it("names the lead when HR was read", () => {
       expect(approverLine(byApprover("LEAD"), me({ leadName: "Nimal Perera" }))).toBe("Your lead, Nimal Perera");
     });
-    it("says only 'Your lead' when HR was read but names no lead (the backend refuses with no_lead)", () => {
+    it("says only 'Your lead' when HR was read but names no lead", () => {
       expect(approverLine(byApprover("LEAD"), me({ leadName: null }))).toBe("Your lead");
     });
     it("says only 'Your lead' when HR could not be read", () => {

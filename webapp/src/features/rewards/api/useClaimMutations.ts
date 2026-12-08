@@ -15,7 +15,7 @@
 // under the License.
 
 import { useMutation, useQueryClient, type UseMutationResult } from "@tanstack/react-query";
-import { authedPost } from "@api/http";
+import { authedPost, HttpError } from "@api/http";
 import { rewardsServiceUrls } from "@config/apiConfig";
 import { useRewardsBasis } from "./rewardsBasis";
 import type { RewardsClaim, RewardsCreateClaim } from "./rewardsTypes";
@@ -24,7 +24,9 @@ const NO_CLAIM = "We didn't get a clear answer from Rewards. Retry sends the sam
 
 /**
  * Send a claim (POST /claims). A 201 and a 200 (a repeat of the first send, found by its `clientRequestId`) are
- * both a sent claim. It never retries by itself: the page decides, and keeps the same id when it does.
+ * both a sent claim. It never retries by itself: the page decides, and keeps the same id when it does. A 2xx
+ * whose body is not a claim (empty, or not JSON) fails as a plain `Error`, not an `HttpError`: the claim may have
+ * been stored, and only an `HttpError` of a 4xx is a refusal.
  *
  * On success it marks the claim's detail, the claims lists and every year of limits stale, so the next screen
  * asks again. The answer is NOT copied into the detail cache: its files carry `url: null`, and the claim drawer
@@ -35,8 +37,16 @@ export function useSubmitClaim(): UseMutationResult<RewardsClaim, Error, Rewards
   const { getToken, key } = useRewardsBasis();
   const client = useQueryClient();
   return useMutation<RewardsClaim, Error, RewardsCreateClaim>({
+    // Never paused for a lost connection: a paused send stays in the shared client when the form is left, and goes out
+    // on reconnect, after the claimant cancelled. Offline, the send fails like any lost one, and the form offers Retry.
+    networkMode: "always",
     mutationFn: async (body) => {
-      const claim = await authedPost<RewardsClaim>(rewardsServiceUrls.claims, await getToken(), body);
+      const claim = await authedPost<RewardsClaim>(rewardsServiceUrls.claims, await getToken(), body).catch(
+        (err: unknown) => {
+          // `authedPost` throws an `HttpError` of the answer's own status for a 2xx body it cannot read.
+          throw err instanceof HttpError && err.status < 300 ? new Error(NO_CLAIM) : err;
+        },
+      );
       // The same send again returns the claim, so a retry is safe where the answer was lost or empty.
       if (!claim?.claimNo) throw new Error(NO_CLAIM);
       return claim;

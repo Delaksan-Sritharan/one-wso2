@@ -24,7 +24,13 @@ import { useSubmitClaim } from "../api/useClaimMutations";
 import { useEvidenceUpload } from "../api/useEvidenceUpload";
 import { useLimits } from "../api/useLimits";
 import { useWallets } from "../api/useWallets";
-import type { RewardsCatalog, RewardsEmployee, RewardsMe, RewardsWallet } from "../api/rewardsTypes";
+import type {
+  RewardsCatalog,
+  RewardsCreateClaim,
+  RewardsEmployee,
+  RewardsMe,
+  RewardsWallet,
+} from "../api/rewardsTypes";
 import { rewardsPaths } from "../rewardsPaths";
 import { claimableCategories } from "../util/catalogView";
 import { dateBounds, formatDate, yearOf } from "../util/civilDate";
@@ -126,18 +132,25 @@ export default function ClaimForm({ me, catalog, prefill }: ClaimFormProps): JSX
   const [notice, setNotice] = useState<SendFailure | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const waitingId = useId();
+  // Whether the form is still on the page. A send answered after it has gone must still settle the files, but must
+  // not touch the page.
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   // A field the backend's answer asks focus for. It waits for the render that follows the answer, because until
   // then the evidence field is still locked for the send and cannot take focus.
   const focusNext = useRef<ErrorField | null>(null);
 
-  // The id of the claim being sent, made once on mount, and the bodies sent with it, and the organizers of those
-  // bodies. A clear answer replaces the id: a 2xx (the claim is stored) or a 4xx (a refusal stores nothing). A send
-  // that may have been stored (no answer, a 5xx) keeps it, edited or not, so the backend answers every later send
-  // with that claim if it has it.
+  // The id of the claim being sent, made once on mount, and the requests sent with it, by their bodies. A clear answer
+  // replaces the id: a 2xx (the claim is stored) or a 4xx (a refusal stores nothing). A send that may have been stored
+  // (no answer, a 5xx) keeps it, edited or not, so the backend answers every later send with that claim if it has it.
   const [firstRequestId] = useState(() => crypto.randomUUID());
   const requestId = useRef(firstRequestId);
-  const sentBodies = useRef(new Set<string>());
-  const sentOrganizers = useRef(new Set<string>());
+  const sentRequests = useRef(new Map<string, RewardsCreateClaim>());
 
   const uploads = useEvidenceUpload();
   const wallets = useWallets();
@@ -268,21 +281,25 @@ export default function ClaimForm({ me, catalog, prefill }: ClaimFormProps): JSX
       return;
     }
     const request = toRequest(values, uploads.doneIds, requestId.current, activity);
-    sentBodies.current.add(JSON.stringify({ ...request, clientRequestId: undefined }));
-    sentOrganizers.current.add(organizerOf(request));
+    const attempts = sentRequests.current;
+    attempts.set(JSON.stringify({ ...request, clientRequestId: undefined }), request);
     // One id carries two bodies only after a send that may have been stored, and then the answer is the claim of
     // whichever send the backend stored first: perhaps not this form.
-    const mayBeEarlier = sentBodies.current.size > 1;
-    // A claim names its approver, never their email, so `isClaimOf` cannot tell whose claim it is by the organizer.
-    // When another send under this id named another organizer (or none), the answer may be that one's: unconfirmed.
-    const organizerDiffers = sentOrganizers.current.size > 1;
+    const mayBeEarlier = attempts.size > 1;
     // The claim may take the files from here on, so leaving the page must not delete them.
     uploads.keep(true);
-    sendClaim.mutate(request, {
-      onSuccess: (claim) => {
+    // The answer is read from the promise, as the callbacks of `mutate` do not run once the form has gone. A refusal
+    // that comes after the claimant left must still let go of the files, and a claim stored then must not take the
+    // claimant anywhere.
+    void sendClaim.mutateAsync(request).then(
+      (claim) => {
         nextRequestId();
         const matches = isClaimOf(claim, request);
-        if (mayBeEarlier && (organizerDiffers || !matches)) {
+        // A claim names its approver, never their email, so `isClaimOf` cannot tell whose claim it is by the organizer.
+        // When sends that match the claim in all else named different organizers (or none), the answer may be any of
+        // theirs: unconfirmed. A send the claim does not match in something else cannot have made it.
+        const organizers = new Set([...attempts.values()].filter((sent) => isClaimOf(claim, sent)).map(organizerOf));
+        if (mayBeEarlier && (organizers.size > 1 || !matches)) {
           // The answer is not confirmed as this form's claim, so it is treated as an earlier one. It holds the files
           // it took. Those are its own, so they leave the form without being deleted, and the next claim cannot send
           // them (the backend refuses a file already sent). The files it did not take are the form's again: leaving
@@ -292,24 +309,25 @@ export default function ClaimForm({ me, catalog, prefill }: ClaimFormProps): JSX
           // A claim that matches the form in all but the organizer may be this form's own, stored by this send or
           // by an earlier one: which of the two is not known, so the message does not say the changes were left out.
           const message = matches ? uncertainOrganizerMessage(claim.claimNo) : earlierSendMessage(claim.claimNo);
-          setNotice({ message, retryable: false });
+          if (mounted.current) setNotice({ message, retryable: false });
           return;
         }
-        void navigate(rewardsPaths.claims({ sent: claim.claimNo }));
+        if (mounted.current) void navigate(rewardsPaths.claims({ sent: claim.claimNo }));
       },
-      onError: (err) => {
-        const stored = mayHaveBeenStored(err);
-        uploads.keep(stored);
-        if (!stored) nextRequestId();
-        onFailure(err);
+      (err: unknown) => {
+        // The files were held when the send began, and stay held unless the answer is a refusal, which stored nothing.
+        if (!mayHaveBeenStored(err)) {
+          uploads.keep(false);
+          nextRequestId();
+        }
+        if (mounted.current) onFailure(err);
       },
-    });
+    );
   }
 
   function nextRequestId() {
     requestId.current = crypto.randomUUID();
-    sentBodies.current = new Set();
-    sentOrganizers.current = new Set();
+    sentRequests.current = new Map();
   }
 
   const onSubmit = (event: FormEvent) => {
