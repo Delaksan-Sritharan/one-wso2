@@ -21,8 +21,7 @@ import { ATLAS_COUNTRY_NAMES } from "./topLineAtlasNames";
 // Natural Earth does ("Dominican Rep.", "Bosnia and Herz.", "United States of
 // America"). This resolves one to the other so a country can be placed on the map,
 // and reports the ones it cannot: an unplaceable country is shown rather than
-// dropped, since its ARR is real either way. Ported from the MIS app's
-// `resolveCountryPoint.js`.
+// dropped, since its ARR is real either way.
 
 /** Lowercase, unaccented, punctuation-free, single-spaced, no leading "the". */
 const normalize = (name: unknown): string =>
@@ -32,7 +31,7 @@ const normalize = (name: unknown): string =>
     .toLowerCase()
     .replace(/[.,'’`]/g, "")
     .replace(/&/g, " and ")
-    .replace(/[-_/]/g, " ")
+    .replace(/[-_/()]/g, " ")
     .replace(/\s+/g, " ")
     .trim()
     .replace(/^the\s+/, "");

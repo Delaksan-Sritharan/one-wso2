@@ -110,3 +110,9 @@ describe('ampersand country names', () => {
     }
   );
 });
+
+describe('parenthesised country names', () => {
+  it.each(['Myanmar (Burma)', 'Congo (Kinshasa)', 'Congo (Brazzaville)'])('places %s on the map', (name) => {
+    expect(resolveCountryPoint(name)).not.toBeNull();
+  });
+});
