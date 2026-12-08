@@ -16,7 +16,16 @@
 
 import { describe, expect, it, vi } from "vitest";
 import { renderHook } from "@testing-library/react";
-import { isSkewed, joinPages, joinPagesBy, nextOffset, previousOfSubject, useRereadWhenSkewed } from "./pagedList";
+import {
+  hasGap,
+  isSkewed,
+  joinPages,
+  joinPagesBy,
+  nextOffset,
+  nextOffsetOverlapping,
+  previousOfSubject,
+  useRereadWhenSkewed,
+} from "./pagedList";
 
 const page = (numbers: readonly string[], total = numbers.length) => ({
   items: numbers.map((claimNo) => ({ claimNo })),
@@ -150,6 +159,56 @@ describe("nextOffset", () => {
   });
 });
 
+describe("nextOffsetOverlapping", () => {
+  it("starts the next page at the last claim loaded, while more remain", () => {
+    const first = page(["RW-0001", "RW-0002"], 5);
+    expect(nextOffsetOverlapping(first, [first])).toBe(1);
+    // The second page repeats RW-0002, so three claims are loaded and the third page starts at the third.
+    const second = page(["RW-0002", "RW-0003"], 5);
+    expect(nextOffsetOverlapping(second, [first, second])).toBe(2);
+  });
+
+  it("is undefined once every claim is loaded, the repeated one counted once", () => {
+    const first = page(["RW-0001", "RW-0002"], 3);
+    expect(nextOffsetOverlapping(first, [first])).toBe(1);
+    const second = page(["RW-0002", "RW-0003"], 3);
+    expect(nextOffsetOverlapping(second, [first, second])).toBeUndefined();
+    const only = page(["RW-0001", "RW-0002"], 2);
+    expect(nextOffsetOverlapping(only, [only])).toBeUndefined();
+  });
+
+  it("is undefined after a page that brought nothing new, however large the total says the list is", () => {
+    const first = page(["RW-0001", "RW-0002"], 90);
+    expect(nextOffsetOverlapping(page([], 90), [page([], 90)])).toBeUndefined();
+    expect(nextOffsetOverlapping(page([], 90), [first, page([], 90)])).toBeUndefined();
+    const repeatOnly = page(["RW-0002"], 90);
+    expect(nextOffsetOverlapping(repeatOnly, [first, repeatOnly])).toBeUndefined();
+  });
+});
+
+describe("hasGap", () => {
+  it("is false for pages that each start where the one before ended", () => {
+    expect(hasGap([page(["RW-0001", "RW-0002"]), page(["RW-0002", "RW-0003"]), page(["RW-0003", "RW-0004"])])).toBe(
+      false,
+    );
+  });
+
+  it("is false for one page, and for none", () => {
+    expect(hasGap([page(["RW-0001"])])).toBe(false);
+    expect(hasGap([])).toBe(false);
+  });
+
+  it("is true when a page starts at another claim than the one before ended on", () => {
+    // RW-0002 left the list and RW-0004 came up behind it: the next page starts at RW-0004, and RW-0003 was never asked.
+    expect(hasGap([page(["RW-0001", "RW-0002"]), page(["RW-0004", "RW-0005"])])).toBe(true);
+    expect(hasGap([page(["RW-0001", "RW-0002"]), page(["RW-0002", "RW-0003"]), page(["RW-0005"])])).toBe(true);
+  });
+
+  it("is true when the next page is empty, as the claim it had to start with is no longer there", () => {
+    expect(hasGap([page(["RW-0001", "RW-0002"]), page([])])).toBe(true);
+  });
+});
+
 describe("isSkewed", () => {
   const counts = (waiting: number, approved = 0) => ({ WAITING: waiting, APPROVED: approved });
 
@@ -224,6 +283,52 @@ describe("useRereadWhenSkewed", () => {
     expect(refetch).not.toHaveBeenCalled();
     rerender({ isFetching: false });
     expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  describe("given a key for the read", () => {
+    const skewed = { data: { skewed: true }, isFetching: false, isError: false };
+
+    it("reads the list again once for the key, however often the answer comes back skewed", () => {
+      const refetch = vi.fn();
+      const { rerender } = renderHook(
+        ({ isFetching }) => useRereadWhenSkewed({ ...skewed, isFetching, refetch }, "all/2"),
+        { initialProps: { isFetching: false } },
+      );
+      expect(refetch).toHaveBeenCalledTimes(1);
+      rerender({ isFetching: true });
+      rerender({ isFetching: false });
+      rerender({ isFetching: true });
+      rerender({ isFetching: false });
+      expect(refetch).toHaveBeenCalledTimes(1);
+    });
+
+    it("reads it again for another key, such as the next Load more", () => {
+      const refetch = vi.fn();
+      const { rerender } = renderHook(({ key }) => useRereadWhenSkewed({ ...skewed, refetch }, key), {
+        initialProps: { key: "all/2" },
+      });
+      rerender({ key: "all/3" });
+      expect(refetch).toHaveBeenCalledTimes(2);
+      rerender({ key: "other/3" });
+      expect(refetch).toHaveBeenCalledTimes(3);
+    });
+
+    it("reads it again for the same key once a read has come out clean", () => {
+      const refetch = vi.fn();
+      const { rerender } = renderHook(({ data }) => useRereadWhenSkewed({ ...skewed, data, refetch }, "all/2"), {
+        initialProps: { data: { skewed: true } },
+      });
+      rerender({ data: { skewed: false } });
+      rerender({ data: { skewed: true } });
+      expect(refetch).toHaveBeenCalledTimes(2);
+    });
+
+    it("still waits for the read on its way, and leaves a failed read to Retry", () => {
+      const refetch = vi.fn();
+      renderHook(() => useRereadWhenSkewed({ ...skewed, isFetching: true, refetch }, "all/2"));
+      renderHook(() => useRereadWhenSkewed({ ...skewed, isError: true, refetch }, "all/2"));
+      expect(refetch).not.toHaveBeenCalled();
+    });
   });
 
   it("leaves a read that failed to Retry, and a list that is not skewed alone", () => {

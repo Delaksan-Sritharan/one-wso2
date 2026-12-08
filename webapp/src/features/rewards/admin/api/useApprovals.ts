@@ -35,9 +35,10 @@ import type {
 } from "@features/rewards/api/rewardsTypes";
 import { isClaimNumber } from "@features/rewards/util/claimView";
 import {
+  hasGap,
   isSkewed,
   joinPages,
-  nextOffset,
+  nextOffsetOverlapping,
   previousOfSubject,
   useRereadWhenSkewed,
 } from "@features/rewards/util/pagedList";
@@ -66,8 +67,10 @@ export interface RewardsApprovalsView {
   readonly items: readonly RewardsApprovalItem[];
   /** The claims in the list, loaded or not. */
   readonly total: number;
-  /** True when the pages were not read from one list: see {@link isSkewed}. */
+  /** True when the pages were not read from one list: see {@link isSkewed} and {@link hasGap}. */
   readonly skewed: boolean;
+  /** How many pages are loaded: a skew is read again once for each. */
+  readonly pages: number;
 }
 
 /** Where each tab's list is read from. */
@@ -79,21 +82,30 @@ const TAB_URLS: Readonly<Record<ApprovalsTab, string>> = {
 
 /**
  * The pages as one list, each claim once, with the total the newest page reported, and whether the pages were read
- * from one list. An item carries no `updatedAt`, so a claim that came on two pages is shown as its first copy.
+ * from one list. An item carries no `updatedAt`, so a claim that came on two pages is shown as its first copy (the
+ * claim every page after the first repeats, for one, is shown where it stood).
  */
 function toView(data: InfiniteData<RewardsApprovalList, number>): RewardsApprovalsView {
-  return { items: joinPages(data.pages), total: data.pages[data.pages.length - 1].total, skewed: isSkewed(data.pages) };
+  return {
+    items: joinPages(data.pages),
+    total: data.pages[data.pages.length - 1].total,
+    skewed: isSkewed(data.pages) || hasGap(data.pages),
+    pages: data.pages.length,
+  };
 }
 
 /**
  * One of the approver's lists, fifty at a time: `mine` is the claims routed to the caller (GET
  * /approvals/queue), `waiting` every waiting claim but their own, for People Operations (GET /approvals/waiting),
- * and `decided` the claims they decided (GET /approvals/decided). `fetchNextPage` asks for the next fifty at the
- * offset of the claims already loaded; `hasNextPage` says whether any are left. The lists the filters narrow are
+ * and `decided` the claims they decided (GET /approvals/decided). `fetchNextPage` asks for the next fifty from the
+ * last claim already loaded, so the page repeats it (shown once) and the list can show it was not shifted
+ * in between; `hasNextPage` says whether any are left. The lists the filters narrow are
  * `mine` and `waiting`: Decided by Me sends none, and ignores any it is given. The earlier filter's list stays on
  * screen while another filter of the same tab loads, but never another tab's or another person's. The backend pages
- * by offset, so when the pages loaded disagree about the total (a claim was decided, or sent, in between), they are
- * read again from the start, once, and a read that fails is left to Retry.
+ * by offset and reports only a total, so a claim that was decided or sent in between two pages can shift the next
+ * one, whether or not the total changed. A page that does not start with the last claim loaded, or pages that
+ * disagree about the total, are read again from the start: once for each Load more, so a list that keeps changing
+ * waits for the next Load more or the next refresh, and a read that fails is left to Retry.
  *
  * @param tab - Which list to read
  * @param filters - Catalog ids to narrow the list to; resolve them against the catalog first
@@ -105,6 +117,7 @@ export function useApprovals(
   const { getToken, ready, key, sub, subState, retryIdentity } = useRewardsBasis();
   // Decided by Me is not filtered, so whatever filters a caller holds, it is one list with one key.
   const f: ApprovalFilters = tab === "decided" ? {} : filters;
+  const list = `${sub}/${tab}/${f.categoryId ?? ""}/${f.activityId ?? ""}`;
   const query = useInfiniteQuery<RewardsApprovalList, Error, RewardsApprovalsView, RewardsKey, number>({
     queryKey: key("approvals", tab, f.categoryId ?? "", f.activityId ?? ""),
     initialPageParam: 0,
@@ -116,7 +129,7 @@ export function useApprovals(
       params.set("offset", String(pageParam));
       return authedGet<RewardsApprovalList>(`${TAB_URLS[tab]}?${params}`, await getToken());
     },
-    getNextPageParam: nextOffset,
+    getNextPageParam: nextOffsetOverlapping,
     select: toView,
     enabled: ready,
     staleTime: APPROVALS_STALE_MS,
@@ -127,7 +140,8 @@ export function useApprovals(
       previousQuery?.queryKey[3] === tab ? previousOfSubject(sub, previous, previousQuery) : undefined,
     retry: rewardsRetry,
   });
-  useRereadWhenSkewed(query);
+  // Once for each Load more: a skew that comes back in the read itself waits for the next one, or the next refresh.
+  useRereadWhenSkewed(query, `${list}/${query.data?.pages ?? 0}`);
   // The folded result spreads the whole query, so `fetchNextPage` and `hasNextPage` come through it.
   return foldIdentityError(query, subState, retryIdentity) as UseInfiniteQueryResult<RewardsApprovalsView, Error>;
 }

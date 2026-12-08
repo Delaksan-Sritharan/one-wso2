@@ -18,7 +18,7 @@
 // claims at a time by offset, and the catalog's change history pages the same way with its own kind of item, so
 // the rules live once.
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 /** A page as the backend answers it: the items of the page, and how many the whole list holds. */
 export interface ListPage<T> {
@@ -86,6 +86,32 @@ export function nextOffset<T>(
   return last.items.length > 0 && loaded < last.total ? loaded : undefined;
 }
 
+/**
+ * The offset of the next page for a list that pages with an overlap of one claim: the page is asked from the last
+ * claim loaded, not after it, so it can show that it carries on from where the page before ended (see
+ * {@link hasGap}). Each page after the first repeats that claim, which `joinPages` shows once. A page that brought no
+ * claim of its own ends the list, whatever the total says. For a query's `getNextPageParam`.
+ */
+export function nextOffsetOverlapping<T>(
+  last: ListPage<T>,
+  pages: readonly { readonly items: readonly T[] }[],
+): number | undefined {
+  const loaded = pages.reduce((n, page) => n + page.items.length, 0) - (pages.length - 1);
+  const brought = pages.length > 1 ? last.items.length - 1 : last.items.length;
+  return brought > 0 && loaded < last.total ? loaded - 1 : undefined;
+}
+
+/**
+ * Whether pages asked for with {@link nextOffsetOverlapping} do not join up: a page must start with the claim the
+ * page before it ended on. When it starts with another (or has none), claims left or arrived between the two reads
+ * and the page began somewhere else than where it was asked to, so the claims between were never read. A skip like
+ * that can leave the totals as they were (one claim left and another arrived), which only this sees. The list is
+ * read again from the start.
+ */
+export function hasGap(pages: readonly { readonly items: readonly { readonly claimNo: string }[] }[]): boolean {
+  return pages.some((page, i) => i > 0 && page.items[0]?.claimNo !== pages[i - 1].items.at(-1)?.claimNo);
+}
+
 /** What a page says of the list it was read from: how many it holds, and, where it reports them, how many per state. */
 export interface PageTotals {
   readonly total: number;
@@ -97,7 +123,8 @@ export interface PageTotals {
  * pages that disagree were read either side of a change: a claim that left the list moved every later claim up one
  * place, so the claim on the page boundary was never asked for, and one that arrived moved them down. The offset
  * cannot tell, so the list is read again from the start. Pages that agree can still have shifted (a claim left and
- * another arrived), which `joinPages` copes with by showing a repeat once.
+ * another arrived, and the totals are as they were): a list that reports no counts pages with an overlap, and
+ * {@link hasGap} sees that.
  */
 export function isSkewed(pages: readonly PageTotals[]): boolean {
   const newest = pages[pages.length - 1];
@@ -109,23 +136,41 @@ export function isSkewed(pages: readonly PageTotals[]): boolean {
 }
 
 /**
- * Reads a skewed list again from the start (see {@link isSkewed}), once: for a paged list's hook, called with its
- * query. Only when nothing is on its way and the last read did not fail, so a read that fails is not asked again at
- * once and is left to Retry.
+ * Reads a skewed list again from the start (see {@link isSkewed}): for a paged list's hook, called with its query.
+ * Only when nothing is on its way and the last read did not fail, so a read that fails is not asked again at once
+ * and is left to Retry.
+ *
+ * Without a `readKey` a read that ends skewed again is read again, and so on while the list keeps changing. With one,
+ * the list is read again once for each key it is given: a key that says what the list is and how many pages of it are
+ * loaded makes that once for each Load more, and a skew that comes back in the read itself waits for the next Load
+ * more or the next refresh. A clean read frees the key to be read again.
  *
  * @param query - The list's query, whose view says whether its pages were `skewed`
+ * @param readKey - What a read from the start is for, to make one only once for it; omit it to read again whenever
+ *   the answer is still skewed
  */
-export function useRereadWhenSkewed(query: {
-  readonly data: { readonly skewed: boolean } | undefined;
-  readonly isFetching: boolean;
-  readonly isError: boolean;
-  readonly refetch: () => unknown;
-}): void {
+export function useRereadWhenSkewed(
+  query: {
+    readonly data: { readonly skewed: boolean } | undefined;
+    readonly isFetching: boolean;
+    readonly isError: boolean;
+    readonly refetch: () => unknown;
+  },
+  readKey?: string,
+): void {
   const { refetch, isFetching, isError } = query;
   const skewed = query.data?.skewed === true;
+  // The key already read again.
+  const readOf = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (skewed && !isFetching && !isError) void refetch();
-  }, [skewed, isFetching, isError, refetch]);
+    if (!skewed) readOf.current = undefined;
+    if (!skewed || isFetching || isError) return;
+    if (readKey !== undefined) {
+      if (readOf.current === readKey) return;
+      readOf.current = readKey;
+    }
+    void refetch();
+  }, [skewed, isFetching, isError, refetch, readKey]);
 }
 
 /**

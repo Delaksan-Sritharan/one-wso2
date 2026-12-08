@@ -493,7 +493,7 @@ describe("asSentence", () => {
 });
 
 describe("eventLabel", () => {
-  const event = (type: RewardsClaimEvent["type"], by: string): RewardsClaimEvent => ({
+  const event = (type: RewardsClaimEvent["type"], by: string | null): RewardsClaimEvent => ({
     type,
     at: noon(2027, 3, 6),
     by,
@@ -529,5 +529,14 @@ describe("eventLabel", () => {
   ])("blank name gives the bare verb, never a dangling 'by': %s", (type, expected) => {
     expect(eventLabel(event(type, ""))).toBe(expected);
     expect(eventLabel(event(type, "   "))).toBe(expected);
+  });
+
+  it.each<[RewardsClaimEvent["type"], string]>([
+    ["SUBMITTED", "Sent"],
+    ["APPROVED", "Approved"],
+    ["REJECTED", "Rejected"],
+    ["WITHDRAWN", "Withdrawn"],
+  ])("no name at all (null) gives the bare verb too: %s", (type, expected) => {
+    expect(eventLabel(event(type, null))).toBe(expected);
   });
 });

@@ -14,9 +14,9 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { me } from "../testing/fixtures";
 
@@ -112,6 +112,85 @@ describe("useRewardsUserInfo", () => {
     env.signedIn = false;
     const { result } = renderHook(() => useRewardsUserInfo(), { wrapper });
     await settle();
+    expect(result.current.fetchStatus).toBe("idle");
+    expect(authedGet).not.toHaveBeenCalled();
+  });
+});
+
+describe("useRewardsUserInfo asked to refresh", () => {
+  /** A client with the app's own refetch defaults (AppWithConfig.tsx): nothing is asked again unless a hook says so. */
+  const appClient = () =>
+    new QueryClient({
+      defaultOptions: {
+        queries: { refetchOnWindowFocus: false, refetchOnReconnect: false, refetchOnMount: false, retry: false },
+      },
+    });
+  const providerFor = (client: QueryClient) =>
+    function Provider({ children }: { children: ReactNode }) {
+      return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+    };
+  const regainFocus = () => {
+    act(() => focusManager.setFocused(false));
+    act(() => focusManager.setFocused(true));
+  };
+
+  afterEach(() => {
+    act(() => focusManager.setFocused(undefined));
+    vi.useRealTimers();
+  });
+
+  it("asks again when it mounts, though the answer it holds is only a moment old", async () => {
+    const client = appClient();
+    const first = renderHook(() => useRewardsUserInfo(), { wrapper: providerFor(client) });
+    await waitFor(() => expect(first.result.current.isSuccess).toBe(true));
+    first.unmount();
+    expect(authedGet).toHaveBeenCalledTimes(1);
+
+    authedGet.mockResolvedValue(me({ namedApprover: true }));
+    const second = renderHook(() => useRewardsUserInfo(true, { refresh: true }), { wrapper: providerFor(client) });
+    await waitFor(() => expect(second.result.current.data?.namedApprover).toBe(true));
+    expect(authedGet).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks again when the window regains focus, though the answer is fresh", async () => {
+    const client = appClient();
+    const { result } = renderHook(() => useRewardsUserInfo(true, { refresh: true }), { wrapper: providerFor(client) });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(authedGet).toHaveBeenCalledTimes(1);
+
+    authedGet.mockResolvedValue(me({ namedApprover: true }));
+    regainFocus();
+    await waitFor(() => expect(result.current.data?.namedApprover).toBe(true));
+    expect(authedGet).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks nothing again when it is not asked to refresh, as before", async () => {
+    const client = appClient();
+    const first = renderHook(() => useRewardsUserInfo(), { wrapper: providerFor(client) });
+    await waitFor(() => expect(first.result.current.isSuccess).toBe(true));
+    regainFocus();
+    first.unmount();
+    const second = renderHook(() => useRewardsUserInfo(), { wrapper: providerFor(client) });
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
+    expect(second.result.current.isSuccess).toBe(true);
+    expect(authedGet).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks nothing on a timer", async () => {
+    vi.useFakeTimers();
+    renderHook(() => useRewardsUserInfo(true, { refresh: true }), { wrapper: providerFor(appClient()) });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(authedGet).toHaveBeenCalledTimes(1);
+    await act(() => vi.advanceTimersByTimeAsync(60 * 60_000));
+    expect(authedGet).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks nothing while it is disabled, whatever the window does", async () => {
+    const { result } = renderHook(() => useRewardsUserInfo(false, { refresh: true }), {
+      wrapper: providerFor(appClient()),
+    });
+    regainFocus();
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
     expect(result.current.fetchStatus).toBe("idle");
     expect(authedGet).not.toHaveBeenCalled();
   });

@@ -247,12 +247,12 @@ const EVENT_VERBS: Readonly<Record<RewardsClaimEvent["type"], string>> = {
 
 /**
  * What an event says in a claim's history: "Approved by Nimal Perera". The caller is "you" in the backend's words,
- * so a claim they sent is plain "Sent"; an approver sees who sent it ("Sent by Sam Shopper"). A blank name (the
- * token carried none) gives the bare verb, never "Sent by ".
+ * so a claim they sent is plain "Sent"; an approver sees who sent it ("Sent by Sam Shopper"). A blank or missing
+ * name (the token carried none, which the backend sends as null) gives the bare verb, never "Sent by ".
  */
 export function eventLabel({ type, by }: RewardsClaimEvent): string {
   const verb = EVENT_VERBS[type];
-  if (!by.trim() || (type === "SUBMITTED" && by === "you")) return verb;
+  if (!by?.trim() || (type === "SUBMITTED" && by === "you")) return verb;
   return `${verb} by ${by}`;
 }
 

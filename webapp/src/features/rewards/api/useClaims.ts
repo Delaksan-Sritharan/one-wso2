@@ -14,6 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
+import { useEffect } from "react";
 import {
   useInfiniteQuery,
   useQuery,
@@ -88,6 +89,7 @@ function toView(data: InfiniteData<RewardsClaimList, number>): RewardsClaimsView
  */
 export function useClaims(status?: RewardsClaimStatus): UseInfiniteQueryResult<RewardsClaimsView, Error> {
   const { getToken, ready, key, sub, subState, retryIdentity } = useRewardsBasis();
+  const client = useQueryClient();
   const query = useInfiniteQuery<RewardsClaimList, Error, RewardsClaimsView, RewardsKey, number>({
     queryKey: key("claims", status ?? "all"),
     initialPageParam: 0,
@@ -107,19 +109,44 @@ export function useClaims(status?: RewardsClaimStatus): UseInfiniteQueryResult<R
     retry: rewardsRetry,
   });
   useRereadWhenSkewed(query);
+  // A claim's address opens the list and the claim together. When the claim answers first, `useClaim` finds no list
+  // to compare it with; so when the list comes after it, from before a decision, it is compared here, and asked
+  // again. Whichever answer comes second does the checking. A list that agrees with the claim asks nothing.
+  const view = query.data;
+  const settled = !query.isPlaceholderData;
+  useEffect(() => {
+    if (view && settled && openClaimDiffers(client, key("claim"), view.items)) {
+      void client.invalidateQueries({ queryKey: key("claims") });
+    }
+  }, [view, settled, client, key]);
   // The folded result spreads the whole query, so `fetchNextPage` and `hasNextPage` come through it.
   return foldIdentityError(query, subState, retryIdentity) as UseInfiniteQueryResult<RewardsClaimsView, Error>;
 }
+
+/** Whether a list's copy of a claim is in another state than the claim itself. */
+const standsOtherwise = (item: RewardsClaimSummary, claim: RewardsClaim): boolean =>
+  item.claimNo === claim.claimNo && item.status !== claim.status;
 
 /** Whether a claims list read earlier holds the claim in another state than the claim now has. */
 function listedOtherwise(client: QueryClient, listKey: RewardsKey, claim: RewardsClaim): boolean {
   return client
     .getQueriesData<InfiniteData<RewardsClaimList, number>>({ queryKey: listKey })
-    .some(([, data]) =>
-      data?.pages.some((page) =>
-        page.items.some((item) => item.claimNo === claim.claimNo && item.status !== claim.status),
-      ),
-    );
+    .some(([, data]) => data?.pages.some((page) => page.items.some((item) => standsOtherwise(item, claim))));
+}
+
+/**
+ * Whether a claim open on screen (one `useClaim` is showing now) is in another state than the list has it in. The
+ * list is the answer that came second, so it is the one that may be behind: both were asked together, and the claim
+ * was read after a decision the list was read before.
+ */
+function openClaimDiffers(client: QueryClient, claimKey: RewardsKey, items: readonly RewardsClaimSummary[]): boolean {
+  return client
+    .getQueryCache()
+    .findAll({ queryKey: claimKey, type: "active" })
+    .some(({ state }) => {
+      const open = state.data as RewardsClaim | undefined;
+      return open !== undefined && items.some((item) => standsOtherwise(item, open));
+    });
 }
 
 /**
@@ -130,7 +157,8 @@ function listedOtherwise(client: QueryClient, listKey: RewardsKey, claim: Reward
  *
  * The list stays mounted behind the drawer and is not asked again by itself, so when the claim comes back in another
  * state than a list read earlier has it in (it was decided since), the lists are marked stale and catch up, counts
- * and all. A list that has the claim as it stands is left alone.
+ * and all. A list that has the claim as it stands is left alone. When the list is the later answer (see
+ * `useClaims`), it is the list that checks.
  *
  * @param claimNo - The claim number, such as "RW-0012"
  */
