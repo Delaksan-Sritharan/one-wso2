@@ -1,0 +1,79 @@
+// Copyright (c) 2026 WSO2 LLC. (https://www.wso2.com).
+//
+// WSO2 LLC. licenses this file to you under the Apache License,
+// Version 2.0 (the "License"); you may not use this file except
+// in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing,
+// software distributed under the License is distributed on an
+// "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+// KIND, either express or implied.  See the License for the
+// specific language governing permissions and limitations
+// under the License.
+
+import { useMemo } from "react";
+import { misArrServiceUrls } from "@config/apiConfig";
+import type { MisCivilDate } from "../util/misPacificTime";
+import type { TopLineRegionAccount } from "../components/topLineRegions";
+import { topLineSnapshotRequest, type TopLineCut } from "./misTopLineSnapshotRequest";
+import { arrayIn } from "./misResponseArray";
+import { useColumnQueries } from "./useColumnQueries";
+
+// The books of accounts Top Line Analysis reads: one `POST /accounts` per day and
+// cut, kept five minutes and shared by every tab that asks for the same book.
+//
+// `useColumnQueries` already is that cache. Its key is the user plus the body, so
+// two tabs on one book make one request, a book is never served to another
+// signed-in user, and each day settles on its own: a failed day blanks only
+// itself. The body spells "no filter" one way, so "all" and "" share a book.
+
+export type TopLineAccount = TopLineRegionAccount;
+
+export interface TopLineSnapshotPeriod {
+  label: string;
+  asOf: MisCivilDate;
+}
+
+export interface TopLineSnapshot {
+  label: string;
+  /** Absent while loading, and absent for good if this day failed. */
+  accounts?: TopLineAccount[];
+  isError: boolean;
+}
+
+export interface TopLineSnapshotsState {
+  snapshots: TopLineSnapshot[];
+  isLoading: boolean;
+  /** Asks again for the days that failed, and only those. */
+  retry: () => void;
+}
+
+export function useTopLineSnapshots(
+  periods: readonly TopLineSnapshotPeriod[],
+  cut: TopLineCut = {},
+): TopLineSnapshotsState {
+  const { partnerType, region, subRegion } = cut;
+  const bodies = useMemo(
+    () => periods.map((period) => topLineSnapshotRequest(period.asOf, { partnerType, region, subRegion })),
+    [periods, partnerType, region, subRegion],
+  );
+  const labels = useMemo(() => periods.map((period) => period.label), [periods]);
+
+  const state = useColumnQueries({
+    name: "top-line-accounts",
+    url: misArrServiceUrls.accounts,
+    bodies,
+    labels,
+    parse: arrayIn<TopLineAccount>,
+  });
+
+  const snapshots = useMemo(
+    () => state.columns.map(({ label, data, isError }) => ({ label, accounts: data, isError })),
+    [state.columns],
+  );
+
+  return { snapshots, isLoading: state.isLoading, retry: state.retry };
+}
