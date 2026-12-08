@@ -1,0 +1,87 @@
+// Copyright (c) 2026 WSO2 LLC. (https://www.wso2.com).
+//
+// WSO2 LLC. licenses this file to you under the Apache License,
+// Version 2.0 (the "License"); you may not use this file except
+// in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing,
+// software distributed under the License is distributed on an
+// "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+// KIND, either express or implied.  See the License for the
+// specific language governing permissions and limitations
+// under the License.
+
+
+import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import TopLineGeoMap from "./TopLineGeoMap";
+import { summarizeGeoSpread } from "./topLineGeoSpread";
+
+// The map: a bubble per country that earns, the hover card, and the countries the
+// atlas cannot place. The sizing and zoom arithmetic is pinned in `topLineGeoBubbles.test.ts`.
+
+const summary = summarizeGeoSpread([
+  { billingCountry: "Japan", partnerType: "Direct", arrGrandTotal: 3_000_000 },
+  { billingCountry: "Brazil", partnerType: "Channel", arrGrandTotal: 1_000_000 },
+  { billingCountry: "Atlantis", partnerType: "Direct", arrGrandTotal: 500_000 },
+  { billingCountry: "Chile", partnerType: "Direct", arrGrandTotal: 0 },
+]);
+
+const show = (region = "Global") =>
+  render(
+    <TopLineGeoMap
+      label="2026 Q3"
+      countries={summary.countries}
+      globalArr={summary.total.arr}
+      region={region}
+      everyPeriodsCountries={[summary.countries]}
+    />,
+  );
+
+describe("TopLineGeoMap", () => {
+  it("is named for its period and points at the table for the same figures", () => {
+    show();
+    expect(screen.getByRole("img", { name: "ARR by customer country, 2026 Q3. The same figures are listed in the table above." })).toBeInTheDocument();
+  });
+
+  it("draws a bubble for each placed country that earns, and none for one that earns nothing", () => {
+    const { container } = show();
+    expect(container.querySelectorAll("circle")).toHaveLength(2);
+  });
+
+  it("gives each bubble a tooltip with its ARR, share and sales model", () => {
+    const { container } = show();
+    const titles = [...container.querySelectorAll("circle title")].map((title) => title.textContent);
+    expect(titles).toContain("Japan · $3.00M · 66.7% of Global ARR · 100% Direct");
+    expect(titles).toContain("Brazil · $1.00M · 22.2% of Global ARR · 100% Partner");
+  });
+
+  it("shows a hover card for the bubble under the pointer and drops it on leave", () => {
+    const { container } = show();
+    const japan = [...container.querySelectorAll("circle")].find((c) => c.textContent?.startsWith("Japan"))!;
+    fireEvent.mouseEnter(japan);
+    expect(screen.getAllByText("Japan").length).toBeGreaterThan(0);
+    fireEvent.mouseLeave(japan);
+    expect(screen.queryByText(/^Japan$/)).not.toBeInTheDocument();
+  });
+
+  it("lists a country the atlas cannot place, with its ARR, instead of dropping it", () => {
+    show();
+    expect(screen.getByText(/Not on the map \(1\): Atlantis \(\$500.00K\)/)).toBeInTheDocument();
+  });
+
+  it("names the three sales models and says bubble area is ARR", () => {
+    show();
+    for (const name of ["100% Direct", "Direct + Partner", "100% Partner", "Bubble area ∝ ARR"]) {
+      expect(screen.getByText(name)).toBeInTheDocument();
+    }
+  });
+
+  it("still draws a region's map when it is zoomed", () => {
+    const { container } = show("APAC");
+    expect(container.querySelectorAll("circle").length).toBeGreaterThan(0);
+  });
+});
