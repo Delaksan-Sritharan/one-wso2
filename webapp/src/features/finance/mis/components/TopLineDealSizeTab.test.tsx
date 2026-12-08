@@ -124,6 +124,20 @@ describe("the Deal Size VS Customer Size tab", () => {
     expect(screen.getByText(/measured against 31 December of the prior year/i)).toBeInTheDocument();
   });
 
+  it("says the year spanning the Moesif window is unavailable, not figures, while one of its books is", () => {
+    state.snapshots = [
+      ...state.snapshots,
+      { label: "2025-04-01", isError: false, accounts: [] },
+      { label: "2025-06-30", isError: true },
+    ];
+    render(<TopLineDealSizeTab />);
+    choose(/arr category/i, "New");
+    const year = screen.getByRole("region", { name: "2025 FY" });
+    expect(within(year).getByText("Data unavailable for this period.")).toBeInTheDocument();
+    expect(within(year).queryByRole("table")).not.toBeInTheDocument();
+    expect(screen.getByRole("table", { name: "2026 Q3 by customer size" })).toBeInTheDocument();
+  });
+
   it("does not ask for other books when moving between the other categories or Sale Type", () => {
     render(<TopLineDealSizeTab />);
     choose(/arr category/i, "New");
