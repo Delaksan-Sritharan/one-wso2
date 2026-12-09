@@ -126,13 +126,14 @@ export function automaticActivity(overrides: Partial<RewardsCatalogActivity> = {
   });
 }
 
-/** Learning (a certification and a hackathon) and Tenure, placed as the backend seeds them. */
+/** Learning (a certification and a hackathon, with an icon) and Tenure (none), placed as the backend seeds them. */
 export function catalog(overrides: Partial<RewardsCatalog> = {}): RewardsCatalog {
   const categories: RewardsCatalogCategory[] = [
     {
       id: "learning",
       name: "Learning",
       caption: "Certifications, hackathons",
+      icon: "graduation-cap",
       subcategories: [
         { id: "certifications", name: "Certifications", activities: [activity()] },
         { id: "hackathons", name: "Hackathons", activities: [hackathonActivity()] },
@@ -142,6 +143,7 @@ export function catalog(overrides: Partial<RewardsCatalog> = {}): RewardsCatalog
       id: "tenure",
       name: "Tenure",
       caption: "Added automatically",
+      icon: null,
       subcategories: [{ id: "anniversaries", name: "Anniversaries", activities: [automaticActivity()] }],
     },
   ];
@@ -170,7 +172,7 @@ function seeded(
 
 /**
  * The whole catalog as the backend seeds it: six categories, fifteen sub-categories and sixteen activities,
- * with the seed's ids, captions and limits. Tenure is added automatically and cannot be claimed.
+ * with the seed's ids, captions and limits, and no icons. Tenure is added automatically and cannot be claimed.
  */
 export function fullCatalog(overrides: Partial<RewardsCatalog> = {}): RewardsCatalog {
   const categories: RewardsCatalogCategory[] = [
@@ -178,6 +180,7 @@ export function fullCatalog(overrides: Partial<RewardsCatalog> = {}): RewardsCat
       id: "house",
       name: "House",
       caption: "Roles and wins",
+      icon: null,
       subcategories: [
         {
           id: "house-roles",
@@ -201,6 +204,7 @@ export function fullCatalog(overrides: Partial<RewardsCatalog> = {}): RewardsCat
       id: "learning",
       name: "Learning",
       caption: "Certifications, hackathons",
+      icon: null,
       subcategories: [
         {
           id: "certifications",
@@ -224,6 +228,7 @@ export function fullCatalog(overrides: Partial<RewardsCatalog> = {}): RewardsCat
       id: "sustainability",
       name: "Sustainability",
       caption: "Volunteering, mentoring, CSR",
+      icon: null,
       subcategories: [
         {
           id: "volunteering",
@@ -260,6 +265,7 @@ export function fullCatalog(overrides: Partial<RewardsCatalog> = {}): RewardsCat
       id: "culture",
       name: "Culture",
       caption: "Onboarding, safety",
+      icon: null,
       subcategories: [
         {
           id: "onboarding",
@@ -281,6 +287,7 @@ export function fullCatalog(overrides: Partial<RewardsCatalog> = {}): RewardsCat
       id: "tenure",
       name: "Tenure",
       caption: "Added automatically",
+      icon: null,
       subcategories: [
         {
           id: "tenure-fixed-term",
@@ -302,6 +309,7 @@ export function fullCatalog(overrides: Partial<RewardsCatalog> = {}): RewardsCat
       id: "achievements",
       name: "Achievements",
       caption: "National, titles, competitions",
+      icon: null,
       subcategories: [
         {
           id: "national-level",
@@ -469,7 +477,8 @@ export function adminActivity(overrides: Partial<RewardsAdminActivity> = {}): Re
 
 /**
  * The catalog as its manager reads it: Learning (a certification already claimed, and a hackathon), Workplace
- * (an active activity no one has claimed, and a retired one) and Tenure, whose activity the system adds.
+ * (an active activity no one has claimed, and a retired one) and Tenure, whose activity the system adds. Learning and
+ * Workplace have icons; Tenure has none.
  */
 export function adminCatalog(overrides: Partial<RewardsAdminCatalog> = {}): RewardsAdminCatalog {
   return {
@@ -478,6 +487,7 @@ export function adminCatalog(overrides: Partial<RewardsAdminCatalog> = {}): Rewa
         id: "learning",
         name: "Learning",
         caption: "Certifications, hackathons",
+        icon: "graduation-cap",
         active: true,
         version: 0,
         subcategories: [
@@ -523,6 +533,7 @@ export function adminCatalog(overrides: Partial<RewardsAdminCatalog> = {}): Rewa
         id: "workplace",
         name: "Workplace",
         caption: "Safety and first aid",
+        icon: "shield-check",
         active: true,
         version: 0,
         subcategories: [
@@ -549,6 +560,7 @@ export function adminCatalog(overrides: Partial<RewardsAdminCatalog> = {}): Rewa
         id: "tenure",
         name: "Tenure",
         caption: "Added automatically",
+        icon: null,
         active: true,
         version: 0,
         subcategories: [
