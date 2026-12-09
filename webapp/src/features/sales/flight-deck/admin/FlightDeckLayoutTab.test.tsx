@@ -749,8 +749,8 @@ describe("the preview of Home", () => {
 
   it("is the real Home: the Ask bar, then the sections in the layout's order", () => {
     renderTab();
-    expect(within(preview()).getByText("Ask Sales")).toBeInTheDocument();
-    expect(within(preview()).getByLabelText("Ask Flight Deck")).toBeInTheDocument();
+    expect(within(preview()).getByText("AI Wingman on standby")).toBeInTheDocument();
+    expect(within(preview()).getByLabelText("Ask your Wingman anything")).toBeInTheDocument();
     const ids = Array.from(preview().querySelectorAll("[data-testid^='preview-']")).map((e) => e.getAttribute("data-testid"));
     expect(ids).toEqual(["preview-quick", "preview-today", "preview-feed", "preview-spotlight"]);
   });
