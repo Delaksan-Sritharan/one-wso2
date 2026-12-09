@@ -23,7 +23,7 @@ import { useMisAppConfigs } from "../api/useMisAppConfigs";
 import { useTopLineDiscounts } from "../api/useTopLineDiscounts";
 import { misExportFilename, misFilenameWord } from "../export/misExportFilename";
 import MisExportMenu from "./MisExportMenu";
-import { analysisSurfaceSx } from "./misLookTokens";
+import { analysisSurfaceSx, cssVar } from "./misLookTokens";
 import TopLineSelectFilter from "./TopLineSelectFilter";
 import TopLineTable, { stickyFirstColumnSx, tableMinWidth } from "./TopLineTable";
 import {
@@ -94,7 +94,7 @@ export default function TopLineDiscountsTab() {
 
   return (
     <Stack spacing={2}>
-      {isLoading && <LinearProgress />}
+      {isLoading && <LinearProgress aria-label="Loading discount summary" />}
       {isError && (
         <ErrorNotice onRetry={retry}>Couldn&apos;t load the discount summary. {errorMessage}</ErrorNotice>
       )}
@@ -210,7 +210,16 @@ function BlockRows({ block, columns, onToggle }: { block: DiscountBlock; columns
       <ListingTable.Row>
         <ListingTable.Cell colSpan={columns.length + 1} sx={{ ...stickyFirstColumnSx, bgcolor: "action.hover", pl: block.nested ? 4 : undefined }}>
           {block.foldable ? (
-            <ButtonBase onClick={onToggle} aria-expanded={block.expanded} sx={{ gap: 0.5, borderRadius: 1, pr: 0.5 }}>
+            <ButtonBase
+              onClick={onToggle}
+              aria-expanded={block.expanded}
+              sx={{
+                gap: 0.5,
+                borderRadius: 1,
+                pr: 0.5,
+                "&.Mui-focusVisible": { outline: `2px solid ${cssVar("primary-main")}`, outlineOffset: 2 },
+              }}
+            >
               {block.expanded ? <ChevronDownIcon size={16} aria-hidden /> : <ChevronRightIcon size={16} aria-hidden />}
               {heading}
             </ButtonBase>

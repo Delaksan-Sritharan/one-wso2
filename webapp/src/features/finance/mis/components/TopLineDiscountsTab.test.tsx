@@ -17,6 +17,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { DiscountYearRow } from "./topLineDiscounts";
 
 // The Discounts Provided tab: what it asks for, the fold, and the failures. The
@@ -123,6 +124,19 @@ describe("the Discounts Provided tab", () => {
     expect(within(table()).queryByText("Software")).not.toBeInTheDocument();
   });
 
+  it("reaches the fold button by keyboard, outlines it on focus and unfolds it on Enter", async () => {
+    const user = userEvent.setup();
+    render(<TopLineDiscountsTab />);
+    const toggle = within(table()).getByRole("button", { name: "Software + Cloud" });
+    for (let presses = 0; presses < 12 && document.activeElement !== toggle; presses += 1) await user.tab();
+    expect(toggle).toHaveFocus();
+    const className = toggle.className.split(" ").find((name) => name.startsWith("css-"));
+    const styles = Array.from(document.querySelectorAll("style"), (sheet) => sheet.textContent).join("");
+    expect(styles).toMatch(new RegExp(`\\.${className}\\.Mui-focusVisible\\{outline:2px solid var\\(--oxygen-palette-primary-main\\)`));
+    await user.keyboard("{Enter}");
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+  });
+
   it("keeps Software + Cloud unfolded when a filter changes", () => {
     render(<TopLineDiscountsTab />);
     fireEvent.click(within(table()).getByRole("button", { name: "Software + Cloud" }));
@@ -165,6 +179,7 @@ describe("the Discounts Provided tab", () => {
     state.rows = undefined;
     state.isLoading = true;
     render(<TopLineDiscountsTab />);
+    expect(screen.getByRole("progressbar", { name: "Loading discount summary" })).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
     expect(screen.queryByText("No closed-won bookings match these filters.")).not.toBeInTheDocument();
   });
