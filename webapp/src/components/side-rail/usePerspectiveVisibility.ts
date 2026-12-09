@@ -58,8 +58,11 @@ import {
 import {
   amplifyVisibility,
   useAmplifyAdminAccess,
+  useAmplifyCanAdminAccess,
   useAmplifyDashboardAccess,
   useAmplifyEditorAccess,
+  useAmplifyPointsAccess,
+  useAmplifyReviewAccess,
 } from "@features/amplify/api/useAmplifyEditorAccess";
 import { isSriLankaWorkLocation } from "@utils/locationGate";
 import { otherAppsVisibility, useOtherAppsGate } from "@hooks/useOtherAppsGate";
@@ -306,8 +309,15 @@ export function usePerspectiveVisibility(): PerspectiveVisibility {
   const amplifyEditorGate = useAmplifyEditorAccess(active.key === "amplify");
   // Dashboarding → the five boards need the CAN_DASHBOARD grant.
   const amplifyDashboardGate = useAmplifyDashboardAccess(active.key === "amplify");
+  // The PO team's screens: Review own posts, Points & corrections and Amplify
+  // Admin, each on its own grant. The same /me answer, so no extra request.
+  const amplifyPoGates = {
+    review: useAmplifyReviewAccess(active.key === "amplify"),
+    points: useAmplifyPointsAccess(active.key === "amplify"),
+    admin: useAmplifyAdminAccess(active.key === "amplify"),
+  };
   // Past Leaderboards needs the CAN_ADMIN grant.
-  const amplifyAdminGate = useAmplifyAdminAccess(active.key === "amplify");
+  const amplifyCanAdminGate = useAmplifyCanAdminAccess(active.key === "amplify");
   // Linked apps restricted to some groups (ONE_WSO2_OTHER_APP_GROUPS).
   const otherAppsGate = useOtherAppsGate();
 
@@ -390,7 +400,7 @@ export function usePerspectiveVisibility(): PerspectiveVisibility {
           resolving: engineeringAdminGate.isResolving,
         });
       case "amplify":
-        return amplifyVisibility(amplifyEditorGate, amplifyDashboardGate, amplifyAdminGate);
+        return amplifyVisibility(amplifyEditorGate, amplifyDashboardGate, amplifyPoGates, amplifyCanAdminGate);
       case "other-apps":
         return otherAppsVisibility(otherAppsGate);
       default: {
