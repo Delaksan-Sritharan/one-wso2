@@ -211,7 +211,7 @@ function InsightsPage() {
     <Box sx={{ width: "100%", maxWidth: 1400, mx: "auto" }}>
       <ScrollToTop />
       <BrandBar />
-      <Box ref={pageRef} sx={{ bgcolor: "background.default" }}>
+      <Box ref={pageRef} sx={{ ...NIGHT_CANVAS_SX, bgcolor: "background.default" }}>
       <AdminPageHeader
         icon={ChartColumnIcon}
         title="Insights"
