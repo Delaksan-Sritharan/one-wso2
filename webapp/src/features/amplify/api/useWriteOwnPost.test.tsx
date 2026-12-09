@@ -1,0 +1,157 @@
+// Copyright (c) 2026 WSO2 LLC. (https://www.wso2.com).
+//
+// WSO2 LLC. licenses this file to you under the Apache License,
+// Version 2.0 (the "License"); you may not use this file except
+// in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing,
+// software distributed under the License is distributed on an
+// "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+// KIND, either express or implied.  See the License for the
+// specific language governing permissions and limitations
+// under the License.
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
+import type { OwnPost } from "./amplifyTypes";
+
+const showError = vi.fn();
+const showSuccess = vi.fn();
+vi.mock("@api/http", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@api/http")>()),
+  authedGet: vi.fn(),
+  authedPost: vi.fn(),
+}));
+vi.mock("@asgardeo/react", () => ({ useAsgardeo: () => ({ isSignedIn: true }) }));
+vi.mock("@hooks/useAccessToken", () => ({ useAccessToken: () => async () => "token" }));
+vi.mock("@hooks/useAsgardeoSub", () => ({
+  useAsgardeoSub: () => ({ state: { status: "ready", sub: "sub-1" }, retry: vi.fn() }),
+  foldIdentityError: (query: unknown) => query,
+}));
+vi.mock("@config/apiConfig", () => ({
+  amplifyServiceUrls: { ownPosts: "/own-posts", myOwnPosts: "/me/own-posts" },
+  isAmplifyBackendConfigured: () => true,
+}));
+vi.mock("@context/notifications/NotificationsContext", () => ({
+  useNotifications: () => ({ showError, showSuccess }),
+}));
+
+import { HttpError, authedGet, authedPost } from "@api/http";
+import { MY_OWN_POSTS, QUEUED_SHARE_POLL_MS, amplifyKey, useMyOwnPosts } from "./useAmplifyData";
+import { OWN_POST_QUEUED_MESSAGE, useWriteOwnPost } from "./useWriteOwnPost";
+
+const RULES = { weeklyLimit: 3, usedThisWeek: 0, minLength: 0, maxLength: 3000, requiredText: null };
+const post = (id: string, status: OwnPost["status"]): OwnPost => ({ id, status, requestedAt: "2026-12-08T10:00:00Z" });
+const problem = (status: number, code: string) =>
+  new HttpError("https://api.test/own-posts", status, JSON.stringify({ status, code }));
+
+function setup() {
+  const qc = new QueryClient({
+    defaultOptions: { queries: { retry: false, refetchOnMount: false, refetchOnWindowFocus: false } },
+  });
+  const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
+  return { qc, wrapper };
+}
+
+async function withCachedOwnPosts(qc: QueryClient) {
+  const load = vi.fn(async () => ({ items: [], rules: RULES }));
+  await qc.fetchQuery({ queryKey: amplifyKey(MY_OWN_POSTS, "sub-1"), queryFn: load });
+  return load;
+}
+
+describe("useWriteOwnPost", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("sends the text and the draft's request id to POST /own-posts, thanks the caller and rereads their posts", async () => {
+    const { qc, wrapper } = setup();
+    const load = await withCachedOwnPosts(qc);
+    vi.mocked(authedPost).mockResolvedValue(post("p1", "QUEUED"));
+    const { result } = renderHook(() => useWriteOwnPost(), { wrapper });
+    await act(async () => {
+      await result.current.mutateAsync({ text: "We shipped it #ChoreoLabs", requestId: "r-1" });
+    });
+    expect(vi.mocked(authedPost).mock.calls[0]).toEqual([
+      "/own-posts",
+      "token",
+      { text: "We shipped it #ChoreoLabs", requestId: "r-1" },
+    ]);
+    expect(showSuccess).toHaveBeenCalledWith(OWN_POST_QUEUED_MESSAGE);
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ["no answer", new TypeError("Failed to fetch"), "It may already be on its way. Check Your posts before posting again.", 2],
+    ["a 504", problem(504, "DEPENDENCY_UNAVAILABLE"), "It may already be on its way. Check Your posts before posting again.", 2],
+    ["the weekly limit", problem(429, "WEEKLY_LIMIT_REACHED"), "You've posted this week's own posts through Amplify. Try again in a few days.", 2],
+    ["the same text still queued", problem(409, "DUPLICATE_ACTION"), "This post is already on its way to LinkedIn.", 2],
+    ["a too-short text", problem(422, "POST_TEXT_TOO_SHORT"), "Your post is too short. Add a few more words.", 1],
+  ])("after %s: says what happened, and rereads the caller's posts when they may have changed", async (_, err, message, loads) => {
+    const { qc, wrapper } = setup();
+    const load = await withCachedOwnPosts(qc);
+    vi.mocked(authedPost).mockRejectedValue(err);
+    const { result } = renderHook(() => useWriteOwnPost(), { wrapper });
+    await act(async () => {
+      await result.current.mutateAsync({ text: "x", requestId: "r-1" }).catch(() => undefined);
+    });
+    expect(showError).toHaveBeenCalledWith(message);
+    expect(load).toHaveBeenCalledTimes(loads);
+  });
+
+  it("still reports the outcome after the dialog has gone", async () => {
+    const { wrapper } = setup();
+    let answer: (p: OwnPost) => void = () => {};
+    vi.mocked(authedPost).mockReturnValue(new Promise<OwnPost>((resolve) => (answer = resolve)));
+    const { result, unmount } = renderHook(() => useWriteOwnPost(), { wrapper });
+    act(() => result.current.mutate({ text: "x", requestId: "r-1" }));
+    unmount();
+    await act(async () => answer(post("p1", "QUEUED")));
+    await waitFor(() => expect(showSuccess).toHaveBeenCalledWith(OWN_POST_QUEUED_MESSAGE));
+  });
+});
+
+describe("useMyOwnPosts", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("reads GET /me/own-posts under the shared key", async () => {
+    const { qc, wrapper } = setup();
+    vi.mocked(authedGet).mockResolvedValue({ items: [post("p1", "PUBLISHED")], rules: RULES });
+    const { result } = renderHook(() => useMyOwnPosts(), { wrapper });
+    await waitFor(() => expect(result.current.data?.items[0].status).toBe("PUBLISHED"));
+    expect(vi.mocked(authedGet).mock.calls[0][0]).toBe("/me/own-posts");
+    expect(qc.getQueryData(["amplify", "my-own-posts", "sub-1"])).toEqual(result.current.data);
+  });
+
+  it("checks again every 30 s while a post is posting, and refetches the boards once it's on LinkedIn", async () => {
+    vi.useFakeTimers();
+    const { qc, wrapper } = setup();
+    const loadMine = vi.fn(async () => ({}));
+    await qc.fetchQuery({ queryKey: ["amplify", "my-points", "sub-1", "ALL"], queryFn: loadMine });
+    vi.mocked(authedGet)
+      .mockResolvedValueOnce({ items: [post("p1", "QUEUED")], rules: RULES })
+      .mockResolvedValue({ items: [post("p1", "PUBLISHED")], rules: RULES });
+    const { unmount } = renderHook(() => useMyOwnPosts(), { wrapper });
+    try {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(authedGet).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(QUEUED_SHARE_POLL_MS);
+      });
+      expect(authedGet).toHaveBeenCalledTimes(2);
+      expect(loadMine).toHaveBeenCalledTimes(2);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(QUEUED_SHARE_POLL_MS * 4);
+      });
+      expect(authedGet).toHaveBeenCalledTimes(2);
+    } finally {
+      unmount();
+      vi.useRealTimers();
+    }
+  });
+});

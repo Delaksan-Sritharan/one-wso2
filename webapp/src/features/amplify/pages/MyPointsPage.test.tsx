@@ -67,9 +67,10 @@ vi.mock("../api/useAmplifyData", () => ({
   }),
 }));
 vi.mock("../components/ReachPanels", () => ({ ReachCard: () => <div>reach card</div>, ReachConnectionRow: () => <div>reach row</div> }));
-vi.mock("../components/SubmitOwnPostDialog", () => ({
-  default: ({ open }: { open: boolean }) => (open ? <div>submit dialog</div> : null),
+vi.mock("../components/WriteOwnPostDialog", () => ({
+  default: ({ open }: { open: boolean }) => (open ? <div>write dialog</div> : null),
 }));
+vi.mock("../components/MyOwnPostsPanel", () => ({ default: () => <div>your posts</div> }));
 vi.mock("../components/AmplifyShell", () => ({
   default: ({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) => (
     <div>
@@ -178,10 +179,11 @@ describe("the top of My points & Coins", () => {
     expect(screen.getByText("Sent to your WSO2 Coins wallet")).toBeTruthy();
   });
 
-  it("opens Submit your own post from the top right", () => {
+  it("opens Write a post from the top right, and lists the posts written in Amplify", () => {
     render(<MyPointsPage />);
-    fireEvent.click(screen.getByRole("button", { name: "Submit your own post" }));
-    expect(screen.getByText("submit dialog")).toBeTruthy();
+    expect(screen.getByText("your posts")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Write a post" }));
+    expect(screen.getByText("write dialog")).toBeTruthy();
   });
 });
 

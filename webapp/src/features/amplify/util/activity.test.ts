@@ -90,6 +90,14 @@ describe("activityText", () => {
     expect(activityText(row("f", { action: "SOMETHING_NEW" }))).toBe("Points activity");
   });
 
+  it("tells an own post written in Amplify from one approved after review", () => {
+    expect(activityText(row("g", { sourceType: "ENGAGEMENT", action: "OWN_POST" }))).toBe("Posted your own post");
+    expect(activityText(row("g", { sourceType: "ENGAGEMENT", action: "OWN_POST" }), { forPerson: true })).toBe(
+      "Posted own post",
+    );
+    expect(activityText(row("h", { sourceType: "EXTERNAL_SHARE", action: "OWN_POST" }))).toBe("Own post approved");
+  });
+
   it("drops the employee's \"your\" for the PO team's view", () => {
     expect(activityText(row("a", { action: "REPOST_COMMENTARY" }), { forPerson: true })).toBe(
       "Reposted with thoughts",

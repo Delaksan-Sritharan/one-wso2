@@ -52,10 +52,11 @@ const MESSAGES: Record<string, string> = {
   MISSING_SCOPE: "LinkedIn didn't grant sharing permission. Try again and allow it.",
   DEPENDENCY_UNAVAILABLE: "Something went wrong, please try again.",
   EVIDENCE_ALREADY_CLAIMED: "This post has already been submitted.",
-  DAILY_LIMIT_REACHED: "You've reached today's limit for submitting your own posts. Try again tomorrow.",
-  CERTIFICATION_REQUIRED: "Confirm that you wrote this post yourself and that it's about Choreo Labs.",
-  INVALID_EVIDENCE_URL: "That doesn't look like a LinkedIn post link.",
-  EVIDENCE_URL_NOT_HTTPS: "Use the post's https:// link.",
+  POST_TEXT_REQUIRED: "Write your post first.",
+  POST_TEXT_TOO_LONG: "Your post is longer than LinkedIn allows. Shorten it and try again.",
+  POST_TEXT_TOO_SHORT: "Your post is too short. Add a few more words.",
+  POST_TEXT_MISSING_REQUIRED: "Your post is missing the text every post needs. Check the hint under the box.",
+  WEEKLY_LIMIT_REACHED: "You've posted this week's own posts through Amplify. Try again in a few days.",
   SELF_REVIEW: "You can't decide on your own post; another marketing team member will.",
   NOT_PENDING: "Someone has already decided on this post. Reload to see where it is now.",
   NOT_APPROVED: "Approve the post before featuring it.",
@@ -87,6 +88,14 @@ export const PAGE_CONNECTION_MESSAGES: Readonly<Record<string, string>> = {
 /** What `DEPENDENCY_UNAVAILABLE` means on Disconnect: LinkedIn didn't confirm the revoke, so the page stays connected. */
 export const PAGE_DISCONNECT_UNAVAILABLE =
   "LinkedIn couldn't be reached, so the page is still connected. Try again shortly.";
+
+/** What a refused own post means in Write a post, checked before the shared messages. */
+export const OWN_POST_MESSAGES: Readonly<Record<string, string>> = {
+  DUPLICATE_ACTION: "This post is already on its way to LinkedIn.",
+};
+
+/** What a lost answer (no response, or a 5xx) to Write a post means: the post may have been queued anyway. */
+export const OWN_POST_UNSURE_MESSAGE = "It may already be on its way. Check Your posts before posting again.";
 
 /** What a failed Reach call means, checked before the shared messages. */
 export const REACH_MESSAGES: Readonly<Record<string, string>> = {

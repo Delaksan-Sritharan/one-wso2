@@ -64,7 +64,7 @@ export function isAllowedLink(raw: string | null | undefined, origins: readonly 
  * added when it has no scheme (`www.linkedin.com/...`, `//www.linkedin.com/...`), and
  * its origin is checked before any URN is read from it. A link on any other host is
  * refused, even if it carries a URN: every employee's card would link to it. Short links (`lnkd.in/...`) hide the id behind a redirect
- * and can't be read here; see `isLinkedInShortLink`.
+ * and can't be read here.
  */
 export function postUrnFromUrl(raw: string, origins: readonly string[] = DEFAULT_POST_LINK_ORIGINS): string | null {
   const value = raw.trim();
@@ -95,19 +95,6 @@ export function postUrnFromUrl(raw: string, origins: readonly string[] = DEFAULT
 function withScheme(value: string): string {
   if (/^[a-z][a-z0-9+.-]*:/i.test(value)) return value;
   return value.startsWith("//") ? `https:${value}` : `https://${value}`;
-}
-
-/**
- * The link to send as an own post's `evidenceUrl`, or null when `raw` isn't a LinkedIn post link.
- *
- * Accepts what `postUrnFromUrl` accepts on LinkedIn's own origins. A link is sent as typed (trimmed), with `https://`
- * added when it has no scheme; a bare URN becomes its feed link, because amplify-api takes only HTTPS URLs.
- */
-export function ownPostEvidenceUrl(raw: string): string | null {
-  const value = raw.trim();
-  const urn = postUrnFromUrl(value);
-  if (!urn) return null;
-  return BARE_URN.test(decodeOrSame(value)) ? postPermalink(urn) : withScheme(value);
 }
 
 // A stray % (not a valid escape) is read as typed.
@@ -182,12 +169,6 @@ export function postRefFromPaste(
 ): { kind: PostKind; id: string } | null {
   const m = /^urn:li:([A-Za-z]+):(.+)$/.exec(postUrnFromUrl(raw, origins) ?? "");
   return m && isPostKind(m[1]) ? { kind: m[1], id: m[2] } : null;
-}
-
-/** LinkedIn's share-sheet short link (`https://lnkd.in/...`). The post id is behind a redirect, so it can't be read. */
-export function isLinkedInShortLink(raw: string): boolean {
-  const origin = originOf(raw);
-  return origin !== null && /^https?:\/\/lnkd\.in$/.test(origin);
 }
 
 /** The public URL for a post. The stored link only if its origin is allowed; otherwise built from the URN. */

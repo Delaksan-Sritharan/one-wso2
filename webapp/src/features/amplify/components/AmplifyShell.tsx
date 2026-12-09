@@ -30,7 +30,7 @@ export default function AmplifyShell({
 }: {
   title: string;
   subtitle?: string;
-  /** A button at the top right, beside the title (My points & Coins' Submit your own post). */
+  /** A button at the top right, beside the title (My points & Coins' Write a post). */
   action?: ReactNode;
   children: ReactNode;
 }) {

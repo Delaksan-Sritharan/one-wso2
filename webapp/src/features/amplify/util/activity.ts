@@ -79,7 +79,11 @@ export function activityText(
     return entry.action && REPOST_ACTIONS.has(entry.action) ? "Repost removed" : "Points reversed";
   }
   if (entry.sourceType === "ADJUSTMENT") return "Corrected by the PO team";
-  const text = (entry.action && ACTION_TEXT[entry.action as PointAction]) || "Points activity";
+  // An own post written in Amplify is scored when LinkedIn has it (an engagement); one sent for review, on approval.
+  const text =
+    entry.sourceType === "ENGAGEMENT" && entry.action === "OWN_POST"
+      ? "Posted your own post"
+      : (entry.action && ACTION_TEXT[entry.action as PointAction]) || "Points activity";
   return forPerson ? text.replace(" your ", " ") : text;
 }
 

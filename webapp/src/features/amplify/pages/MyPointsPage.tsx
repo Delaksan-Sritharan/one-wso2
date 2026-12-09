@@ -36,7 +36,8 @@ import { CoinMark, PlainStatus, SoftPill, warmSurfaceSx } from "../components/Am
 import { SectionLabel } from "../components/DashboardParts";
 import FilterChips from "../components/FilterChips";
 import { OwnPostLink } from "../components/OwnPostParts";
-import SubmitOwnPostDialog from "../components/SubmitOwnPostDialog";
+import MyOwnPostsPanel from "../components/MyOwnPostsPanel";
+import WriteOwnPostDialog from "../components/WriteOwnPostDialog";
 import {
   ACTIVITY_FILTERS,
   ACTIVITY_STATUS_LABELS,
@@ -68,24 +69,25 @@ export const ACTIVITY_FOOTNOTE = "Something look wrong? Ask the PO team. Reactio
 /**
  * My points & Coins (every employee): the caller's Coins and progress at the top, the Reach card (allow Amplify to
  * read their reposts' impressions), then everything they did, the points it earned and where those points stand,
- * newest first. Submit your own post sits at the top right.
+ * newest first. Write a post sits at the top right; the posts written in Amplify list above the activity.
  */
 export default function MyPointsPage() {
-  const [submitting, setSubmitting] = useState(false);
+  const [writing, setWriting] = useState(false);
   return (
     <AmplifyShell
       title="My points & Coins"
       subtitle="Everything you've done, the points it earned, and the Coins those points became."
       action={
-        <Button variant="outlined" onClick={() => setSubmitting(true)}>
-          Submit your own post
+        <Button variant="outlined" onClick={() => setWriting(true)}>
+          Write a post
         </Button>
       }
     >
       <CoinsBand />
       <ReachCard />
+      <MyOwnPostsPanel />
       <ActivityPanel />
-      <SubmitOwnPostDialog open={submitting} onClose={() => setSubmitting(false)} />
+      <WriteOwnPostDialog open={writing} onClose={() => setWriting(false)} />
     </AmplifyShell>
   );
 }

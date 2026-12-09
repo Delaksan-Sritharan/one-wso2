@@ -15,11 +15,80 @@
 // under the License.
 
 import type { RoutedTabDef } from "@components/routed-tabs/RoutedTabs";
-import type { ExternalShareStatus, PointValues } from "../api/amplifyTypes";
+import type {
+  ExternalShareStatus,
+  OwnPostFailureReason,
+  OwnPostRules,
+  OwnPostStatus,
+  PointValues,
+} from "../api/amplifyTypes";
 import { REASON_MAX_LENGTH } from "./points";
 
-/** The longest note for the reviewer amplify-api accepts on an own post. */
-export const OWN_POST_NOTE_MAX_LENGTH = 500;
+/** LinkedIn's post text limit, used until GET /me/own-posts says otherwise. */
+export const OWN_POST_MAX_LENGTH = 3000;
+
+/** The rules a new own post meets while GET /me/own-posts loads: only LinkedIn's limit. */
+export const DEFAULT_OWN_POST_RULES: OwnPostRules = {
+  weeklyLimit: 0,
+  usedThisWeek: 0,
+  minLength: 0,
+  maxLength: OWN_POST_MAX_LENGTH,
+  requiredText: null,
+};
+
+/** Each own post written in Amplify, in the words the employee sees. */
+export const WRITTEN_POST_STATUS_LABELS: Readonly<Record<OwnPostStatus, string>> = {
+  QUEUED: "Posting",
+  PUBLISHED: "On LinkedIn",
+  FAILED: "Not posted",
+};
+
+/** Why an own post wasn't posted, in words the employee can act on. */
+export const WRITTEN_POST_FAILURES: Readonly<Record<OwnPostFailureReason, string>> = {
+  NEEDS_RECONNECT: "Your LinkedIn link expired. Link it again, then write the post again.",
+  PROVIDER_REJECTED: "LinkedIn didn't accept this post.",
+  RETRIES_EXHAUSTED: "LinkedIn couldn't be reached. Write the post again later.",
+};
+
+/** Own posts left this week, or null when there is no weekly limit. */
+export function postsLeftThisWeek(rules: OwnPostRules): number | null {
+  if (rules.weeklyLimit <= 0) return null;
+  return Math.max(0, rules.weeklyLimit - rules.usedThisWeek);
+}
+
+/**
+ * An own post's length as amplify-api counts it: Unicode code points of the trimmed text (Ballerina's
+ * `string.length()`), so an emoji is one character, not two UTF-16 units.
+ */
+export function postLength(text: string): number {
+  return [...text.trim()].length;
+}
+
+/** The rule lines under the box: the minimum, the required text, and how hashtags work. One wording for both. */
+export function ownPostRuleHints(rules: OwnPostRules): string[] {
+  const hints: string[] = [];
+  if (rules.minLength > 0) hints.push(`At least ${rules.minLength} characters.`);
+  const required = rules.requiredText?.trim();
+  if (required) hints.push(`Include ${required}.`);
+  hints.push("A #tag becomes a LinkedIn hashtag.");
+  return hints;
+}
+
+/**
+ * Why `text` can't be posted yet under `rules`, or null when it can. Mirrors amplify-api's checks (trimmed text in
+ * code points, minimum and maximum length, the required text without case) so the button only enables for a post the
+ * API accepts; the API still decides.
+ */
+export function ownPostProblem(text: string, rules: OwnPostRules): string | null {
+  const value = text.trim();
+  const length = postLength(value);
+  if (!value) return "Write your post first.";
+  if (length > rules.maxLength) return `Keep it to ${rules.maxLength} characters.`;
+  if (rules.minLength > 0 && length < rules.minLength) return `Write at least ${rules.minLength} characters.`;
+  const required = rules.requiredText?.trim();
+  if (required && !value.toLowerCase().includes(required.toLowerCase())) return `Include ${required} in your post.`;
+  return null;
+}
 
 /**
  * Points an approved own post earns, and a featured one in total: the default `OWN_POST` and `OWN_POST_AMPLIFIED`

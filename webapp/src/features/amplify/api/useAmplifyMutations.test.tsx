@@ -37,7 +37,6 @@ import {
   useAdjustPoints,
   useApproveExternalShare,
   useArchiveCampaign,
-  useClaimOwnPost,
   useDeclineExternalShare,
   useFeatureExternalShare,
   useRegisterCampaign,
@@ -182,21 +181,6 @@ async function setupWithCached(...keys: unknown[][]) {
   for (const [i, queryKey] of keys.entries()) await qc.fetchQuery({ queryKey, queryFn: loads[i] });
   return { wrapper, loads };
 }
-
-describe("submitting an own post", () => {
-  beforeEach(() => vi.clearAllMocks());
-
-  it("sends the claim to POST /external-shares and refetches the caller's own claims", async () => {
-    const { wrapper, loads } = await setupWithCached(["amplify", "my-external-shares", "sub-1"]);
-    const { result } = renderHook(() => useClaimOwnPost(), { wrapper });
-    const claim = { evidenceUrl: "https://www.linkedin.com/posts/x-activity-1-a", certified: true as const, note: "Hi" };
-    await act(async () => {
-      await result.current.mutateAsync(claim);
-    });
-    expect(vi.mocked(authedPost).mock.calls[0]).toEqual(["/external-shares", "token", claim]);
-    expect(loads[0]).toHaveBeenCalledTimes(2);
-  });
-});
 
 describe("review decisions", () => {
   beforeEach(() => vi.clearAllMocks());

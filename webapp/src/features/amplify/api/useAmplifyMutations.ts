@@ -38,7 +38,6 @@ import type {
   DashboardOperations,
   ConnectAuthorization,
   ExternalShare,
-  ExternalShareClaim,
   LedgerEntry,
   LinkedInConnection,
   LinkedInPage,
@@ -243,20 +242,6 @@ export function useCompleteLinkedInConnect() {
       ),
     onSuccess: async () => {
       await refreshNow(qc, amplifyKey("me", sub));
-    },
-  });
-}
-
-/** POST /external-shares: the caller's own post, sent for review. Then refetches the caller's own claims. */
-export function useClaimOwnPost() {
-  const getAccessToken = useAccessToken();
-  const qc = useQueryClient();
-  const sub = useAmplifySub();
-  return useMutation<ExternalShare | null, Error, ExternalShareClaim>({
-    mutationFn: async (claim) =>
-      authedPost<ExternalShare>(amplifyServiceUrls.externalShares, await getAccessToken(), claim),
-    onSuccess: async () => {
-      await refreshNow(qc, amplifyKey("my-external-shares", sub));
     },
   });
 }
