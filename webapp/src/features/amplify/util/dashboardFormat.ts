@@ -13,7 +13,7 @@
 // KIND, either express or implied.  See the License for the
 // specific language governing permissions and limitations
 
-import type { DashboardAnnouncement, GroupSort, ScorecardMeasure, SortDir } from "../api/amplifyTypes";
+import type { DashboardAnnouncement, DashboardCampaignDetail, DashboardCampaignMember, GroupSort, ScorecardMeasure, SortDir } from "../api/amplifyTypes";
 
 /** A whole number with thousands separators. */
 export function num(n: number | null | undefined): string {
@@ -278,4 +278,14 @@ export function exportRangeProblem(from: string, to: string): string | null {
   if (b < a) return "The end date is before the start date.";
   if ((b - a) / 86_400_000 + 1 > EXPORT_MAX_DAYS) return `Pick at most ${EXPORT_MAX_DAYS} days.`;
   return null;
+}
+
+/** The table's rows: `members` from the API, or, from an older API, the two name lists with no numbers. */
+export function membersOf(sel: DashboardCampaignDetail): DashboardCampaignMember[] {
+  if (sel.members) return sel.members;
+  const bare = { reacted: false, commented: false, impressions: null, membersReached: null, postUrl: null };
+  return [
+    ...(sel.people?.reposts ?? []).map((p) => ({ ...p, ...bare, action: "REPOST" as const, withComments: false })),
+    ...(sel.people?.withComments ?? []).map((p) => ({ ...p, ...bare, action: "REPOST_COMMENTARY" as const, withComments: true })),
+  ];
 }
