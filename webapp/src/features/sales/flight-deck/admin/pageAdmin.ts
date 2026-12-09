@@ -119,7 +119,7 @@ export const BLANK_PAGE_FORM: PageForm = { menuItem: "", title: "", description:
 export type PageFormErrors = Partial<Record<"menuItem" | "title" | "description" | "picture", string>>;
 
 /** `siblings` are the other pages under the same parent: an address is its parent's plus its name, so two with one name would clash. */
-export function validatePageForm(form: PageForm, siblings: readonly FlightDeckRoute[], originalMenuItem?: string): PageFormErrors {
+export function validatePageForm(form: PageForm, siblings: readonly FlightDeckRoute[], originalMenuItem?: string, originalPicture?: string): PageFormErrors {
   const errors: PageFormErrors = {};
   const menuItem = form.menuItem.trim();
   // A name that is left as it was is not checked again: an older page keeps its name whatever it holds.
@@ -135,7 +135,9 @@ export function validatePageForm(form: PageForm, siblings: readonly FlightDeckRo
   else if (title.length > PAGE_TITLE_MAX) errors.title = `Keep it under ${PAGE_TITLE_MAX} characters.`;
   const description = form.description.trim();
   if (description !== "" && description.length < PAGE_DESCRIPTION_MIN) errors.description = "Too short.";
-  if (!isValidPictureValue(form.picture)) errors.picture = "A picture address must start with https://";
+  // A picture saved before this check existed stays as it is, so it never blocks an edit of something else.
+  const pictureUnchanged = originalPicture !== undefined && form.picture.trim() === originalPicture.trim();
+  if (!pictureUnchanged && !isValidPictureValue(form.picture)) errors.picture = "A picture address must start with https://";
   return errors;
 }
 

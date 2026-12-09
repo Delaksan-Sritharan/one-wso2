@@ -30,7 +30,7 @@ export function sceneOfValue(value: string | null | undefined): Scene | null {
 
 export const isValidPictureValue = (value: string): boolean => {
   const v = value.trim();
-  return v === "" || sceneOfValue(v) !== null || /^https:\/\//i.test(v);
+  return v === "" || sceneOfValue(v) !== null || parseHttps(v) !== null;
 };
 
 const DRIVE_FILE = /^\/(?:a\/[^/]+\/)?file\/(?:u\/\d+\/)?d\/([a-zA-Z0-9_-]+)(?:\/|$)/;

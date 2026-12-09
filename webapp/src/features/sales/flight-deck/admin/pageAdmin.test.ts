@@ -230,4 +230,16 @@ describe("a page's picture", () => {
     expect(validatePageForm({ ...form, picture: "https://images.example.com/a.png" }, [])).not.toHaveProperty("picture");
     expect(validatePageForm({ ...form, picture: "scene:radar" }, [])).not.toHaveProperty("picture");
   });
+
+  it("refuses a malformed https address", () => {
+    expect(validatePageForm({ ...form, picture: "https://" }, [])).toHaveProperty("picture");
+    expect(validatePageForm({ ...form, picture: "https://[bad]" }, [])).toHaveProperty("picture");
+  });
+
+  it("does not block an edit when the picture is the one the page already had", () => {
+    const old = "http://images.example.com/old.png";
+    expect(validatePageForm({ ...form, picture: old }, [], undefined, old)).not.toHaveProperty("picture");
+    expect(validatePageForm({ ...form, picture: ` ${old} ` }, [], undefined, old)).not.toHaveProperty("picture");
+    expect(validatePageForm({ ...form, picture: "http://images.example.com/new.png" }, [], undefined, old)).toHaveProperty("picture");
+  });
 });

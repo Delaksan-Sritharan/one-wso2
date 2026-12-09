@@ -74,7 +74,7 @@ function PageFormDialog(props: Common & ({ mode: "add"; parentId: number } | { m
   const parentOptions = [{ routeId: HOME_ROUTE_ID, label: "Top level (the menu)" }, ...options];
   const parentPath = parentId === HOME_ROUTE_ID ? "" : (pageRows(tree).find((r) => r.route.routeId === parentId)?.route.path ?? "");
   const siblings = childrenUnder(tree, parentId).filter((s) => props.mode === "add" || s.routeId !== props.row.route.routeId);
-  const errors = showErrors ? validatePageForm(form, siblings, original?.menuItem) : {};
+  const errors = showErrors ? validatePageForm(form, siblings, original?.menuItem, original?.picture) : {};
   const change = mode === "edit" && original ? updatePagePayload(original, form, props.mode === "edit" ? props.row.parentPath : "") : null;
   const renaming = mode === "edit" && original !== null && form.menuItem.trim() !== original.menuItem.trim() && form.menuItem.trim() !== "";
   const busy = create.isPending || update.isPending;
@@ -85,7 +85,7 @@ function PageFormDialog(props: Common & ({ mode: "add"; parentId: number } | { m
   const save = async () => {
     setShowErrors(true);
     setProblem(null);
-    if (Object.keys(validatePageForm(form, siblings, original?.menuItem)).length > 0) return;
+    if (Object.keys(validatePageForm(form, siblings, original?.menuItem, original?.picture)).length > 0) return;
     try {
       if (props.mode === "add") {
         await create.mutateAsync(createPagePayload(form, parentId));
