@@ -232,7 +232,8 @@ export interface PushResult {
   finished_at: string | null;
   /** Counts: leads, leads_created, leads_found, contacts_found (added as the contact
    *  they already are), members_added, members_updated, status_kept (updated, but kept
-   *  a higher status), failed, merged (a second row for the same email), and
+   *  a higher status), last_touch_updated (existing leads whose Most Recent Lead Source
+   *  is now this list), failed, merged (a second row for the same email), and
    *  owner_found (whether the Lead Owner is a Salesforce user, so new leads got them as
    *  owner). */
   summary: Partial<Record<
@@ -243,6 +244,7 @@ export interface PushResult {
     | "members_added"
     | "members_updated"
     | "status_kept"
+    | "last_touch_updated"
     | "failed"
     | "merged",
     number

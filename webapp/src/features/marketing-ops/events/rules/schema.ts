@@ -204,18 +204,38 @@ export const DROPPED_HEADERS = [
 
 export const COMPUTED_FIELDS: Field[] = [
   'campaign_id', 'opt_in_method', 'opt_in_timestamp', 'score',
+  'lead_sub_channel_source', 'most_recent_source',
 ]
 
 /** The computed fields a sheet heading may map to. `campaign_id` comes from the
  *  submission's campaign URL rather than from any row, so it has no heading. Mirrors
  *  MAPPABLE_COMPUTED in the backend's field_defs.py. */
-export const MAPPABLE_COMPUTED: Field[] = ['opt_in_method', 'opt_in_timestamp', 'score']
+export const MAPPABLE_COMPUTED: Field[] = [
+  'opt_in_method', 'opt_in_timestamp', 'score', 'lead_sub_channel_source', 'most_recent_source',
+]
 
 export const COMPUTED_LABEL: Record<Field, string> = {
   campaign_id: 'Campaign ID',
   opt_in_method: 'Opt-in method',
   opt_in_timestamp: 'Opt-in Timestamp1',
   score: 'Add to Score',
+  lead_sub_channel_source: 'Lead Sub Channel Source',
+  most_recent_source: 'Most Recent Source',
+}
+
+// ---- first and last touch -----------------------------------------------------------------------
+//
+// Lead Sub Channel Source and Most Recent Source are the lead's first and last touch in
+// Salesforce, restricted pick lists of how a person reached WSO2. A list is an event
+// touch, except Content Syndication, whose leads come from a vendor's list. Mirrors
+// touch_source in the backend's push, which is what Salesforce gets.
+
+const LISTS_LEAD_TYPES = new Set(['content syndication'])
+
+/** The touch a list of this lead type records: "Lists" for Content Syndication,
+ *  "Events" for every other. */
+export function touchSource(tab: Tab): string {
+  return LISTS_LEAD_TYPES.has(tab.trim().replace(/\s+/g, ' ').toLowerCase()) ? 'Lists' : 'Events'
 }
 
 // ---- reading the configuration ----------------------------------------------------------------
