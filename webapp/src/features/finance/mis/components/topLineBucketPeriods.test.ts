@@ -70,6 +70,12 @@ describe("snapshotDatesFor", () => {
     expect(keys).toEqual([...keys].sort());
   });
 
+  it("asks only for each period's own day when told to, with no comparison book or window ends", () => {
+    const periods = bucketPeriods("annual", midQ3);
+    const keys = snapshotDatesFor(periods, { ownDaysOnly: true }).map((d) => d.key);
+    expect(keys).toEqual(periods.map((p) => civilDateKey(p.asOf)).sort());
+  });
+
   it("adds the two Moesif window ends when a quarter spans them", () => {
     const periods = bucketPeriods("quarterly", midQ3);
     const keys = snapshotDatesFor(periods).map((d) => d.key);
