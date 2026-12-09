@@ -13,7 +13,7 @@
 // KIND, either express or implied.  See the License for the
 // specific language governing permissions and limitations
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Box, Button, MenuItem, Radio, Stack, TextField, Typography } from "@wso2/oxygen-ui";
 import { PlusIcon, Trash2Icon } from "@wso2/oxygen-ui-icons-react";
 import type { Block, CardsBlock, TabsBlock } from "./blocks";
@@ -26,10 +26,16 @@ function Area({ label, value, onChange, hint, rows = 3 }: { label: string; value
   return <TextField fullWidth multiline minRows={rows} size="small" label={label} helperText={hint} value={value} onChange={(e) => onChange(e.target.value)} />;
 }
 
-/** A paragraphs or lines box that keeps what is being typed: it only turns into a list on every change, not into a string again. */
+/**
+ * A paragraphs or lines box. It keeps the raw text being typed (a trailing space or a new line is not yet part of any
+ * item), and shows the items instead when they change from outside, such as after a row is removed.
+ */
 function ListArea({ label, items, onChange, mode, hint }: { label: string; items: string[]; onChange: (v: string[]) => void; mode: "paragraphs" | "lines"; hint?: string }) {
   const join = mode === "paragraphs" ? "\n\n" : "\n";
-  return <Area label={label} hint={hint} rows={mode === "paragraphs" ? 4 : 3} value={items.join(join)} onChange={(t) => onChange(mode === "paragraphs" ? toParagraphs(t) : toLines(t))} />;
+  const parse = mode === "paragraphs" ? toParagraphs : toLines;
+  const [text, setText] = useState(items.join(join));
+  const shown = JSON.stringify(parse(text)) === JSON.stringify(items) ? text : items.join(join);
+  return <Area label={label} hint={hint} rows={mode === "paragraphs" ? 4 : 3} value={shown} onChange={(t) => { setText(t); onChange(parse(t)); }} />;
 }
 
 function Entries<T>({ items, onChange, make, noun, minimum = 1, children }: { items: T[]; onChange: (v: T[]) => void; make: () => T; noun: string; minimum?: number; children: (item: T, set: (v: T) => void, n: number) => ReactNode }) {
