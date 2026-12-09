@@ -100,7 +100,7 @@ export default function OfficesPage(): JSX.Element {
   return (
     <Box>
       <Typography variant="overline" color="text.secondary" component="p" sx={{ lineHeight: 1.5 }}>
-        Swag Store · Settings
+        Swag Store · Locations
       </Typography>
       <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 2, mb: 2, flexWrap: "wrap" }}>
         <Typography component="h1" variant="h5" sx={{ m: 0 }}>

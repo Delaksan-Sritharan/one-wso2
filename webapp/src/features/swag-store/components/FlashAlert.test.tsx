@@ -16,7 +16,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import FlashAlert, { FLASH_MS } from "./FlashAlert";
+import FlashAlert, { FLASH_LONG_MS, FLASH_MS } from "./FlashAlert";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -45,6 +45,20 @@ describe("FlashAlert", () => {
     act(() => vi.advanceTimersByTime(1));
     expect(onDismiss).toHaveBeenCalledTimes(1);
     expect(FLASH_MS).toBe(2000);
+  });
+
+  it("stays longer when asked to", () => {
+    const onDismiss = vi.fn();
+    render(
+      <FlashAlert onDismiss={onDismiss} ms={FLASH_LONG_MS}>
+        Order placed.
+      </FlashAlert>,
+    );
+    act(() => vi.advanceTimersByTime(FLASH_LONG_MS - 1));
+    expect(onDismiss).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(1));
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+    expect(FLASH_LONG_MS).toBe(3000);
   });
 
   it("waits while the pointer is over it, then starts again", () => {

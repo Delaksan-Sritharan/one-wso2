@@ -84,7 +84,7 @@ export const SWAG_STORE_ADMIN_SCREENS = {
   },
   settings: {
     id: "swag-store-admin-settings",
-    label: "Settings",
+    label: "Locations",
     path: swagStoreAdminPaths.offices,
     need: "FULFILMENT_OPS",
   },

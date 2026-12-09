@@ -17,22 +17,27 @@
 import { useEffect, useRef, useState, type FocusEvent, type JSX, type ReactNode } from "react";
 import { Alert } from "@wso2/oxygen-ui";
 
-/** How long a confirmation stays on screen. */
+/** How long a short confirmation stays on screen. */
 export const FLASH_MS = 2000;
+
+/** How long a longer one, such as "Order placed…", stays: there is more to read. */
+export const FLASH_LONG_MS = 3000;
 
 interface FlashAlertProps {
   readonly children: ReactNode;
-  /** Called after FLASH_MS, or when the shopper closes it: the caller stops rendering it. */
+  /** Called after `ms`, or when the shopper closes it: the caller stops rendering it. */
   readonly onDismiss: () => void;
+  /** How long it stays. FLASH_MS by default. */
+  readonly ms?: number;
   /** A button or link beside the message, such as View cart. It takes the close button's place. */
   readonly action?: ReactNode;
 }
 
 /**
- * A success confirmation that goes by itself after about two seconds. It waits
+ * A success confirmation that goes by itself after a few seconds. It waits
  * while the pointer is over it or focus is inside it, so its action can still be used.
  */
-export default function FlashAlert({ children, onDismiss, action }: FlashAlertProps): JSX.Element {
+export default function FlashAlert({ children, onDismiss, action, ms = FLASH_MS }: FlashAlertProps): JSX.Element {
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const held = hovered || focused;
@@ -43,9 +48,9 @@ export default function FlashAlert({ children, onDismiss, action }: FlashAlertPr
   });
   useEffect(() => {
     if (held) return undefined;
-    const timer = window.setTimeout(() => dismiss.current(), FLASH_MS);
+    const timer = window.setTimeout(() => dismiss.current(), ms);
     return () => window.clearTimeout(timer);
-  }, [held]);
+  }, [held, ms]);
 
   const release = (e: FocusEvent<HTMLDivElement>) => {
     if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false);

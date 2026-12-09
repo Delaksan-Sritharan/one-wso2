@@ -86,6 +86,18 @@ describe("the order page", () => {
     expect(http.authedGet).toHaveBeenCalledWith("/orders/SS-10482", "token");
   });
 
+  it("lets the order-placed note go after about three seconds", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    http.authedGet.mockResolvedValue(orderDetail());
+    renderPage("/store/orders/SS-10482?placed=1");
+    expect(await screen.findByText(/Order placed\. We'll email you/)).toBeInTheDocument();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000);
+    });
+    expect(screen.queryByText(/Order placed/)).toBeNull();
+    expect(screen.getByRole("heading", { level: 1, name: "Order SS-10482" })).toBeInTheDocument();
+  });
+
   it("tells the shopper to bring their ID once the order is ready", async () => {
     http.authedGet.mockResolvedValue(orderDetail({ status: "READY_FOR_PICKUP", readyAt: "2026-11-15T03:00:00Z" }));
     renderPage();
