@@ -32,6 +32,7 @@ import {
   libraryPath,
   SMART_SEARCH_SOURCE_NAME,
 } from "../smartSearchPaths";
+import { withFlightScope } from "@features/sales/flight-deck/flight/FlightScope";
 
 // The page is centred and capped, so it looks the same with the side menu open or collapsed, and on wide screens.
 const PAGE_MAX_WIDTH = 1200;
@@ -80,7 +81,7 @@ function LibraryContent(): JSX.Element {
  * Sales — Library: plain-language search over the sales content.
  * Without a backend URL it says which key to set and makes no request.
  */
-export default function LibraryPage(): JSX.Element {
+function LibraryPage(): JSX.Element {
   if (!isSmartSearchBackendConfigured()) {
     return (
       <PageFrame>
@@ -100,3 +101,5 @@ export default function LibraryPage(): JSX.Element {
     </PageFrame>
   );
 }
+
+export default withFlightScope(LibraryPage);

@@ -41,6 +41,7 @@ import { openTargetOf } from "../util/contentLook";
 import { deepLinkFrom } from "../util/deepLink";
 import { cssOf, hasStyle } from "../util/pageStyle";
 import { findRoute, flattenRoutes, normalPath, visibleChildren } from "../util/routeTree";
+import { withFlightScope } from "../flight/FlightScope";
 
 function Unavailable({ text }: { text: string }) {
   return (
@@ -53,7 +54,7 @@ function Unavailable({ text }: { text: string }) {
 }
 
 /** One address, one screen: the page, the item a link names and what was closed are all forgotten when the address changes. */
-export default function FlightDeckPagePage() {
+function FlightDeckPagePage() {
   const [params] = useSearchParams();
   return <PageScreen key={params.toString()} />;
 }
@@ -240,3 +241,5 @@ function PageScreen() {
     </Box>
   );
 }
+
+export default withFlightScope(FlightDeckPagePage);

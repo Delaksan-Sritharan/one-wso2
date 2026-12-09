@@ -33,8 +33,9 @@ import BrandBar from "../components/BrandBar";
 import { HudBoot, NIGHT_CANVAS_SX } from "../flight/bold";
 import { DEFAULT_HOME_LAYOUT, type HomeSectionId } from "../layout/homeLayout";
 import { askPath } from "../util/homeLayout";
+import { withFlightScope } from "../flight/FlightScope";
 
-export default function FlightDeckHomePage() {
+function FlightDeckHomePage() {
   const navigate = useNavigate();
   const { configured, subState, retryIdentity } = useFlightDeckBasis();
   usePageTimeTracker(SALES_FLIGHT_DECK_HOME_PATH);
@@ -89,3 +90,5 @@ export default function FlightDeckHomePage() {
     </Box>
   );
 }
+
+export default withFlightScope(FlightDeckHomePage);

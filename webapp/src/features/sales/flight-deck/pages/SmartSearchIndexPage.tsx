@@ -25,10 +25,11 @@ import { NIGHT_CANVAS_SX } from "../flight/bold";
 import IndexExistingTab from "../admin/IndexExistingTab";
 import UnindexedContentTab from "../admin/UnindexedContentTab";
 import { useFlightDeckAdminGate } from "../admin/useFlightDeckAdminGate";
+import { withFlightScope } from "../flight/FlightScope";
 
 type TabId = "unindexed" | "existing";
 
-export default function SmartSearchIndexPage() {
+function SmartSearchIndexPage() {
   const { configured } = useFlightDeckBasis();
   const gate = useFlightDeckAdminGate(true);
   const [tab, setTab] = useState<TabId>("unindexed");
@@ -70,3 +71,5 @@ export default function SmartSearchIndexPage() {
     </Box>
   );
 }
+
+export default withFlightScope(SmartSearchIndexPage);

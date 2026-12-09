@@ -18,7 +18,6 @@
 import { GlobalStyles, useTheme } from "@wso2/oxygen-ui";
 import { useLiveScheme } from "@components/charts/useLiveScheme";
 import { DEFAULT_THEME_KEY, THEMES } from "@config/themeConfig";
-import { FLOATING_SURFACES } from "./primitives";
 
 /**
  * The Flight Deck colours. Every Flight Deck page reads these as CSS variables (`FD.panel` and so on), and `FlightVars` sets them from the
@@ -236,5 +235,5 @@ const VAR_NAMES: Record<keyof FlightColors, string> = {
 export default function FlightVars() {
   const colors = useFlightColors();
   const vars = Object.fromEntries((Object.keys(VAR_NAMES) as (keyof FlightColors)[]).map((k) => [VAR_NAMES[k], colors[k]]));
-  return <GlobalStyles styles={{ ":root": vars, ...FLOATING_SURFACES }} />;
+  return <GlobalStyles styles={{ ":root": vars }} />;
 }

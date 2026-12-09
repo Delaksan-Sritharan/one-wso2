@@ -39,6 +39,7 @@ import { Footnote } from "../insights/kit";
 import { LeaderboardCard, PeakCard, RegionalCard, SearchesCard, TopContentCard } from "../insights/ListCards";
 import TrendCard from "../insights/TrendCard";
 import { failedCardBlocksExport, useInsightsExport, useInsightsRoutes, useToday } from "../insights/useInsights";
+import { withFlightScope } from "../flight/FlightScope";
 
 type CardId = ExportCardId;
 
@@ -52,7 +53,7 @@ const readShowTime = (): boolean => {
   }
 };
 
-export default function InsightsPage() {
+function InsightsPage() {
   const { configured, userSub } = useFlightDeckBasis();
   const gate = useFlightDeckAdminGate(true);
   const queryClient = useQueryClient();
@@ -231,3 +232,5 @@ export default function InsightsPage() {
     </ViewReportContext.Provider>
   );
 }
+
+export default withFlightScope(InsightsPage);

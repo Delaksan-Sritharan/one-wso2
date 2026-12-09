@@ -29,8 +29,9 @@ import { useBalancedRow } from "../util/useBalancedRow";
 import { PageHero } from "../components/WingmanHero";
 import { NIGHT_CANVAS_SX } from "../flight/bold";
 import { SALES_FLIGHT_DECK_HOME_PATH, SALES_FLIGHT_DECK_MUST_READS_PATH } from "../flightDeckPaths";
+import { withFlightScope } from "../flight/FlightScope";
 
-export default function MustReadsPage() {
+function MustReadsPage() {
   const { configured, subState, retryIdentity } = useFlightDeckBasis();
   usePageTimeTracker(SALES_FLIGHT_DECK_MUST_READS_PATH);
   const [problem, setProblem] = useState<string | null>(null);
@@ -117,3 +118,5 @@ export default function MustReadsPage() {
     </Box>
   );
 }
+
+export default withFlightScope(MustReadsPage);

@@ -62,11 +62,11 @@ export const PRIMITIVES = {
 } as const;
 
 /** Dialogs, drawers and menus are drawn outside the page frame, so they get the surface and the same controls themselves. */
-export const FLOATING_SURFACES = {
-  ".MuiDialog-paper": { borderRadius: "22px", backgroundImage: "none", backgroundColor: "var(--fd-panel)", border: "1px solid var(--fd-line)", color: "var(--fd-ink)", ...PRIMITIVES },
-  ".MuiDialogTitle-root": { fontWeight: 600, letterSpacing: "-0.3px" },
-  ".MuiDrawer-paper": { backgroundImage: "none", backgroundColor: "var(--fd-panel)", color: "var(--fd-ink)", ...PRIMITIVES },
-  ".MuiDrawer-paperAnchorRight": { borderRadius: "22px 0 0 22px" },
-  ".MuiPopover-paper, .MuiAutocomplete-paper": { borderRadius: "14px", backgroundImage: "none", backgroundColor: "var(--fd-panel)", border: "1px solid var(--fd-line)", color: "var(--fd-ink)" },
-  ".MuiTooltip-tooltip": { borderRadius: "10px" },
+export const SURFACE_STYLES = {
+  dialogPaper: { borderRadius: "22px", backgroundImage: "none", backgroundColor: "var(--fd-panel)", border: "1px solid var(--fd-line)", color: "var(--fd-ink)", ...PRIMITIVES },
+  dialogTitle: { fontWeight: 600, letterSpacing: "-0.3px" },
+  drawerPaper: { backgroundImage: "none", backgroundColor: "var(--fd-panel)", color: "var(--fd-ink)", ...PRIMITIVES },
+  drawerPaperAnchorRight: { borderRadius: "22px 0 0 22px" },
+  popoverPaper: { borderRadius: "14px", backgroundImage: "none", backgroundColor: "var(--fd-panel)", border: "1px solid var(--fd-line)", color: "var(--fd-ink)" },
+  tooltip: { borderRadius: "10px" },
 } as const;

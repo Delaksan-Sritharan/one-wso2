@@ -37,6 +37,7 @@ import { SectionTitle } from "../flight/kit";
 import { useBalancedRow } from "../util/useBalancedRow";
 import { HangarHero } from "../components/WingmanHero";
 import { libraryPath } from "../../smartSearch/smartSearchPaths";
+import { withFlightScope } from "../flight/FlightScope";
 
 function Results({ query, onOpen, onClear, onProblem }: { query: LibraryQuery; onOpen: (item: FlightDeckContent) => void; onClear: () => void; onProblem: (message: string) => void }) {
   const results = useLibrarySearch(query);
@@ -79,7 +80,7 @@ function Results({ query, onOpen, onClear, onProblem }: { query: LibraryQuery; o
   );
 }
 
-export default function FlightDeckLibraryPage() {
+function FlightDeckLibraryPage() {
   const { configured, subState, retryIdentity } = useFlightDeckBasis();
   usePageTimeTracker(SALES_FLIGHT_DECK_LIBRARY_PATH);
   const trackSearch = useTrackSearch();
@@ -142,3 +143,5 @@ export default function FlightDeckLibraryPage() {
     </Box>
   );
 }
+
+export default withFlightScope(FlightDeckLibraryPage);

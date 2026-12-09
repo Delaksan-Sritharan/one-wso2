@@ -20,8 +20,9 @@ import { Eyebrow } from "../flight/kit";
 import BrandBar from "../components/BrandBar";
 import { NIGHT_CANVAS_SX } from "../flight/bold";
 import { SALES_FLIGHT_DECK_HOME_PATH, soonPageName } from "../flightDeckPaths";
+import { withFlightScope } from "../flight/FlightScope";
 
-export default function FlightDeckSoonPage() {
+function FlightDeckSoonPage() {
   const [params] = useSearchParams();
   const name = soonPageName(params.get("page"));
   return (
@@ -38,3 +39,5 @@ export default function FlightDeckSoonPage() {
     </Box>
   );
 }
+
+export default withFlightScope(FlightDeckSoonPage);

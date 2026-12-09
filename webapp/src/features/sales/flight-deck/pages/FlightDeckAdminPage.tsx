@@ -28,10 +28,11 @@ import FlightDeckLayoutTab from "../admin/FlightDeckLayoutTab";
 import SectionsAdminTab from "../admin/SectionsAdminTab";
 import TestimonialsAdminTab from "../admin/TestimonialsAdminTab";
 import { useFlightDeckAdminGate } from "../admin/useFlightDeckAdminGate";
+import { withFlightScope } from "../flight/FlightScope";
 
 type TabId = "layout" | "content" | "pages" | "sections" | "testimonials";
 
-export default function FlightDeckAdminPage() {
+function FlightDeckAdminPage() {
   const { configured } = useFlightDeckBasis();
   const gate = useFlightDeckAdminGate(true);
   const [message, setMessage] = useState<{ text: string; severity: "success" | "error" } | null>(null);
@@ -86,3 +87,5 @@ export default function FlightDeckAdminPage() {
     </Box>
   );
 }
+
+export default withFlightScope(FlightDeckAdminPage);

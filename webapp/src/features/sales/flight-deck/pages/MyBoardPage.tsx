@@ -30,10 +30,11 @@ import BrandBar from "../components/BrandBar";
 import { PageHero } from "../components/WingmanHero";
 import { NIGHT_CANVAS_SX } from "../flight/bold";
 import { SALES_FLIGHT_DECK_HOME_PATH, SALES_FLIGHT_DECK_BOARD_PATH } from "../flightDeckPaths";
+import { withFlightScope } from "../flight/FlightScope";
 
 const ESSENTIALS_SECTION_ID = -4;
 
-export default function MyBoardPage() {
+function MyBoardPage() {
   const { configured, subState, retryIdentity } = useFlightDeckBasis();
   usePageTimeTracker(SALES_FLIGHT_DECK_BOARD_PATH);
   const [problem, setProblem] = useState<string | null>(null);
@@ -86,3 +87,5 @@ export default function MyBoardPage() {
     </Box>
   );
 }
+
+export default withFlightScope(MyBoardPage);
