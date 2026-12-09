@@ -13,7 +13,7 @@
 // KIND, either express or implied.  See the License for the
 // specific language governing permissions and limitations
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Alert, Box, Button, Chip, Stack, Tab, Tabs, Typography } from "@wso2/oxygen-ui";
 import type { AccordionBlock, Block, CalloutBlock, CardsBlock, QuizBlock, StepsBlock, TableBlock, TabsBlock, TextBlock } from "./blocks";
 import { isBlock } from "./blocks";
@@ -38,8 +38,8 @@ function CardsView({ b }: { b: CardsBlock }) {
     <Stack spacing={1.5}>
       {b.mode === "filter" && tags.length > 0 && (
         <Stack direction="row" spacing={1} role="group" aria-label="Filter by tag" sx={{ flexWrap: "wrap", gap: 1 }}>
-          <Chip label="All" color={tag === null ? "primary" : "default"} onClick={() => setTag(null)} />
-          {tags.map((t) => <Chip key={t} label={t} color={tag === t ? "primary" : "default"} onClick={() => setTag(t)} />)}
+          <Chip label="All" color={tag === null ? "primary" : "default"} aria-pressed={tag === null} onClick={() => setTag(null)} />
+          {tags.map((t) => <Chip key={t} label={t} color={tag === t ? "primary" : "default"} aria-pressed={tag === t} onClick={() => setTag(t)} />)}
         </Stack>
       )}
       <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "repeat(3, minmax(0, 1fr))" }, gap: 2 }}>
@@ -54,7 +54,7 @@ function CardsView({ b }: { b: CardsBlock }) {
             </Box>
           );
           return b.mode === "flip" ? (
-            <Box key={i} component="button" type="button" aria-label={`${c.title}, ${back ? "showing detail" : "tap to flip"}`} onClick={() => setFlipped((s) => { const n = new Set(s); if (n.has(i)) n.delete(i); else n.add(i); return n; })} sx={{ all: "unset", cursor: "pointer", display: "block" }}>{body}</Box>
+            <Box key={i} component="button" type="button" aria-pressed={back} onClick={() => setFlipped((s) => { const n = new Set(s); if (n.has(i)) n.delete(i); else n.add(i); return n; })} sx={{ all: "unset", cursor: "pointer", display: "block", "&:focus-visible": { outline: "2px solid", outlineColor: "primary.main", outlineOffset: 2 } }}>{body}</Box>
           ) : <Box key={i}>{body}</Box>;
         })}
       </Box>
@@ -64,19 +64,21 @@ function CardsView({ b }: { b: CardsBlock }) {
 
 function TabsView({ b }: { b: TabsBlock }) {
   const [i, setI] = useState(0);
+  const id = useId();
   const t = b.tabs[i] ?? b.tabs[0];
   return (
     <Box>
       <Tabs value={i} onChange={(_, v: number) => setI(v)} variant="scrollable" aria-label="Section tabs">
-        {b.tabs.map((x, n) => <Tab key={n} label={x.label} />)}
+        {b.tabs.map((x, n) => <Tab key={n} id={`${id}-tab-${n}`} aria-controls={`${id}-panel`} label={x.label} />)}
       </Tabs>
-      <Box sx={{ pt: 2 }}><Paras paragraphs={t.paragraphs} bullets={t.bullets} /></Box>
+      <Box role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-tab-${i}`} sx={{ pt: 2 }}><Paras paragraphs={t.paragraphs} bullets={t.bullets} /></Box>
     </Box>
   );
 }
 
 function StepsView({ b }: { b: StepsBlock }) {
-  const [i, setI] = useState(0);
+  const [at, setI] = useState(0);
+  const i = Math.min(at, b.steps.length - 1);
   const s = b.steps[i];
   return (
     <Stack spacing={1.5}>
@@ -131,7 +133,7 @@ function CalloutView({ b }: { b: CalloutBlock }) {
 /** Ungraded knowledge check. Answers are locked once chosen and are not stored. */
 function QuizView({ b }: { b: QuizBlock }) {
   const [picked, setPicked] = useState<Record<number, number>>({});
-  const done = Object.keys(picked).length === b.questions.length;
+  const done = b.questions.every((_, i) => picked[i] !== undefined);
   const score = b.questions.filter((q, i) => picked[i] === q.answer).length;
   return (
     <Stack spacing={2}>
@@ -142,11 +144,13 @@ function QuizView({ b }: { b: QuizBlock }) {
             <Typography sx={{ fontWeight: 600 }}>{qi + 1}. {q.q}</Typography>
             <Stack spacing={0.75} sx={{ mt: 1 }}>
               {q.options.map((o, oi) => (
-                <Button key={oi} variant="outlined" size="small" disabled={p !== undefined} onClick={() => setPicked((s) => ({ ...s, [qi]: oi }))}
-                  color={p === undefined ? "primary" : oi === q.answer ? "success" : oi === p ? "error" : "inherit"} sx={{ justifyContent: "flex-start", textTransform: "none" }}>{o}</Button>
+                <Button key={oi} variant="outlined" size="small" aria-disabled={p !== undefined} onClick={() => { if (p === undefined) setPicked((s) => ({ ...s, [qi]: oi })); }}
+                  color={p === undefined ? "primary" : oi === q.answer ? "success" : oi === p ? "error" : "inherit"} sx={{ justifyContent: "flex-start", textTransform: "none" }}>
+                  {p !== undefined && (oi === q.answer ? "✓ " : oi === p ? "✗ " : "")}{o}
+                </Button>
               ))}
             </Stack>
-            {p !== undefined && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75 }}>{p === q.answer ? "Correct. " : "Not quite. "}{q.why}</Typography>}
+            {p !== undefined && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75 }}>{p === q.answer ? "Correct. " : `Not quite. The right answer is "${q.options[q.answer]}". `}{q.why}</Typography>}
           </Box>
         );
       })}
@@ -159,14 +163,16 @@ function QuizView({ b }: { b: QuizBlock }) {
 export default function BlockView({ block }: { block: unknown }) {
   if (!isBlock(block)) return <Alert severity="warning">This section can&apos;t be displayed.</Alert>;
   const b: Block = block;
+  // Keyed on the block, so a block that is edited or reloaded starts with fresh state.
+  const key = JSON.stringify(b);
   switch (b.type) {
-    case "text": return <TextView b={b} />;
-    case "cards": return <CardsView b={b} />;
-    case "tabs": return <TabsView b={b} />;
-    case "steps": return <StepsView b={b} />;
-    case "accordion": return <AccordionView b={b} />;
-    case "table": return <TableView b={b} />;
-    case "callout": return <CalloutView b={b} />;
-    case "quiz": return <QuizView b={b} />;
+    case "text": return <TextView key={key} b={b} />;
+    case "cards": return <CardsView key={key} b={b} />;
+    case "tabs": return <TabsView key={key} b={b} />;
+    case "steps": return <StepsView key={key} b={b} />;
+    case "accordion": return <AccordionView key={key} b={b} />;
+    case "table": return <TableView key={key} b={b} />;
+    case "callout": return <CalloutView key={key} b={b} />;
+    case "quiz": return <QuizView key={key} b={b} />;
   }
 }

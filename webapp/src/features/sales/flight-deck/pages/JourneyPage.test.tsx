@@ -21,7 +21,7 @@ import type { Journey } from "../journey/journeyTypes";
 
 // Stand-ins for the data hooks: they pull Asgardeo in, which does not resolve under vitest's ESM loader.
 const mocks = vi.hoisted(() => ({
-  gate: { isAdmin: false },
+  gate: { isAdmin: false, isError: false, retry: vi.fn() },
   query: { isPending: false, isError: false, data: null as unknown, refetch: () => undefined },
   editor: {
     pending: false, error: null as Error | null, reset: () => undefined,
@@ -51,6 +51,7 @@ const at = (url: string) => render(
 
 beforeEach(() => {
   mocks.gate.isAdmin = false;
+  mocks.gate.isError = false;
   mocks.query = { isPending: false, isError: false, data: journey, refetch: () => undefined };
   mocks.editor.pending = false;
   mocks.editor.error = null;
@@ -87,6 +88,16 @@ describe("journey page", () => {
     mocks.query = { ...mocks.query, data: { ...journey, status: "DRAFT" } };
     at("/journey/sample/overview");
     expect(screen.getByText(/Draft: only Sales Admins/)).toBeInTheDocument();
+  });
+});
+
+describe("when the edit check fails", () => {
+  it("says so and offers a retry, and keeps the journey readable", async () => {
+    mocks.gate.isError = true;
+    at("/journey/sample/overview");
+    expect(screen.getByRole("heading", { level: 1, name: "Overview" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(mocks.gate.retry).toHaveBeenCalled();
   });
 });
 

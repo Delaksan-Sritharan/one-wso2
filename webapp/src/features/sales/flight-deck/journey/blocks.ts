@@ -28,6 +28,8 @@ export type Block = TextBlock | CardsBlock | TabsBlock | StepsBlock | AccordionB
 export type BlockType = Block["type"];
 
 const isStr = (v: unknown): v is string => typeof v === "string" && v.trim() !== "";
+const optStr = (v: unknown): boolean => v === undefined || typeof v === "string";
+const optStrs = (v: unknown): boolean => v === undefined || strs(v);
 const strs = (v: unknown): v is string[] => Array.isArray(v) && v.every((s) => typeof s === "string");
 const list = (v: unknown, ok: (o: Record<string, unknown>) => boolean): boolean =>
   Array.isArray(v) && v.length > 0 && v.every((o) => typeof o === "object" && o !== null && ok(o as Record<string, unknown>));
@@ -37,9 +39,9 @@ export function isBlock(v: unknown): v is Block {
   if (typeof v !== "object" || v === null) return false;
   const b = v as Record<string, unknown>;
   switch (b.type) {
-    case "text": return strs(b.paragraphs) && (b.bullets === undefined || strs(b.bullets));
-    case "cards": return (b.mode === "static" || b.mode === "flip" || b.mode === "filter") && list(b.cards, (c) => isStr(c.title) && typeof c.body === "string");
-    case "tabs": return list(b.tabs, (t) => isStr(t.label) && strs(t.paragraphs));
+    case "text": return optStr(b.heading) && strs(b.paragraphs) && optStrs(b.bullets);
+    case "cards": return (b.mode === "static" || b.mode === "flip" || b.mode === "filter") && list(b.cards, (c) => isStr(c.title) && typeof c.body === "string" && optStr(c.tag) && optStr(c.stat) && optStr(c.back));
+    case "tabs": return list(b.tabs, (t) => isStr(t.label) && strs(t.paragraphs) && optStrs(t.bullets));
     case "steps": return (b.mode === "deck" || b.mode === "stepper") && list(b.steps, (s) => isStr(s.title) && typeof s.body === "string");
     case "accordion": return list(b.items, (i) => isStr(i.label) && typeof i.detail === "string");
     case "table": return strs(b.columns) && (b.columns as string[]).length > 0 && Array.isArray(b.rows) && b.rows.every((r) => strs(r));

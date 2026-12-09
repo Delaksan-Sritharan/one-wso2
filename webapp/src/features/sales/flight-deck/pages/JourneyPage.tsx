@@ -114,6 +114,7 @@ export default function JourneyPage() {
         {journey.status === "DRAFT" && <Chip size="small" color="warning" label="Draft: only Sales Admins can see this journey" sx={{ mt: 1.5 }} />}
       </FlightHero>
 
+      {gate.isError && <Alert severity="warning" sx={{ mb: 2 }} action={<Button color="inherit" size="small" onClick={gate.retry}>Retry</Button>}>Couldn&apos;t check whether you can edit this journey.</Alert>}
       {canEdit && (
         <Stack direction="row" spacing={1} sx={{ mb: 2, alignItems: "center", flexWrap: "wrap", gap: 1 }}>
           <Button size="small" variant={editing ? "contained" : "outlined"} startIcon={<PencilIcon size={14} />} aria-pressed={editing} onClick={() => setEditing(!editing)}>{editing ? "Done editing" : "Edit this journey"}</Button>
