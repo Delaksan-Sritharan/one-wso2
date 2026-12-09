@@ -95,3 +95,19 @@ export const ALL_PROGRAMS: string[] = [];
 export function auditIdsFor(value: string[]): number[] {
   return value.map(Number).filter((id) => Number.isInteger(id) && id > 0);
 }
+
+// pruneSelection drops selected ids that are no longer among the active audits
+// (e.g. the audit was completed or archived while the page was open).
+export function pruneSelection(value: string[], activeIds: string[]): string[] {
+  const active = new Set(activeIds);
+  return value.filter((id) => active.has(id));
+}
+
+// normalizeSelection turns a staged selection into the value to apply: stale ids
+// are dropped, ids are sorted so the same set always yields the same query key,
+// and selecting every active audit collapses to [] ("All programs").
+export function normalizeSelection(draft: string[], activeIds: string[]): string[] {
+  const picked = pruneSelection(draft, activeIds);
+  if (activeIds.length > 0 && activeIds.every((id) => picked.includes(id))) return [];
+  return [...new Set(picked)].sort((a, b) => Number(a) - Number(b));
+}

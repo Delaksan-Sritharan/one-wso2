@@ -14,10 +14,11 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { JSX } from "react";
 import { Box, Button, Checkbox, Divider, Popover, TextField, Typography } from "@wso2/oxygen-ui";
 import type { Audit } from "@features/security/grc/modules/audit/types/audit";
+import { normalizeSelection, pruneSelection } from "@features/security/grc/modules/audit/utils/assigneeProgress";
 import { auditDisplayName } from "@features/security/grc/modules/audit/utils/format";
 
 interface AuditProgramFilterProps {
@@ -47,18 +48,27 @@ export default function AuditProgramFilter({ audits, value, onChange }: AuditPro
   const nameById = useMemo(() => new Map(sorted.map((a) => [String(a.id), auditDisplayName(a)])), [sorted]);
   const visible = sorted.filter((a) => auditDisplayName(a).toLowerCase().includes(query.trim().toLowerCase()));
 
-  const label = value.length === 0 ? ALL_LABEL : value.length === 1 ? (nameById.get(value[0]) ?? ALL_LABEL) : `${value.length} programs`;
+  const activeIds = useMemo(() => sorted.map((a) => String(a.id)), [sorted]);
+
+  // Drop selected audits that are no longer active, so the label, the count and
+  // the request the parent builds from `value` never refer to audits not listed.
+  const effective = useMemo(() => pruneSelection(value, activeIds), [value, activeIds]);
+  useEffect(() => {
+    if (effective.length !== value.length) onChange(effective);
+  }, [effective, value, onChange]);
+
+  const label = effective.length === 0 ? ALL_LABEL : effective.length === 1 ? (nameById.get(effective[0]) ?? ALL_LABEL) : `${effective.length} programs`;
 
   const open = (e: React.MouseEvent<HTMLElement>): void => {
-    setDraft(value);
+    setDraft(effective);
     setQuery("");
     setAnchor(e.currentTarget);
   };
   const close = (): void => setAnchor(null);
   const toggle = (id: string): void => setDraft((d) => (d.includes(id) ? d.filter((x) => x !== id) : [...d, id]));
   const apply = (): void => {
-    // Everything ticked is the same as no filter.
-    onChange(draft.length === sorted.length ? [] : draft);
+    // Everything ticked is the same as no filter; ids are sorted for a stable query key.
+    onChange(normalizeSelection(draft, activeIds));
     close();
   };
 
@@ -82,7 +92,7 @@ export default function AuditProgramFilter({ audits, value, onChange }: AuditPro
         onClose={close}
         anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
         transformOrigin={{ vertical: "top", horizontal: "right" }}
-        slotProps={{ paper: { sx: { width: 340, mt: 0.5 } } }}
+        slotProps={{ paper: { role: "dialog", "aria-label": "Filter by audit program", sx: { width: 340, mt: 0.5 } } }}
       >
         <Box sx={{ p: 1.5, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           <Typography variant="subtitle2">{draft.length === 0 ? ALL_LABEL : `${draft.length} selected`}</Typography>

@@ -15,7 +15,7 @@
 // under the License.
 
 import { describe, expect, it } from "vitest";
-import { ALL_PROGRAMS, auditIdsFor, groupByAssignee, toMatrix } from "./assigneeProgress";
+import { ALL_PROGRAMS, auditIdsFor, groupByAssignee, normalizeSelection, pruneSelection, toMatrix } from "./assigneeProgress";
 
 const rows = [
   { role: "auditor" as const, assignee: "Ann", status: "EVIDENCE_UNDER_VALIDATION", count: 3 },
@@ -79,5 +79,37 @@ describe("auditIdsFor", () => {
 
   it("drops unusable values", () => {
     expect(auditIdsFor(["", "0", "-3", "abc", "1.5", "9"])).toEqual([9]);
+  });
+});
+
+describe("pruneSelection", () => {
+  it("drops ids that are no longer active", () => {
+    expect(pruneSelection(["1", "9"], ["1", "2"])).toEqual(["1"]);
+  });
+
+  it("keeps an empty selection empty", () => {
+    expect(pruneSelection([], ["1", "2"])).toEqual([]);
+  });
+});
+
+describe("normalizeSelection", () => {
+  const active = ["1", "2", "3"];
+
+  it("collapses 'every audit ticked' to no filter", () => {
+    expect(normalizeSelection(["3", "1", "2"], active)).toEqual([]);
+  });
+
+  it("keeps an empty selection empty (Clear)", () => {
+    expect(normalizeSelection([], active)).toEqual([]);
+  });
+
+  it("sorts ids so the same set always gives the same query key", () => {
+    expect(normalizeSelection(["3", "1"], active)).toEqual(["1", "3"]);
+    expect(normalizeSelection(["1", "3"], active)).toEqual(["1", "3"]);
+  });
+
+  it("does not treat a stale id as filling the gap for an unticked audit", () => {
+    // active = [1, 2]; selection [1, 9] with 9 stale and 2 unticked is not "all".
+    expect(normalizeSelection(["1", "9"], ["1", "2"])).toEqual(["1"]);
   });
 });
