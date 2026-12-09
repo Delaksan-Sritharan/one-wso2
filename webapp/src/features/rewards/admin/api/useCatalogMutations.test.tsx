@@ -155,6 +155,9 @@ describe("the save shapes", () => {
     // What does compile: a create with its parent, an edit with its version.
     category({ input: { name: "Learn", caption: "", icon: null } });
     category({ id: "learning", version: 0, input: { name: "Learn", caption: "", icon: "leaf" } });
+    // The icon may be left out: a create makes none, an edit keeps the stored one.
+    category({ input: { name: "Learn", caption: "" } });
+    category({ id: "learning", version: 0, input: { name: "Learn", caption: "" } });
     subcategory({ categoryId: "workplace", input: { name: "Safety" } });
     subcategory({ id: "safety", version: 1, input: { name: "Safety" } });
     activity({ subcategoryId: "safety", input: activityInput });

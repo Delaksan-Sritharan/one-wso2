@@ -150,10 +150,17 @@ export function checkGroupForm(
 
 /**
  * What a create or an edit of a category sends: the trimmed name and caption, the caption empty when blank, and the
- * icon, null for Default. The icon is always sent, so an edit that picks Default clears the one stored.
+ * icon only when the picker has moved off the one the form opened on (null for a new category). A name sets it and
+ * Default sends null, which clears it. Left where it opened, the icon is left out: a create makes none, and an edit
+ * keeps the stored one, even a name the set lacks (which the picker shows as Default).
+ *
+ * @param v - The form's values
+ * @param openedIcon - The icon the form opened on: the edited category's as the picker shows it (`knownCategoryIcon`),
+ *   or null for a new category
  */
-export function toCategoryInput(v: GroupFormValues): RewardsCategoryInput {
-  return { name: trimBlanks(v.name), caption: trimBlanks(v.caption), icon: v.icon };
+export function toCategoryInput(v: GroupFormValues, openedIcon: string | null): RewardsCategoryInput {
+  const fields = { name: trimBlanks(v.name), caption: trimBlanks(v.caption) };
+  return v.icon === openedIcon ? fields : { ...fields, icon: v.icon };
 }
 
 /** What a create or an edit of a sub-category sends: the trimmed name. */

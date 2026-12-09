@@ -96,6 +96,8 @@ const captionField = () => within(dialog()).getByRole("textbox", { name: /^Capti
 const iconGroup = () => within(dialog()).getByRole("radiogroup", { name: "Icon" });
 const iconOption = (label: string) => within(iconGroup()).getByRole("radio", { name: label });
 const checkedIcons = () => within(iconGroup()).getAllByRole("radio").filter((r) => (r as HTMLInputElement).checked);
+/** The body of the nth request of a write mock, to look at its keys: a key left out is not a key of undefined. */
+const bodyOf = (mock: typeof http.authedPost, n = 0): Record<string, unknown> => mock.mock.calls[n][2];
 /** The label of the icon checked, shown beside the field's own for the eye. */
 const shownChoice = (label: string) => within(dialog()).getByText(label, { selector: "p" });
 const saveButton = () => within(dialog()).getByRole("button", { name: /^Sav/ });
@@ -195,7 +197,7 @@ describe("CatalogGroupFormDialog", () => {
       expect(getComputedStyle(iconGroup()).display).toBe("grid");
     });
 
-    it("starts a new category on Default, the one option checked, and sends icon null", async () => {
+    it("starts a new category on Default, the one option checked, and sends no icon", async () => {
       const { user, onClose } = renderDialog({ kind: "CATEGORY" });
       expect(iconOption("Default")).toBeChecked();
       expect(checkedIcons()).toEqual([iconOption("Default")]);
@@ -204,7 +206,8 @@ describe("CatalogGroupFormDialog", () => {
       await user.click(saveButton());
 
       await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-      expect(http.authedPost.mock.calls[0][2]).toEqual({ name: "Wellbeing", caption: "", icon: null });
+      expect(bodyOf(http.authedPost)).toStrictEqual({ name: "Wellbeing", caption: "" });
+      expect("icon" in bodyOf(http.authedPost)).toBe(false);
     });
 
     it("sends the name of the icon chosen, and says which one it is", async () => {
@@ -218,7 +221,7 @@ describe("CatalogGroupFormDialog", () => {
       await user.click(saveButton());
 
       await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-      expect(http.authedPost.mock.calls[0][2]).toEqual({ name: "Wellbeing", caption: "", icon: "leaf" });
+      expect(bodyOf(http.authedPost)).toStrictEqual({ name: "Wellbeing", caption: "", icon: "leaf" });
     });
 
     it("starts an edit on the category's icon, and Default sends null to clear it", async () => {
@@ -228,7 +231,7 @@ describe("CatalogGroupFormDialog", () => {
       await user.click(saveButton());
 
       await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-      expect(http.authedPut.mock.calls[0][2]).toEqual({
+      expect(bodyOf(http.authedPut)).toStrictEqual({
         version: 3,
         name: learning.name,
         caption: learning.caption,
@@ -236,16 +239,58 @@ describe("CatalogGroupFormDialog", () => {
       });
     });
 
+    it("sends the name of another icon an edit switches to", async () => {
+      const { user, onClose } = renderDialog({ kind: "CATEGORY", item: { ...learning, version: 3 } });
+      await user.click(iconOption("Trophy"));
+      await user.click(saveButton());
+
+      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+      expect(bodyOf(http.authedPut)).toStrictEqual({
+        version: 3,
+        name: learning.name,
+        caption: learning.caption,
+        icon: "trophy",
+      });
+    });
+
+    it("sends no icon for an edit that leaves it, so the backend keeps the one stored", async () => {
+      const { user, onClose } = renderDialog({ kind: "CATEGORY", item: learning });
+      await user.type(captionField(), " and talks");
+      await user.click(saveButton());
+
+      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+      expect("icon" in bodyOf(http.authedPut)).toBe(false);
+    });
+
+    it("sends no icon for an edit that picks another and comes back to the one it opened on", async () => {
+      const { user, onClose } = renderDialog({ kind: "CATEGORY", item: learning });
+      await user.click(iconOption("Trophy"));
+      await user.click(iconOption("Graduation cap"));
+      await user.click(saveButton());
+
+      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+      expect("icon" in bodyOf(http.authedPut)).toBe(false);
+    });
+
     it.each([
       ["no icon", { ...learning, icon: null }],
       ["no icon field (an older backend)", withoutIcon(learning)],
       ["a name outside the set", { ...learning, icon: "not-in-the-set" }],
-    ])("starts an edit of a category with %s on Default", async (_, item) => {
+    ])("starts an edit of a category with %s on Default, and sends no icon if it is left there", async (_, item) => {
       const { user, onClose } = renderDialog({ kind: "CATEGORY", item });
       expect(iconOption("Default")).toBeChecked();
       await user.click(saveButton());
       await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-      expect(http.authedPut.mock.calls[0][2]).toHaveProperty("icon", null);
+      // Not null: that would clear a name the set lacks, which the backend keeps when the key is left out.
+      expect("icon" in bodyOf(http.authedPut)).toBe(false);
+    });
+
+    it("sends a picked icon for a category whose stored one the set lacks", async () => {
+      const { user, onClose } = renderDialog({ kind: "CATEGORY", item: { ...learning, icon: "not-in-the-set" } });
+      await user.click(iconOption("Leaf"));
+      await user.click(saveButton());
+      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+      expect(bodyOf(http.authedPut)).toHaveProperty("icon", "leaf");
     });
 
     it("is reached by Tab on the checked option, and the arrow keys choose", async () => {
@@ -265,7 +310,7 @@ describe("CatalogGroupFormDialog", () => {
 
       await user.click(saveButton());
       await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-      expect(http.authedPut.mock.calls[0][2]).toHaveProperty("icon", "pen-tool");
+      expect(bodyOf(http.authedPut)).toHaveProperty("icon", "pen-tool");
     });
 
     it("is held while the request is in flight", async () => {
@@ -293,18 +338,18 @@ describe("CatalogGroupFormDialog", () => {
       expect(http.authedPost).toHaveBeenCalledWith(rewardsServiceUrls.adminCategories, "token", {
         name: "Wellbeing",
         caption: "Steps and sleep",
-        icon: null,
       });
+      expect(bodyOf(http.authedPost)).toStrictEqual({ name: "Wellbeing", caption: "Steps and sleep" });
       expect(http.authedPut).not.toHaveBeenCalled();
     });
 
-    it("sends an empty caption when a category has none: every field is always sent", async () => {
+    it("sends an empty caption when a category has none: the name and caption are always sent", async () => {
       const { user, onClose } = renderDialog({ kind: "CATEGORY" });
       await user.type(nameField(), "Wellbeing");
       await user.click(saveButton());
 
       await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-      expect(http.authedPost.mock.calls[0][2]).toEqual({ name: "Wellbeing", caption: "", icon: null });
+      expect(bodyOf(http.authedPost)).toStrictEqual({ name: "Wellbeing", caption: "" });
     });
 
     it("sends a new sub-category's name with the category it goes under", async () => {
@@ -322,7 +367,7 @@ describe("CatalogGroupFormDialog", () => {
   });
 
   describe("editing", () => {
-    it("fills a category's name, caption and icon, and sends them back with the version it read", async () => {
+    it("fills a category's name, caption and icon, and sends the version it read, but not the icon kept", async () => {
       const { user, onClose } = renderDialog({ kind: "CATEGORY", item: { ...learning, version: 3 } });
       expect(nameField()).toHaveValue(learning.name);
       expect(captionField()).toHaveValue(learning.caption);
@@ -336,8 +381,9 @@ describe("CatalogGroupFormDialog", () => {
       expect(http.authedPut).toHaveBeenCalledWith(
         rewardsServiceUrls.adminCatalogItem("categories", learning.id),
         "token",
-        { version: 3, name: "Learn", caption: learning.caption, icon: "graduation-cap" },
+        { version: 3, name: "Learn", caption: learning.caption },
       );
+      expect(bodyOf(http.authedPut)).toStrictEqual({ version: 3, name: "Learn", caption: learning.caption });
       expect(http.authedPost).not.toHaveBeenCalled();
     });
 

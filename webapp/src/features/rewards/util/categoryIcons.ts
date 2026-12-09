@@ -86,7 +86,7 @@ export const CATEGORY_ICONS: readonly CategoryIconOption[] = [
 
 /**
  * What a category with no icon shows: the award. It is not one of {@link CATEGORY_ICONS}: the picker offers it as
- * "Default", and choosing it sends no icon (null), so a later change of default reaches every such category.
+ * "Default", and choosing it stores no icon (null), so a later change of default reaches every such category.
  */
 export const DEFAULT_CATEGORY_ICON: CategoryIconOption = { name: "award", label: "Default", Icon: AwardIcon };
 

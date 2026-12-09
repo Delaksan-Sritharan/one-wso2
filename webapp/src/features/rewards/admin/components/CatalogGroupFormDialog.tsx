@@ -58,8 +58,9 @@ function valuesOf(item: RewardsAdminCategory | RewardsAdminSubcategory | undefin
 
 /**
  * Add a category or a sub-category, or edit one: a Name, and for a category a Caption and an Icon (Default, or one of
- * the set; an edit always sends it, so Default clears the one stored). It is mounted only while
- * it is open, so each opening starts from the item as it was read then. It behaves as {@link ActivityFormDialog}
+ * the set). The icon is sent only when it was moved off the one the dialog opened on, so an edit that leaves it keeps
+ * the stored one, even a name the set lacks. It is mounted only while it is open, so each opening starts from the item
+ * as it was read then. It behaves as {@link ActivityFormDialog}
  * does: checked after the first Save and then as it is typed, a refused field shown on the field, every field
  * held and nothing able to close it while the request is in flight, a stale version answered with the server's
  * message and a Reload that reads the tree again, closes and drops the edit, a deleted item (404) answered with
@@ -75,7 +76,9 @@ export default function CatalogGroupFormDialog(props: CatalogGroupFormDialogProp
   // What was opened. An edit's id and version are read once, here, so a later render handing over the tree as it
   // was read again cannot make the save overwrite another person's change unseen.
   const [opened] = useState(props);
-  const [values, setValues] = useState(() => valuesOf(opened.item));
+  // The values it opened on: the icon is sent only when it has moved off this one.
+  const [initial] = useState(() => valuesOf(opened.item));
+  const [values, setValues] = useState(initial);
   const form = useCatalogFormDialog({ save, kind, fieldOrder: FIELD_ORDER, onClose });
   const { pending, blocked, refusal, attempted, refOf, close } = form;
   const problems = attempted ? checkGroupForm(kind, values) : {};
@@ -93,7 +96,7 @@ export default function CatalogGroupFormDialog(props: CatalogGroupFormDialogProp
       () => checkGroupForm(kind, values),
       (done) => {
         if (opened.kind === "CATEGORY") {
-          const input = toCategoryInput(values);
+          const input = toCategoryInput(values, initial.icon);
           saveCategory.mutate(
             opened.item ? { id: opened.item.id, version: opened.item.version, input } : { input },
             done,

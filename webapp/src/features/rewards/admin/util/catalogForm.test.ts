@@ -310,26 +310,38 @@ describe("toActivityInput", () => {
 
 describe("toCategoryInput and toSubcategoryInput", () => {
   it("trim the name, and the caption, which is always sent, empty when blank", () => {
-    expect(toCategoryInput({ name: "  Learning ", caption: " Courses \n", icon: null })).toEqual({
+    expect(toCategoryInput({ name: "  Learning ", caption: " Courses \n", icon: null }, null)).toStrictEqual({
       name: "Learning",
       caption: "Courses",
-      icon: null,
     });
-    expect(toCategoryInput({ name: "Learning", caption: "  ", icon: null })).toEqual({
+    expect(toCategoryInput({ name: "Learning", caption: "  ", icon: null }, null)).toStrictEqual({
       name: "Learning",
       caption: "",
-      icon: null,
     });
-    expect(toSubcategoryInput({ name: " Safety ", caption: "ignored", icon: "leaf" })).toEqual({ name: "Safety" });
+    expect(toSubcategoryInput({ name: " Safety ", caption: "ignored", icon: "leaf" })).toStrictEqual({
+      name: "Safety",
+    });
   });
 
-  it("always send a category's icon: its name, or null for the default", () => {
-    expect(toCategoryInput({ name: "Learning", caption: "", icon: "graduation-cap" })).toEqual({
+  it("send no icon for a new category left on Default, and the name of one picked", () => {
+    expect(Object.keys(toCategoryInput({ name: "Learning", caption: "", icon: null }, null))).not.toContain("icon");
+    expect(toCategoryInput({ name: "Learning", caption: "", icon: "graduation-cap" }, null)).toStrictEqual({
       name: "Learning",
       caption: "",
       icon: "graduation-cap",
     });
-    expect(toCategoryInput({ name: "Learning", caption: "", icon: null })).toHaveProperty("icon", null);
+  });
+
+  it("send an edit's icon only when it differs from the one the form opened on", () => {
+    const edit = (now: string | null, openedOn: string | null) =>
+      toCategoryInput({ name: "Learning", caption: "", icon: now }, openedOn);
+    // Unchanged: the key is left out, so the backend keeps what it stores, a name the set lacks included.
+    expect(Object.keys(edit("graduation-cap", "graduation-cap"))).not.toContain("icon");
+    expect(Object.keys(edit(null, null))).not.toContain("icon");
+    // Changed: Default clears it, a name sets it.
+    expect(edit(null, "graduation-cap")).toStrictEqual({ name: "Learning", caption: "", icon: null });
+    expect(edit("trophy", "graduation-cap")).toStrictEqual({ name: "Learning", caption: "", icon: "trophy" });
+    expect(edit("trophy", null)).toStrictEqual({ name: "Learning", caption: "", icon: "trophy" });
   });
 });
 

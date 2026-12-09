@@ -30,7 +30,7 @@ const OPTIONS: readonly CategoryIconOption[] = [DEFAULT_CATEGORY_ICON, ...CATEGO
 
 /**
  * The radio value of Default: the default icon's own name, which the set does not hold. The form holds null for it,
- * and that is what is sent.
+ * and a move to it sends null.
  */
 const DEFAULT_VALUE = DEFAULT_CATEGORY_ICON.name;
 
