@@ -13,7 +13,7 @@
 // KIND, either express or implied.  See the License for the
 // specific language governing permissions and limitations
 
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -167,4 +167,40 @@ describe("building a journey on the page", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save materials" }));
     expect(mocks.editor.setMaterials).toHaveBeenCalledWith("pricing", [{ contentId: 7, note: null }]);
   });
+
+  it("does not carry an open dialog to another stage, so a save can't land in the wrong stage", async () => {
+    mocks.gate.isAdmin = true;
+    at("/journey/sample/overview");
+    await userEvent.click(screen.getByRole("button", { name: "Edit this journey" }));
+    await userEvent.click(screen.getByRole("button", { name: "Edit In brief" }));
+    expect(screen.getByRole("button", { name: "Save section" })).toBeInTheDocument();
+    // Browser Back, or any other way to another stage, while the dialog is open.
+    fireEvent.click(screen.getAllByRole("link", { name: /Pricing/, hidden: true })[0]);
+    await waitFor(() => expect(screen.queryByRole("heading", { level: 1, name: "Pricing" })).not.toBeNull());
+    expect(screen.queryByRole("button", { name: "Save section", hidden: true })).toBeNull();
+    expect(mocks.editor.saveSections).not.toHaveBeenCalled();
+  });
+  it("keeps a dialog open that was opened while a move was still being saved", async () => {
+    mocks.gate.isAdmin = true;
+    let finish: () => void = () => undefined;
+    mocks.editor.saveSections.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
+    at("/journey/sample/overview");
+    await userEvent.click(screen.getByRole("button", { name: "Edit this journey" }));
+    await userEvent.click(screen.getByRole("button", { name: "Move Check up" }));
+    await userEvent.click(screen.getByRole("button", { name: "Edit In brief" }));
+    finish();
+    await waitFor(() => expect(mocks.editor.saveSections).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole("button", { name: "Save section" })).toBeInTheDocument();
+  });
+  it("won't save a section that still has an empty answer", async () => {
+    mocks.gate.isAdmin = true;
+    at("/journey/sample/pricing");
+    await userEvent.click(screen.getByRole("button", { name: "Edit this journey" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add a section" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Knowledge check" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add an answer" }));
+    expect(screen.getByRole("button", { name: "Save section" })).toBeDisabled();
+    expect(screen.getByText("Every question and every answer needs text.")).toBeInTheDocument();
+  });
 });
+

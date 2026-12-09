@@ -47,17 +47,21 @@ export default function ProductsSection() {
   const products: Entry[] | undefined = pagesKnown && (!journeysOn || !journeys.isPending)
     ? [...(pages ?? []), ...journeyList.map((j): Entry => ({ kind: "journey", key: `journey-${j.code}`, label: j.status === "DRAFT" ? `${j.name} (draft)` : j.name, code: j.code, scene: j.scene as Scene }))]
     : undefined;
-  const isError = pagesError && journeyList.length === 0;
+  const journeysFailed = journeysOn && journeys.isError;
+  const isError = pagesError && journeyList.length === 0 && !journeysFailed;
   return (
     <Box component="section" aria-labelledby="lib-products" sx={{ mb: 5 }}>
       <SectionTitle id="lib-products" title="Products" sub="Everything for one product, with its Sales Journey" action={journeysOn ? <NewJourneyButton taken={journeyList.map((j) => j.code)} /> : undefined} />
+      {journeysFailed && (
+        <Alert severity="warning" sx={{ mb: 2 }} action={<Button color="inherit" size="small" onClick={() => void journeys.refetch()}>Retry</Button>}>Couldn&apos;t load the sales journeys.</Alert>
+      )}
       {isError ? (
         <Alert severity="warning" action={<Button color="inherit" size="small" onClick={() => void refetch()}>Retry</Button>}>Couldn&apos;t load the products.</Alert>
       ) : !products ? (
         <Box aria-busy="true" aria-label="Loading products" sx={{ display: "grid", gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", md: "repeat(3, minmax(0, 1fr))", lg: "repeat(5, minmax(0, 1fr))" }, gap: 2 }}>
           {[0, 1, 2, 3, 4].map((k) => <Skeleton key={k} variant="rectangular" height={210} sx={{ borderRadius: "20px" }} />)}
         </Box>
-      ) : products.length === 0 ? (
+      ) : products.length === 0 && !journeysFailed ? (
         <Typography variant="body2" color="text.secondary">No products found under Flight Deck&apos;s Products page.</Typography>
       ) : (
         <Box role="list" aria-label="Products" sx={{ display: "grid", gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", md: "repeat(3, minmax(0, 1fr))", lg: "repeat(5, minmax(0, 1fr))" }, gap: 2 }}>

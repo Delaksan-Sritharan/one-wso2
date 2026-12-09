@@ -47,7 +47,34 @@ export function isBlock(v: unknown): v is Block {
     case "table": return strs(b.columns) && (b.columns as string[]).length > 0 && Array.isArray(b.rows) && b.rows.every((r) => strs(r));
     case "callout": return (b.kind === "info" || b.kind === "internal" || b.kind === "gap") && isStr(b.text);
     case "quiz":
-      return typeof b.passMark === "number" && list(b.questions, (q) => isStr(q.q) && strs(q.options) && (q.options as string[]).length >= 2 && Number.isInteger(q.answer) && (q.answer as number) >= 0 && (q.answer as number) < (q.options as string[]).length && typeof q.why === "string");
+      return Number.isInteger(b.passMark) && (b.passMark as number) >= 0 && Array.isArray(b.questions) && (b.passMark as number) <= b.questions.length && list(b.questions, (q) => isStr(q.q) && strs(q.options) && (q.options as string[]).length >= 2 && Number.isInteger(q.answer) && (q.answer as number) >= 0 && (q.answer as number) < (q.options as string[]).length && typeof q.why === "string");
     default: return false;
+  }
+}
+
+const blank = (v: string | undefined): boolean => (v ?? "").trim() === "";
+
+/**
+ * What an author still has to fill in before a section can be saved, or null when it is complete. `isBlock` only says a
+ * block can be drawn; this also asks for the content a reader needs: no empty paragraph, card, step, answer or heading.
+ */
+export function completenessIssue(block: Block): string | null {
+  switch (block.type) {
+    case "text":
+      return block.paragraphs.length === 0 || block.paragraphs.some(blank) ? "Write at least one paragraph, and no empty ones." : null;
+    case "cards":
+      return block.cards.some((c) => blank(c.title) || blank(c.body)) ? "Every card needs a title and some text." : null;
+    case "tabs":
+      return block.tabs.some((t) => blank(t.label) || t.paragraphs.length === 0 || t.paragraphs.some(blank)) ? "Every tab needs a name and some text." : null;
+    case "steps":
+      return block.steps.some((s) => blank(s.title) || blank(s.body)) ? "Every step needs a title and some text." : null;
+    case "accordion":
+      return block.items.some((i) => blank(i.label) || blank(i.detail)) ? "Every item needs something to tap and something it opens to." : null;
+    case "table":
+      return block.columns.some(blank) ? "Every column needs a heading." : null;
+    case "callout":
+      return blank(block.text) ? "Write the note." : null;
+    case "quiz":
+      return block.questions.some((q) => blank(q.q) || q.options.some(blank)) ? "Every question and every answer needs text." : null;
   }
 }

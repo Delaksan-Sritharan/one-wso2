@@ -132,7 +132,15 @@ export default function BlockEditor({ block, onChange }: { block: Block; onChang
     case "table":
       return (
         <Stack spacing={1.5}>
-          <ListArea label="Column headings" mode="lines" hint="One heading per line." items={block.columns} onChange={(columns) => onChange({ ...block, columns, rows: block.rows.map((r) => columns.map((_, i) => r[i] ?? "")) })} />
+          <Typography variant="caption" color="text.secondary">Columns. Renaming a heading keeps what is in its cells; removing a column removes only its cells.</Typography>
+          {block.columns.map((c, i) => (
+            <Stack key={i} direction="row" spacing={1} sx={{ alignItems: "center" }}>
+              <Field label={`Column ${i + 1} heading`} value={c} onChange={(v) => onChange({ ...block, columns: block.columns.map((x, j) => (j === i ? v : x)) })} max={100} />
+              <Button size="small" color="error" disabled={block.columns.length <= 1} aria-label={`Remove column ${i + 1}`}
+                onClick={() => onChange({ ...block, columns: block.columns.filter((_, j) => j !== i), rows: block.rows.map((r) => r.filter((_, j) => j !== i)) })}><Trash2Icon size={14} /></Button>
+            </Stack>
+          ))}
+          <Box><Button size="small" variant="outlined" startIcon={<PlusIcon size={14} />} onClick={() => onChange({ ...block, columns: [...block.columns, ""], rows: block.rows.map((r) => [...r, ""]) })}>Add a column</Button></Box>
           <Entries items={block.rows} noun="row" minimum={0} onChange={(rows) => onChange({ ...block, rows })} make={() => block.columns.map(() => "")}>
             {(row, set) => block.columns.map((col, i) => <Field key={i} label={col || `Column ${i + 1}`} value={row[i] ?? ""} onChange={(v) => set(block.columns.map((_, j) => (j === i ? v : (row[j] ?? ""))))} />)}
           </Entries>
@@ -148,8 +156,8 @@ export default function BlockEditor({ block, onChange }: { block: Block; onChang
     case "quiz":
       return (
         <Stack spacing={1.5}>
-          <TextField size="small" type="number" label="Right answers needed to pass" value={block.passMark} onChange={(e) => onChange({ ...block, passMark: Math.max(0, Number(e.target.value) || 0) })} slotProps={{ htmlInput: { min: 0, max: block.questions.length } }} />
-          <Entries items={block.questions} noun="question" onChange={(questions) => onChange({ ...block, questions })} make={() => ({ q: "", options: ["", ""], answer: 0, why: "" })}>
+          <TextField size="small" type="number" label="Right answers needed to pass" value={block.passMark} onChange={(e) => onChange({ ...block, passMark: Math.min(block.questions.length, Math.max(0, Math.trunc(Number(e.target.value) || 0))) })} slotProps={{ htmlInput: { min: 0, max: block.questions.length } }} />
+          <Entries items={block.questions} noun="question" onChange={(questions) => onChange({ ...block, questions, passMark: Math.min(block.passMark, questions.length) })} make={() => ({ q: "", options: ["", ""], answer: 0, why: "" })}>
             {(q, set) => (
               <>
                 <Field label="Question" value={q.q} onChange={(v) => set({ ...q, q: v })} max={300} />

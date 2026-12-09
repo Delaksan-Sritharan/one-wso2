@@ -42,3 +42,37 @@ describe("block editor", () => {
     expect(seen.block).toMatchObject({ questions: [{ answer: 1, options: ["a", "b", ""] }] });
   });
 });
+
+describe("table columns", () => {
+  const table = (): Block => ({ type: "table", columns: ["Product", "Price", "Term"], rows: [["Atlas", "100", "1y"]] });
+  it("keeps each cell with its column when a middle column is removed", async () => {
+    const seen = { block: table() };
+    render(<Harness start={seen.block} onBlock={(b) => { seen.block = b; }} />);
+    await userEvent.click(screen.getByRole("button", { name: "Remove column 2" }));
+    expect(seen.block).toMatchObject({ columns: ["Product", "Term"], rows: [["Atlas", "1y"]] });
+  });
+  it("keeps the cells when a heading is cleared and typed again", async () => {
+    const seen = { block: table() };
+    render(<Harness start={seen.block} onBlock={(b) => { seen.block = b; }} />);
+    const heading = screen.getByLabelText("Column 2 heading");
+    await userEvent.clear(heading);
+    await userEvent.type(heading, "Cost");
+    expect(seen.block).toMatchObject({ columns: ["Product", "Cost", "Term"], rows: [["Atlas", "100", "1y"]] });
+  });
+  it("adds an empty cell to every row for a new column", async () => {
+    const seen = { block: table() };
+    render(<Harness start={seen.block} onBlock={(b) => { seen.block = b; }} />);
+    await userEvent.click(screen.getByRole("button", { name: "Add a column" }));
+    expect(seen.block).toMatchObject({ columns: ["Product", "Price", "Term", ""], rows: [["Atlas", "100", "1y", ""]] });
+  });
+});
+
+describe("quiz pass mark", () => {
+  it("is brought down to the question count when a question is removed", async () => {
+    const q = { q: "Q?", options: ["a", "b"], answer: 0, why: "" };
+    const seen = { block: { type: "quiz", passMark: 2, questions: [q, q] } as Block };
+    render(<Harness start={seen.block} onBlock={(b) => { seen.block = b; }} />);
+    await userEvent.click(screen.getByRole("button", { name: "Remove question 2" }));
+    expect(seen.block).toMatchObject({ passMark: 1 });
+  });
+});

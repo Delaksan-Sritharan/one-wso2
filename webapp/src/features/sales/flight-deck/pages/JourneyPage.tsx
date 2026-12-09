@@ -45,11 +45,12 @@ function StageNode({ n, current }: { n: number; current: boolean }) {
   );
 }
 
+/** The open dialog. Each belongs to the stage that opened it: it is not shown on any other stage, and what it saves goes only there. */
 type Dialogs =
-  | { kind: "section"; index: number | null; title: string; block: Block }
-  | { kind: "stage"; stage: JourneyStage | null }
-  | { kind: "materials" }
-  | { kind: "removeStage" }
+  | { kind: "section"; stageKey: string; index: number | null; title: string; block: Block }
+  | { kind: "stage"; stageKey: string; stage: JourneyStage | null }
+  | { kind: "materials"; stageKey: string }
+  | { kind: "removeStage"; stageKey: string }
   | null;
 
 const Shell = ({ children }: { children: React.ReactNode }) => <Box sx={{ flex: "1 0 auto", m: -3, p: 3, minWidth: 0, ...NIGHT_CANVAS_SX }}>{children}</Box>;
@@ -90,10 +91,12 @@ export default function JourneyPage() {
   const next = journey.stages[index + 1];
   const materialCount = new Set(journey.stages.flatMap((s) => s.materials.map((m) => m.contentId))).size;
   const problem = editor.error ? humanizeHttpError(editor.error) : null;
+  const open = dialog && dialog.stageKey === current.key ? dialog : null;
   const close = () => { setDialog(null); editor.reset(); };
   const list = current.sections.map((s) => ({ title: s.title, block: s.block }));
-  const saveList = (next: { title: string; block: unknown }[], done?: () => void) =>
-    void editor.saveSections(current.key, next).then(() => { done?.(); setDialog(null); }, () => undefined);
+  // Only a save made from the section dialog closes it: a move or a remove must not close a dialog opened meanwhile.
+  const saveList = (next: { title: string; block: unknown }[], closeDialog = false) =>
+    void editor.saveSections(current.key, next).then(() => { if (closeDialog) setDialog(null); }, () => undefined);
   const moveStage = (n: number, by: -1 | 1) => {
     const keys = journey.stages.map((s) => s.key);
     [keys[n], keys[n + by]] = [keys[n + by], keys[n]];
@@ -146,7 +149,7 @@ export default function JourneyPage() {
                 </li>
               ))}
             </Stack>
-            {edit && <Button size="small" variant="outlined" startIcon={<PlusIcon size={14} />} sx={{ mt: 1.5 }} onClick={() => setDialog({ kind: "stage", stage: null })}>Add a stage</Button>}
+            {edit && <Button size="small" variant="outlined" startIcon={<PlusIcon size={14} />} sx={{ mt: 1.5 }} onClick={() => setDialog({ kind: "stage", stageKey: current.key, stage: null })}>Add a stage</Button>}
           </Card>
         </Box>
 
@@ -162,8 +165,8 @@ export default function JourneyPage() {
           {current.summary && <Typography color="text.secondary" sx={{ mt: 0.5 }}>{current.summary}</Typography>}
           {edit && (
             <Stack direction="row" spacing={1} sx={{ mt: 2 }}>
-              <Button size="small" variant="outlined" startIcon={<PencilIcon size={14} />} onClick={() => setDialog({ kind: "stage", stage: current })}>Stage details</Button>
-              <Button size="small" variant="outlined" color="error" startIcon={<Trash2Icon size={14} />} onClick={() => setDialog({ kind: "removeStage" })}>Remove this stage</Button>
+              <Button size="small" variant="outlined" startIcon={<PencilIcon size={14} />} disabled={editor.pending} onClick={() => setDialog({ kind: "stage", stageKey: current.key, stage: current })}>Stage details</Button>
+              <Button size="small" variant="outlined" color="error" startIcon={<Trash2Icon size={14} />} disabled={editor.pending} onClick={() => setDialog({ kind: "removeStage", stageKey: current.key })}>Remove this stage</Button>
             </Stack>
           )}
 
@@ -172,7 +175,7 @@ export default function JourneyPage() {
               <Card component="section" aria-label="Materials" sx={{ p: { xs: 2, md: 3 } }}>
                 <Stack direction="row" sx={{ alignItems: "center", mb: 1.5 }}>
                   <Typography component="h2" className="deck-title" sx={{ fontSize: 20 }}>Materials</Typography>
-                  {edit && <Button size="small" variant="outlined" sx={{ ml: "auto" }} onClick={() => setDialog({ kind: "materials" })}>Choose materials</Button>}
+                  {edit && <Button size="small" variant="outlined" sx={{ ml: "auto" }} disabled={editor.pending} onClick={() => setDialog({ kind: "materials", stageKey: current.key })}>Choose materials</Button>}
                 </Stack>
                 {current.materials.length === 0 ? <Typography variant="body2" color="text.secondary">No materials chosen yet.</Typography> : (
                   <Box component="ul" sx={{ m: 0, pl: 2.5 }}>
@@ -197,7 +200,7 @@ export default function JourneyPage() {
                   <Typography component="h2" className="deck-title" sx={{ fontSize: 20 }}>{sec.title}</Typography>
                   {edit && (
                     <Stack direction="row" sx={{ ml: "auto" }}>
-                      <Button size="small" aria-label={`Edit ${sec.title}`} disabled={!isBlock(sec.block)} onClick={() => isBlock(sec.block) && setDialog({ kind: "section", index: n, title: sec.title, block: sec.block })}><PencilIcon size={16} /></Button>
+                      <Button size="small" aria-label={`Edit ${sec.title}`} disabled={!isBlock(sec.block) || editor.pending} onClick={() => isBlock(sec.block) && setDialog({ kind: "section", stageKey: current.key, index: n, title: sec.title, block: sec.block })}><PencilIcon size={16} /></Button>
                       <Button size="small" aria-label={`Move ${sec.title} up`} disabled={n === 0 || editor.pending} onClick={() => { const l = [...list]; [l[n - 1], l[n]] = [l[n], l[n - 1]]; saveList(l); }}><ArrowUpIcon size={16} /></Button>
                       <Button size="small" aria-label={`Move ${sec.title} down`} disabled={n === list.length - 1 || editor.pending} onClick={() => { const l = [...list]; [l[n + 1], l[n]] = [l[n], l[n + 1]]; saveList(l); }}><ArrowDownIcon size={16} /></Button>
                       <Button size="small" color="error" aria-label={`Remove ${sec.title}`} disabled={editor.pending} onClick={() => saveList(list.filter((_, i) => i !== n))}><Trash2Icon size={16} /></Button>
@@ -211,7 +214,7 @@ export default function JourneyPage() {
               <Box>
                 <Button variant="outlined" startIcon={<PlusIcon size={16} />} aria-haspopup="menu" disabled={editor.pending} onClick={(e) => setAddMenu(e.currentTarget)}>Add a section</Button>
                 <Menu anchorEl={addMenu} open={Boolean(addMenu)} onClose={() => setAddMenu(null)}>
-                  {BLOCK_TYPES.map((t) => <MenuItem key={t} onClick={() => { setAddMenu(null); setDialog({ kind: "section", index: null, title: BLOCK_LABEL[t], block: structuredClone(BLOCK_TEMPLATE[t]) }); }}>{BLOCK_LABEL[t]}</MenuItem>)}
+                  {BLOCK_TYPES.map((t) => <MenuItem key={t} onClick={() => { setAddMenu(null); setDialog({ kind: "section", stageKey: current.key, index: null, title: BLOCK_LABEL[t], block: structuredClone(BLOCK_TEMPLATE[t]) }); }}>{BLOCK_LABEL[t]}</MenuItem>)}
                 </Menu>
               </Box>
             )}
@@ -224,24 +227,24 @@ export default function JourneyPage() {
         </Box>
       </Box>
 
-      {dialog?.kind === "section" && (
-        <SectionDialog initial={{ title: dialog.title, block: dialog.block }} saving={editor.pending} error={problem} onClose={close}
-          onSave={(d) => saveList(dialog.index === null ? [...list, d] : list.map((s, i) => (i === dialog.index ? d : s)))} />
+      {open?.kind === "section" && (
+        <SectionDialog initial={{ title: open.title, block: open.block }} saving={editor.pending} error={problem} onClose={close}
+          onSave={(d) => saveList(open.index === null ? [...list, d] : list.map((s, i) => (i === open.index ? d : s)), true)} />
       )}
-      {dialog?.kind === "stage" && (
-        <StageDialog stage={dialog.stage} taken={journey.stages.map((s) => s.key)} saving={editor.pending} error={problem} onClose={close}
+      {open?.kind === "stage" && (
+        <StageDialog stage={open.stage} taken={journey.stages.map((s) => s.key)} saving={editor.pending} error={problem} onClose={close}
           onSave={(d) => {
-            const done = dialog.stage
+            const done = open.stage
               ? editor.updateStage(d.key, { number: d.number, title: d.title, question: d.question || null })
               : editor.addStage({ key: d.key, number: d.number, title: d.title, question: d.question || undefined }).then(() => navigate(flightDeckJourneyPath(journey.code, d.key)));
             void done.then(() => setDialog(null), () => undefined);
           }} />
       )}
-      {dialog?.kind === "materials" && (
+      {open?.kind === "materials" && (
         <MaterialsDialog current={current.materials} saving={editor.pending} error={problem} onClose={close}
           onSave={(items) => void editor.setMaterials(current.key, items).then(() => setDialog(null), () => undefined)} />
       )}
-      {dialog?.kind === "removeStage" && (
+      {open?.kind === "removeStage" && (
         <Dialog open onClose={close} aria-labelledby="remove-stage-title">
           <DialogTitle id="remove-stage-title">Remove {current.title}?</DialogTitle>
           <DialogContent>

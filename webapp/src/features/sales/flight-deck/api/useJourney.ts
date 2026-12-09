@@ -98,7 +98,11 @@ export function useJourneyEditor(code: string) {
   const mutation = useMutation<void, Error, (token: string) => Promise<unknown>>({
     retry: false,
     mutationFn: async (call) => { await call(await getAccessToken()); },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: key, refetchType: "all" }),
+    // The product list shows a journey's status and stage count, so it is refreshed along with the journey.
+    onSettled: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: key, refetchType: "all" }),
+      queryClient.invalidateQueries({ queryKey: [ROOT, userSub, "journey-products"], refetchType: "all" }),
+    ]),
   });
   const { mutateAsync } = mutation;
   const run = useCallback((call: (token: string) => Promise<unknown>) => mutateAsync(call), [mutateAsync]);
@@ -126,6 +130,10 @@ export function useCreateJourney() {
   return useMutation<void, Error, { code: string; name: string }>({
     retry: false,
     mutationFn: async (p) => { await authedPost(flightDeckServiceUrls.journeyProducts(), await getAccessToken(), p); },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: [ROOT, userSub, "journey-products"], refetchType: "all" }),
+    // The new product's journey may already be cached as missing (someone opened its address first), so refresh that too.
+    onSettled: (_data, _error, variables) => Promise.all([
+      queryClient.invalidateQueries({ queryKey: [ROOT, userSub, "journey-products"], refetchType: "all" }),
+      queryClient.invalidateQueries({ queryKey: [ROOT, userSub, "journey", variables.code], refetchType: "all" }),
+    ]),
   });
 }

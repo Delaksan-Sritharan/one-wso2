@@ -17,7 +17,8 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import BlockView from "./BlockView";
-import { isBlock } from "./blocks";
+import { completenessIssue, isBlock } from "./blocks";
+import { BLOCK_TEMPLATE, BLOCK_TYPES } from "./blockTemplates";
 
 describe("block validation", () => {
   it("rejects unknown types, empty lists and out-of-range quiz answers", () => {
@@ -99,5 +100,26 @@ describe("BlockView", () => {
     await userEvent.click(screen.getByRole("button", { name: "Next" }));
     rerender(<BlockView block={{ ...long, steps: [{ title: "Only", body: "" }] }} />);
     expect(screen.getByText("Only")).toBeInTheDocument();
+  });
+});
+
+describe("pass mark and required content", () => {
+  it("refuses a pass mark that is not a whole number within the question count", () => {
+    const q = { q: "Q?", options: ["a", "b"], answer: 0, why: "" };
+    expect(isBlock({ type: "quiz", passMark: 2, questions: [q] })).toBe(false);
+    expect(isBlock({ type: "quiz", passMark: 1.5, questions: [q, q] })).toBe(false);
+    expect(isBlock({ type: "quiz", passMark: -1, questions: [q] })).toBe(false);
+    expect(isBlock({ type: "quiz", passMark: 1, questions: [q] })).toBe(true);
+  });
+  it("asks for the content a reader needs", () => {
+    expect(completenessIssue({ type: "text", paragraphs: [""] })).not.toBeNull();
+    expect(completenessIssue({ type: "cards", mode: "static", cards: [{ title: "A", body: "" }] })).not.toBeNull();
+    expect(completenessIssue({ type: "quiz", passMark: 1, questions: [{ q: "Q?", options: ["a", ""], answer: 0, why: "" }] })).not.toBeNull();
+    expect(completenessIssue({ type: "table", columns: ["a", " "], rows: [] })).not.toBeNull();
+    expect(completenessIssue({ type: "text", paragraphs: ["Hello"] })).toBeNull();
+    expect(completenessIssue({ type: "table", columns: ["a"], rows: [[""]] })).toBeNull();
+  });
+  it("is satisfied by every starter block, so a section added by hand can be saved", () => {
+    for (const t of BLOCK_TYPES) expect(completenessIssue(BLOCK_TEMPLATE[t]), t).toBeNull();
   });
 });

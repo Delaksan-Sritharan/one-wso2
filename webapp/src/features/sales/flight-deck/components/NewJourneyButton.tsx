@@ -50,6 +50,8 @@ function NewJourneyDialog({ taken, onClose }: { taken: string[]; onClose: () => 
 export default function NewJourneyButton({ taken }: { taken: string[] }) {
   const gate = useFlightDeckAdminGate(true);
   const [adding, setAdding] = useState(false);
+  // A failed access check is not the same as "not an admin": say so and let the person try again.
+  if (gate.isError) return <Button size="small" color="warning" variant="outlined" onClick={gate.retry}>Couldn&apos;t check your access. Retry</Button>;
   if (!gate.isAdmin) return null;
   return (
     <>

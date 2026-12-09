@@ -37,7 +37,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 // The products with a sales journey: a list the page is given, off until a test sets it.
-const journeyMocks = vi.hoisted(() => ({ products: { isPending: false, data: [] as unknown[] }, flag: false }));
+const journeyMocks = vi.hoisted(() => ({ products: { isPending: false, isError: false, refetch: vi.fn(), data: [] as unknown[] }, flag: false }));
 vi.mock("../api/useJourney", () => ({ useJourneyProducts: () => journeyMocks.products, useCreateJourney: () => ({ mutate: () => undefined, isPending: false, error: null }) }));
 vi.mock("@config/previewFeatures", () => ({ isPreviewEnabled: () => journeyMocks.flag }));
 vi.mock("../api/usePageTimeTracker", () => ({ usePageTimeTracker: vi.fn() }));
@@ -185,11 +185,11 @@ describe("the header", () => {
 
 describe("products with a sales journey", () => {
   const journeys = [{ code: "alpha", name: "Alpha", status: "PUBLISHED", scene: "hud", stageCount: 10 }, { code: "beta", name: "Beta", status: "DRAFT", scene: "deck", stageCount: 10 }];
-  afterEach(() => { journeyMocks.flag = false; journeyMocks.products = { isPending: false, data: [] }; });
+  afterEach(() => { journeyMocks.flag = false; journeyMocks.products = { isPending: false, isError: false, refetch: journeyMocks.products.refetch, data: [] }; });
 
   it("shows each one as a card that opens its journey, even when the page tree has no products", () => {
     journeyMocks.flag = true;
-    journeyMocks.products = { isPending: false, data: journeys };
+    journeyMocks.products = { ...journeyMocks.products, data: journeys };
     mocks.products = { products: [], isError: false, refetch: mocks.refetch };
     renderPage();
     expect(screen.getByRole("link", { name: "Alpha, sales journey" })).toHaveAttribute("href", "/sales/flight-deck/journey/alpha");
@@ -197,7 +197,7 @@ describe("products with a sales journey", () => {
     expect(screen.queryByText(/No products found/)).toBeNull();
   });
   it("shows none of them while the feature is off", () => {
-    journeyMocks.products = { isPending: false, data: journeys };
+    journeyMocks.products = { ...journeyMocks.products, data: journeys };
     mocks.products = { products: [], isError: false, refetch: mocks.refetch };
     renderPage();
     expect(screen.queryByRole("link", { name: /sales journey/ })).toBeNull();
@@ -205,11 +205,22 @@ describe("products with a sales journey", () => {
   });
   it("keeps showing them when the page tree can't be loaded", () => {
     journeyMocks.flag = true;
-    journeyMocks.products = { isPending: false, data: journeys };
+    journeyMocks.products = { ...journeyMocks.products, data: journeys };
     mocks.products = { products: undefined, isError: true, refetch: mocks.refetch };
     renderPage();
     expect(screen.queryByText("Couldn't load the products.")).toBeNull();
     expect(screen.getByRole("link", { name: "Alpha, sales journey" })).toBeInTheDocument();
+  });
+  it("says when the journeys couldn't load and retries them, and does not claim there are no products", async () => {
+    const user = userEvent.setup();
+    journeyMocks.flag = true;
+    journeyMocks.products = { isPending: false, isError: true, refetch: vi.fn(), data: [] };
+    mocks.products = { products: [], isError: false, refetch: mocks.refetch };
+    renderPage();
+    expect(screen.getByText("Couldn't load the sales journeys.")).toBeInTheDocument();
+    expect(screen.queryByText(/No products found/)).toBeNull();
+    await user.click(screen.getAllByRole("button", { name: "Retry" })[0]);
+    expect(journeyMocks.products.refetch).toHaveBeenCalledTimes(1);
   });
 });
 
