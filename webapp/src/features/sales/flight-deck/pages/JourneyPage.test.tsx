@@ -15,7 +15,7 @@
 
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { MemoryRouter, Route, Routes, useNavigate } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Journey } from "../journey/journeyTypes";
 
@@ -181,6 +181,28 @@ describe("building a journey on the page", () => {
     await waitFor(() => expect(screen.queryByRole("heading", { level: 1, name: "Pricing" })).not.toBeNull());
     expect(screen.queryByRole("button", { name: "Save section", hidden: true })).toBeNull();
     expect(mocks.editor.saveSections).not.toHaveBeenCalled();
+  });
+  it("does not carry an open dialog to another product, so a save can't land in the wrong journey", async () => {
+    mocks.gate.isAdmin = true;
+    const GoToOther = () => { const go = useNavigate(); return <button onClick={() => go("/journey/other/overview")}>Other product</button>; };
+    render(
+      <MemoryRouter initialEntries={["/journey/sample/overview"]}>
+        <GoToOther />
+        <Routes><Route path="/journey/:product/:stage?" element={<JourneyPage />} /></Routes>
+      </MemoryRouter>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Edit this journey" }));
+    await userEvent.click(screen.getByRole("button", { name: "Edit In brief" }));
+    expect(screen.getByRole("button", { name: "Save section" })).toBeInTheDocument();
+    // Browser history back to another product that is already cached, on a stage with the same key.
+    fireEvent.click(screen.getByRole("button", { name: "Other product", hidden: true }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Save section", hidden: true })).toBeNull());
+    expect(mocks.editor.saveSections).not.toHaveBeenCalled();
+    // Control: a section opened and saved on this product still saves.
+    await userEvent.click(screen.getByRole("button", { name: "Edit this journey" }));
+    await userEvent.click(screen.getByRole("button", { name: "Edit In brief" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save section" }));
+    await waitFor(() => expect(mocks.editor.saveSections).toHaveBeenCalledTimes(1));
   });
   it("keeps a dialog open that was opened while a move was still being saved", async () => {
     mocks.gate.isAdmin = true;
