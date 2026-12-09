@@ -22,6 +22,8 @@ import {
   bucketsTableModel,
   netMovementModel,
   summarizeArrBuckets,
+  unavailableByPeriod,
+  unavailableNotice,
   subRegionsByRegion,
   summarizeBucketPeriods,
   type PeriodSummaries,
@@ -227,6 +229,29 @@ describe("netMovementModel", () => {
     const summaries = summariesFor(shrinkingBooks);
     expect(netMovementModel(periods, summaries, "11-50").rows[2].cells[2].value).toBe(-100_000);
     expect(netMovementModel(periods, summaries, "51-200").rows[2].cells[2].value).toBe(0);
+  });
+});
+
+describe("unavailableByPeriod and unavailableNotice", () => {
+  const measureField = "arrGrandTotal" as const;
+  const failing = (...books: string[]) => unavailableByPeriod({ periods, failedBooks: new Set(books), measureField });
+
+  it("names the columns a failed Moesif window book leaves without the acquisition split", () => {
+    const columns = failing("2025-06-30");
+    expect(columns).toEqual([{ label: "2025", categories: ["New", "Acquired", "Expansion"] }]);
+    expect(unavailableNotice(columns)).toBe("Data unavailable. 2025: New, Acquired and Expansion unavailable.");
+  });
+
+  it("takes every category from a failed period-end book, in the column it ends and the next column's comparison", () => {
+    const columns = failing("2023-12-31");
+    expect(columns.map((column) => column.label)).toEqual(["2023", "2024"]);
+    expect(columns[0].categories).toHaveLength(6);
+    expect(columns[1].categories).toEqual(["New", "Acquired", "Expansion", "Reduction", "Lost"]);
+    expect(unavailableNotice(columns.slice(0, 1))).toBe("Data unavailable. 2023: every category unavailable.");
+  });
+
+  it("names nothing for a failed book no column reads", () => {
+    expect(failing("2019-12-31")).toEqual([]);
   });
 });
 

@@ -41,6 +41,8 @@ import {
   bucketsTableModel,
   netMovementModel,
   summarizeBucketPeriods,
+  unavailableByPeriod,
+  unavailableNotice,
   type BucketRow,
   type BucketValueMode,
 } from "./topLineBucketsTable";
@@ -113,7 +115,15 @@ export default function TopLineBuckets() {
   );
   const movement = useMemo(() => netMovementModel(periods, summaries, customerSize), [periods, summaries, customerSize]);
 
-  const failedDays = snapshots.filter((snapshot) => snapshot.isError).map((snapshot) => snapshot.label);
+  const unavailableColumns = useMemo(
+    () =>
+      unavailableByPeriod({
+        periods,
+        failedBooks: new Set(snapshots.filter((snapshot) => snapshot.isError).map((snapshot) => snapshot.label)),
+        measureField: MEASURE_FIELD[saleType],
+      }),
+    [periods, snapshots, saleType],
+  );
   const saleTypeLabel = SALE_TYPE_OPTIONS.find((option) => option.value === saleType)?.label ?? saleType;
   const customerSizeLabel = EMPLOYEE_BUCKETS.find((bucket) => bucket.key === customerSize)?.label ?? customerSize;
   const filterWords = [
@@ -127,9 +137,7 @@ export default function TopLineBuckets() {
   return (
     <Stack spacing={2}>
       {isLoading && <LinearProgress />}
-      {failedDays.length > 0 && (
-        <ErrorNotice onRetry={retry}>Data unavailable for {failedDays.join(", ")}.</ErrorNotice>
-      )}
+      {unavailableColumns.length > 0 && <ErrorNotice onRetry={retry}>{unavailableNotice(unavailableColumns)}</ErrorNotice>}
       {configs.isError && (
         <ErrorNotice onRetry={configs.retry}>Couldn&apos;t load the region lists. {configs.errorMessage}</ErrorNotice>
       )}

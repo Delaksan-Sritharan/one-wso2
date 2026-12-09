@@ -251,7 +251,8 @@ describe("the ARR Customer Buckets tab", () => {
   it("says which days failed and offers to try again", () => {
     state.snapshots = [{ label: "2024-12-31", isError: true }];
     show();
-    expect(screen.getByText(/Data unavailable for 2024-12-31/)).toBeInTheDocument();
+    expect(screen.getByText(/2024: every category unavailable/)).toBeInTheDocument();
+    expect(screen.getByText(/2025: New, Acquired, Expansion, Reduction and Lost unavailable/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /retry|try again/i }));
     expect(state.retry).toHaveBeenCalled();
   });
@@ -302,6 +303,7 @@ describe("the ARR Customer Buckets tab", () => {
       { label: "2025-06-30", isError: true },
     ];
     show();
+    expect(screen.getByText("Data unavailable. 2025: New, Acquired and Expansion unavailable.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "New" }));
     const row = within(screen.getByRole("table", { name: "New by ARR band" })).getAllByRole("row");
     const totals = within(row.find((r) => within(r).queryByText("Total")) as HTMLElement).getAllByRole("cell");

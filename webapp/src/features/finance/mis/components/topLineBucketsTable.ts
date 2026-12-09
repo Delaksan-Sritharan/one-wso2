@@ -121,6 +121,42 @@ export function summarizeBucketPeriods(input: {
   });
 }
 
+const joinWords = (words: readonly string[]): string =>
+  words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
+
+/**
+ * Which columns a failed book leaves without figures, and which categories in each:
+ * a failed period-end book takes every category, a failed comparison book every
+ * category but Exit, and a failed Moesif window book the acquisition split.
+ */
+export function unavailableByPeriod(input: {
+  periods: readonly BucketPeriod[];
+  failedBooks: ReadonlySet<string>;
+  measureField: MeasureField;
+}): { label: string; categories: ArrCategory[] }[] {
+  const { periods, failedBooks, measureField } = input;
+  return periods.flatMap((period) => {
+    const columnStart = civilDateKey(period.comparedTo);
+    const columnEnd = civilDateKey(period.asOf);
+    const windowFailed = moesifBooksNeeded(measureField, columnStart, columnEnd).some((key) => failedBooks.has(key));
+    const categories = ARR_CATEGORIES.filter((category) => {
+      if (failedBooks.has(columnEnd)) return true;
+      if (category !== "Exit" && failedBooks.has(columnStart)) return true;
+      return windowFailed && ACQUISITION_CATEGORIES.has(category);
+    });
+    return categories.length > 0 ? [{ label: period.label, categories }] : [];
+  });
+}
+
+/** One line naming each affected column and what is missing from it, e.g. "2025: New, Acquired and Expansion unavailable". */
+export function unavailableNotice(columns: readonly { label: string; categories: readonly ArrCategory[] }[]): string {
+  return `Data unavailable. ${columns
+    .map(({ label, categories }) =>
+      `${label}: ${categories.length === ARR_CATEGORIES.length ? "every category" : joinWords(categories)} unavailable`,
+    )
+    .join("; ")}.`;
+}
+
 const cellFor = (summary: DealSizeSummary, bandKey: string, customerSize: string): ArrFigure =>
   customerSize === ALL_CUSTOMER_SIZES ? summary.bandTotals[bandKey] : summary.cells[bandKey][customerSize];
 
