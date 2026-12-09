@@ -24,8 +24,10 @@ import { usePageTimeTracker } from "../api/usePageTimeTracker";
 import ContentCard from "../components/ContentCard";
 import ItemPanel from "../components/ItemPanel";
 import ScrollToTop from "../components/ScrollToTop";
+import BrandBar from "../components/BrandBar";
+import { useBalancedRow } from "../util/useBalancedRow";
+import { PageHero } from "../components/WingmanHero";
 import { NIGHT_CANVAS_SX } from "../flight/bold";
-import { Eyebrow } from "../flight/kit";
 import { SALES_FLIGHT_DECK_HOME_PATH, SALES_FLIGHT_DECK_MUST_READS_PATH } from "../flightDeckPaths";
 
 export default function MustReadsPage() {
@@ -39,6 +41,7 @@ export default function MustReadsPage() {
   const pinnedIds = new Set(pinned.data ?? []);
   const seen = new Set<number>();
   const items = (reads.data?.pages ?? []).flatMap((p) => p.items).filter((c) => !seen.has(c.contentId) && seen.add(c.contentId));
+  const { attach: rowRef, sx: rowSx } = useBalancedRow(reads.isPending ? 3 : items.length, 300, 300, 20, "start", false);
 
   let body: React.ReactNode;
   if (!configured) {
@@ -61,7 +64,7 @@ export default function MustReadsPage() {
     );
   } else if (reads.isPending) {
     body = (
-      <Box aria-busy="true" aria-label="Loading must-reads" sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "repeat(2, 1fr)", md: "repeat(3, 1fr)" }, gap: 2.5 }}>
+      <Box ref={rowRef} aria-busy="true" aria-label="Loading must-reads" sx={rowSx}>
         {[0, 1, 2].map((k) => <Skeleton key={k} variant="rectangular" height={250} sx={{ borderRadius: "20px" }} />)}
       </Box>
     );
@@ -75,7 +78,7 @@ export default function MustReadsPage() {
   } else {
     body = (
       <>
-        <Box role="list" aria-label="Must-reads" sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "repeat(2, minmax(0, 1fr))", md: "repeat(3, minmax(0, 1fr))" }, gap: 2.5 }}>
+        <Box ref={rowRef} role="list" aria-label="Must-reads" sx={rowSx}>
           {items.map((item, k) => (
             <Box key={item.contentId} role="listitem">
               <ContentCard item={item} index={k % MUST_READS_PAGE_SIZE} pinned={pinnedIds.has(item.contentId)} onOpen={setSelected} onTogglePin={togglePin} onToggleLike={toggleLike} />
@@ -101,12 +104,10 @@ export default function MustReadsPage() {
   return (
     <Box sx={{ position: "relative", flex: "1 0 auto", m: -3, p: 3, minWidth: 0, overflowX: "clip", ...NIGHT_CANVAS_SX }}>
       <ScrollToTop />
+      <BrandBar />
       <Box sx={{ maxWidth: 1200, mx: "auto" }}>
         <Button component={Link} to={SALES_FLIGHT_DECK_HOME_PATH} startIcon={<ArrowLeftIcon size={16} />} sx={{ mb: 2 }}>Home</Button>
-        <Box sx={{ mb: 4 }}>
-          <Eyebrow>Flight Deck</Eyebrow>
-          <Typography className="stencil" component="h1" sx={{ fontSize: { xs: 36, md: 56 }, lineHeight: 1, mt: 1 }}>Must-reads</Typography>
-        </Box>
+        <PageHero title="Must-reads" scene="break" />
         {body}
       </Box>
       <ItemPanel surface="must_reads" item={selected} onClose={() => setSelected(null)} onSelect={setSelected} onProblem={setProblem} />

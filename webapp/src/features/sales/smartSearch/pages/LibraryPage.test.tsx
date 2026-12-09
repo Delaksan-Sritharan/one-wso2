@@ -411,7 +411,7 @@ describe("the results", () => {
     mocks.state.answer = success({ ...ANSWER_RESPONSE, answer: "Use <b>bold</b> and <img src=x onerror=alert(1)>" });
     const { container } = renderAt(RESULTS_PATH);
     expect(screen.getByText("Use <b>bold</b> and <img src=x onerror=alert(1)>")).toBeInTheDocument();
-    expect(container.querySelector("img")).toBeNull();
+    expect(container.querySelector('img[src="x"]')).toBeNull();
     expect(container.querySelector("b")).toBeNull();
   });
 });

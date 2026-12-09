@@ -90,3 +90,11 @@ export function pictureOf(c: Pick<FlightDeckContent, "contentType" | "contentSub
   const embed = embedUrlOf(c);
   return embed ? { kind: "embed", url: embed } : { kind: "auto" };
 }
+
+/** The picture saved for a page: the admin's choice (a flight picture or an address), else automatic. */
+export function pictureOfValue(value: string | null | undefined): Picture {
+  const scene = sceneOfValue(value);
+  if (scene) return { kind: "scene", scene };
+  const image = value ? parseHttps(value.trim()) : null;
+  return image ? { kind: "image", url: image.toString() } : { kind: "auto" };
+}

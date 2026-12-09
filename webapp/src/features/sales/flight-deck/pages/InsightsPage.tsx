@@ -14,6 +14,9 @@
 // specific language governing permissions and limitations
 
 import ScrollToTop from "../components/ScrollToTop";
+import BrandBar from "../components/BrandBar";
+import AdminPageHeader from "../components/AdminPageHeader";
+import { NIGHT_CANVAS_SX } from "../flight/bold";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Alert, Box, Button, Chip, CircularProgress, FormControlLabel, Grid, Paper, Skeleton, Snackbar, Stack, Switch, Tooltip, Typography } from "@wso2/oxygen-ui";
@@ -145,7 +148,7 @@ export default function InsightsPage() {
       </Alert>
     );
   } else if (gate.isResolving) {
-    body = <Box aria-busy="true" aria-label="Checking your access"><Skeleton variant="rectangular" height={160} sx={{ borderRadius: 1.5 }} /></Box>;
+    body = <Box aria-busy="true" aria-label="Checking your access"><Skeleton variant="rectangular" height={160} sx={{ borderRadius: "14px" }} /></Box>;
   } else if (gate.isError) {
     body = <ErrorNotice severity="warning" onRetry={gate.retry}>Couldn&apos;t check your access to this screen.</ErrorNotice>;
   } else if (!gate.canViewInsights) {
@@ -203,28 +206,27 @@ export default function InsightsPage() {
 
   return (
     <ViewReportContext.Provider value={viewRef}>
+    <Box sx={{ position: "relative", flex: "1 0 auto", m: -3, p: 3, pb: 6, minWidth: 0, overflowX: "clip", ...NIGHT_CANVAS_SX }}>
     <Box sx={{ width: "100%", maxWidth: 1400, mx: "auto" }}>
       <ScrollToTop />
+      <BrandBar />
       <Box ref={pageRef} sx={{ bgcolor: "background.default" }}>
-      <Stack direction="row" spacing={2} sx={{ alignItems: "center", mb: 3, flexWrap: "wrap", rowGap: 1 }}>
-        <Box sx={{ width: 48, height: 48, borderRadius: "14px", display: "grid", placeItems: "center", color: "info.main", bgcolor: "action.hover", flexShrink: 0 }}>
-          <ChartColumnIcon size={24} aria-hidden />
-        </Box>
-        <Box sx={{ flex: 1, minWidth: 0 }}>
-          <Typography component="h1" variant="h4" sx={{ fontWeight: 700 }}>Insights</Typography>
-          <Typography color="text.secondary">How Flight Deck is used: who visits, what they open and what they search for.</Typography>
-        </Box>
-        {configured && !gate.isResolving && gate.canViewInsights && !gate.isAdmin && (
+      <AdminPageHeader
+        icon={ChartColumnIcon}
+        title="Insights"
+        text="How Flight Deck is used: who visits, what they open and what they search for."
+        aside={configured && !gate.isResolving && gate.canViewInsights && !gate.isAdmin ? (
           <Tooltip title="You can read Insights but not change or export anything.">
             <Chip size="small" variant="outlined" icon={<EyeIcon size={14} aria-hidden />} label="Read-only" />
           </Tooltip>
-        )}
-      </Stack>
+        ) : undefined}
+      />
       {body}
       </Box>
       <Snackbar open={message !== null} autoHideDuration={6000} onClose={() => setMessage(null)} anchorOrigin={{ vertical: "bottom", horizontal: "center" }}>
         {message ? <Alert severity={message.severity} variant="filled" onClose={() => setMessage(null)}>{message.text}</Alert> : undefined}
       </Snackbar>
+    </Box>
     </Box>
     </ViewReportContext.Provider>
   );

@@ -1,0 +1,93 @@
+// Copyright (c) 2026 WSO2 LLC. (https://www.wso2.com).
+//
+// WSO2 LLC. licenses this file to you under the Apache License,
+// Version 2.0 (the "License"); you may not use this file except
+// in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing,
+// software distributed under the License is distributed on an
+// "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+// KIND, either express or implied.  See the License for the
+// specific language governing permissions and limitations
+// under the License.
+
+
+import { describe, expect, it } from "vitest";
+import { flightColors, mix, over, parseColor, toHex } from "./palette";
+
+const CHOREO_LIGHT = { primary: { main: "#FF4600" }, info: { main: "#0B1633" }, background: { default: "#F4F6FA", paper: "#ffffffc5" }, text: { primary: "#0B1633", secondary: "#5A6072" }, divider: "#D7DBE4" };
+
+describe("reading a colour", () => {
+  it("reads hex, hex with alpha and rgba", () => {
+    expect(parseColor("#fff")).toEqual([255, 255, 255, 1]);
+    expect(parseColor("#FF4600")).toEqual([255, 70, 0, 1]);
+    expect(parseColor("#ffffffc5")?.[3]).toBeCloseTo(0.773, 2);
+    expect(parseColor("rgba(0, 0, 0, 0.87)")).toEqual([0, 0, 0, 0.87]);
+    expect(parseColor("rgb(10 20 30)")).toEqual([10, 20, 30, 1]);
+  });
+
+  it("gives null for anything else", () => {
+    expect(parseColor("red")).toBeNull();
+    expect(parseColor(undefined)).toBeNull();
+    expect(parseColor("var(--x)")).toBeNull();
+  });
+
+  it("lays a see-through colour over another, and mixes two", () => {
+    expect(toHex(over([0, 0, 0, 0.5], [255, 255, 255, 1]))).toBe("#808080");
+    expect(toHex(mix([0, 0, 0, 1], [255, 255, 255, 1], 0.5))).toBe("#808080");
+  });
+});
+
+describe("the Flight Deck colours", () => {
+  it("are the design's own for the default Choreo Labs theme", () => {
+    const c = flightColors(CHOREO_LIGHT, "light");
+    expect(c.canvas).toBe("#F5F6FA");
+    expect(c.panel).toBe("#FFFFFF");
+    expect(c.accent).toBe("#FF4600");
+    expect(c.blue).toBe("#1F4FFF");
+  });
+
+  it("follow another theme's palette", () => {
+    const purple = flightColors({ primary: { main: "#646cff" }, info: { main: "#29b6f6" }, background: { default: "#000000", paper: "#000000c5" }, text: { primary: "#efefef", secondary: "#D0D3E2" }, divider: "#ffffff16" }, "dark");
+    expect(purple.accent).toBe("#646cff");
+    expect(purple.blue).toBe("#646cff");
+    expect(purple.ink).toBe("#efefef");
+  });
+
+  it("lift a card that would be the page's own colour, so it can be seen", () => {
+    const dark = flightColors({ primary: { main: "#646cff" }, background: { default: "#000000", paper: "#000000c5" }, text: { primary: "#efefef" } }, "dark");
+    expect(dark.panel).not.toBe(dark.canvas);
+    const light = flightColors({ primary: { main: "#D32F00" }, background: { default: "#FFFFFF", paper: "#FFFFFF" }, text: { primary: "#02074B" } }, "light");
+    expect(light.panel).toBe("#ffffff");
+    expect(light.canvas).not.toBe("#ffffff");
+  });
+
+  it("put white text on a strong accent and dark text on a pale one", () => {
+    const strong = flightColors({ primary: { main: "#5567d5" }, background: { default: "#F5F5F5", paper: "#FFFFFF" }, text: { primary: "#212121" } }, "light");
+    expect(strong.accentInk.toLowerCase()).toBe("#ffffff");
+    const pale = flightColors({ primary: { main: "#E0E0E0" }, background: { default: "#121212", paper: "#1E1E1E" }, text: { primary: "#FFFFFF" } }, "dark");
+    expect(pale.accentInk.toLowerCase()).not.toBe("#ffffff");
+  });
+
+  it("keep the accent visible on a hero photo, using white when the accent is too dark", () => {
+    const grey = flightColors({ primary: { main: "#212121" }, background: { default: "#F5F5F5", paper: "#FFFFFF" }, text: { primary: "#212121" } }, "light");
+    expect(grey.heroAccent.toLowerCase()).toBe("#ffffff");
+  });
+
+  it("fall back to the design when the palette is missing", () => {
+    expect(flightColors(undefined, "dark").panel).toBe("#0E1734");
+  });
+
+  it("draws the mark's lower dots blue on the default light theme and white on the default dark one", () => {
+    expect(flightColors(CHOREO_LIGHT, "light").mark).toBe("#1F4FFF");
+    expect(flightColors(undefined, "dark").mark).toBe("#FFFFFF");
+  });
+
+  it("draws the mark's lower dots in the text colour on other themes", () => {
+    const c = flightColors({ primary: { main: "#646cff" }, background: { default: "#000000", paper: "#000000c5" }, text: { primary: "#efefef" } }, "dark");
+    expect(c.mark).toBe(c.ink);
+  });
+});

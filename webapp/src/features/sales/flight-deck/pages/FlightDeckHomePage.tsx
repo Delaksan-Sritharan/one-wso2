@@ -27,9 +27,10 @@ import CustomerSpotlight from "../components/CustomerSpotlight";
 import ItemPanel from "../components/ItemPanel";
 import QuickLinks from "../components/QuickLinks";
 import TodayBriefing from "../components/TodayBriefing";
+import WingmanHero from "../components/WingmanHero";
 import ScrollToTop from "../components/ScrollToTop";
+import BrandBar from "../components/BrandBar";
 import { HudBoot, NIGHT_CANVAS_SX } from "../flight/bold";
-import { AskBar, FlightHero } from "../flight/kit";
 import { DEFAULT_HOME_LAYOUT, type HomeSectionId } from "../layout/homeLayout";
 import { askPath } from "../util/homeLayout";
 
@@ -77,9 +78,8 @@ export default function FlightDeckHomePage() {
   return (
     <Box sx={{ position: "relative", flex: "1 0 auto", m: -3, p: 3, minWidth: 0, overflowX: "clip", ...NIGHT_CANVAS_SX }}>
       <ScrollToTop />
-      <FlightHero eyebrow="Ask Sales" title={<>How can I help<br />you win?</>} scene="sunset">
-        <AskBar maxLength={LIBRARY_MAX_QUERY_LENGTH} onAsk={(question) => navigate(askPath(question))} />
-      </FlightHero>
+      <BrandBar />
+      <WingmanHero maxLength={LIBRARY_MAX_QUERY_LENGTH} onAsk={(question) => navigate(askPath(question))} />
       {body}
       <ItemPanel surface="home" item={selected} onClose={() => setSelected(null)} onSelect={setSelected} onProblem={setProblem} />
       <Snackbar open={problem !== null} autoHideDuration={5000} onClose={() => setProblem(null)} anchorOrigin={{ vertical: "bottom", horizontal: "center" }}>

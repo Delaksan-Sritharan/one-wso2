@@ -88,11 +88,15 @@ function cardName(card: HomeCard, tree: readonly FlightDeckRoute[] | undefined):
 const isSetUp = (card: HomeCard): boolean => (card.type === "featured" ? Boolean(card.pagePath) : card.type === "material" ? Boolean(card.material) : true);
 
 function Preview({ layout, today }: { layout: HomeLayout; today: string }) {
+  // On a wide screen the card fills its column, which is as tall as the settings beside it; its own contents scroll when they are longer,
+  // and that scrolling stays inside the card.
   return (
-    <Card variant="outlined" sx={{ p: 2.5, position: { lg: "sticky" }, top: { lg: 112 }, maxHeight: { lg: "calc(100vh - 136px)" }, overflowY: { lg: "auto" } }}>
-      <Typography component="h2" variant="h6" sx={{ fontWeight: 700 }}>Preview</Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>Home as people will see it. The feed and customers show sample content; Recently viewed and Must-reads are real.</Typography>
-      <HomePreview layout={layout} today={today} />
+    <Card variant="outlined" sx={{ p: 2.5, display: "flex", flexDirection: "column", height: { lg: "100%" }, minHeight: 0 }}>
+      <Typography component="h2" variant="h6" sx={{ fontWeight: 600 }}>Preview</Typography>
+      <Typography variant="body2" sx={{ mb: 2, color: "var(--fd-muted)" }}>Home as people will see it. The feed and customers show sample content; Recently viewed and Must-reads are real.</Typography>
+      <Box sx={{ flex: { lg: 1 }, minHeight: { lg: 0 }, overflowY: { lg: "auto" }, overscrollBehavior: "contain" }}>
+        <HomePreview layout={layout} today={today} />
+      </Box>
     </Card>
   );
 }
@@ -159,8 +163,9 @@ function LayoutEditor({ published, onMessage, reload }: { published: PublishedHo
         <Tooltip title={dirty ? "" : "Nothing has changed yet, so there is nothing to publish"}><span><Button variant="contained" disabled={!dirty || publish.isPending} onClick={() => void doPublish()}>{publish.isPending ? "Publishing…" : "Publish"}</Button></span></Tooltip>
       </Card>
 
-      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", lg: "minmax(0, 0.8fr) minmax(0, 1.2fr)" }, gap: 3, alignItems: "start" }}>
-        <Box>
+      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", lg: "minmax(0, 0.8fr) minmax(0, 1.2fr)" }, gap: 3, alignItems: "stretch", height: { lg: "calc(100vh - 220px)" }, minHeight: { lg: 520 } }}>
+        {/* The settings and the preview each scroll on their own, and both end on the same line. The rest of the page scrolls from anywhere else. */}
+        <Box sx={{ minHeight: 0, overflowY: { lg: "auto" }, overscrollBehavior: "contain", pr: { lg: 0.5 }, "& > :last-child": { mb: 0 } }}>
           <Panel title="Home sections" sub="The Ask bar stays at the top. Then these, in this order.">
             {draft.sections.map((s, i) => (
               <Box key={s.id} sx={rowSx}>
@@ -228,7 +233,7 @@ function LayoutEditor({ published, onMessage, reload }: { published: PublishedHo
               {routes.isError ? (
                 <Alert severity="warning" action={<Button color="inherit" size="small" onClick={() => void routes.refetch()}>Retry</Button>}>Couldn&apos;t load the navigation.</Alert>
               ) : routes.isPending ? (
-                <Skeleton variant="rectangular" height={40} sx={{ borderRadius: 1 }} />
+                <Skeleton variant="rectangular" height={40} sx={{ borderRadius: "12px" }} />
               ) : (
                 <Autocomplete
                   multiple
@@ -287,7 +292,7 @@ export default function FlightDeckLayoutTab({ onMessage }: { onMessage: Notify }
     return <Alert severity="warning" action={<Button color="inherit" size="small" onClick={() => void published.refetch()}>Retry</Button>}>Couldn&apos;t load the Home layout.</Alert>;
   }
   if (!published.data) {
-    return <Box aria-busy="true" aria-label="Loading the layout"><Skeleton variant="rectangular" height={120} sx={{ borderRadius: 1.5, mb: 2 }} /><Skeleton variant="rectangular" height={300} sx={{ borderRadius: 1.5 }} /></Box>;
+    return <Box aria-busy="true" aria-label="Loading the layout"><Skeleton variant="rectangular" height={120} sx={{ borderRadius: "14px", mb: 2 }} /><Skeleton variant="rectangular" height={300} sx={{ borderRadius: "14px" }} /></Box>;
   }
   const reload = async () => (await published.refetch()).data;
   return (

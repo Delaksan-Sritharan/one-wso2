@@ -64,7 +64,7 @@ function MaterialPicker({ value, onChange, error, warning }: { value: CardMateri
       )}
       {warning && <Alert severity="warning" sx={{ mb: 1 }}>{warning}</Alert>}
       <TextField size="small" fullWidth placeholder="Search for the material" value={term} onChange={(e) => setTerm(e.target.value.slice(0, 100))} error={Boolean(error)} helperText={error} slotProps={{ htmlInput: { "aria-label": "Search for the material" } }} />
-      <Box sx={{ mt: 1, border: 1, borderColor: "divider", borderRadius: 1, maxHeight: 220, overflowY: "auto" }}>
+      <Box sx={{ mt: 1, border: 1, borderColor: "divider", borderRadius: "12px", maxHeight: 220, overflowY: "auto" }}>
         {list.isError && !list.data ? (
           <Alert severity="warning" action={<Button color="inherit" size="small" onClick={() => void list.refetch()}>Retry</Button>}>Couldn&apos;t load the contents.</Alert>
         ) : !list.data ? (
@@ -170,7 +170,7 @@ export default function CardEditorDialog({ card, isNew, taken, open, onClose, on
                   aria-checked={scene === name}
                   aria-label={SCENE_NAME[name]}
                   onClick={() => setScene(name)}
-                  sx={{ position: "relative", height: 64, p: 0, overflow: "hidden", cursor: "pointer", bgcolor: "transparent", borderRadius: 1.5, border: "3px solid", borderColor: scene === name ? "primary.main" : "divider", "&:hover": { borderColor: scene === name ? "primary.main" : "text.secondary" } }}
+                  sx={{ position: "relative", height: 64, p: 0, overflow: "hidden", cursor: "pointer", bgcolor: "transparent", borderRadius: "14px", border: "3px solid", borderColor: scene === name ? "primary.main" : "divider", "&:hover": { borderColor: scene === name ? "primary.main" : "text.secondary" } }}
                 >
                   <FlightScene scene={name} />
                 </Box>
