@@ -68,13 +68,16 @@ describe("groupByAssignee identity", () => {
 });
 
 describe("auditIdsFor", () => {
-  it("maps a selected audit to its id", () => {
-    expect(auditIdsFor("12")).toEqual([12]);
+  it("maps selected audits to their ids", () => {
+    expect(auditIdsFor(["12"])).toEqual([12]);
+    expect(auditIdsFor(["12", "7"])).toEqual([12, 7]);
   });
 
-  it("treats the all-programs sentinel and unusable values as no filter", () => {
-    for (const v of [ALL_PROGRAMS, "", "0", "-3", "abc", "1.5"]) {
-      expect(auditIdsFor(v)).toEqual([]);
-    }
+  it("treats an empty selection as no filter", () => {
+    expect(auditIdsFor(ALL_PROGRAMS)).toEqual([]);
+  });
+
+  it("drops unusable values", () => {
+    expect(auditIdsFor(["", "0", "-3", "abc", "1.5", "9"])).toEqual([9]);
   });
 });

@@ -86,13 +86,12 @@ export function toMatrix(rows: AssigneeRow[], statuses: readonly string[]): Assi
   });
 }
 
-// Dropdown value meaning "no audit-program filter".
-export const ALL_PROGRAMS = "all";
+// No audit-program filter: an empty selection means "All programs".
+export const ALL_PROGRAMS: string[] = [];
 
-// auditIdsFor converts the dropdown value into the hook's auditIds argument.
-// Anything that isn't a positive integer (the "all" sentinel, an empty value)
-// means no filter — never audit 0.
-export function auditIdsFor(value: string): number[] {
-  const id = Number(value);
-  return Number.isInteger(id) && id > 0 ? [id] : [];
+// auditIdsFor converts the dropdown selection into the hook's auditIds
+// argument. Anything that isn't a positive integer is dropped, so an empty or
+// unusable selection means no filter — never audit 0.
+export function auditIdsFor(value: string[]): number[] {
+  return value.map(Number).filter((id) => Number.isInteger(id) && id > 0);
 }
