@@ -48,11 +48,14 @@ function StageNode({ n, current }: { n: number; current: boolean }) {
 
 /** The open dialog. Each belongs to the stage that opened it: it is not shown on any other stage, and what it saves goes only there. */
 type Dialogs =
-  | { kind: "section"; stageKey: string; id: number | null; title: string; block: Block }
+  | { kind: "section"; stageKey: string; id: number | null; title: string; block: Block; baseline: string; version: number }
   | { kind: "stage"; stageKey: string; stage: JourneyStage | null }
   | { kind: "materials"; stageKey: string }
   | { kind: "removeStage"; stageKey: string }
   | null;
+
+/** A section as one comparable value: what the author started from, to tell whether someone else has changed it since. */
+const snapshot = (title: string, block: unknown): string => JSON.stringify({ title, block });
 
 const Shell = ({ children }: { children: React.ReactNode }) => <Box sx={{ flex: "1 0 auto", m: -3, p: 3, minWidth: 0, ...NIGHT_CANVAS_SX }}>{children}</Box>;
 
@@ -74,7 +77,8 @@ function JourneyPageBody() {
   const [editing, setEditing] = useState(false);
   const [dialog, setDialog] = useState<Dialogs>(null);
   const [addMenu, setAddMenu] = useState<HTMLElement | null>(null);
-  const [gone, setGone] = useState(false);
+  // Why the section being edited can't be saved as it is: someone else deleted it, or changed it, since it was opened.
+  const [clash, setClash] = useState<"deleted" | "changed" | null>(null);
   const [firstStage, setFirstStage] = useState(false);
 
   if (query.isPending) return <Shell><Skeleton variant="rectangular" height={320} /></Shell>;
@@ -127,7 +131,7 @@ function JourneyPageBody() {
   const changedByOthers = editor.error instanceof HttpError && editor.error.status === 409;
   const reload = () => { editor.reset(); void query.refetch(); };
   const open = dialog && dialog.stageKey === current.key ? dialog : null;
-  const close = () => { setDialog(null); setGone(false); editor.reset(); };
+  const close = () => { setDialog(null); setClash(null); editor.reset(); };
   const list: { id?: number; title: string; block: unknown }[] = current.sections.map((s) => ({ id: s.id, title: s.title, block: s.block }));
   // Only a save made from the section dialog closes it: a move or a remove must not close a dialog opened meanwhile.
   const saveList = (next: { id?: number; title: string; block: unknown }[], closeDialog = false) =>
@@ -261,7 +265,7 @@ function JourneyPageBody() {
                     <Typography component="h2" className="deck-title" sx={{ fontSize: 20 }}>{sec.title}</Typography>
                     {edit && (
                       <Stack direction="row" sx={{ ml: "auto" }}>
-                        <Button size="small" aria-label={`Edit ${sec.title}`} disabled={!isBlock(sec.block) || editor.pending} onClick={() => isBlock(sec.block) && setDialog({ kind: "section", stageKey: current.key, id: sec.id, title: sec.title, block: sec.block })}><PencilIcon size={16} /></Button>
+                        <Button size="small" aria-label={`Edit ${sec.title}`} disabled={!isBlock(sec.block) || editor.pending} onClick={() => isBlock(sec.block) && setDialog({ kind: "section", stageKey: current.key, id: sec.id, title: sec.title, block: sec.block, baseline: snapshot(sec.title, sec.block), version: 0 })}><PencilIcon size={16} /></Button>
                         <Button size="small" aria-label={`Move ${sec.title} up`} disabled={n === 0 || editor.pending} onClick={() => { const l = [...list]; [l[n - 1], l[n]] = [l[n], l[n - 1]]; saveList(l); }}><ArrowUpIcon size={16} /></Button>
                         <Button size="small" aria-label={`Move ${sec.title} down`} disabled={n === list.length - 1 || editor.pending} onClick={() => { const l = [...list]; [l[n + 1], l[n]] = [l[n], l[n + 1]]; saveList(l); }}><ArrowDownIcon size={16} /></Button>
                         <Button size="small" color="error" aria-label={`Remove ${sec.title}`} disabled={editor.pending} onClick={() => saveList(list.filter((_, i) => i !== n))}><Trash2Icon size={16} /></Button>
@@ -275,7 +279,7 @@ function JourneyPageBody() {
                 <Box>
                   <Button variant="outlined" startIcon={<PlusIcon size={16} />} aria-haspopup="menu" disabled={editor.pending} onClick={(e) => setAddMenu(e.currentTarget)}>Add a section</Button>
                   <Menu anchorEl={addMenu} open={Boolean(addMenu)} onClose={() => setAddMenu(null)}>
-                    {BLOCK_TYPES.map((t) => <MenuItem key={t} onClick={() => { setAddMenu(null); setDialog({ kind: "section", stageKey: current.key, id: null, title: BLOCK_LABEL[t], block: structuredClone(BLOCK_TEMPLATE[t]) }); }}>{BLOCK_LABEL[t]}</MenuItem>)}
+                    {BLOCK_TYPES.map((t) => <MenuItem key={t} onClick={() => { setAddMenu(null); setDialog({ kind: "section", stageKey: current.key, id: null, title: BLOCK_LABEL[t], block: structuredClone(BLOCK_TEMPLATE[t]), baseline: "", version: 0 }); }}>{BLOCK_LABEL[t]}</MenuItem>)}
                   </Menu>
                 </Box>
               )}
@@ -290,16 +294,36 @@ function JourneyPageBody() {
         </>
       )}
 
-      {open?.kind === "section" && (
-        <SectionDialog initial={{ title: open.title, block: open.block }} saving={editor.pending} error={gone ? "This section was changed or removed by someone else. Reload the list, then save again." : problem} onReload={gone || changedByOthers ? () => { setGone(false); reload(); } : undefined} onClose={close}
-          onSave={(d) => {
-            // The section is found by its id in the list as it is now, not by where it was when the dialog opened.
-            const at = open.id === null ? -1 : current.sections.findIndex((s) => s.id === open.id);
-            if (open.id !== null && at < 0) { setGone(true); return; }
-            setGone(false);
-            saveList(open.id === null ? [...list, d] : list.map((s, i) => (i === at ? { id: s.id, ...d } : s)), true);
-          }} />
-      )}
+      {open?.kind === "section" && (() => {
+        // The section being edited, as it is now: found by id, since its position may have moved.
+        const mine = open.id === null ? undefined : current.sections.find((s) => s.id === open.id);
+        const actions: { label: string; onClick: () => void }[] = [];
+        let message: string | null = problem;
+        if (clash === "deleted") {
+          message = "Someone else deleted this section. Your draft is kept here.";
+          actions.push({ label: "Save as a new section", onClick: () => { setClash(null); setDialog({ ...open, id: null, baseline: "" }); } });
+        } else if (clash === "changed" && mine) {
+          message = "Someone else changed this section while you were editing. Your draft is kept here.";
+          if (isBlock(mine.block)) {
+            const theirs = mine.block;
+            actions.push({ label: "Load their version", onClick: () => { setClash(null); setDialog({ ...open, title: mine.title, block: theirs, baseline: snapshot(mine.title, mine.block), version: open.version + 1 }); } });
+          }
+          actions.push({ label: "Keep mine", onClick: () => { setClash(null); setDialog({ ...open, baseline: snapshot(mine.title, mine.block) }); } });
+        } else if (changedByOthers) {
+          actions.push({ label: "Reload the list", onClick: reload });
+        }
+        return (
+          <SectionDialog key={`${open.stageKey}-${open.version}`} initial={{ title: open.title, block: open.block }} saving={editor.pending} error={message} actions={actions} onClose={close}
+            onSave={(d) => {
+              if (open.id !== null && !mine) { setClash("deleted"); return; }
+              // Changes to other sections are fine: the list sent is the current one with only this section replaced. A change
+              // to this one is not: saving would silently replace it with the draft.
+              if (mine && snapshot(mine.title, mine.block) !== open.baseline) { setClash("changed"); return; }
+              setClash(null);
+              saveList(open.id === null ? [...list, d] : list.map((s) => (s.id === open.id ? { id: s.id, ...d } : s)), true);
+            }} />
+        );
+      })()}
       {open?.kind === "stage" && (
         <StageDialog stage={open.stage} taken={journey.stages.map((s) => s.key)} saving={editor.pending} error={problem} onClose={close}
           onSave={(d) => {

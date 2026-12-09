@@ -263,7 +263,65 @@ describe("building a journey on the page", () => {
     view.rerender(ui("/journey/sample/overview"));
     await userEvent.click(screen.getByRole("button", { name: "Save section" }));
     expect(mocks.editor.saveSections).not.toHaveBeenCalled();
-    expect(screen.getByText(/changed or removed by someone else/)).toBeInTheDocument();
+    expect(screen.getByText(/Someone else deleted this section/)).toBeInTheDocument();
+  });
+  describe("when someone else changes the section being edited", () => {
+    const withSections = (sections: unknown[]) => ({ ...journey, stages: [{ ...journey.stages[0], sectionsRevision: "rev-new", sections }, journey.stages[1]] });
+    const theirCheck = { id: 2, title: "Check", block: { type: "callout", kind: "gap", text: "Pricing now set." } };
+    const open = async () => {
+      mocks.gate.isAdmin = true;
+      const view = at("/journey/sample/overview");
+      await userEvent.click(screen.getByRole("button", { name: "Edit this journey" }));
+      await userEvent.click(screen.getByRole("button", { name: "Edit Check" }));
+      await userEvent.type(screen.getByLabelText("Section title"), " v2");
+      return view;
+    };
+    it("does not save a draft over a section that changed meanwhile, and lets the author keep theirs", async () => {
+      const view = await open();
+      mocks.query = { ...mocks.query, data: withSections([journey.stages[0].sections[0], theirCheck]) };
+      view.rerender(ui("/journey/sample/overview"));
+      await userEvent.click(screen.getByRole("button", { name: "Save section" }));
+      expect(mocks.editor.saveSections).not.toHaveBeenCalled();
+      expect(screen.getByText(/Someone else changed this section/)).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: "Keep mine" }));
+      await userEvent.click(screen.getByRole("button", { name: "Save section" }));
+      expect(mocks.editor.saveSections).toHaveBeenCalledTimes(1);
+      const saved = mocks.editor.saveSections.mock.calls[0] as unknown as [string, { id?: number; title: string }[], string];
+      expect(saved[1].map((x) => x.title)).toEqual(["In brief", "Check v2"]);
+      expect(saved[2]).toBe("rev-new");
+    });
+    it("can load their version into the dialog instead", async () => {
+      const view = await open();
+      mocks.query = { ...mocks.query, data: withSections([journey.stages[0].sections[0], theirCheck]) };
+      view.rerender(ui("/journey/sample/overview"));
+      await userEvent.click(screen.getByRole("button", { name: "Save section" }));
+      await userEvent.click(screen.getByRole("button", { name: "Load their version" }));
+      expect(screen.getByLabelText("Section title")).toHaveValue("Check");
+      expect(screen.getByLabelText("Text")).toHaveValue("Pricing now set.");
+      expect(mocks.editor.saveSections).not.toHaveBeenCalled();
+    });
+    it("changes to other sections do not get in the way", async () => {
+      const view = await open();
+      const other = { id: 1, title: "In brief (edited by someone)", block: { type: "text", paragraphs: ["New."] } };
+      mocks.query = { ...mocks.query, data: withSections([other, journey.stages[0].sections[1]]) };
+      view.rerender(ui("/journey/sample/overview"));
+      await userEvent.click(screen.getByRole("button", { name: "Save section" }));
+      const saved = mocks.editor.saveSections.mock.calls[0] as unknown as [string, { title: string }[], string];
+      expect(saved[1].map((x) => x.title)).toEqual(["In brief (edited by someone)", "Check v2"]);
+      expect(saved[2]).toBe("rev-new");
+    });
+    it("offers to save the draft as a new section when the original was deleted", async () => {
+      const view = await open();
+      mocks.query = { ...mocks.query, data: withSections([journey.stages[0].sections[0]]) };
+      view.rerender(ui("/journey/sample/overview"));
+      await userEvent.click(screen.getByRole("button", { name: "Save section" }));
+      expect(screen.getByText(/Someone else deleted this section/)).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Reload the list" })).toBeNull();
+      await userEvent.click(screen.getByRole("button", { name: "Save as a new section" }));
+      await userEvent.click(screen.getByRole("button", { name: "Save section" }));
+      const saved = mocks.editor.saveSections.mock.calls[0] as unknown as [string, { id?: number; title: string }[]];
+      expect(saved[1].map((x) => [x.id, x.title])).toEqual([[1, "In brief"], [undefined, "Check v2"]]);
+    });
   });
   it("keeps a dialog open that was opened while a move was still being saved", async () => {
     mocks.gate.isAdmin = true;
