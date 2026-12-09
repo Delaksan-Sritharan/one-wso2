@@ -181,10 +181,7 @@ export default function StatusEditor({
         interpreted. Renaming it takes this status' {fields.length} columns with it, and changes
         what MOP will accept from everyone. The score is what one row is worth. The Salesforce
         member status is what these leads are added to the event's campaign as — written exactly
-        as the campaign names it; a list is refused while its campaign doesn't have it. The
-        Salesforce source is how these leads reached WSO2: a new lead gets it as its Source and
-        Most Recent Lead Source, and a lead Salesforce already has gets it as its Most Recent Lead
-        Source only.
+        as the campaign names it; a list is refused while its campaign doesn't have it.
       </Typography>
 
       <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 3 }}>

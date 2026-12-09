@@ -1320,9 +1320,6 @@ function Workspace({
           <Box component="span" sx={{ color: "text.primary", fontWeight: 600 }}>
             {touches}
           </Box>
-          {" "}— new leads get it as their Source and Most Recent Lead Source, leads Salesforce already
-          has as their Most Recent Lead Source. The file’s own source columns go only to the Pardot
-          import.
         </Typography>
       )}
 
