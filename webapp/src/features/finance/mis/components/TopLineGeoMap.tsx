@@ -16,7 +16,18 @@
 
 
 import { useMemo, useState } from "react";
-import { Box, Stack, Typography, useTheme } from "@wso2/oxygen-ui";
+import {
+  Accordion,
+  AccordionDetails,
+  AccordionSummary,
+  Box,
+  ListingTable,
+  Stack,
+  Typography,
+  useTheme,
+} from "@wso2/oxygen-ui";
+import { ChevronDownIcon } from "@wso2/oxygen-ui-icons-react";
+import TopLineTable from "./TopLineTable";
 import { resolveCountryPoint } from "./topLineCountryPoint";
 import { BUBBLE_STROKE, VIEW_HEIGHT, VIEW_WIDTH, noBubbleSentence, placeBubbles, unplacedSentence } from "./topLineGeoBubbles";
 import { SALES_MODEL, formatCompactUsd, type GeoCountry, type SalesModel } from "./topLineGeoSpread";
@@ -33,16 +44,6 @@ const MODEL_LABELS: Record<SalesModel, string> = {
   [SALES_MODEL.MIXED]: "Direct + Partner",
   [SALES_MODEL.PARTNER_ONLY]: "100% Partner",
 };
-
-// Off screen but in the accessibility tree: the figures a pointer reads from a bubble, for everyone else.
-const visuallyHiddenSx = {
-  position: "absolute",
-  width: 1,
-  height: 1,
-  overflow: "hidden",
-  clip: "rect(0 0 0 0)",
-  whiteSpace: "nowrap",
-} as const;
 
 export default function TopLineGeoMap({
   label,
@@ -95,7 +96,7 @@ export default function TopLineGeoMap({
           component="svg"
           viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`}
           role="img"
-          aria-label={`ARR by customer country, ${label}. Every country is listed in the table under the map.`}
+          aria-label={`ARR by customer country, ${label}. Every country is listed in the Countries table under the map.`}
           sx={{ display: "block", width: "100%", height: "auto" }}
         >
           <g>
@@ -128,27 +129,6 @@ export default function TopLineGeoMap({
               </circle>
             ))}
           </g>
-        </Box>
-
-        <Box component="table" aria-label={`ARR by customer country, ${label}`} sx={visuallyHiddenSx}>
-          <thead>
-            <tr>
-              <th scope="col">Country</th>
-              <th scope="col">ARR</th>
-              <th scope="col">Share of {region} ARR</th>
-              <th scope="col">Sales model</th>
-            </tr>
-          </thead>
-          <tbody>
-            {countries.map((entry) => (
-              <tr key={entry.country}>
-                <th scope="row">{entry.country}</th>
-                <td>{formatCompactUsd(entry.arr)}</td>
-                <td>{share(entry.arr).toFixed(1)}%</td>
-                <td>{MODEL_LABELS[entry.model]}</td>
-              </tr>
-            ))}
-          </tbody>
         </Box>
 
         {hovered && (
@@ -191,6 +171,44 @@ export default function TopLineGeoMap({
           Bubble area ∝ ARR
         </Typography>
       </Stack>
+
+      <Accordion
+        disableGutters
+        variant="outlined"
+        slotProps={{ transition: { unmountOnExit: true } }}
+        sx={{ mt: 1, "&:before": { display: "none" } }}
+      >
+        <AccordionSummary expandIcon={<ChevronDownIcon size={16} />} aria-label={`Countries, ${label}`}>
+          <Typography variant="body2" sx={{ fontWeight: 600 }}>
+            Countries
+          </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ ml: 1 }}>
+            {countries.length}
+          </Typography>
+        </AccordionSummary>
+        <AccordionDetails sx={{ pt: 0 }}>
+          <TopLineTable label={`ARR by customer country, ${label}`} minWidth={0}>
+            <ListingTable.Head>
+              <ListingTable.Row>
+                <ListingTable.Cell scope="col">Country</ListingTable.Cell>
+                <ListingTable.Cell scope="col" align="right">ARR</ListingTable.Cell>
+                <ListingTable.Cell scope="col" align="right">Share of {region} ARR</ListingTable.Cell>
+                <ListingTable.Cell scope="col">Sales model</ListingTable.Cell>
+              </ListingTable.Row>
+            </ListingTable.Head>
+            <ListingTable.Body>
+              {countries.map((entry) => (
+                <ListingTable.Row key={entry.country}>
+                  <ListingTable.Cell scope="row">{entry.country}</ListingTable.Cell>
+                  <ListingTable.Cell align="right">{formatCompactUsd(entry.arr)}</ListingTable.Cell>
+                  <ListingTable.Cell align="right">{share(entry.arr).toFixed(1)}%</ListingTable.Cell>
+                  <ListingTable.Cell>{MODEL_LABELS[entry.model]}</ListingTable.Cell>
+                </ListingTable.Row>
+              ))}
+            </ListingTable.Body>
+          </TopLineTable>
+        </AccordionDetails>
+      </Accordion>
 
       {earningNothing > 0 && (
         <Typography variant="caption" color="text.secondary" sx={{ display: "block", pt: 0.5 }}>

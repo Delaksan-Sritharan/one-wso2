@@ -184,10 +184,12 @@ describe("the Customer Geo Spread tab", () => {
     expect(screen.queryByRole("button", { name: "Export" })).not.toBeInTheDocument();
   });
 
-  it("lists every country in a table under the map, for people who cannot point at a bubble", async () => {
+  it("lists every country in a table under the map once it is opened, for people who cannot point at a bubble", async () => {
     render(<TopLineGeoSpreadTab />);
-    const tables = await screen.findAllByRole("table", { name: /^ARR by customer country, 2026 Q3$/ });
-    expect(within(tables[0]).getAllByRole("row").length).toBeGreaterThan(1);
+    const toggles = await screen.findAllByRole("button", { name: /^Countries, 2026 Q3/ });
+    fireEvent.click(toggles[0]);
+    const table = screen.getByRole("table", { name: /^ARR by customer country, 2026 Q3$/ });
+    expect(within(table).getAllByRole("row")).toHaveLength(3);
   });
 
   it("hands the export one sheet that carries every period", () => {
