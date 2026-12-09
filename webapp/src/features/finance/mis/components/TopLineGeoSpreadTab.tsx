@@ -24,6 +24,7 @@ import { misExportFilename, misFilenameWord } from "../export/misExportFilename"
 import { useQueryState } from "../util/useQueryState";
 import MisExportMenu from "./MisExportMenu";
 import { analysisSurfaceSx } from "./misLookTokens";
+import TopLineGeoMapBoundary from "./TopLineGeoMapBoundary";
 import TopLineSelectFilter from "./TopLineSelectFilter";
 import TopLineTable from "./TopLineTable";
 import {
@@ -144,15 +145,17 @@ export default function TopLineGeoSpreadTab() {
               {summary ? (
                 <>
                   <GeoSpreadTable label={period.label} summary={summary} scope={scope} />
-                  <Suspense fallback={<Typography variant="caption" color="text.secondary">Loading the map…</Typography>}>
-                    <TopLineGeoMap
-                      label={period.label}
-                      countries={summary.countries}
-                      globalArr={summary.total.arr}
-                      region={region}
-                      everyPeriodsCountries={everyPeriodsCountries}
-                    />
-                  </Suspense>
+                  <TopLineGeoMapBoundary>
+                    <Suspense fallback={<Typography variant="caption" color="text.secondary">Loading the map…</Typography>}>
+                      <TopLineGeoMap
+                        label={period.label}
+                        countries={summary.countries}
+                        globalArr={summary.total.arr}
+                        region={region}
+                        everyPeriodsCountries={everyPeriodsCountries}
+                      />
+                    </Suspense>
+                  </TopLineGeoMapBoundary>
                 </>
               ) : (
                 !isLoading &&
