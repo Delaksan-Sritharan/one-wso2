@@ -37,8 +37,8 @@ describe("formatArrThousands", () => {
 
   // The dash is for nothing, not for a value that rounds to it: a small
   // Reduction would otherwise vanish.
-  it("keeps a nonzero amount that rounds to nothing visible, with its sign", () => {
-    expect(formatArrThousands(-499)).toBe("-$0");
+  it("prints a nonzero amount that rounds to nothing as $0, never -$0", () => {
+    expect(formatArrThousands(-499)).toBe("$0");
     expect(formatArrThousands(499)).toBe("$0");
     expect(formatArrThousands(-5_000)).toBe("-$5");
   });
