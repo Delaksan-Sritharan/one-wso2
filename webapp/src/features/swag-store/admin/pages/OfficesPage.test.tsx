@@ -49,7 +49,7 @@ function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 0 } } });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={["/people-ops/swag-store/settings/offices"]}>
+      <MemoryRouter initialEntries={["/people-ops/swag-store/locations"]}>
         <OfficesPage />
       </MemoryRouter>
     </QueryClientProvider>,

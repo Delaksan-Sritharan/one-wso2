@@ -36,7 +36,7 @@ import TintedChip from "../../components/TintedChip";
 import { useAdminOffices } from "../api/useAdminData";
 import OfficeFormDialog from "../components/OfficeFormDialog";
 
-/** `/people-ops/swag-store/settings/offices`: where orders can be collected, for fulfilment ops. */
+/** `/people-ops/swag-store/locations`: where orders can be collected, for fulfilment ops. */
 export default function OfficesPage(): JSX.Element {
   useDocumentTitle("Pickup offices · Swag Store");
   const offices = useAdminOffices();
