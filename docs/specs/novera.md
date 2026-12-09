@@ -45,8 +45,11 @@ its answers; it knows nothing about the domains behind it.
 - **Answers** render as text: paragraphs (line breaks kept), bullet and numbered lists (numbering
   carries on across a sub-bullet or paragraph; indented bullets nest under their step), headings,
   `**bold**` and ```` ``` ```` code blocks. Long words wrap. HTML is never interpreted. A Markdown link
-  becomes a link only when its target is a One WSO2 path (`/me/leave`); it opens in the app. Any other
-  link shows its label only: its address is not shown, so an answer cannot send people to another site.
+  becomes a link only when its target is a One WSO2 path (`/me/leave`), which opens in the app, or the
+  Google Drive address of the source document the answer cites, in exactly the form the policy search
+  returns it (`https://drive.google.com/open?id=<file id>`), which opens in a new tab. Other Google
+  addresses (Forms, Docs pages, other Drive pages) are not links. Any other link shows its label
+  only: its address is not shown, so an answer cannot send people to another site.
 - **Copy** under each answer copies it as plain text (no Markdown symbols); "Copied" is also announced
   to screen readers. Messages from before today show their date as well as the time.
 - **Refusals and errors:** an out-of-scope refusal shows as an info notice; a failed request shows the
@@ -150,7 +153,8 @@ In development, Vite proxies `/novera-api` to an orchestrator on `localhost:8000
 
 - `features/novera/api/useNovera.test.tsx`: the request, sessions, refusals, empty answers, availability (configured, with no request).
 - `features/novera/noveraHistory.test.ts`: per account, sign-out, validation, the age and size limits.
-- `features/novera/RichAnswer.test.tsx`: blocks, bold, no HTML, in-app links only.
+- `features/novera/RichAnswer.test.tsx`: blocks, bold, no HTML, in-app links and cited Drive documents
+  (`open?id=`) only.
 - `features/novera/NoveraChatWindow*.test.tsx`, `components/*.test.tsx`: the chat, history at every
   width, StrictMode.
 - `features/novera/pages/NoveraPage.test.tsx`: router state only, asked once, close.
