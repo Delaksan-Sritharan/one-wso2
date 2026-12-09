@@ -16,7 +16,7 @@
 
 import { describe, expect, it } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { Dialog, Menu, OxygenUIThemeProvider, Tooltip, useColorScheme } from "@wso2/oxygen-ui";
+import { Button, Dialog, Menu, OxygenUIThemeProvider, Tooltip, useColorScheme } from "@wso2/oxygen-ui";
 import { useLiveScheme } from "@components/charts/useLiveScheme";
 import { resolveTheme } from "@config/themeConfig";
 import FlightScope, { withFlightScope } from "./FlightScope";
@@ -39,6 +39,25 @@ describe("the Flight Deck look for dialogs and menus", () => {
     expect(radius("outside dialog", ".MuiDialog-paper")).not.toBe("22px");
     expect(radius("inside menu", ".MuiPopover-paper")).toBe("14px");
     expect(radius("outside menu", ".MuiPopover-paper")).not.toBe("14px");
+  });
+
+  it("gives a primary button the accent colour but leaves a delete (error) button red", () => {
+    render(
+      <OxygenUIThemeProvider theme={resolveTheme("choreoLabs")}>
+        <FlightScope>
+          <Dialog open>
+            <Button variant="contained">Save</Button>
+            <Button variant="contained" color="error">Delete</Button>
+          </Dialog>
+        </FlightScope>
+      </OxygenUIThemeProvider>,
+    );
+    // The accent rule must name the primary button only, so the red one keeps its own colour.
+    expect(screen.getByRole("button", { name: "Save" })).toHaveClass("MuiButton-containedPrimary");
+    expect(screen.getByRole("button", { name: "Delete" })).toHaveClass("MuiButton-containedError");
+    const css = [...document.querySelectorAll("style")].map((tag) => tag.textContent).join("");
+    expect(css).toMatch(/\.MuiButton-containedPrimary\{[^}]*--fd-accent/);
+    expect(css).not.toMatch(/\.MuiButton-contained\{[^}]*--fd-accent/);
   });
 
   it("keeps following the light or dark mode of the app", () => {

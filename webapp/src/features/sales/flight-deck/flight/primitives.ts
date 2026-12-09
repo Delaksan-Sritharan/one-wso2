@@ -34,7 +34,7 @@ export const PRIMITIVES = {
   "& .MuiButton-sizeSmall": { minHeight: 34, paddingLeft: "16px", paddingRight: "16px" },
   "& .MuiButton-sizeLarge": { minHeight: 48 },
   "& .MuiButton-text": { paddingLeft: "12px", paddingRight: "12px" },
-  "& .MuiButton-contained": { background: "var(--fd-accent)", color: "var(--fd-accent-ink)", fontWeight: 600, "&:hover": { background: "var(--fd-accent-hover)" }, "&.Mui-disabled": { opacity: 0.5, color: "var(--fd-accent-ink)" } },
+  "& .MuiButton-containedPrimary": { background: "var(--fd-accent)", color: "var(--fd-accent-ink)", fontWeight: 600, "&:hover": { background: "var(--fd-accent-hover)" }, "&.Mui-disabled": { opacity: 0.5, color: "var(--fd-accent-ink)" } },
   "& .MuiButton-outlined": { borderColor: "var(--fd-line)", color: "var(--fd-ink)", background: "var(--fd-panel)", "&:hover": { background: "var(--fd-panel-hover)", borderColor: "var(--fd-line-strong)" } },
   "& .MuiChip-root": { borderRadius: "999px" },
   "& .MuiChip-outlined": { borderColor: "var(--fd-line-strong)" },
