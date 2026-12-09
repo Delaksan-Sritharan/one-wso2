@@ -26,7 +26,7 @@ vi.mock("../api/useWriteOwnPost", () => ({ useWriteOwnPost: () => ({ mutate, isP
 vi.mock("../api/useAmplifyData", () => ({
   usePointValues: () => ({ data: undefined }),
   useMyOwnPosts: () => ({ data: h.rules ? { items: [], rules: h.rules } : undefined }),
-  useAmplifyMe: () => ({ data: { employee: { employeeId: "e1", email: "Ana@wso2.com", displayName: "Ana Perera" } } }),
+  useAmplifyMe: () => ({ data: { employee: { employeeId: "e1", email: "Ana@example.com", displayName: "Ana Perera" } } }),
 }));
 vi.mock("../api/useAmplifyPeople", () => ({ useAmplifyPeople: () => new Map() }));
 

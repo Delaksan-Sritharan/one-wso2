@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link as RouterLink } from "react-router";
 import {
   Avatar,
@@ -61,16 +61,13 @@ function initials(name: string): string {
   return ((parts[0]?.[0] ?? "") + (parts.length > 1 ? (parts[parts.length - 1][0] ?? "") : "")).toUpperCase() || "?";
 }
 
-/** A local preview of the chosen photo, released when it changes or the dialog closes. */
-function usePreview(file: File | null): string | null {
-  const url = useMemo(
-    () => (file && typeof URL.createObjectURL === "function" ? URL.createObjectURL(file) : null),
-    [file],
-  );
-  useEffect(() => () => {
-    if (url) URL.revokeObjectURL(url);
-  }, [url]);
-  return url;
+/** A local preview URL for a chosen photo, or null where the browser can't make one (tests). */
+function previewOf(file: File): string | null {
+  return typeof URL.createObjectURL === "function" ? URL.createObjectURL(file) : null;
+}
+
+function release(url: string | null) {
+  if (url && typeof URL.revokeObjectURL === "function") URL.revokeObjectURL(url);
 }
 
 /**
@@ -94,10 +91,19 @@ export default function WriteOwnPostDialog({ open, onClose }: { open: boolean; o
   const [touched, setTouched] = useState(false);
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   const [photo, setPhoto] = useState<File | null>(null);
+  // The preview URL is made when the photo is chosen and released when it is removed, replaced or the dialog goes,
+  // never in an effect: StrictMode re-runs effects, which would revoke a URL the preview still shows.
+  const [preview, setPreview] = useState<string | null>(null);
+  const previewRef = useRef<string | null>(null);
+  const showPreview = (url: string | null) => {
+    release(previewRef.current);
+    previewRef.current = url;
+    setPreview(url);
+  };
+  useEffect(() => () => release(previewRef.current), []);
   const [altText, setAltText] = useState("");
   const [photoError, setPhotoError] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
-  const preview = usePreview(photo);
 
   const rules = mine.data?.rules ?? DEFAULT_OWN_POST_RULES;
   const left = postsLeftThisWeek(rules);
@@ -110,6 +116,7 @@ export default function WriteOwnPostDialog({ open, onClose }: { open: boolean; o
   const name = person?.name || me?.displayName || "You";
 
   const clearPhoto = () => {
+    showPreview(null);
     setPhoto(null);
     setAltText("");
     if (fileInput.current) fileInput.current.value = "";
@@ -133,6 +140,7 @@ export default function WriteOwnPostDialog({ open, onClose }: { open: boolean; o
       if (fileInput.current) fileInput.current.value = "";
       return;
     }
+    showPreview(previewOf(file));
     setPhoto(file);
   };
 

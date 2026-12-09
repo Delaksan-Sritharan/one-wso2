@@ -43,10 +43,10 @@ export const WRITTEN_POST_STATUS_LABELS: Readonly<Record<OwnPostStatus, string>>
   FAILED: "Not posted",
 };
 
-/** Why an own post wasn't posted, in words the employee can act on. */
 /** Why a post with a photo wasn't posted, when LinkedIn refused it with its photo. */
 export const PHOTO_REFUSED_NOTE = "LinkedIn didn't take the photo (it may have expired). Post it again.";
 
+/** Why an own post wasn't posted, in words the employee can act on. */
 export const WRITTEN_POST_FAILURES: Readonly<Record<OwnPostFailureReason, string>> = {
   NEEDS_RECONNECT: "Your LinkedIn link expired. Link it again, then write the post again.",
   PROVIDER_REJECTED: "LinkedIn didn't accept this post.",

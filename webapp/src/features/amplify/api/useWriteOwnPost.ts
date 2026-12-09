@@ -53,9 +53,36 @@ interface PhotoUploaded {
 // queued (network, 5xx), or the cached weekly count is out of date (WEEKLY_LIMIT_REACHED, DUPLICATE_ACTION).
 const REFRESH_CODES: ReadonlySet<string> = new Set(["WEEKLY_LIMIT_REACHED", "DUPLICATE_ACTION"]);
 
-/** True when the post may have gone through though the call failed: no answer, or a 5xx. */
+/** The photo upload failed, so the post was never sent: whatever went wrong, nothing is on its way. */
+export class PhotoUploadError extends Error {
+  /** What the upload failed with. */
+  readonly failure: unknown;
+
+  constructor(failure: unknown) {
+    super("The photo upload failed");
+    this.name = "PhotoUploadError";
+    this.failure = failure;
+  }
+}
+
+/** When the photo upload fails without a refusal Amplify explains (no answer, a 5xx): the post wasn't sent. */
+export const PHOTO_UPLOAD_FAILED_MESSAGE = "Your photo couldn't be uploaded, so the post wasn't sent. Try again.";
+
+/** True when the post may have gone through though the call failed: no answer, or a 5xx, from POST /own-posts. */
 export function outcomeUnknown(err: unknown): boolean {
+  if (err instanceof PhotoUploadError) return false;
   return !(err instanceof HttpError) || err.status >= 500;
+}
+
+/** What the employee is told when posting failed. */
+function failureMessage(err: unknown): string {
+  if (err instanceof PhotoUploadError) {
+    const failure = err.failure;
+    return failure instanceof HttpError && failure.status < 500
+      ? describeAmplifyError(failure, OWN_POST_MESSAGES)
+      : PHOTO_UPLOAD_FAILED_MESSAGE;
+  }
+  return outcomeUnknown(err) ? OWN_POST_UNSURE_MESSAGE : describeAmplifyError(err, OWN_POST_MESSAGES);
 }
 
 /**
@@ -77,8 +104,13 @@ export function useWriteOwnPost() {
       if (photo) {
         // The photo goes to LinkedIn now; only its id travels with the post. A retry uploads it again, which only
         // leaves an unused image at LinkedIn.
-        const uploaded = await authedPostBlob<PhotoUploaded>(amplifyServiceUrls.ownPostPhotos, token, photo.file, photo.file.type);
-        if (!uploaded?.linkedinImageUrn) throw new Error("LinkedIn didn't return the photo");
+        let uploaded: PhotoUploaded | null;
+        try {
+          uploaded = await authedPostBlob<PhotoUploaded>(amplifyServiceUrls.ownPostPhotos, token, photo.file, photo.file.type);
+        } catch (err) {
+          throw new PhotoUploadError(err);
+        }
+        if (!uploaded?.linkedinImageUrn) throw new PhotoUploadError(new Error("LinkedIn didn't return the photo"));
         const alt = photo.altText?.trim();
         photoBody = { linkedinImageUrn: uploaded.linkedinImageUrn, ...(alt ? { altText: alt } : {}) };
       }
@@ -93,9 +125,8 @@ export function useWriteOwnPost() {
       await refresh();
     },
     onError: async (err) => {
-      const unknown = outcomeUnknown(err);
-      showError(unknown ? OWN_POST_UNSURE_MESSAGE : describeAmplifyError(err, OWN_POST_MESSAGES));
-      if (unknown || REFRESH_CODES.has(amplifyProblemCode(err) ?? "")) await refresh();
+      showError(failureMessage(err));
+      if (outcomeUnknown(err) || REFRESH_CODES.has(amplifyProblemCode(err) ?? "")) await refresh();
     },
   });
 }
