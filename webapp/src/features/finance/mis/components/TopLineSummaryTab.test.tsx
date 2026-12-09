@@ -121,9 +121,9 @@ describe("the Summary tab", () => {
     state.books.set("2026-09-30", { label: "2026-09-30", isError: false, accounts: [account("a", 300_000), account("b", 100_000)] });
     show();
     expect(paragraph("100% of ARR is contributed from accounts ≥$100K, with an average contract value of $200,000 compared to $100,000 the previous quarter.")).toBeInTheDocument();
-    expect(paragraph("1 new accounts were added in the quarter, at an average value of $100,000.")).toBeInTheDocument();
+    expect(paragraph("1 new account was added in the quarter, at an average value of $100,000.")).toBeInTheDocument();
     expect(paragraph("~100% of ARR is contributed by customers with 5000+ employees (2 customers, 100.0% of total ARR customers).")).toBeInTheDocument();
-    expect(paragraph("We operate in 1 countries, 0 countries driven by 100% partner sales (0.0% of ARR).")).toBeInTheDocument();
+    expect(paragraph("We operate in 1 country, 0 countries driven by 100% partner sales (0.0% of ARR).")).toBeInTheDocument();
     expect(paragraph("100.0% of ARR is currently from the EU region.")).toBeInTheDocument();
   });
 

@@ -171,6 +171,10 @@ describe("industryCard", () => {
     expect(rows.reduce((sum, r) => sum + r.value, 0)).toBeCloseTo(100);
   });
 
+  it("draws no donut for an empty book, not a lone All other slice of 100%", () => {
+    expect(industryCard([]).chart.rows).toEqual([]);
+  });
+
   it("has no share when there is no ARR", () => {
     expect(industryCard([]).topShare).toBeNull();
   });
@@ -190,7 +194,7 @@ describe("geoCard", () => {
   it("charts the share of ARR by sales model with the country counts", () => {
     const rows = geoCard([account({ arrGrandTotal: 300 })]).chart.rows;
     expect(rows.map((r) => r.label)).toEqual(["100% Direct", "Direct + Partner", "100% Partner"]);
-    expect(rows[0].text).toBe("100.0% · 1 countries");
+    expect(rows[0].text).toBe("100.0% · 1 country");
   });
 });
 

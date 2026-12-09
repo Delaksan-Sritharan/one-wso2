@@ -16,7 +16,7 @@
 
 
 import { pacificCivilDate, type MisCivilDate } from "../util/misPacificTime";
-import { formatCount } from "../util/misTopLineFigures";
+import { formatCount, nounFor } from "../util/misTopLineFigures";
 import { topLinePeriods } from "../util/misTopLinePeriods";
 import { summarizeBucketPeriods } from "./topLineBucketsTable";
 import { bucketPeriods, snapshotDatesFor, type BucketSnapshotDate, type BucketView } from "./topLineBucketPeriods";
@@ -204,10 +204,14 @@ export function industryCard(accounts: readonly SummaryAccount[]) {
     chart: {
       type: "donut",
       title: "Share of ARR by industry",
-      rows: [
-        ...top.map((row) => ({ label: row.industry, value: shareOf(row.arr, total.arr) })),
-        { label: "All other", value: Math.max(0, 100 - shareOf(topArr, total.arr)), muted: true },
-      ],
+      // With no ARR there is nothing to divide, and a lone "All other" would draw as a full ring.
+      rows:
+        total.arr > 0
+          ? [
+              ...top.map((row) => ({ label: row.industry, value: shareOf(row.arr, total.arr) })),
+              { label: "All other", value: Math.max(0, 100 - shareOf(topArr, total.arr)), muted: true },
+            ]
+          : [],
     } satisfies SummaryChart,
   };
 }
@@ -225,7 +229,7 @@ export function geoCard(accounts: readonly SummaryAccount[]) {
       rows: SALES_MODEL_COLUMNS.map(({ key }) => ({
         label: SALES_MODEL_SHORT_LABELS[key],
         value: byModel[key].share,
-        text: `${byModel[key].share.toFixed(1)}% · ${formatCount(byModel[key].countries)} countries`,
+        text: `${byModel[key].share.toFixed(1)}% · ${formatCount(byModel[key].countries)} ${nounFor(byModel[key].countries, "country", "countries")}`,
       })),
     } satisfies SummaryChart,
   };

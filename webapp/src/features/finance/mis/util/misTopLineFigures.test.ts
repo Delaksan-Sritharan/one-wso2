@@ -18,6 +18,7 @@ import { describe, expect, it } from "vitest";
 import {
   formatArrThousands,
   formatCount,
+  nounFor,
   formatPercent,
   formatYoy,
   safeNumber,
@@ -52,6 +53,12 @@ describe("formatArrThousands", () => {
 describe("the other figures", () => {
   it("separates thousands in a count", () => {
     expect(formatCount(12345)).toBe("12,345");
+  });
+
+  it("uses the singular noun for exactly one", () => {
+    expect([0, 1, 2].map((n) => nounFor(n, "country", "countries"))).toEqual(["countries", "country", "countries"]);
+    expect(nounFor(1, "account")).toBe("account");
+    expect(nounFor(3, "account")).toBe("accounts");
   });
 
   it("rounds a percentage to a whole number", () => {

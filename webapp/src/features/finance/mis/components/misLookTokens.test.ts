@@ -16,7 +16,7 @@
 
 import { describe, expect, it } from "vitest";
 import type { Theme } from "@mui/material/styles";
-import { CHIP_INK, applySx, chipSx, negativeFigureSx, summaryPalette, underlineTabSx } from "./misLookTokens";
+import { CHIP_INK, applySx, chipSx, negativeFigureSx, summaryPalette, totalRowSx, underlineTabSx } from "./misLookTokens";
 
 function theme(): Theme {
   return {
@@ -78,5 +78,10 @@ describe("MIS chrome contrast", () => {
       expect(contrast(rgb, surface)).toBeGreaterThanOrEqual(3);
     }
     expect(summaryPalette("dark")).toHaveLength(summaryPalette("light").length);
+  });
+
+  it("sets a total row in bold on a wash of the shell's orange", () => {
+    expect(totalRowSx.fontWeight).toBe(700);
+    expect(totalRowSx.backgroundImage).toMatch(/^linear-gradient\(.+\)$/);
   });
 });

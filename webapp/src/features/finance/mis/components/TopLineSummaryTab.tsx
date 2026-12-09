@@ -22,7 +22,7 @@ import { misPaths } from "@constants/misApps";
 import { useMisGate } from "../api/useMisGate";
 import { useTopLineDiscounts } from "../api/useTopLineDiscounts";
 import { useTopLineSnapshots, type TopLineAccount } from "../api/useTopLineSnapshots";
-import { formatCount } from "../util/misTopLineFigures";
+import { formatCount, nounFor } from "../util/misTopLineFigures";
 import { analysisSurfaceSx, summaryPalette } from "./misLookTokens";
 import { formatShortCompactUsd } from "./topLineGeoSpread";
 import TopLineSummaryChart from "./TopLineSummaryChart";
@@ -152,7 +152,7 @@ export default function TopLineSummaryTab() {
           )}
           {card.newLogos !== null && (
             <Typography variant="body2">
-              <Bold>{formatCount(card.newLogos)}</Bold> new accounts were added in the {period.noun}
+              <Bold>{formatCount(card.newLogos)}</Bold> new {card.newLogos === 1 ? "account was" : "accounts were"} added in the {period.noun}
               {card.newAcv !== null && (
                 <>
                   , at an average value of <Bold>{usd.format(card.newAcv)}</Bold>
@@ -183,7 +183,7 @@ export default function TopLineSummaryTab() {
           <Typography variant="body2">No accounts with 5000+ employees this period.</Typography>
         ) : (
           <Typography variant="body2">
-            <Bold>~{pct(card.bigShare)}</Bold> of ARR is contributed by customers with 5000+ employees ({formatCount(card.bigCustomers)} customers
+            <Bold>~{pct(card.bigShare)}</Bold> of ARR is contributed by customers with 5000+ employees ({formatCount(card.bigCustomers)} {nounFor(card.bigCustomers, "customer")}
             {card.customerShare !== null && <>, {pct(card.customerShare, 1)} of total ARR customers</>}).
           </Typography>
         ),
@@ -220,7 +220,8 @@ export default function TopLineSummaryTab() {
       chart: card.chart,
       body: (
         <Typography variant="body2">
-          We operate in <Bold>{formatCount(card.countryCount)}</Bold> countries, <Bold>{formatCount(card.partnerOnlyCountries)}</Bold> countries driven by 100%
+          We operate in <Bold>{formatCount(card.countryCount)}</Bold> {nounFor(card.countryCount, "country", "countries")}, <Bold>{formatCount(card.partnerOnlyCountries)}</Bold>{" "}
+          {nounFor(card.partnerOnlyCountries, "country", "countries")} driven by 100%
           partner sales (<Bold>{pct(card.partnerOnlyShare, 1)}</Bold> of ARR).
         </Typography>
       ),

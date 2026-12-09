@@ -77,6 +77,22 @@ describe("useTopLineDiscounts", () => {
     expect(result.current.rows).toEqual([{ year: 2025, pso: { totalBookings: 5 } }]);
   });
 
+  it("asks for nothing while disabled, then asks once enabled", async () => {
+    const { result, rerender } = renderHook(({ enabled }) => useTopLineDiscounts(periods, {}, enabled), {
+      wrapper,
+      initialProps: { enabled: false },
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(authedPost).not.toHaveBeenCalled();
+    expect(result.current.rows).toBeUndefined();
+
+    rerender({ enabled: true });
+    await waitFor(() => expect(authedPost).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(result.current.rows).toEqual([{ year: 2025, pso: { totalBookings: 5 } }]));
+  });
+
   it("is a failure with no rows, never an empty table, when the service refuses", async () => {
     answer.status = 403;
     const { result } = renderHook(() => useTopLineDiscounts(periods, {}), { wrapper });
