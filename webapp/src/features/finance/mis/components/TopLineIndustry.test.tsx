@@ -17,7 +17,9 @@
 
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render as renderPlain, screen, within } from "@testing-library/react";
+import type { ReactElement } from "react";
+import { MemoryRouter, useLocation } from "react-router";
 import type { TopLineSnapshot } from "../api/useTopLineSnapshots";
 
 // The ARR By Industry tab: the controls, what each one asks of the backend, the
@@ -40,7 +42,8 @@ vi.mock("../api/useTopLineSnapshots", () => ({
 }));
 vi.mock("../api/useMisAppConfigs", () => ({
   useMisAppConfigs: () => ({
-    taxonomy: { industries: ["Utilities", "Retail Trade"], salesRegions: ["EU", "NA"] },
+    taxonomy: { industries: ["Utilities", "Retail Trade"], salesRegions: ["NA", "EU"] },
+    options: { salesRegions: ["EU", "NA"] },
     isError: state.configsError,
     errorMessage: "",
     retry: () => {},
@@ -60,6 +63,7 @@ const book = (label: string, utilities: number, retail: number): TopLineSnapshot
 });
 
 beforeEach(() => {
+  window.sessionStorage.clear();
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-10-13T20:00:00Z"));
   state.snapshots = LABELS.map((label, i) => book(label, 100_000 * (i + 1), 900_000 - 100_000 * i));
@@ -69,6 +73,15 @@ beforeEach(() => {
   state.retry.mockClear();
 });
 afterEach(() => vi.useRealTimers());
+
+const Address = () => <output data-testid="address">{useLocation().search}</output>;
+const render = (ui: ReactElement, at = "/") =>
+  renderPlain(
+    <MemoryRouter initialEntries={[at]}>
+      {ui}
+      <Address />
+    </MemoryRouter>,
+  );
 
 const rowNames = () =>
   within(screen.getByRole("table", { name: "ARR by industry" }))
@@ -90,10 +103,58 @@ describe("the ARR By Industry tab", () => {
     expect(state.cuts.at(-1)).toEqual({ partnerType: "all", region: undefined });
   });
 
-  it("offers the sales regions in the service's order after Global", () => {
+  it("offers the sales regions in the shared Region menu order after Global", () => {
     render(<TopLineIndustry />);
     fireEvent.mouseDown(screen.getByRole("combobox", { name: /region/i }));
     expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["Global", "EU", "NA"]);
+  });
+
+  it("applies the filters named in the address", () => {
+    render(<TopLineIndustry />, "/?region=EU&saleType=Direct&view=accounts");
+    expect(screen.getByRole("combobox", { name: /region/i })).toHaveTextContent("EU");
+    expect(screen.getByRole("combobox", { name: /sale type/i })).toHaveTextContent("Direct");
+    expect(screen.getByRole("button", { name: "No. of Accounts" })).toHaveAttribute("aria-pressed", "true");
+    expect(state.cuts.at(-1)).toEqual({ partnerType: "Direct", region: "EU" });
+  });
+
+  it("ignores a sale type or view in the address that the tab does not offer", () => {
+    render(<TopLineIndustry />, "/?saleType=Bogus&view=nope");
+    expect(screen.getByRole("combobox", { name: /sale type/i })).toHaveTextContent("All");
+    expect(screen.getByRole("button", { name: "ARR (USD '000)" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("writes a chosen filter to the address", () => {
+    render(<TopLineIndustry />);
+    choose(/region/i, "EU");
+    choose(/sale type/i, "Channel");
+    fireEvent.click(screen.getByRole("button", { name: "No. of Accounts" }));
+    const address = new URLSearchParams(screen.getByTestId("address").textContent ?? "");
+    expect(address.get("region")).toBe("EU");
+    expect(address.get("saleType")).toBe("Channel");
+    expect(address.get("view")).toBe("accounts");
+  });
+
+  it("names the loading bar", () => {
+    state.isLoading = true;
+    render(<TopLineIndustry />);
+    expect(screen.getByRole("progressbar", { name: "Loading ARR by industry" })).toBeInTheDocument();
+  });
+
+  it("labels the table for the view", () => {
+    render(<TopLineIndustry />);
+    fireEvent.click(screen.getByRole("button", { name: "No. of Accounts" }));
+    expect(screen.getByRole("table", { name: "Accounts by industry" })).toBeInTheDocument();
+  });
+
+  it("gives every sort button the full column name", () => {
+    render(<TopLineIndustry />);
+    const names = screen.getAllByRole("button", { name: /^Sort by/ }).map((button) => button.getAttribute("aria-label"));
+    expect(names).toEqual([
+      "Sort by 2023 FY", "Sort by 2023 FY %",
+      "Sort by 2024 FY", "Sort by 2024 FY %", "Sort by 2024 FY YoY %",
+      "Sort by 2025 FY", "Sort by 2025 FY %", "Sort by 2025 FY YoY %",
+      "Sort by 2026 Q3", "Sort by 2026 Q3 %",
+    ]);
   });
 
   it("asks for a different book when the Sale Type changes", () => {
@@ -164,6 +225,18 @@ describe("the ARR By Industry tab", () => {
     state.configsError = true;
     render(<TopLineIndustry />);
     expect(screen.getByText(/Couldn't load the industry and region lists/)).toBeInTheDocument();
+  });
+
+  it("offers no export while loading", () => {
+    state.isLoading = true;
+    render(<TopLineIndustry />);
+    expect(screen.queryByRole("button", { name: "Export" })).not.toBeInTheDocument();
+  });
+
+  it("offers no export when every period failed", () => {
+    state.snapshots = LABELS.map((label) => ({ label, isError: true }));
+    render(<TopLineIndustry />);
+    expect(screen.queryByRole("button", { name: "Export" })).not.toBeInTheDocument();
   });
 
   it("offers CSV, Excel and PDF", () => {
