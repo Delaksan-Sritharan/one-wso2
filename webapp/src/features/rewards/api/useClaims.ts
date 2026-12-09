@@ -28,6 +28,7 @@ import { authedGet } from "@api/http";
 import { rewardsServiceUrls } from "@config/apiConfig";
 import { foldIdentityError } from "@hooks/useAsgardeoSub";
 import { isClaimNumber } from "../util/claimView";
+import { isSkewed, joinPages, nextOffset, previousOfSubject, useRereadWhenSkewed } from "../util/pagedList";
 import { rewardsRetry } from "../util/rewardsError";
 import { useRewardsBasis, type RewardsKey } from "./rewardsBasis";
 import type {
@@ -53,7 +54,7 @@ const CLAIMS_STALE_MS = 30_000;
  * longer would hand out links that no longer work. A tab that was in the background does not ask on the timer, so
  * `useClaim` also asks when the window gets focus back.
  */
-const CLAIM_REFRESH_MS = 10 * 60_000;
+export const CLAIM_REFRESH_MS = 10 * 60_000;
 
 /** Every claim loaded so far for one state, with the totals the newest page reported. */
 export interface RewardsClaimsView {
@@ -68,31 +69,12 @@ export interface RewardsClaimsView {
 }
 
 /**
- * The pages as one list. A claim sent between two pages shifts the next offset by one, so a claim can come on two
- * pages. It is shown once, where it first stood, as the copy with the later `updatedAt`: the later page was read later,
- * so a decision made in between shows. Equal times take the later page's copy.
+ * The pages as one list, each claim once, with the totals the newest page reported. A claim that came on two pages is
+ * shown as its newer copy (see `joinPages`), and `skewed` says whether the pages were read from one list.
  */
 function toView(data: InfiniteData<RewardsClaimList, number>): RewardsClaimsView {
   const newest = data.pages[data.pages.length - 1];
-  const items = new Map<string, RewardsClaimSummary>();
-  for (const page of data.pages) {
-    for (const claim of page.items) {
-      const earlier = items.get(claim.claimNo);
-      if (!earlier || Date.parse(claim.updatedAt) >= Date.parse(earlier.updatedAt)) items.set(claim.claimNo, claim);
-    }
-  }
-  return { items: [...items.values()], total: newest.total, counts: newest.counts, skewed: isSkewed(data.pages) };
-}
-
-/**
- * Whether the pages were read from different lists. Every page reports the totals as they stood when it was read, so
- * pages that disagree were read either side of a change: a claim that left the state moved every later claim up one
- * place, so the claim on the page boundary was never asked for, and one that arrived moved them down.
- */
-function isSkewed(pages: readonly RewardsClaimList[]): boolean {
-  const newest = pages[pages.length - 1];
-  const states = Object.keys(newest.counts) as RewardsClaimStatus[];
-  return pages.some((page) => page.total !== newest.total || states.some((s) => page.counts[s] !== newest.counts[s]));
+  return { items: joinPages(data.pages), total: newest.total, counts: newest.counts, skewed: isSkewed(data.pages) };
 }
 
 /**
@@ -107,6 +89,7 @@ function isSkewed(pages: readonly RewardsClaimList[]): boolean {
  */
 export function useClaims(status?: RewardsClaimStatus): UseInfiniteQueryResult<RewardsClaimsView, Error> {
   const { getToken, ready, key, sub, subState, retryIdentity } = useRewardsBasis();
+  const client = useQueryClient();
   const query = useInfiniteQuery<RewardsClaimList, Error, RewardsClaimsView, RewardsKey, number>({
     queryKey: key("claims", status ?? "all"),
     initialPageParam: 0,
@@ -117,37 +100,53 @@ export function useClaims(status?: RewardsClaimStatus): UseInfiniteQueryResult<R
       params.set("offset", String(pageParam));
       return authedGet<RewardsClaimList>(`${rewardsServiceUrls.claims}?${params}`, await getToken());
     },
-    // The next offset is the number of claims loaded. An empty page ends the list, whatever the total says.
-    getNextPageParam: (last, pages) => {
-      const loaded = pages.reduce((n, page) => n + page.items.length, 0);
-      return last.items.length > 0 && loaded < last.total ? loaded : undefined;
-    },
+    getNextPageParam: nextOffset,
     select: toView,
     enabled: ready,
     staleTime: CLAIMS_STALE_MS,
     refetchOnMount: true,
-    placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[1] === sub ? previous : undefined),
+    placeholderData: (previous, previousQuery) => previousOfSubject(sub, previous, previousQuery),
     retry: rewardsRetry,
   });
-  const { refetch, isFetching, isError } = query;
-  const skewed = query.data?.skewed === true;
+  useRereadWhenSkewed(query);
+  // A claim's address opens the list and the claim together. When the claim answers first, `useClaim` finds no list
+  // to compare it with; so when the list comes after it, from before a decision, it is compared here, and asked
+  // again. Whichever answer comes second does the checking. A list that agrees with the claim asks nothing.
+  const view = query.data;
+  const settled = !query.isPlaceholderData;
   useEffect(() => {
-    // Only when nothing is on its way and the last read did not fail, so a read that fails is not asked again at once.
-    if (skewed && !isFetching && !isError) void refetch();
-  }, [skewed, isFetching, isError, refetch]);
+    if (view && settled && openClaimDiffers(client, key("claim"), view.items)) {
+      void client.invalidateQueries({ queryKey: key("claims") });
+    }
+  }, [view, settled, client, key]);
   // The folded result spreads the whole query, so `fetchNextPage` and `hasNextPage` come through it.
   return foldIdentityError(query, subState, retryIdentity) as UseInfiniteQueryResult<RewardsClaimsView, Error>;
 }
+
+/** Whether a list's copy of a claim is in another state than the claim itself. */
+const standsOtherwise = (item: RewardsClaimSummary, claim: RewardsClaim): boolean =>
+  item.claimNo === claim.claimNo && item.status !== claim.status;
 
 /** Whether a claims list read earlier holds the claim in another state than the claim now has. */
 function listedOtherwise(client: QueryClient, listKey: RewardsKey, claim: RewardsClaim): boolean {
   return client
     .getQueriesData<InfiniteData<RewardsClaimList, number>>({ queryKey: listKey })
-    .some(([, data]) =>
-      data?.pages.some((page) =>
-        page.items.some((item) => item.claimNo === claim.claimNo && item.status !== claim.status),
-      ),
-    );
+    .some(([, data]) => data?.pages.some((page) => page.items.some((item) => standsOtherwise(item, claim))));
+}
+
+/**
+ * Whether a claim open on screen (one `useClaim` is showing now) is in another state than the list has it in. The
+ * list is the answer that came second, so it is the one that may be behind: both were asked together, and the claim
+ * was read after a decision the list was read before.
+ */
+function openClaimDiffers(client: QueryClient, claimKey: RewardsKey, items: readonly RewardsClaimSummary[]): boolean {
+  return client
+    .getQueryCache()
+    .findAll({ queryKey: claimKey, type: "active" })
+    .some(({ state }) => {
+      const open = state.data as RewardsClaim | undefined;
+      return open !== undefined && items.some((item) => standsOtherwise(item, open));
+    });
 }
 
 /**
@@ -158,7 +157,8 @@ function listedOtherwise(client: QueryClient, listKey: RewardsKey, claim: Reward
  *
  * The list stays mounted behind the drawer and is not asked again by itself, so when the claim comes back in another
  * state than a list read earlier has it in (it was decided since), the lists are marked stale and catch up, counts
- * and all. A list that has the claim as it stands is left alone.
+ * and all. A list that has the claim as it stands is left alone. When the list is the later answer (see
+ * `useClaims`), it is the list that checks.
  *
  * @param claimNo - The claim number, such as "RW-0012"
  */
