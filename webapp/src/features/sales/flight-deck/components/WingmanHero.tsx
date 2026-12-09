@@ -153,7 +153,7 @@ export default function WingmanHero({ onAsk, maxLength }: { onAsk: (question: st
         component="form"
         role="search"
         onSubmit={(e) => { e.preventDefault(); send(q); }}
-        sx={{ width: "100%", maxWidth: 660, display: "flex", alignItems: "center", gap: 1.5, p: "7px 7px 7px 22px", boxSizing: "border-box", borderRadius: "999px", bgcolor: FD.panel, boxShadow: "0 20px 50px rgba(0,0,0,0.35)" }}
+        sx={{ width: "100%", maxWidth: 660, display: "flex", alignItems: "center", gap: 1.5, p: "7px 7px 7px 22px", boxSizing: "border-box", borderRadius: "999px", bgcolor: FD.panel, boxShadow: "0 20px 50px rgba(0,0,0,0.35)", "&:focus-within": { boxShadow: `0 0 0 3px ${FD.heroAccent}, 0 20px 50px rgba(0,0,0,0.35)` } }}
       >
         <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden style={{ flex: "none", fill: FD.blue }}><path d="M12 3l1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7-4.7-1.8 4.7-1.8z" /></svg>
         <Box component="input" value={q} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setQ(e.target.value)} placeholder="Ask your Wingman anything" aria-label="Ask your Wingman anything" maxLength={maxLength} sx={{ flexGrow: 1, minWidth: 0, bgcolor: "transparent", border: 0, outline: "none", color: FD.ink, fontSize: 16, fontFamily: FONT, "&::placeholder": { color: FD.muted, opacity: 1 } }} />
