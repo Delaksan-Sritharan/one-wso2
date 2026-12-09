@@ -19,10 +19,6 @@ export const ADMIN_LINE = "var(--fd-line)";
 export const ADMIN_PANEL = "var(--fd-panel)";
 export const ADMIN_INK = "var(--fd-ink)";
 
-export const adminBoxSx = { p: 2, borderRadius: "18px", border: `1px solid ${ADMIN_LINE}`, bgcolor: ADMIN_PANEL, color: ADMIN_INK, boxShadow: "var(--fd-shadow)" } as const;
-
-export const adminLabelSx = { display: "block", fontSize: 12, fontWeight: 600, letterSpacing: "2.5px", textTransform: "uppercase", color: "var(--fd-blue-label)" } as const;
-
 const pill = { minHeight: 40, px: 2, borderRadius: "999px", border: `1px solid ${ADMIN_LINE}`, color: ADMIN_INK, fontSize: 13, fontWeight: 500, textTransform: "none", letterSpacing: "normal", boxShadow: "none", background: ADMIN_PANEL, "&:hover": { background: "var(--fd-panel-hover)", borderColor: "var(--fd-line-strong)" }, "&.Mui-disabled": { opacity: 0.5, color: ADMIN_INK } } as const;
 
 const ERR = "var(--oxygen-palette-error-main, #E5484D)";

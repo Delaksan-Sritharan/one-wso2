@@ -76,7 +76,7 @@ export default function PageAdminBar({ route, onNotice }: { route: FlightDeckRou
   const deleteText = `“${name}” will be deleted${below > 0 ? `, with the ${below} ${below === 1 ? "page" : "pages"} under it,` : ""} and every section and content on ${below > 0 ? "them" : "it"}. This can't be undone.`;
 
   return (
-    <Box sx={{ mb: 3 }} data-testid="page-admin-bar">
+    <Box role="group" aria-label="Admin actions for this page" sx={{ mb: 3 }} data-testid="page-admin-bar">
       <Box ref={rowRef} sx={rowSx}>
         <Button size="small" variant="outlined" sx={adminPillSx} startIcon={<FolderPlusIcon size={14} aria-hidden />} disabled={busy} onClick={() => setDialog("subpage")}>Add page</Button>
         <Button size="small" variant="outlined" sx={adminPillSx} startIcon={<LayoutListIcon size={14} aria-hidden />} disabled={busy} onClick={() => setDialog("section")}>Add section</Button>
