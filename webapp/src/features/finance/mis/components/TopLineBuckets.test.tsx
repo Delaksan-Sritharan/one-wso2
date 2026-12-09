@@ -291,6 +291,25 @@ describe("the ARR Customer Buckets tab", () => {
     expect(workbook.sheets[0].rows[2].cells.map((cell) => cell.value)).toEqual(["ARR Band", "2022", "2023", "2024", "2025"]);
   });
 
+  it("offers the export only once figures have loaded", () => {
+    state.isLoading = true;
+    const { unmount } = show();
+    expect(screen.queryByRole("button", { name: "Export" })).not.toBeInTheDocument();
+    unmount();
+    state.isLoading = false;
+    state.snapshots = [];
+    show();
+    expect(screen.queryByRole("button", { name: "Export" })).not.toBeInTheDocument();
+  });
+
+  it("writes a dash, as the screen shows, for a column whose book failed", () => {
+    state.snapshots = state.snapshots.filter((snapshot) => snapshot.label !== "2023-12-31");
+    show();
+    const workbook = state.workbook?.() as { sheets: { rows: { cells: { value: unknown }[] }[] }[] };
+    const total = workbook.sheets[0].rows.find((row) => row.cells[0]?.value === "Total")!;
+    expect(total.cells[2].value).toBe("–");
+  });
+
   it("names the customer size by its label in the PDF heading, not its key", () => {
     show();
     choose(/customer size/i, "Unknown");

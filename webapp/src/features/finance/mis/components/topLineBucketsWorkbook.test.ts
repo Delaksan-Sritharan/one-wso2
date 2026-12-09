@@ -91,6 +91,25 @@ describe("bucketsWorkbook", () => {
     expect(body.at(-3)?.cells[0].value).toBe("New + Expansion");
   });
 
+  it("writes an unavailable cell as the dash the screen shows, and leaves a by-design blank empty", () => {
+    const partial = summarizeBucketPeriods({ periods, books: { "2022-12-31": books["2022-12-31"] }, measureField: MEASURE_FIELD.ALL_BU });
+    const spec = bucketsWorkbook({
+        table: bucketsTableModel({ periods, summaries: partial, category: "Exit", customerSize: ALL_CUSTOMER_SIZES, valueMode: "absolute", view: "annual" }),
+        movement: netMovementModel(periods, partial, ALL_CUSTOMER_SIZES),
+        valueMode: "absolute",
+        category: "Exit",
+      });
+    const rows = rowsAfterCaption(spec.sheets[0].rows);
+    expect(misWorkbookCsv(spec)).toContain("Total,");
+    expect(misWorkbookCsv(spec).split("\r\n").find((line) => line.startsWith("Total,"))).toContain("–");
+    const total = rows.find((row) => row.cells[0].value === "Total")!;
+    expect(total.cells[1].value).not.toBe("–");
+    expect(total.cells[2].value).toBe("–");
+    expect(rows.at(-1)?.cells[1].value).toBe("–");
+    const yoy = rows.find((row) => row.cells[0].value === "YoY growth %")!;
+    expect(yoy.cells[1].value).toBeNull();
+  });
+
   it("turns into CSV without losing the figures", () => {
     expect(misWorkbookCsv(workbook())).toContain("ARR: >$100k <$300K");
   });

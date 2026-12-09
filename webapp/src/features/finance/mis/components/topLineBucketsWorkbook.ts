@@ -19,7 +19,14 @@ import { MIS_NUMBER_FORMATS, misSheetName, type MisWorkbookRow, type MisWorkbook
 import type { MisPdfHeading } from "../export/misPdf";
 import { MIS_SCALES } from "../util/misViewVocabulary";
 import type { BucketPeriod } from "./topLineBucketPeriods";
-import type { BucketCell, BucketRow, BucketValueMode, BucketsTableModel, NetMovementModel } from "./topLineBucketsTable";
+import {
+  UNAVAILABLE,
+  type BucketCell,
+  type BucketRow,
+  type BucketValueMode,
+  type BucketsTableModel,
+  type NetMovementModel,
+} from "./topLineBucketsTable";
 
 // What ARR Customer Buckets writes to CSV, Excel and PDF, built from the same
 // models the screen draws so the file cannot disagree with it. Numbers stay
@@ -35,8 +42,9 @@ function numFmtFor(row: BucketRow, measure: "arr" | "count", valueMode: BucketVa
   return measure === "arr" ? MIS_NUMBER_FORMATS.CURRENCY : MIS_NUMBER_FORMATS.COUNT;
 }
 
+/** An unavailable cell is written as the dash the screen shows; a cell that is empty by design stays blank. */
 const figures = (cells: readonly BucketCell[], numFmt: string) =>
-  cells.map((cell) => ({ value: cell.value, numFmt }));
+  cells.map((cell) => ({ value: cell.text === UNAVAILABLE ? UNAVAILABLE : cell.value, numFmt }));
 
 /** What the figures are, said the way the screen says it: dollars and counts, or a share of the total. */
 const measureDescription = (category: string, valueMode: BucketValueMode, unit: string): string =>

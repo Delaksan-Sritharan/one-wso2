@@ -45,7 +45,7 @@ export const BUCKET_VALUE_MODES: readonly { value: BucketValueMode; label: strin
   { value: "percent", label: "% of total" },
 ];
 
-const UNAVAILABLE = "–";
+export const UNAVAILABLE = "–";
 
 const ACQUISITION_CATEGORIES: ReadonlySet<ArrCategory> = new Set(["New", "Acquired", "Expansion"]);
 
@@ -54,7 +54,7 @@ export type PeriodSummaries = Partial<Record<ArrCategory, DealSizeSummary>>;
 
 export interface BucketCell {
   text: string;
-  /** Dollars or a count; a fraction for a percentage. Null when there is nothing to write. */
+  /** Dollars or a count; a fraction for a percentage. Null when there is nothing to write, which is also the case for an unavailable cell (its text is the dash). */
   value: number | null;
 }
 

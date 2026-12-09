@@ -132,6 +132,7 @@ export default function TopLineBuckets() {
     `Customer Size: ${customerSizeLabel}`,
     `Sale Type: ${saleTypeLabel}`,
   ];
+  const hasFigures = !isLoading && summaries.some((summary) => Object.keys(summary).length > 0);
   const minWidth = tableMinWidth(periods.length);
 
   return (
@@ -185,24 +186,26 @@ export default function TopLineBuckets() {
           <Stack direction="row" spacing={1.5} sx={{ alignItems: "center", flexWrap: "wrap" }}>
             <MisSegmentedControl label="View" value={view} options={BUCKET_VIEWS} onChange={setView} />
             <MisSegmentedControl label="Value" value={valueMode} options={BUCKET_VALUE_MODES} onChange={setValueMode} />
-            <MisExportMenu
-              scale="thousands"
-              heading={() => bucketsExportHeading({ periods, category, valueMode, filters: filterWords })}
-              workbook={() => bucketsWorkbook({ table, movement, valueMode, category })}
-              filename={() =>
-                misExportFilename([
-                  "top_line",
-                  "arr_customer_buckets",
-                  misFilenameWord(view),
-                  misFilenameWord(category),
-                  misFilenameWord(region),
-                  ...(subRegion === ALL_SUB_REGIONS ? [] : [misFilenameWord(subRegion)]),
-                  ...(customerSize === ALL_CUSTOMER_SIZES ? [] : [misFilenameWord(customerSizeLabel)]),
-                  misFilenameWord(saleTypeLabel),
-                  ...(valueMode === "percent" ? [misFilenameWord(valueMode)] : []),
-                ])
-              }
-            />
+            {hasFigures && (
+              <MisExportMenu
+                scale="thousands"
+                heading={() => bucketsExportHeading({ periods, category, valueMode, filters: filterWords })}
+                workbook={() => bucketsWorkbook({ table, movement, valueMode, category })}
+                filename={() =>
+                  misExportFilename([
+                    "top_line",
+                    "arr_customer_buckets",
+                    misFilenameWord(view),
+                    misFilenameWord(category),
+                    misFilenameWord(region),
+                    ...(subRegion === ALL_SUB_REGIONS ? [] : [misFilenameWord(subRegion)]),
+                    ...(customerSize === ALL_CUSTOMER_SIZES ? [] : [misFilenameWord(customerSizeLabel)]),
+                    misFilenameWord(saleTypeLabel),
+                    ...(valueMode === "percent" ? [misFilenameWord(valueMode)] : []),
+                  ])
+                }
+              />
+            )}
           </Stack>
         </Stack>
 
