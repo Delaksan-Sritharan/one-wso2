@@ -18,7 +18,15 @@
 // test overrides only where it matters. The names, dates and amounts are made up.
 
 import type {
+  RewardsAdminActivity,
+  RewardsAdminCatalog,
+  RewardsAdminPayment,
+  RewardsApprovalClaim,
+  RewardsApprovalItem,
+  RewardsApprovalList,
   RewardsApprover,
+  RewardsAuditEntry,
+  RewardsAuditList,
   RewardsCatalog,
   RewardsCatalogActivity,
   RewardsCatalogCategory,
@@ -30,10 +38,12 @@ import type {
   RewardsEvidenceUpload,
   RewardsLimit,
   RewardsMe,
+  RewardsPaymentList,
+  RewardsTreasury,
   RewardsWallet,
 } from "../api/rewardsTypes";
 
-/** An active employee whose HR record was read: a lead, a House, and permission to claim. */
+/** An active employee whose HR record was read: a lead, a House, and permission to claim. Holds no Rewards role. */
 export function me(overrides: Partial<RewardsMe> = {}): RewardsMe {
   return {
     email: "sam.shopper@example.com",
@@ -44,6 +54,9 @@ export function me(overrides: Partial<RewardsMe> = {}): RewardsMe {
     canClaim: true,
     leadName: "Nimal Perera",
     house: { id: 3, name: "Phoenix" },
+    roles: [],
+    organizedHouseIds: [],
+    namedApprover: false,
     ...overrides,
   };
 }
@@ -339,6 +352,7 @@ export function claimSummary(overrides: Partial<RewardsClaimSummary> = {}): Rewa
     approver: { kind: "LEAD", name: "Nimal Perera", house: null },
     eventName: null,
     decision: null,
+    payment: null,
     createdAt: "2026-12-03T09:30:00Z",
     updatedAt: "2026-12-03T09:30:00Z",
     ...overrides,
@@ -356,7 +370,7 @@ export function claim(overrides: Partial<RewardsClaim> = {}): RewardsClaim {
         fileName: "certificate.pdf",
         sizeBytes: 182_400,
         contentType: "application/pdf",
-        url: "https://acc.blob.core.windows.net/rewards-evidence/certificate.pdf?sig=test",
+        url: "https://storage.example.com/rewards-evidence/certificate.pdf?sig=test",
       },
     ],
     links: ["https://example.com/badge/123"],
@@ -388,6 +402,246 @@ export function evidenceUpload(overrides: Partial<RewardsEvidenceUpload> = {}): 
     fileName: "certificate.pdf",
     sizeBytes: 182_400,
     contentType: "application/pdf",
+    ...overrides,
+  };
+}
+
+/** A claim waiting for its lead, as an approver's list shows it. The claimant is a made-up address. */
+export function approvalItem(overrides: Partial<RewardsApprovalItem> = {}): RewardsApprovalItem {
+  const { claimNo, status, activity, coins, dateCompleted, eventName, approver, decision, payment } = claimSummary();
+  return {
+    claimNo,
+    status,
+    employee: { name: "Sam Shopper", email: "sam.shopper@example.com" },
+    activity,
+    coins,
+    dateCompleted,
+    eventName,
+    approver,
+    decision,
+    payment,
+    sentAt: "2026-12-03T09:30:00Z",
+    version: 1,
+    ...overrides,
+  };
+}
+
+/** A page of approver claims, counted to match unless a test says otherwise. */
+export function approvalList(
+  items: readonly RewardsApprovalItem[] = [approvalItem()],
+  overrides: Partial<RewardsApprovalList> = {},
+): RewardsApprovalList {
+  return { items, total: items.length, ...overrides };
+}
+
+/** A whole claim as its approver opens it: still waiting, so they may decide it. */
+export function approvalClaim(overrides: Partial<RewardsApprovalClaim> = {}): RewardsApprovalClaim {
+  const item = approvalItem();
+  return {
+    ...claim(),
+    employee: item.employee,
+    version: item.version,
+    canDecide: true,
+    history: [{ type: "SUBMITTED", at: item.sentAt, by: "Sam Shopper" }],
+    ...overrides,
+  };
+}
+
+/** An activity as its catalog manager sees it: active, never claimed, written by no one yet. */
+export function adminActivity(overrides: Partial<RewardsAdminActivity> = {}): RewardsAdminActivity {
+  return {
+    id: "fire-marshal",
+    subcategoryId: "safety",
+    name: "Fire marshal",
+    hint: null,
+    coins: 5,
+    maxPerYear: 1,
+    limitText: null,
+    approver: "PEOPLE_OPS",
+    hackathon: false,
+    automatic: false,
+    active: true,
+    claimed: false,
+    version: 0,
+    ...overrides,
+  };
+}
+
+/**
+ * The catalog as its manager reads it: Learning (a certification already claimed, and a hackathon), Workplace
+ * (an active activity no one has claimed, and a retired one) and Tenure, whose activity the system adds.
+ */
+export function adminCatalog(overrides: Partial<RewardsAdminCatalog> = {}): RewardsAdminCatalog {
+  return {
+    categories: [
+      {
+        id: "learning",
+        name: "Learning",
+        caption: "Certifications, hackathons",
+        active: true,
+        version: 0,
+        subcategories: [
+          {
+            id: "certifications",
+            categoryId: "learning",
+            name: "Certifications",
+            active: true,
+            version: 0,
+            activities: [
+              adminActivity({
+                id: "external-certification",
+                subcategoryId: "certifications",
+                name: "External certification passed (job-related)",
+                coins: 10,
+                maxPerYear: 2,
+                approver: "LEAD",
+                claimed: true,
+                version: 2,
+              }),
+            ],
+          },
+          {
+            id: "hackathons",
+            categoryId: "learning",
+            name: "Hackathons",
+            active: true,
+            version: 0,
+            activities: [
+              adminActivity({
+                id: "hackathon-win",
+                subcategoryId: "hackathons",
+                name: "Win a hackathon",
+                coins: 10,
+                maxPerYear: null,
+                hackathon: true,
+              }),
+            ],
+          },
+        ],
+      },
+      {
+        id: "workplace",
+        name: "Workplace",
+        caption: "Safety and first aid",
+        active: true,
+        version: 0,
+        subcategories: [
+          {
+            id: "safety",
+            categoryId: "workplace",
+            name: "Safety",
+            active: true,
+            version: 0,
+            activities: [
+              adminActivity(),
+              adminActivity({
+                id: "first-aid-refresher",
+                name: "First aid refresher",
+                coins: 3,
+                active: false,
+                version: 1,
+              }),
+            ],
+          },
+        ],
+      },
+      {
+        id: "tenure",
+        name: "Tenure",
+        caption: "Added automatically",
+        active: true,
+        version: 0,
+        subcategories: [
+          {
+            id: "anniversaries",
+            categoryId: "tenure",
+            name: "Anniversaries",
+            active: true,
+            version: 0,
+            activities: [
+              adminActivity({
+                id: "work-anniversary",
+                subcategoryId: "anniversaries",
+                name: "Work anniversary",
+                coins: 20,
+                maxPerYear: null,
+                approver: "AUTOMATIC",
+                automatic: true,
+                limitText: "Every anniversary",
+              }),
+            ],
+          },
+        ],
+      },
+    ],
+    ...overrides,
+  };
+}
+
+/** The change that raised Fire marshal from five coins to seven, as the history lists it. */
+export function auditEntry(overrides: Partial<RewardsAuditEntry> = {}): RewardsAuditEntry {
+  const fields = { name: "Fire marshal", hint: null, limitText: null, maxPerYear: 1, approver: "PEOPLE_OPS" };
+  return {
+    id: 41,
+    entityType: "ACTIVITY",
+    entityId: "fire-marshal",
+    action: "updated",
+    actorName: "Amaya Silva",
+    actorEmail: "amaya.silva@example.com",
+    at: "2026-12-05T10:15:00Z",
+    before: { ...fields, coins: 5, hackathon: false, active: true, sortOrder: 1 },
+    after: { ...fields, coins: 7, hackathon: false, active: true, sortOrder: 1 },
+    ...overrides,
+  };
+}
+
+/** A page of the history, counted to match unless a test says otherwise. */
+export function auditList(
+  items: readonly RewardsAuditEntry[] = [auditEntry()],
+  overrides: Partial<RewardsAuditList> = {},
+): RewardsAuditList {
+  return { items, total: items.length, ...overrides };
+}
+
+/** A payment that failed for want of coins in the treasury, tried twice, as People Operations sees it. */
+export function adminPayment(overrides: Partial<RewardsAdminPayment> = {}): RewardsAdminPayment {
+  return {
+    claimNo: "RW-0012",
+    employee: { name: "Sam Shopper", email: "sam.shopper@example.com" },
+    activityName: claimSummary().activity.name,
+    coins: 10,
+    walletAddress: wallet().walletAddress,
+    reference: "rewards:claim:0192f3a4-0000-7000-8000-0000000000c1",
+    status: "FAILED",
+    failureCode: "insufficient_funds",
+    attempts: 2,
+    nextAttemptAt: "2026-12-04T10:30:00Z",
+    failedSince: "2026-12-04T08:30:00Z",
+    paidAt: null,
+    approvedAt: "2026-12-03T11:00:00Z",
+    approvedByName: "Nimal Perera",
+    ...overrides,
+  };
+}
+
+/** A page of payments, counted to match unless a test says otherwise. */
+export function paymentList(
+  items: readonly RewardsAdminPayment[] = [adminPayment()],
+  overrides: Partial<RewardsPaymentList> = {},
+): RewardsPaymentList {
+  const counts = { PENDING: 0, FAILED: 0, PAID: 0 };
+  for (const item of items) counts[item.status] += 1;
+  return { items, total: items.length, counts, ...overrides };
+}
+
+/** The treasury wallet with enough coins, and the guard's last check confirming it is Rewards' own. */
+export function treasury(overrides: Partial<RewardsTreasury> = {}): RewardsTreasury {
+  return {
+    walletAddress: "0x7265776172647374726561737572790000000001",
+    balance: "4950",
+    lowBalanceThreshold: 1000,
+    low: false,
+    pinState: "ok",
     ...overrides,
   };
 }

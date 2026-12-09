@@ -2286,6 +2286,50 @@ export const amplifyServiceUrls = {
   connectComplete: `${amplifyBackendUrl}/connections/linkedin/complete`,
   connectRemove: `${amplifyBackendUrl}/connections/linkedin`,
   connectDecline: `${amplifyBackendUrl}/connections/linkedin/decline`,
+  // POST an employee's own post for review (every employee); GET the caller's own claims.
+  externalShares: `${amplifyBackendUrl}/external-shares`,
+  myExternalShares: `${amplifyBackendUrl}/me/external-shares`,
+  // GET a page of claims by status (status, page, size), and decide one (CAN_REVIEW_SHARES only).
+  poExternalShares: `${amplifyBackendUrl}/po/external-shares`,
+  poExternalShareApprove: (id: string) => `${amplifyBackendUrl}/po/external-shares/${encodeURIComponent(id)}/approve`,
+  poExternalShareReject: (id: string) => `${amplifyBackendUrl}/po/external-shares/${encodeURIComponent(id)}/reject`,
+  poExternalShareAmplified: (id: string) =>
+    `${amplifyBackendUrl}/po/external-shares/${encodeURIComponent(id)}/amplified`,
+  // GET every rule version, POST a new value from now on (CAN_POINT_RULES only).
+  poPointRules: `${amplifyBackendUrl}/po/point-rules`,
+  // POST a signed correction, or cancel one ledger row by reference (CAN_ADJUST_POINTS only).
+  poPointsAdjustments: `${amplifyBackendUrl}/po/points/adjustments`,
+  poPointsReverse: (reference: string) => `${amplifyBackendUrl}/po/points/${encodeURIComponent(reference)}/reverse`,
+  // GET people who have used Amplify, by name or email (q, limit; CAN_ADJUST_POINTS only).
+  poPeople: `${amplifyBackendUrl}/po/people`,
+  // GET one person's ledger rows, newest first (page, size). Anyone beyond self and team needs CAN_ADJUST_POINTS.
+  pointsHistory: (employeeId: string) => `${amplifyBackendUrl}/team/${encodeURIComponent(employeeId)}/history`,
+  // GET the caller's standing for a period (period=ALL or YYYY-MM) and their Coins.
+  myPoints: `${amplifyBackendUrl}/me/points`,
+  // GET the points each action earns today (every employee).
+  pointValues: `${amplifyBackendUrl}/point-values`,
+  // GET and PUT the Coins rate, schedule and own-post daily limit (CAN_POINT_RULES only).
+  poSettings: `${amplifyBackendUrl}/po/settings`,
+  // GET and PUT every editable setting, the wallet switch included (CAN_ADMIN only).
+  adminSettings: `${amplifyBackendUrl}/admin/settings`,
+  // POST: the caller opened a post to repost it on LinkedIn themselves (the engagement sync looks for it for 24 h).
+  nativeIntent: (campaignId: string) => `${amplifyBackendUrl}/campaigns/${encodeURIComponent(campaignId)}/native-intent`,
+  // GET the caller's own reposts on LinkedIn and whether each was found (LOOKING, DETECTED, NOT_FOUND).
+  myNativeIntents: `${amplifyBackendUrl}/me/native-intents`,
+  // GET (status and today's calls) and DELETE (disconnect) the company page connection (CAN_ADMIN only).
+  linkedinPage: `${amplifyBackendUrl}/admin/linkedin-page`,
+  linkedinPageConnectStart: `${amplifyBackendUrl}/admin/linkedin-page/connect/start`,
+  linkedinPageConnectComplete: `${amplifyBackendUrl}/admin/linkedin-page/connect/complete`,
+  // GET the ledger rows waiting for the PO team (ACTION_REQUIRED), oldest first (CAN_ADJUST_POINTS only).
+  poPointsActionRequired: `${amplifyBackendUrl}/po/points/action-required`,
+  // POST {status: HELD} clears an action-required row; it then converts to Coins without another check.
+  // GET (status) and DELETE (turn off) the caller's Reach consent: Amplify reads the analytics of their own posts.
+  reachConnection: `${amplifyBackendUrl}/me/connections/reach`,
+  reachConnectStart: `${amplifyBackendUrl}/me/connections/reach/start`,
+  reachConnectComplete: `${amplifyBackendUrl}/me/connections/reach/complete`,
+  // POST {reasonCode, note?}: removes an invalid engagement (reverses its points, never scored again).
+  poPointsRemove: (reference: string) => `${amplifyBackendUrl}/po/points/${encodeURIComponent(reference)}/remove`,
+  poPointsSettlement: (reference: string) => `${amplifyBackendUrl}/po/points/${encodeURIComponent(reference)}/settlement`,
 };
 
 // ---------------------------------------------------------------------------
@@ -2528,10 +2572,20 @@ export const procurementServiceUrls = {
     `${procurementBackendUrl}/directory/employees?query=${encodeSegment(query)}${leadsOnly ? "&leadsOnly=true" : ""}`,
   requests: (limit: number, offset = 0): string =>
     `${procurementBackendUrl}/requests?limit=${encodeSegment(limit)}${offset > 0 ? `&offset=${encodeSegment(offset)}` : ""}`,
-  approvals: (limit: number, status?: string, offset = 0): string =>
-    `${procurementBackendUrl}/approvals?limit=${encodeSegment(limit)}${status ? `&status=${encodeSegment(status)}` : ""}${offset > 0 ? `&offset=${encodeSegment(offset)}` : ""}`,
-  teamQueue: (limit: number, status?: string, priority?: string, offset = 0, assignee?: string): string =>
-    `${procurementBackendUrl}/procurement/requests?limit=${encodeSegment(limit)}${status ? `&status=${encodeSegment(status)}` : ""}${priority ? `&priority=${encodeSegment(priority)}` : ""}${assignee ? `&assignee=${encodeSegment(assignee)}` : ""}${offset > 0 ? `&offset=${encodeSegment(offset)}` : ""}`,
+  approvals: (limit: number, status?: string, offset = 0, search?: string): string =>
+    `${procurementBackendUrl}/approvals?limit=${encodeSegment(limit)}${status ? `&status=${encodeSegment(status)}` : ""}${search ? `&search=${encodeSegment(search)}` : ""}${offset > 0 ? `&offset=${encodeSegment(offset)}` : ""}`,
+  teamQueue: (
+    limit: number,
+    status?: string,
+    priority?: string,
+    offset = 0,
+    assignee?: string,
+    search?: string,
+    category?: string,
+    businessUnit?: string,
+    region?: string,
+  ): string =>
+    `${procurementBackendUrl}/procurement/requests?limit=${encodeSegment(limit)}${status ? `&status=${encodeSegment(status)}` : ""}${priority ? `&priority=${encodeSegment(priority)}` : ""}${assignee ? `&assignee=${encodeSegment(assignee)}` : ""}${search ? `&search=${encodeSegment(search)}` : ""}${category ? `&category=${encodeSegment(category)}` : ""}${businessUnit ? `&businessUnit=${encodeSegment(businessUnit)}` : ""}${region ? `&region=${encodeSegment(region)}` : ""}${offset > 0 ? `&offset=${encodeSegment(offset)}` : ""}`,
   assignRequest: (requestId: string, email?: string): string =>
     `${procurementBackendUrl}/requests/${encodeSegment(requestId)}/assign${email ? `/${encodeSegment(email)}` : ""}`,
   unassignRequest: (requestId: string): string => `${procurementBackendUrl}/requests/${encodeSegment(requestId)}/unassign`,
@@ -3340,6 +3394,9 @@ export function isRewardsBackendConfigured(): boolean {
   return Boolean(rewardsBackendUrl);
 }
 
+/** The path segment of each kind of catalog item in the admin routes. */
+export type RewardsCatalogSegment = "categories" | "subcategories" | "activities";
+
 /** Every endpoint of the Rewards backend. Path parameters are encoded here. */
 export const rewardsServiceUrls = {
   /** The caller and what HR says about them. 403 `not_wso2` outside WSO2. */
@@ -3363,6 +3420,64 @@ export const rewardsServiceUrls = {
   /** POST withdraws a waiting claim. */
   claimWithdrawal: (claimNo: string): string =>
     `${rewardsBackendUrl}/claims/${encodeURIComponent(claimNo)}/withdrawal`,
+  /** The waiting claims routed to the caller; any signed-in WSO2 employee may ask, and it may be empty. */
+  approvalsQueue: `${rewardsBackendUrl}/approvals/queue`,
+  /** Every waiting claim but the caller's own. People Operations only: 403 for anyone else. */
+  approvalsWaiting: `${rewardsBackendUrl}/approvals/waiting`,
+  /** The claims the caller approved or rejected, newest decision first; any signed-in WSO2 employee may ask. */
+  approvalsDecided: `${rewardsBackendUrl}/approvals/decided`,
+  /**
+   * One claim as its approver sees it, with the claimant. Any signed-in WSO2 employee may ask, but the backend
+   * answers 404 for a claim the caller may not open: People Operations may open any claim but their own, and
+   * otherwise only the approver it was routed to, or the one who decided it, may. A claim of the caller's own
+   * is a 403 `own_claim`.
+   */
+  approvalClaim: (claimNo: string): string => `${rewardsBackendUrl}/approvals/claims/${encodeURIComponent(claimNo)}`,
+  /**
+   * POST approves a waiting claim the caller may decide, with the version they saw, and answers at once with the
+   * claim APPROVED and its payment PENDING: the backend's retry job pays it within a minute.
+   */
+  approvalApproval: (claimNo: string): string =>
+    `${rewardsBackendUrl}/approvals/claims/${encodeURIComponent(claimNo)}/approval`,
+  /** POST rejects a waiting claim the caller may decide, with the version they saw and a reason. */
+  approvalRejection: (claimNo: string): string =>
+    `${rewardsBackendUrl}/approvals/claims/${encodeURIComponent(claimNo)}/rejection`,
+  /**
+   * The payments of approved claims, for People Operations: `?status=PENDING|FAILED|PAID&limit=&offset=`. With no
+   * status, the open ones (PENDING and FAILED). Anyone else is a 403.
+   */
+  adminPayments: `${rewardsBackendUrl}/admin/payments`,
+  /**
+   * POST `{}` queues the claim's payment for the retry job, which pays it within a minute, and answers 200 at once
+   * with the payment as it stands (still FAILED, or PENDING). 409 `already_paid` or `payment_in_progress` when it is
+   * not theirs to retry. People Operations only.
+   */
+  adminPaymentRetry: (claimNo: string): string =>
+    `${rewardsBackendUrl}/admin/payments/${encodeURIComponent(claimNo)}/retry`,
+  /** The treasury wallet Rewards pays from, its balance and whether it is low. People Operations only. */
+  adminTreasury: `${rewardsBackendUrl}/admin/treasury`,
+  /** The whole catalog for its managers: retired items too, each with its version. Catalog Managers only. */
+  adminCatalog: `${rewardsBackendUrl}/admin/catalog`,
+  /** The catalog's change history, newest first; `?entityType=&entityId=&limit=&offset=`. Catalog Managers only. */
+  adminCatalogAudit: `${rewardsBackendUrl}/admin/catalog/audit`,
+  /** POST adds a category at the end of the shelf. */
+  adminCategories: `${rewardsBackendUrl}/admin/categories`,
+  /** POST adds a sub-category at the end of its category. */
+  adminSubcategories: `${rewardsBackendUrl}/admin/subcategories`,
+  /** POST adds an activity at the end of its sub-category. */
+  adminActivities: `${rewardsBackendUrl}/admin/activities`,
+  /** PUT replaces the item's fields; DELETE removes it (`?version=`). */
+  adminCatalogItem: (segment: RewardsCatalogSegment, id: string): string =>
+    `${rewardsBackendUrl}/admin/${segment}/${encodeURIComponent(id)}`,
+  /** POST `{direction}` swaps the item with the sibling before or after it. Names no version. */
+  adminCatalogMove: (segment: RewardsCatalogSegment, id: string): string =>
+    `${rewardsBackendUrl}/admin/${segment}/${encodeURIComponent(id)}/move`,
+  /** POST `{version}` takes the item off the claim form. */
+  adminCatalogRetirement: (segment: RewardsCatalogSegment, id: string): string =>
+    `${rewardsBackendUrl}/admin/${segment}/${encodeURIComponent(id)}/retirement`,
+  /** POST `{version}` puts a retired item back on the claim form. */
+  adminCatalogRestoration: (segment: RewardsCatalogSegment, id: string): string =>
+    `${rewardsBackendUrl}/admin/${segment}/${encodeURIComponent(id)}/restoration`,
 };
 
 // Novera, WSO2's digital assistant: the agent orchestrator, called directly

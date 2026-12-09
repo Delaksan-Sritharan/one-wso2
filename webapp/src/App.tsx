@@ -136,8 +136,8 @@ import PerspectiveLanding from "@components/perspective-landing/PerspectiveLandi
 import SriLankaRoute from "@components/route-guards/SriLankaRoute";
 import AmplifyEditorRoute from "@components/route-guards/AmplifyEditorRoute";
 import AmplifyDashboardRoute from "@components/route-guards/AmplifyDashboardRoute";
-import AmplifyAdminRoute from "@components/route-guards/AmplifyAdminRoute";
 import CelebratePage from "@features/amplify/pages/CelebratePage";
+import MyPointsPage from "@features/amplify/pages/MyPointsPage";
 import NewPostPage from "@features/amplify/pages/NewPostPage";
 import CurrentPostsPage from "@features/amplify/pages/CurrentPostsPage";
 import PastLeaderboardPage from "@features/amplify/pages/PastLeaderboardPage";
@@ -147,6 +147,16 @@ import OperationsPage from "@features/amplify/pages/dashboards/OperationsBoard";
 import PostPerformancePage from "@features/amplify/pages/dashboards/PostPerformanceBoard";
 import ParticipationPage from "@features/amplify/pages/dashboards/ParticipationBoard";
 import ScorecardPage from "@features/amplify/pages/dashboards/ScorecardBoard";
+import {
+  AmplifyAdminRoute,
+  AmplifyCanAdminRoute,
+  AmplifyPointsRoute,
+  AmplifyReviewRoute,
+} from "@components/route-guards/AmplifyGrantRoute";
+import ReviewOwnPostsPage, { ReviewIndexRedirect, ReviewTab } from "@features/amplify/pages/ReviewOwnPostsPage";
+import { REVIEW_TABS } from "@features/amplify/util/ownPosts";
+import PointsCorrectionsPage from "@features/amplify/pages/PointsCorrectionsPage";
+import AmplifyAdminPage from "@features/amplify/pages/AmplifyAdminPage";
 import MasterDataRoute from "@components/route-guards/MasterDataRoute";
 import AdCampaignsAnalyticsPage from "@features/marketing-ops/ad-campaigns/pages/AdCampaignsAnalyticsPage";
 import CampaignTrackerPage from "@features/marketing-ops/ad-campaigns/pages/CampaignTrackerPage";
@@ -228,6 +238,7 @@ const MyBoardPage = lazy(() => import("@features/sales/flight-deck/pages/MyBoard
 const MustReadsPage = lazy(() => import("@features/sales/flight-deck/pages/MustReadsPage"));
 const FlightDeckLibraryPage = lazy(() => import("@features/sales/flight-deck/pages/FlightDeckLibraryPage"));
 const FlightDeckPagePage = lazy(() => import("@features/sales/flight-deck/pages/FlightDeckPagePage"));
+import OverviewRedirect from "@features/sales/dashboard/components/OverviewRedirect";
 import AdminLanding from "@features/sales/flight-deck/admin/AdminLanding";
 const FlightDeckAdminPage = lazy(() => import("@features/sales/flight-deck/pages/FlightDeckAdminPage"));
 const SmartSearchIndexPage = lazy(() => import("@features/sales/flight-deck/pages/SmartSearchIndexPage"));
@@ -282,7 +293,7 @@ import { adminRoutes } from "@features/security/grc/modules/admin/routes";
 import { evidenceRoutes } from "@features/security/evidence-portal/routes";
 import { cado2Routes } from "@features/sales/cado2/routes";
 import { swagStoreAdminRoutes, swagStoreShopRoutes } from "@features/swag-store/routes";
-import { rewardsRoutes } from "@features/rewards/routes";
+import { rewardsAdminRoutes, rewardsRoutes } from "@features/rewards/routes";
 import { engagementRoutes, myEngagementRoutes } from "@features/finance/engagement-app/routes";
 import { procurementRoutes } from "@features/procurement/routes";
 import { procurementWorkspaceRoutes } from "@features/procurement/workspace/routes";
@@ -640,6 +651,9 @@ export default function App() {
           {/* People Ops → Swag Store: the store team's screens. Its own shell
               checks the store's roles; People Ops' admin privilege plays no part. */}
           {isPreviewEnabled("swagStore") && swagStoreAdminRoutes}
+          {/* People Ops → Rewards: the approvers' screens. Its own shell checks
+              Rewards' roles; People Ops' admin privilege plays no part. */}
+          {isPreviewEnabled("rewards") && rewardsAdminRoutes}
           {/* People Ops → Org Chart: the company's reporting hierarchy, ported
               from the standalone org-chart app. Unlike every other People Ops
               screen, this is NOT admin-gated — it has its own access model.
@@ -1238,14 +1252,18 @@ export default function App() {
           {/* Sales → Overview, behind the `salesDashboard` flag. Not inside SalesShell: its sections do not all
               depend on the Echo backend, and each handles its own access. */}
           {isPreviewEnabled("salesDashboard") && (
-            <Route
-              path="sales/dashboard"
-              element={
-                <Suspense fallback={<Skeleton variant="rectangular" height={260} sx={{ borderRadius: 1.5 }} />}>
-                  <SalesOverviewPage />
-                </Suspense>
-              }
-            />
+            <>
+              {/* The Overview's earlier address, which someone may have pinned. */}
+              <Route path="sales/dashboard" element={<OverviewRedirect />} />
+              <Route
+                path="sales/overview"
+                element={
+                  <Suspense fallback={<Skeleton variant="rectangular" height={260} sx={{ borderRadius: 1.5 }} />}>
+                    <SalesOverviewPage />
+                  </Suspense>
+                }
+              />
+            </>
           )}
           {/* Echo → Meetings: the recorded meetings. Scheduling stays in the
               calendar add-on. No route-level guard: the backend behind
@@ -1402,6 +1420,8 @@ export default function App() {
             <>
               <Route path="amplify" element={<PerspectiveLanding />} />
               <Route path="amplify/celebrate" element={<CelebratePage />} />
+              {/* My points & Coins: every employee's own points, like Celebrate. */}
+              <Route path="amplify/my-points" element={<MyPointsPage />} />
               <Route
                 path="amplify/new-post"
                 element={
@@ -1419,13 +1439,13 @@ export default function App() {
                 }
               />
               {/* Past Leaderboards: CAN_ADMIN only (GET /me).
-                  AmplifyAdminRoute sends everyone else to Celebrate. */}
+                  AmplifyCanAdminRoute sends everyone else to Celebrate. */}
               <Route
                 path="amplify/past-leaderboards"
                 element={
-                  <AmplifyAdminRoute>
+                  <AmplifyCanAdminRoute>
                     <PastLeaderboardPage />
-                  </AmplifyAdminRoute>
+                  </AmplifyCanAdminRoute>
                 }
               />
               {/* Dashboarding: CAN_DASHBOARD only (GET /me).
@@ -1450,6 +1470,41 @@ export default function App() {
                   }
                 />
               ))}
+              {/* The PO team's screens, each on its own grant (GET /me):
+                  Review own posts CAN_REVIEW_SHARES (its tabs are routes),
+                  Points & corrections CAN_ADJUST_POINTS, Amplify Admin
+                  CAN_POINT_RULES or CAN_ADMIN. Each guard sends everyone else
+                  to Celebrate. */}
+              <Route
+                path="amplify/review"
+                element={
+                  <AmplifyReviewRoute>
+                    <ReviewOwnPostsPage />
+                  </AmplifyReviewRoute>
+                }
+              >
+                <Route index element={<ReviewIndexRedirect />} />
+                {REVIEW_TABS.map((t) => (
+                  // Keyed by tab, so switching tabs starts the list on its first page.
+                  <Route key={t.segment} path={t.segment} element={<ReviewTab key={t.segment} status={t.status} />} />
+                ))}
+              </Route>
+              <Route
+                path="amplify/points"
+                element={
+                  <AmplifyPointsRoute>
+                    <PointsCorrectionsPage />
+                  </AmplifyPointsRoute>
+                }
+              />
+              <Route
+                path="amplify/admin"
+                element={
+                  <AmplifyAdminRoute>
+                    <AmplifyAdminPage />
+                  </AmplifyAdminRoute>
+                }
+              />
               <Route path="amplify/connect/callback" element={<LinkedInCallbackPage />} />
             </>
           )}
