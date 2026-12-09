@@ -507,6 +507,11 @@ export interface RewardsCategoryInput {
   readonly name: string;
   /** At most 200 characters after trimming; may be empty. */
   readonly caption: string;
+  /**
+   * The Lucide name of the icon chosen, or null for none (the default). Always sent: on an edit, null clears it. A
+   * name not in kebab-case is refused with 400 `icon_invalid`.
+   */
+  readonly icon: string | null;
 }
 
 /** The fields of a sub-category a create or an edit sends. */

@@ -138,7 +138,7 @@ describe("the save shapes", () => {
     const activity = (vars: SaveActivity) => vars;
 
     // @ts-expect-error an edit names the version it read
-    category({ id: "learning", input: { name: "Learn", caption: "" } });
+    category({ id: "learning", input: { name: "Learn", caption: "", icon: null } });
     // @ts-expect-error an edit names the version it read
     subcategory({ id: "safety", input: { name: "Safety" } });
     // @ts-expect-error an edit names the version it read
@@ -153,8 +153,8 @@ describe("the save shapes", () => {
     activity({ id: "fire-marshal", version: 0, subcategoryId: "safety", input: activityInput });
 
     // What does compile: a create with its parent, an edit with its version.
-    category({ input: { name: "Learn", caption: "" } });
-    category({ id: "learning", version: 0, input: { name: "Learn", caption: "" } });
+    category({ input: { name: "Learn", caption: "", icon: null } });
+    category({ id: "learning", version: 0, input: { name: "Learn", caption: "", icon: "leaf" } });
     subcategory({ categoryId: "workplace", input: { name: "Safety" } });
     subcategory({ id: "safety", version: 1, input: { name: "Safety" } });
     activity({ subcategoryId: "safety", input: activityInput });
@@ -163,18 +163,21 @@ describe("the save shapes", () => {
 });
 
 describe("useSaveCategory", () => {
-  it("adds a category with POST /admin/categories, with the name and caption, and gives the answer back", async () => {
-    const created = { id: "wellbeing", name: "Wellbeing", caption: "Steps and sleep", version: 1 };
+  it("adds a category with POST /admin/categories, with its fields, and gives the answer back", async () => {
+    const created = { id: "wellbeing", name: "Wellbeing", caption: "Steps and sleep", icon: "heart", version: 1 };
     authedPost.mockResolvedValue(created);
     const { result } = renderHook(() => useSaveCategory(), { wrapper: providerFor(seededClient()) });
     let answer: unknown;
     await act(async () => {
-      answer = await result.current.mutateAsync({ input: { name: "Wellbeing", caption: "Steps and sleep" } });
+      answer = await result.current.mutateAsync({
+        input: { name: "Wellbeing", caption: "Steps and sleep", icon: "heart" },
+      });
     });
     expect(authedPost).toHaveBeenCalledTimes(1);
     expect(authedPost).toHaveBeenCalledWith(expect.stringMatching(/\/admin\/categories$/), "access-token", {
       name: "Wellbeing",
       caption: "Steps and sleep",
+      icon: "heart",
     });
     expect(authedPut).not.toHaveBeenCalled();
     expect(answer).toBe(created);
@@ -183,13 +186,18 @@ describe("useSaveCategory", () => {
   it("edits a category with PUT /admin/categories/{id}, sending the version it read with the fields", async () => {
     const { result } = renderHook(() => useSaveCategory(), { wrapper: providerFor(seededClient()) });
     await act(async () => {
-      await result.current.mutateAsync({ id: "learning", version: 3, input: { name: "Learn", caption: "" } });
+      await result.current.mutateAsync({
+        id: "learning",
+        version: 3,
+        input: { name: "Learn", caption: "", icon: null },
+      });
     });
     expect(authedPut).toHaveBeenCalledTimes(1);
     expect(authedPut).toHaveBeenCalledWith(expect.stringMatching(/\/admin\/categories\/learning$/), "access-token", {
       version: 3,
       name: "Learn",
       caption: "",
+      icon: null,
     });
     expect(authedPost).not.toHaveBeenCalled();
   });
@@ -375,7 +383,8 @@ async function settled<D, V>(client: QueryClient, useWrite: () => UseMutationRes
 const WRITES: readonly [string, (client: QueryClient) => Promise<{ current: { isError: boolean } }>][] = [
   [
     "a category save",
-    (c) => settled(c, useSaveCategory, { id: "learning", version: 0, input: { name: "Learn", caption: "" } }),
+    (c) =>
+      settled(c, useSaveCategory, { id: "learning", version: 0, input: { name: "Learn", caption: "", icon: null } }),
   ],
   ["a sub-category save", (c) => settled(c, useSaveSubcategory, { categoryId: "learning", input: { name: "S" } })],
   ["an activity save", (c) => settled(c, useSaveActivity, { subcategoryId: "safety", input: activityInput })],

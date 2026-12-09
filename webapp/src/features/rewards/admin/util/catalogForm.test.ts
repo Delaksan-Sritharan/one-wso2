@@ -310,12 +310,26 @@ describe("toActivityInput", () => {
 
 describe("toCategoryInput and toSubcategoryInput", () => {
   it("trim the name, and the caption, which is always sent, empty when blank", () => {
-    expect(toCategoryInput({ name: "  Learning ", caption: " Courses \n" })).toEqual({
+    expect(toCategoryInput({ name: "  Learning ", caption: " Courses \n", icon: null })).toEqual({
       name: "Learning",
       caption: "Courses",
+      icon: null,
     });
-    expect(toCategoryInput({ name: "Learning", caption: "  " })).toEqual({ name: "Learning", caption: "" });
-    expect(toSubcategoryInput({ name: " Safety ", caption: "ignored" })).toEqual({ name: "Safety" });
+    expect(toCategoryInput({ name: "Learning", caption: "  ", icon: null })).toEqual({
+      name: "Learning",
+      caption: "",
+      icon: null,
+    });
+    expect(toSubcategoryInput({ name: " Safety ", caption: "ignored", icon: "leaf" })).toEqual({ name: "Safety" });
+  });
+
+  it("always send a category's icon: its name, or null for the default", () => {
+    expect(toCategoryInput({ name: "Learning", caption: "", icon: "graduation-cap" })).toEqual({
+      name: "Learning",
+      caption: "",
+      icon: "graduation-cap",
+    });
+    expect(toCategoryInput({ name: "Learning", caption: "", icon: null })).toHaveProperty("icon", null);
   });
 });
 
@@ -348,6 +362,16 @@ describe("catalogFieldError", () => {
     expect(catalogFieldError("limit_text_too_long", "ACTIVITY")?.field).toBe("limitText");
     expect(catalogFieldError("max_per_year_out_of_range", "ACTIVITY")?.field).toBe("maxPerYear");
     expect(catalogFieldError("approver_not_allowed", "ACTIVITY")?.field).toBe("approver");
+    expect(catalogFieldError("icon_invalid", "CATEGORY")?.field).toBe("icon");
+  });
+
+  it("puts icon_invalid on a category's Icon, in the form's words, and nowhere else", () => {
+    expect(catalogFieldError("icon_invalid", "CATEGORY")).toEqual({
+      field: "icon",
+      message: "Pick an icon from the list, or Default.",
+    });
+    expect(catalogFieldError("icon_invalid", "SUBCATEGORY")).toBeUndefined();
+    expect(catalogFieldError("icon_invalid", "ACTIVITY")).toBeUndefined();
   });
 
   it("says 120 for the name of a category or a sub-category and 200 for an activity's", () => {
@@ -421,6 +445,7 @@ describe("catalogMessageFor", () => {
       "The yearly limit must be a whole number from 1 to 127, or blank for no limit.",
     ],
     ["approver_not_allowed", 400, "Pick who approves claims for this activity."],
+    ["icon_invalid", 400, "Pick an icon from the list, or Default."],
     ["in_use", 409, "Claims use this activity, so it can't be deleted. Retire it instead."],
     ["has_children", 409, "Remove everything inside it first. Retired items count too."],
     ["has_active_children", 409, "Retire everything inside it first."],
