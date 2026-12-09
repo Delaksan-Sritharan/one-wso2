@@ -21,6 +21,7 @@ import type {
   RewardsAuditEntry,
   RewardsCatalogKind,
 } from "@features/rewards/api/rewardsTypes";
+import { categoryIconLabel } from "@features/rewards/util/categoryIcons";
 import { isCatalogSlug } from "@features/rewards/util/catalogView";
 import type { AuditFilter } from "../rewardsAdminItems";
 import { approverOptionLabel } from "./catalogTree";
@@ -88,6 +89,7 @@ export function fieldLabel(key: string): string {
 const FIELD_LABELS: Readonly<Record<string, string>> = {
   name: "Name",
   caption: "Caption",
+  icon: "Icon",
   hint: "Hint",
   coins: "Coins",
   maxPerYear: "Yearly limit",
@@ -120,12 +122,16 @@ const holdsNoValue = (value: unknown): boolean => value === null || value === un
  * A field's value as text: "none" for a field that holds no value (null, missing or an empty string), `"none"` in
  * quotes for the word itself, so the two never read alike, "on" and "off" for a flag, a number or a string as it
  * is, and anything else as JSON. The approver is worded as the form's Approver options word it, so "PEOPLE_OPS"
- * reads "People Operations".
+ * reads "People Operations", and a category's icon as the Icon picker words it: "Trophy", "Default" for none, and a
+ * name the picker does not offer as it is.
  *
  * @param value - What the entry holds for the field
  * @param key - The field's key, for the fields that are worded by what they are
  */
 export function valueText(value: unknown, key?: string): string {
+  if (key !== undefined && camelKey(key) === "icon" && (holdsNoValue(value) || typeof value === "string")) {
+    return categoryIconLabel(value as string | null | undefined);
+  }
   if (holdsNoValue(value)) return "none";
   if (value === "none") return '"none"';
   if (typeof value === "boolean") return value ? "on" : "off";
