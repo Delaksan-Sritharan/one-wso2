@@ -44,7 +44,7 @@ const summaries = summarizeBucketPeriods({ periods, books, measureField: MEASURE
 const workbook = (valueMode: BucketValueMode = "absolute") =>
   bucketsWorkbook({
     table: bucketsTableModel({ periods, summaries, category: "Exit", customerSize: ALL_CUSTOMER_SIZES, valueMode, view: "annual" }),
-    movement: netMovementModel(periods, summaries),
+    movement: netMovementModel(periods, summaries, ALL_CUSTOMER_SIZES),
     valueMode,
     category: "Exit",
   });

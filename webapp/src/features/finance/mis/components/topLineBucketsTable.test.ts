@@ -190,31 +190,43 @@ describe("bucketsTableModel", () => {
 });
 
 describe("summarizeArrBuckets", () => {
-  const figure = (arr: number) => ({ total: { arr, customers: 1 } }) as never;
+  const figure = (arr: number) =>
+    ({ total: { arr, customers: 1 }, bucketTotals: { "11-50": { arr: arr / 2, customers: 1 } } }) as never;
 
   it("sums New + Expansion and abs(Reduction) + Lost, then nets the two", () => {
     expect(
-      summarizeArrBuckets({ New: figure(10_000), Expansion: figure(5_000), Reduction: figure(-4_000), Lost: figure(3_000) }),
+      summarizeArrBuckets({ New: figure(10_000), Expansion: figure(5_000), Reduction: figure(-4_000), Lost: figure(3_000) }, ALL_CUSTOMER_SIZES),
     ).toEqual({ newPlusExpansion: 15_000, reductionPlusLost: 7_000, net: 8_000 });
   });
 
+  it("reads one customer size's figures when the Customer Size filter narrows", () => {
+    const summaries = { New: figure(10_000), Expansion: figure(5_000), Reduction: figure(-4_000), Lost: figure(3_000) };
+    expect(summarizeArrBuckets(summaries, "11-50")).toEqual({ newPlusExpansion: 7_500, reductionPlusLost: 3_500, net: 4_000 });
+  });
+
   it("counts a missing category as zero", () => {
-    expect(summarizeArrBuckets({})).toEqual({ newPlusExpansion: 0, reductionPlusLost: 0, net: 0 });
+    expect(summarizeArrBuckets({}, ALL_CUSTOMER_SIZES)).toEqual({ newPlusExpansion: 0, reductionPlusLost: 0, net: 0 });
   });
 });
 
 describe("netMovementModel", () => {
   it("blanks a period when any category is missing", () => {
-    const m = netMovementModel(periods, summariesFor({ "2022-12-31": 1_000 }));
+    const m = netMovementModel(periods, summariesFor({ "2022-12-31": 1_000 }), ALL_CUSTOMER_SIZES);
     expect(m.rows.map((r) => r.label)).toEqual(["New + Expansion", "Reduction + Lost", "Net"]);
     expect(m.rows[2].cells[0]).toEqual({ text: "–", value: null });
   });
 
   it("nets Reduction and Lost against New and Expansion in dollars", () => {
-    const m = netMovementModel(periods, summariesFor(shrinkingBooks));
+    const m = netMovementModel(periods, summariesFor(shrinkingBooks), ALL_CUSTOMER_SIZES);
     // 2024: 300K → 200K is a 100K Reduction.
     expect(m.rows[1].cells[2].value).toBe(100_000);
     expect(m.rows[2].cells[2].value).toBe(-100_000);
+  });
+
+  it("follows the Customer Size filter: the books hold only 11-50 accounts, so another size nets to zero", () => {
+    const summaries = summariesFor(shrinkingBooks);
+    expect(netMovementModel(periods, summaries, "11-50").rows[2].cells[2].value).toBe(-100_000);
+    expect(netMovementModel(periods, summaries, "51-200").rows[2].cells[2].value).toBe(0);
   });
 });
 

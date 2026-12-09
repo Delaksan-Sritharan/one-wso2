@@ -222,6 +222,14 @@ describe("the ARR Customer Buckets tab", () => {
     expect(within(movement).getByText("Net")).toBeInTheDocument();
   });
 
+  it("narrows the Net ARR Movement table to the chosen Customer Size", () => {
+    show();
+    const net = () => within(screen.getByRole("table", { name: "Net ARR Movement" })).getByText("Net").closest("tr")!;
+    const allSizes = net().textContent;
+    choose(/customer size/i, "51-200");
+    expect(net().textContent).not.toBe(allSizes);
+  });
+
   it("hands the export the same table the screen draws", () => {
     show();
     const workbook = state.workbook?.() as { sheets: { name: string; rows: { cells: { value: unknown }[] }[] }[] };

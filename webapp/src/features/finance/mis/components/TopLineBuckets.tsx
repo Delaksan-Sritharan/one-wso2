@@ -120,7 +120,7 @@ export default function TopLineBuckets() {
     () => bucketsTableModel({ periods, summaries, category, customerSize, valueMode, view }),
     [periods, summaries, category, customerSize, valueMode, view],
   );
-  const movement = useMemo(() => netMovementModel(periods, summaries), [periods, summaries]);
+  const movement = useMemo(() => netMovementModel(periods, summaries, customerSize), [periods, summaries, customerSize]);
 
   const failedDays = snapshots.filter((snapshot) => snapshot.isError).map((snapshot) => snapshot.label);
   const saleTypeLabel = SALE_TYPE_OPTIONS.find((option) => option.value === saleType)?.label ?? saleType;

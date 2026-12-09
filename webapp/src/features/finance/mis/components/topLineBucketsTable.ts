@@ -235,8 +235,11 @@ export interface NetArrMovement {
 }
 
 /** A Reduction is negative by construction; this is where its sign is flipped back, so Reduction + Lost sums two positive figures. */
-export function summarizeArrBuckets(summaries: PeriodSummaries): NetArrMovement {
-  const arrOf = (category: ArrCategory) => summaries[category]?.total.arr ?? 0;
+export function summarizeArrBuckets(summaries: PeriodSummaries, customerSize: string): NetArrMovement {
+  const arrOf = (category: ArrCategory) => {
+    const summary = summaries[category];
+    return summary ? totalFor(summary, customerSize).arr : 0;
+  };
   const newPlusExpansion = arrOf("New") + arrOf("Expansion");
   const reductionPlusLost = Math.abs(arrOf("Reduction")) + arrOf("Lost");
   return { newPlusExpansion, reductionPlusLost, net: newPlusExpansion - reductionPlusLost };
@@ -250,12 +253,17 @@ export interface NetMovementModel {
 /**
  * New + Expansion against Reduction + Lost, and the net between them, always in
  * dollars: a roll-up of two categories has no total to be a share of. The roll-up
- * needs every category, so one book missing blanks the period.
+ * needs every category, so one book missing blanks the period. It narrows to the
+ * Customer Size like the tables above it.
  */
-export function netMovementModel(periods: readonly BucketPeriod[], summaries: readonly PeriodSummaries[]): NetMovementModel {
+export function netMovementModel(
+  periods: readonly BucketPeriod[],
+  summaries: readonly PeriodSummaries[],
+  customerSize: string,
+): NetMovementModel {
   const movements = periods.map((_, index) => {
     const period = summaries[index];
-    return period && ARR_CATEGORIES.every((category) => period[category]) ? summarizeArrBuckets(period) : null;
+    return period && ARR_CATEGORIES.every((category) => period[category]) ? summarizeArrBuckets(period, customerSize) : null;
   });
   const line = (label: string, kind: "line" | "total", read: (movement: NetArrMovement) => number) => ({
     label,
