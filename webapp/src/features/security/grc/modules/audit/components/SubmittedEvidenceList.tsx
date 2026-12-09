@@ -27,6 +27,7 @@ import { BACKEND_BASE_URL } from "@features/security/grc/shim/apiConfig";
 import { formatTimestamp } from "@features/security/grc/modules/audit/utils/format";
 import { downloadBlob, viewOrDownloadBlob } from "@features/security/grc/modules/audit/utils/fileView";
 import { extractErrorMessage } from "@features/security/grc/modules/audit/api/apiError";
+import { useCurrentUserId } from "@features/security/grc/modules/audit/hooks/useCurrentUserId";
 import RoundStatusChip from "@features/security/grc/modules/audit/components/RoundStatusChip";
 import type { RoundStatus } from "@features/security/grc/modules/audit/types/audit";
 
@@ -58,6 +59,8 @@ function renderHeader(label: string, at: string, byName: string, status: RoundSt
 /**
  * Lists the files a team submitted for a control so they can be viewed/downloaded.
  * Pass `canDelete` to show per-file remove buttons (submitter view at step 1).
+ * A remove button only shows on what the caller uploaded, because the backend
+ * refuses anyone else with a 403; `canDeleteAny` (ManageControls) lifts that.
  *
  * Deleting the last file empties the submission, so the backend sends the control
  * back to EVIDENCE_PENDING; `onStatusChange` lets the caller reflect that without
@@ -77,17 +80,20 @@ export default function SubmittedEvidenceList({
   auditId,
   controlId,
   canDelete = false,
+  canDeleteAny = false,
   rejectionReason,
   onStatusChange,
 }: {
   auditId: number;
   controlId: number;
   canDelete?: boolean;
+  canDeleteAny?: boolean;
   rejectionReason?: string | null;
   onStatusChange?: (status: string) => void;
 }): JSX.Element {
   const { data, isLoading, isError } = useGetEvidence(auditId, controlId, true);
   const authFetch = useAuthApiClient();
+  const currentUserId = useCurrentUserId();
   const queryClient = useQueryClient();
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
@@ -186,7 +192,12 @@ export default function SubmittedEvidenceList({
   // taken from every round, not just those with content, so emptying the
   // latest round doesn't make the rejected one before it deletable.
   const latestRoundId = allRounds[0]?.id;
-  const canRemoveFrom = (roundId: number) => canDelete && roundId === latestRoundId;
+  // Non-admins may only remove what they uploaded (files can be added to a
+  // round by several people), mirroring the backend's uploader check.
+  const canRemoveFrom = (roundId: number, createdBy: string) =>
+    canDelete &&
+    roundId === latestRoundId &&
+    (canDeleteAny || (currentUserId !== null && createdBy === currentUserId));
 
   // Only note a resubmission when this call site opted in (rejectionReason
   // passed, meaning control.status is plain EVIDENCE_PENDING) and there is
@@ -249,7 +260,7 @@ export default function SubmittedEvidenceList({
         ) : (
           <Typography variant="caption" color="text.disabled">unavailable</Typography>
         )}
-        {canRemoveFrom(evidenceId) && (
+        {canRemoveFrom(evidenceId, f.createdBy) && (
           <IconButton
             size="small"
             aria-label={`Remove ${f.fileName}`}
@@ -298,7 +309,7 @@ export default function SubmittedEvidenceList({
                 </Typography>
                 <Typography variant="body2" sx={{ lineHeight: 1.6 }}>{sub.attestation}</Typography>
               </Box>
-              {canRemoveFrom(sub.id) && (
+              {canRemoveFrom(sub.id, sub.createdBy) && (
                 <IconButton
                   size="small"
                   aria-label="Remove submission"

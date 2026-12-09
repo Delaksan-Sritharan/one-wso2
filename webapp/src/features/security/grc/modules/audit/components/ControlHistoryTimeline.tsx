@@ -117,6 +117,16 @@ function trailToEvent(e: TrailEntry, fileNamesByEvidenceId: Map<number, string[]
       return { ...base, tone: "uploaded", title: "Evidence submitted for internal review", body: withFiles(viaNote) };
     case "RESUBMITTED":
       return { ...base, tone: "resubmitted", title: "Evidence resubmitted", body: withFiles(viaNote) };
+    case "DELETED":
+      // Control-scoped DELETED is an evidence removal (audit-level ones carry
+      // no controlId and never reach this timeline). File names are recorded
+      // in details; a fileless round has none.
+      return {
+        ...base,
+        tone: "created",
+        title: d.files && d.files.length > 0 ? "Evidence file removed" : "Evidence submission removed",
+        body: d.files && d.files.length > 0 ? withFiles(viaNote) : viaNote,
+      };
     case "APPROVED": {
       const title =
         to === "COMPLETE"

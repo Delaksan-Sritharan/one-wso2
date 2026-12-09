@@ -415,6 +415,7 @@ function DesignEvidenceSection({
             auditId={control.auditId}
             controlId={control.id}
             canDelete={canSubmitEvidence || canManageControls}
+            canDeleteAny={canManageControls}
             rejectionReason={control.status === "EVIDENCE_PENDING" ? (control.comments ?? null) : undefined}
             onStatusChange={(s) => onStatusChange(s as ControlStatus)}
           />
@@ -441,6 +442,7 @@ function DesignEvidenceSection({
             auditId={control.auditId}
             controlId={control.id}
             canDelete={canSubmitEvidence || canManageControls}
+            canDeleteAny={canManageControls}
             onStatusChange={(s) => onStatusChange(s as ControlStatus)}
           />
           {canSubmitEvidence && (
@@ -470,7 +472,7 @@ function DesignEvidenceSection({
               canDelete is ManageControls-only here, for the same admin
               cleanup case as a status override landing the control back on
               this step. */}
-          <SubmittedEvidenceList auditId={control.auditId} controlId={control.id} canDelete={canManageControls} />
+          <SubmittedEvidenceList auditId={control.auditId} controlId={control.id} canDelete={canManageControls} canDeleteAny={canManageControls} />
           <Box sx={{ mt: 1.5, py: 1, px: 1.5, borderRadius: 1.5, bgcolor: "action.hover", display: "flex", alignItems: "center", gap: 1 }}>
             <Box sx={{ width: 8, height: 8, borderRadius: "50%", bgcolor: "#7c3aed", flexShrink: 0 }} />
             <Typography variant="body2" color="text.secondary">Passed internal review. External auditor is validating.</Typography>
@@ -1379,6 +1381,7 @@ function OEEvidenceSection({
                 auditId={control.auditId}
                 controlId={control.id}
                 canDelete={canSubmitEvidence || canManageControls}
+            canDeleteAny={canManageControls}
                 onStatusChange={(s) => onStatusChange(s as ControlStatus)}
               />
               <Box sx={{ mt: 2, pt: 2, borderTop: "1px solid", borderColor: "divider" }}>
@@ -1411,6 +1414,7 @@ function OEEvidenceSection({
               auditId={control.auditId}
               controlId={control.id}
               canDelete={canSubmitEvidence || canManageControls}
+            canDeleteAny={canManageControls}
               rejectionReason={control.status === "EVIDENCE_PENDING" ? (control.comments ?? null) : undefined}
               onStatusChange={(s) => onStatusChange(s as ControlStatus)}
             />
@@ -1438,6 +1442,7 @@ function OEEvidenceSection({
               auditId={control.auditId}
               controlId={control.id}
               canDelete={canSubmitEvidence || canManageControls}
+            canDeleteAny={canManageControls}
               onStatusChange={(s) => onStatusChange(s as ControlStatus)}
             />
             {canSubmitEvidence && (
@@ -1474,7 +1479,7 @@ function OEEvidenceSection({
                 canDelete is ManageControls-only here, for the same admin
                 cleanup case as a status override landing the control back on
                 this step. */}
-            <SubmittedEvidenceList auditId={control.auditId} controlId={control.id} canDelete={canManageControls} />
+            <SubmittedEvidenceList auditId={control.auditId} controlId={control.id} canDelete={canManageControls} canDeleteAny={canManageControls} />
             <Box sx={{ mt: 1.5, py: 1, px: 1.5, borderRadius: 1.5, bgcolor: "action.hover", display: "flex", alignItems: "center", gap: 1 }}>
               <Box sx={{ width: 8, height: 8, borderRadius: "50%", bgcolor: "#7c3aed", flexShrink: 0 }} />
               <Typography variant="body2" color="text.secondary">Passed internal review. External auditor is validating.</Typography>
