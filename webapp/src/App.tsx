@@ -1382,22 +1382,26 @@ export default function App() {
                   </Suspense>
                 }
               />
-              <Route
-                path="sales/flight-deck/journey/:product"
-                element={
-                  <Suspense fallback={<Skeleton variant="rectangular" height={260} sx={{ borderRadius: 1.5 }} />}>
-                    <JourneyPage />
-                  </Suspense>
-                }
-              />
-              <Route
-                path="sales/flight-deck/journey/:product/:stage"
-                element={
-                  <Suspense fallback={<Skeleton variant="rectangular" height={260} sx={{ borderRadius: 1.5 }} />}>
-                    <JourneyPage />
-                  </Suspense>
-                }
-              />
+              {isPreviewEnabled("salesJourney") && (
+                <>
+                <Route
+                  path="sales/flight-deck/journey/:product"
+                  element={
+                    <Suspense fallback={<Skeleton variant="rectangular" height={260} sx={{ borderRadius: 1.5 }} />}>
+                      <JourneyPage />
+                    </Suspense>
+                  }
+                />
+                <Route
+                  path="sales/flight-deck/journey/:product/:stage"
+                  element={
+                    <Suspense fallback={<Skeleton variant="rectangular" height={260} sx={{ borderRadius: 1.5 }} />}>
+                      <JourneyPage />
+                    </Suspense>
+                  }
+                />
+                </>
+              )}
               <Route
                 path="sales/flight-deck/soon"
                 element={

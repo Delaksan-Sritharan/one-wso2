@@ -162,7 +162,14 @@ export type PreviewFeature =
    * keeps Opportunities and the Echo group as they are, and no dashboard route exists. Held back
    * while the dashboard is being built.
    */
-  | "salesDashboard";
+  | "salesDashboard"
+  /**
+   * Sales → Flight Deck → Sales journeys: each product's journey page, the "Sales journeys" row in
+   * the Library, and the Sales Admin's tools for building a journey in place. Needs `flightDeck` on
+   * as well. With the flag off none of it shows and the journey addresses don't exist. Held back
+   * while journeys are built and tested.
+   */
+  | "salesJourney";
 
 /**
  * Whether a preview feature should be shown.
