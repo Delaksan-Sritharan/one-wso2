@@ -125,9 +125,9 @@ function JourneyPageBody() {
   const problem = editor.error ? humanizeHttpError(editor.error) : null;
   const open = dialog && dialog.stageKey === current.key ? dialog : null;
   const close = () => { setDialog(null); setGone(false); editor.reset(); };
-  const list = current.sections.map((s) => ({ title: s.title, block: s.block }));
+  const list: { id?: number; title: string; block: unknown }[] = current.sections.map((s) => ({ id: s.id, title: s.title, block: s.block }));
   // Only a save made from the section dialog closes it: a move or a remove must not close a dialog opened meanwhile.
-  const saveList = (next: { title: string; block: unknown }[], closeDialog = false) =>
+  const saveList = (next: { id?: number; title: string; block: unknown }[], closeDialog = false) =>
     void editor.saveSections(current.key, next).then(() => { if (closeDialog) setDialog(null); }, () => undefined);
   const moveStage = (n: number, by: -1 | 1) => {
     const keys = journey.stages.map((s) => s.key);
@@ -292,7 +292,7 @@ function JourneyPageBody() {
             const at = open.id === null ? -1 : current.sections.findIndex((s) => s.id === open.id);
             if (open.id !== null && at < 0) { setGone(true); return; }
             setGone(false);
-            saveList(open.id === null ? [...list, d] : list.map((s, i) => (i === at ? d : s)), true);
+            saveList(open.id === null ? [...list, d] : list.map((s, i) => (i === at ? { id: s.id, ...d } : s)), true);
           }} />
       )}
       {open?.kind === "stage" && (

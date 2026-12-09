@@ -142,7 +142,7 @@ export function useJourneyEditor(code: string) {
     pending: mutation.isPending,
     error: mutation.error,
     reset: mutation.reset,
-    saveSections: (stageKey: string, sections: { title: string; block: unknown }[]) =>
+    saveSections: (stageKey: string, sections: { id?: number; title: string; block: unknown }[]) =>
       run((t) => authedPut(flightDeckServiceUrls.journeyStageSections(code, stageKey), t, { sections })),
     setMaterials: (stageKey: string, items: { contentId: number; note?: string | null }[]) =>
       run((t) => authedPut(flightDeckServiceUrls.journeyStageItems(code, stageKey), t, { items })),

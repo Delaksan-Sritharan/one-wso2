@@ -131,11 +131,11 @@ describe("building a journey on the page", () => {
     at("/journey/sample/overview");
     await userEvent.click(screen.getByRole("button", { name: "Edit this journey" }));
     await userEvent.click(screen.getByRole("button", { name: "Remove In brief" }));
-    expect(mocks.editor.saveSections).toHaveBeenCalledWith("overview", [{ title: "Check", block: { type: "callout", kind: "gap", text: "No pricing yet." } }]);
+    expect(mocks.editor.saveSections).toHaveBeenCalledWith("overview", [{ id: 2, title: "Check", block: { type: "callout", kind: "gap", text: "No pricing yet." } }]);
     await userEvent.click(screen.getByRole("button", { name: "Move Check up" }));
     expect(mocks.editor.saveSections).toHaveBeenLastCalledWith("overview", [
-      { title: "Check", block: { type: "callout", kind: "gap", text: "No pricing yet." } },
-      { title: "In brief", block: { type: "text", paragraphs: ["Short."] } },
+      { id: 2, title: "Check", block: { type: "callout", kind: "gap", text: "No pricing yet." } },
+      { id: 1, title: "In brief", block: { type: "text", paragraphs: ["Short."] } },
     ]);
   });
   it("adds a section from a starter, with a preview, and saves it at the end", async () => {
