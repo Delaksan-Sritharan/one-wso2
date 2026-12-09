@@ -165,6 +165,13 @@ describe("ReferenceOptionsSettings", () => {
     expect(state.change.mutate).toHaveBeenCalledWith({ id: "2", change: { label: "Equipment", isActive: true } }, expect.anything());
   });
 
+  it("has no Add option button on the business units list, and keeps it on the other lists", () => {
+    renderScreen("/procurement/settings/options?list=business-units");
+    expect(screen.queryByRole("button", { name: "Add option" })).not.toBeInTheDocument();
+    renderScreen("/procurement/settings/options?list=regions");
+    expect(screen.getByRole("button", { name: "Add option" })).toBeInTheDocument();
+  });
+
   it("keeps the name of a business unit as it is, and still lets the admin switch it off", async () => {
     const user = userEvent.setup();
     state.settings = { ...state.settings, data: [option({ id: "5", kind: "BUSINESS_UNIT", code: "CHOREO", label: "Choreo" })] };
