@@ -346,6 +346,7 @@ describe("Risk Registers — Report Download", () => {
   it("shows Report Download to a risk assigner", async () => {
     privileges = ["RISK_VIEW_RISKS", "RISK_CREATE", "RISK_UPDATE"];
     renderAt("");
+    await screen.findByText("2026-ASG-Q2-0001");
     expect(await screen.findByRole("button", { name: "Report Download" })).toBeEnabled();
   });
 
