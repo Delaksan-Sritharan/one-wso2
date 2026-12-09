@@ -225,9 +225,9 @@ describe("a page's picture", () => {
   });
 
   it("must be a flight picture or an https address", () => {
-    expect(validatePageForm({ ...form, picture: "http://x.com/a.png" }, [])).toHaveProperty("picture");
+    expect(validatePageForm({ ...form, picture: "http://images.example.com/a.png" }, [])).toHaveProperty("picture");
     expect(validatePageForm({ ...form, picture: "scene:nope" }, [])).toHaveProperty("picture");
-    expect(validatePageForm({ ...form, picture: "https://x.com/a.png" }, [])).not.toHaveProperty("picture");
+    expect(validatePageForm({ ...form, picture: "https://images.example.com/a.png" }, [])).not.toHaveProperty("picture");
     expect(validatePageForm({ ...form, picture: "scene:radar" }, [])).not.toHaveProperty("picture");
   });
 });
