@@ -32,12 +32,12 @@ import {
 import { foldIdentityError, useAsgardeoSub } from "@hooks/useAsgardeoSub";
 import {
   echoRead,
-  meetAppQuickRead,
-  meetAppRead,
+  MEET_APP_QUICK_READ,
+  MEET_APP_READ,
   meetAppRetry,
-  meetAppRetryDelay,
-  retryOnTimeout,
   salesRetry,
+  type TimeoutLadder,
+  withTimeoutLadder,
 } from "../util/salesError";
 import type {
   AttachmentList,
@@ -63,6 +63,14 @@ function useSalesQueryBasis() {
 }
 
 /**
+ * authedGet for a meet-app read, one attempt per entry of `ladder` — see
+ * withTimeoutLadder for why the retries on a timeout happen here.
+ */
+function meetAppGet<T>(url: string, getAccessToken: () => Promise<string>, ladder: TimeoutLadder): Promise<T> {
+  return withTimeoutLadder(ladder, async (options) => authedGet<T>(url, await getAccessToken(), undefined, options));
+}
+
+/**
  * The caller's profile and meet-app privileges.
  *
  * Also the query whose 403 tells us the caller is in no authorised group, since
@@ -76,10 +84,9 @@ export function useSalesUserInfo(enabled = true) {
     // `enabled` lets the rail ask only while Sales is the open perspective, rather than
     // calling meet-app from every page. Same key, so the rail and the page share one request.
     enabled: ready && enabled,
-    queryFn: async () => authedGet<SalesUserInfo>(salesServiceUrls.userInfo, await getAccessToken(), undefined, meetAppQuickRead),
+    queryFn: () => meetAppGet<SalesUserInfo>(salesServiceUrls.userInfo, getAccessToken, MEET_APP_QUICK_READ),
     staleTime: 5 * 60 * 1000,
     retry: meetAppRetry,
-    retryDelay: meetAppRetryDelay,
   });
   return foldIdentityError(query, subState, retryIdentity);
 }
@@ -96,12 +103,11 @@ export function useSalesRegions() {
   return useQuery<Regions>({
     queryKey: ["sales-regions", userSub],
     enabled: ready,
-    queryFn: async () => authedGet<Regions>(salesServiceUrls.regions, await getAccessToken(), undefined, meetAppQuickRead),
+    queryFn: () => meetAppGet<Regions>(salesServiceUrls.regions, getAccessToken, MEET_APP_QUICK_READ),
     // Regions change about never; an hour keeps the filter from re-fetching on
     // every visit to the page.
     staleTime: 60 * 60 * 1000,
     retry: meetAppRetry,
-    retryDelay: meetAppRetryDelay,
   });
 }
 
@@ -141,8 +147,8 @@ export function useMeetings(params: MeetingsQueryParams) {
     // no polling: an open page refreshes on a filter, page or search change, or on remount.
     queryKey: ["sales-meetings", userSub, search, region, echoOnly, page, pageSize],
     enabled: ready && enabled,
-    queryFn: async () =>
-      authedGet<MeetingList>(
+    queryFn: () =>
+      meetAppGet<MeetingList>(
         buildMeetingsUrl({
           searchString: search,
           region,
@@ -151,9 +157,8 @@ export function useMeetings(params: MeetingsQueryParams) {
           limit: pageSize,
           offset: page * pageSize,
         }),
-        await getAccessToken(),
-        undefined,
-        meetAppRead,
+        getAccessToken,
+        MEET_APP_READ,
       ),
     staleTime: 60 * 1000,
     refetchOnMount: true,
@@ -167,7 +172,6 @@ export function useMeetings(params: MeetingsQueryParams) {
       previousQuery?.queryKey[1] === userSub ? previous : undefined,
     
     retry: meetAppRetry,
-    retryDelay: meetAppRetryDelay,
   });
   return foldIdentityError(query, subState, retryIdentity);
 }
@@ -210,8 +214,8 @@ export function useMeetingAttachments(meetingId: number | null) {
  * one handed to a player an hour later is a token that fails on its first range request.
  
  * No retry on an answer: the failures here are 404 (playback not configured, or no
- * recording attached yet) and 403 (not your meeting), both final. A timeout is retried,
- * since it says nothing about the answer.
+ * recording attached yet) and 403 (not your meeting), both final. A timeout is retried
+ * inside meetAppGet, since it says nothing about the answer.
  */
 export function useRecordingPlayback(meetingId: number | null, recordingId?: number) {
   const { getAccessToken, userSub, ready } = useSalesQueryBasis();
@@ -219,17 +223,15 @@ export function useRecordingPlayback(meetingId: number | null, recordingId?: num
     // The part is in the key: each recording of a call has its own file and its own URL.
     queryKey: ["sales-playback", userSub, meetingId, recordingId ?? null],
     enabled: ready && meetingId !== null,
-    queryFn: async () =>
-      authedGet<PlaybackUrl>(
+    queryFn: () =>
+      meetAppGet<PlaybackUrl>(
         salesServiceUrls.playback(meetingId as number, recordingId),
-        await getAccessToken(),
-        undefined,
-        meetAppQuickRead,
+        getAccessToken,
+        MEET_APP_QUICK_READ,
       ),
     staleTime: 0,
     gcTime: 0,
-    retry: retryOnTimeout,
-    retryDelay: meetAppRetryDelay,
+    retry: false,
   });
 }
 
@@ -245,16 +247,14 @@ export function useMeeting(meetingId: number | null) {
   const query = useQuery<Meeting>({
     queryKey: ["sales-meeting", userSub, meetingId],
     enabled: ready && meetingId !== null,
-    queryFn: async () =>
-      authedGet<Meeting>(
+    queryFn: () =>
+      meetAppGet<Meeting>(
         salesServiceUrls.meetingById(meetingId as number),
-        await getAccessToken(),
-        undefined,
-        meetAppQuickRead,
+        getAccessToken,
+        MEET_APP_QUICK_READ,
       ),
     staleTime: 60 * 1000,
     retry: meetAppRetry,
-    retryDelay: meetAppRetryDelay,
   });
   return foldIdentityError(query, subState, retryIdentity);
 }
@@ -265,7 +265,7 @@ export function useMeeting(meetingId: number | null) {
  * `enabled` on a non-null id so nothing is fetched until the tab is openedd.
  *
  * No retry on an answer: the failures are 404 (no timed transcript for this meeting) and
- * 403 (not yours), both final. A timeout is retried.
+ * 403 (not yours), both final. A timeout is retried inside meetAppGet.
  */
 export function useTranscript(meetingId: number | null, transcriptId?: number) {
   const { getAccessToken, userSub, ready } = useSalesQueryBasis();
@@ -297,17 +297,15 @@ function transcriptQuery(
   return {
     queryKey: ["sales-transcript", userSub, meetingId, transcriptId ?? null],
     enabled: ready && meetingId !== null,
-    queryFn: async () =>
-      authedGet<Transcript>(
+    queryFn: () =>
+      meetAppGet<Transcript>(
         salesServiceUrls.transcript(meetingId as number, transcriptId),
-        await getAccessToken(),
-        undefined,
-        meetAppRead,
+        getAccessToken,
+        MEET_APP_READ,
       ),
     // A finished meeting's transcript never changes, so it is worth holding for the visit.
     staleTime: 30 * 60 * 1000,
-    retry: retryOnTimeout,
-    retryDelay: meetAppRetryDelay,
+    retry: false,
   };
 }
 
@@ -317,15 +315,13 @@ export function useSmartNotes(meetingId: number | null, smartNoteId?: number) {
   return useQuery<SmartNotes>({
     queryKey: ["sales-smart-notes", userSub, meetingId, smartNoteId ?? null],
     enabled: ready && meetingId !== null,
-    queryFn: async () =>
-      authedGet<SmartNotes>(
+    queryFn: () =>
+      meetAppGet<SmartNotes>(
         salesServiceUrls.smartNotes(meetingId as number, smartNoteId),
-        await getAccessToken(),
-        undefined,
-        meetAppRead,
+        getAccessToken,
+        MEET_APP_READ,
       ),
     staleTime: 30 * 60 * 1000,
-    retry: retryOnTimeout,
-    retryDelay: meetAppRetryDelay,
+    retry: false,
   });
 }
