@@ -45,7 +45,7 @@ export const BUCKET_VALUE_MODES: readonly { value: BucketValueMode; label: strin
   { value: "percent", label: "% of total" },
 ];
 
-const UNAVAILABLE = "–";
+export const UNAVAILABLE = "–";
 
 const ACQUISITION_CATEGORIES: ReadonlySet<ArrCategory> = new Set(["New", "Acquired", "Expansion"]);
 
@@ -54,7 +54,7 @@ export type PeriodSummaries = Partial<Record<ArrCategory, DealSizeSummary>>;
 
 export interface BucketCell {
   text: string;
-  /** Dollars or a count; a fraction for a percentage. Null when there is nothing to write. */
+  /** Dollars or a count; a fraction for a percentage. Null when there is nothing to write, which is also the case for an unavailable cell (its text is the dash). */
   value: number | null;
 }
 
@@ -119,6 +119,42 @@ export function summarizeBucketPeriods(input: {
     }
     return summaries;
   });
+}
+
+const joinWords = (words: readonly string[]): string =>
+  words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
+
+/**
+ * Which columns a failed book leaves without figures, and which categories in each:
+ * a failed period-end book takes every category, a failed comparison book every
+ * category but Exit, and a failed Moesif window book the acquisition split.
+ */
+export function unavailableByPeriod(input: {
+  periods: readonly BucketPeriod[];
+  failedBooks: ReadonlySet<string>;
+  measureField: MeasureField;
+}): { label: string; categories: ArrCategory[] }[] {
+  const { periods, failedBooks, measureField } = input;
+  return periods.flatMap((period) => {
+    const columnStart = civilDateKey(period.comparedTo);
+    const columnEnd = civilDateKey(period.asOf);
+    const windowFailed = moesifBooksNeeded(measureField, columnStart, columnEnd).some((key) => failedBooks.has(key));
+    const categories = ARR_CATEGORIES.filter((category) => {
+      if (failedBooks.has(columnEnd)) return true;
+      if (category !== "Exit" && failedBooks.has(columnStart)) return true;
+      return windowFailed && ACQUISITION_CATEGORIES.has(category);
+    });
+    return categories.length > 0 ? [{ label: period.label, categories }] : [];
+  });
+}
+
+/** One line naming each affected column and what is missing from it, e.g. "2025: New, Acquired and Expansion unavailable". */
+export function unavailableNotice(columns: readonly { label: string; categories: readonly ArrCategory[] }[]): string {
+  return `Data unavailable. ${columns
+    .map(({ label, categories }) =>
+      `${label}: ${categories.length === ARR_CATEGORIES.length ? "every category" : joinWords(categories)} unavailable`,
+    )
+    .join("; ")}.`;
 }
 
 const cellFor = (summary: DealSizeSummary, bandKey: string, customerSize: string): ArrFigure =>
@@ -235,8 +271,11 @@ export interface NetArrMovement {
 }
 
 /** A Reduction is negative by construction; this is where its sign is flipped back, so Reduction + Lost sums two positive figures. */
-export function summarizeArrBuckets(summaries: PeriodSummaries): NetArrMovement {
-  const arrOf = (category: ArrCategory) => summaries[category]?.total.arr ?? 0;
+export function summarizeArrBuckets(summaries: PeriodSummaries, customerSize: string): NetArrMovement {
+  const arrOf = (category: ArrCategory) => {
+    const summary = summaries[category];
+    return summary ? totalFor(summary, customerSize).arr : 0;
+  };
   const newPlusExpansion = arrOf("New") + arrOf("Expansion");
   const reductionPlusLost = Math.abs(arrOf("Reduction")) + arrOf("Lost");
   return { newPlusExpansion, reductionPlusLost, net: newPlusExpansion - reductionPlusLost };
@@ -250,12 +289,17 @@ export interface NetMovementModel {
 /**
  * New + Expansion against Reduction + Lost, and the net between them, always in
  * dollars: a roll-up of two categories has no total to be a share of. The roll-up
- * needs every category, so one book missing blanks the period.
+ * needs every category, so one book missing blanks the period. It narrows to the
+ * Customer Size like the tables above it.
  */
-export function netMovementModel(periods: readonly BucketPeriod[], summaries: readonly PeriodSummaries[]): NetMovementModel {
+export function netMovementModel(
+  periods: readonly BucketPeriod[],
+  summaries: readonly PeriodSummaries[],
+  customerSize: string,
+): NetMovementModel {
   const movements = periods.map((_, index) => {
     const period = summaries[index];
-    return period && ARR_CATEGORIES.every((category) => period[category]) ? summarizeArrBuckets(period) : null;
+    return period && ARR_CATEGORIES.every((category) => period[category]) ? summarizeArrBuckets(period, customerSize) : null;
   });
   const line = (label: string, kind: "line" | "total", read: (movement: NetArrMovement) => number) => ({
     label,
