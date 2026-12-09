@@ -40,8 +40,9 @@ const GOOD = "We shipped the new low-code designer #ChoreoLabs";
 const box = () => screen.getByLabelText(/Your post/) as HTMLTextAreaElement;
 const postButton = () => screen.getByRole("button", { name: /^(Post|Posting…)$/ }) as HTMLButtonElement;
 const photoInput = () => screen.getByTestId("own-post-photo-input") as HTMLInputElement;
-const pick = (file: File) => fireEvent.change(photoInput(), { target: { files: [file] } });
-const png = (bytes = 1000) => new File([new Uint8Array(bytes)], "team.png", { type: "image/png" });
+const pick = (...files: File[]) => fireEvent.change(photoInput(), { target: { files } });
+const png = (bytes = 1000, name = "team.png") => new File([new Uint8Array(bytes)], name, { type: "image/png" });
+const addButton = () => screen.getByRole("button", { name: /^Add a photo/ }) as HTMLButtonElement;
 const sentRequestId = (call: number) => (mutate.mock.calls[call][0] as { requestId: string }).requestId;
 
 describe("WriteOwnPostDialog", () => {
@@ -67,21 +68,22 @@ describe("WriteOwnPostDialog", () => {
     expect(screen.getByRole("link", { name: "My points & Coins" }).getAttribute("href")).toBe("/amplify/my-points");
   });
 
-  it("attaches one photo with alt text, previews it, and sends it with the post", () => {
+  it("attaches a photo with alt text, previews it, and sends it with the post", () => {
     const onClose = vi.fn();
     mutate.mockImplementation((_body, opts) => opts.onSuccess());
     render(<WriteOwnPostDialog open onClose={onClose} />);
     const file = png();
     pick(file);
     expect(screen.getByRole("button", { name: "Remove photo" })).toBeTruthy();
-    expect((screen.getByRole("button", { name: "Add a photo" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(addButton().textContent).toBe("Add a photo (1/5)");
+    expect(addButton().disabled).toBe(false);
     fireEvent.change(screen.getByLabelText("Add alt text"), { target: { value: "  The team on stage " } });
     fireEvent.change(box(), { target: { value: GOOD } });
     fireEvent.click(postButton());
     expect(mutate.mock.calls[0][0]).toEqual({
       text: GOOD,
       requestId: expect.any(String),
-      photo: { file, altText: "The team on stage" },
+      photos: [{ file, altText: "The team on stage" }],
     });
     expect(onClose).toHaveBeenCalled();
   });
@@ -95,6 +97,55 @@ describe("WriteOwnPostDialog", () => {
     expect(screen.getByRole("alert").textContent).toBe("That photo is larger than 5 MB.");
     pick(png());
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("adds photos in order up to own_post.max_photos, each with its own alt text, and says when there's no room", () => {
+    h.rules = { ...RULES, maxPhotos: 2 };
+    render(<WriteOwnPostDialog open onClose={() => {}} />);
+    const [a, b, c] = [png(10, "a.png"), png(10, "b.png"), png(10, "c.png")];
+    pick(a, b, c);
+    expect(screen.getByRole("button", { name: "Remove photo 1" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Remove photo 2" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Remove photo 3" })).toBeNull();
+    expect(screen.getByRole("alert").textContent).toBe("You can add up to 2 photos to a post.");
+    expect(addButton().disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Alt text 2"), { target: { value: "Second" } });
+    fireEvent.change(box(), { target: { value: GOOD } });
+    fireEvent.click(postButton());
+    expect(mutate.mock.calls[0][0]).toEqual({
+      text: GOOD,
+      requestId: expect.any(String),
+      photos: [{ file: a }, { file: b, altText: "Second" }],
+    });
+  });
+
+  it("removing one photo keeps the others and makes room again", () => {
+    h.rules = { ...RULES, maxPhotos: 2 };
+    render(<WriteOwnPostDialog open onClose={() => {}} />);
+    pick(png(10, "a.png"), png(10, "b.png"));
+    fireEvent.click(screen.getByRole("button", { name: "Remove photo 1" }));
+    expect(screen.getByRole("button", { name: "Remove photo" })).toBeTruthy();
+    expect(addButton().disabled).toBe(false);
+  });
+
+  it("has no room for photos when the PO team turns them off", () => {
+    h.rules = { ...RULES, maxPhotos: 0 };
+    render(<WriteOwnPostDialog open onClose={() => {}} />);
+    expect(addButton().disabled).toBe(true);
+  });
+
+  it("shows what you can post, from the backend's own numbers", () => {
+    h.rules = { ...RULES, maxPhotos: 4 };
+    render(<WriteOwnPostDialog open onClose={() => {}} />);
+    expect(screen.queryByRole("list", { name: "Supported" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "What you can post" }));
+    const yes = screen.getByRole("list", { name: "Supported" }).textContent;
+    expect(yes).toContain("Up to 4 photos (JPEG or PNG, up to 5 MB each), with alt text");
+    expect(yes).toContain("#hashtags");
+    expect(yes).toContain("Every post includes #ChoreoLabs");
+    const no = screen.getByRole("list", { name: "Not supported yet" }).textContent;
+    expect(no).toContain("Video, documents and polls");
+    expect(no).toContain("@-mentions");
   });
 
   it("removes the photo, and then posts the text alone", () => {

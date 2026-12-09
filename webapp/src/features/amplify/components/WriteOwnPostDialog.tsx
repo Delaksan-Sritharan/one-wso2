@@ -21,6 +21,7 @@ import {
   Box,
   Button,
   Chip,
+  Collapse,
   Dialog,
   DialogActions,
   DialogContent,
@@ -31,7 +32,7 @@ import {
   Tooltip,
   Typography,
 } from "@wso2/oxygen-ui";
-import { GlobeIcon, ImageIcon, XIcon } from "@wso2/oxygen-ui-icons-react";
+import { CheckIcon, GlobeIcon, ImageIcon, InfoIcon, XIcon } from "@wso2/oxygen-ui-icons-react";
 import { dialogPaperSx } from "@components/confirmation-dialog/dialogPaperSx";
 import { AMPLIFY_MY_POINTS_PATH } from "@constants/perspectives";
 import { useAmplifyMe, useMyOwnPosts, usePointValues } from "../api/useAmplifyData";
@@ -39,13 +40,15 @@ import { useAmplifyPeople } from "../api/useAmplifyPeople";
 import { useWriteOwnPost } from "../api/useWriteOwnPost";
 import {
   DEFAULT_OWN_POST_RULES,
-  PHOTO_ALT_MAX_LENGTH,
-  PHOTO_TYPES,
+  megabytes,
   ownPostAwards,
   ownPostProblem,
+  photoLimits,
   photoProblem,
   postLength,
   postsLeftThisWeek,
+  typeNames,
+  whatYouCanPost,
 } from "../util/ownPosts";
 import { ClosableDialogTitle } from "./ShareDialog";
 import { amplifyRadiusSx } from "../util/radius";
@@ -70,12 +73,20 @@ function release(url: string | null) {
   if (url && typeof URL.revokeObjectURL === "function") URL.revokeObjectURL(url);
 }
 
+/** One photo in the draft: the file, its local preview and its alt text. */
+interface DraftPhoto {
+  key: string;
+  file: File;
+  url: string | null;
+  alt: string;
+}
+
 /**
  * "Write a post", laid out like LinkedIn's composer: the employee's avatar and name, a borderless box that grows
- * with the text, one optional photo (JPEG or PNG up to 5 MB, with alt text), and the PO team's rules as chips. Amplify
- * uploads the photo to LinkedIn when the employee posts (POST /own-posts/photos), then queues the post with the
- * photo's id (POST /own-posts); its points come once LinkedIn has it, with no review. Post stays off until the text
- * meets the rules; amplify-api still decides.
+ * with the text, up to `own_post.max_photos` photos (JPEG or PNG up to 5 MB each, with alt text), the PO team's rules as
+ * chips, and "What you can post". Amplify uploads each photo to LinkedIn when the employee posts
+ * (POST /own-posts/photos), then queues the post with the photos' ids (POST /own-posts); its points come once
+ * LinkedIn has it, with no review. Post stays off until the text meets the rules; amplify-api still decides.
  *
  * Each draft carries one request id, kept across retries until a post succeeds, so a retry after a lost answer
  * replays the first post instead of posting twice. The toasts come from `useWriteOwnPost`, so they show even if the
@@ -90,65 +101,98 @@ export default function WriteOwnPostDialog({ open, onClose }: { open: boolean; o
   const [text, setText] = useState("");
   const [touched, setTouched] = useState(false);
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
-  const [photo, setPhoto] = useState<File | null>(null);
-  // The preview URL is made when the photo is chosen and released when it is removed, replaced or the dialog goes,
-  // never in an effect: StrictMode re-runs effects, which would revoke a URL the preview still shows.
-  const [preview, setPreview] = useState<string | null>(null);
-  const previewRef = useRef<string | null>(null);
-  const showPreview = (url: string | null) => {
-    release(previewRef.current);
-    previewRef.current = url;
-    setPreview(url);
+  // Preview URLs are made when a photo is added and released when it is removed or the dialog goes, never in an
+  // effect: StrictMode re-runs effects, which would revoke a URL a preview still shows.
+  const [photos, setPhotos] = useState<DraftPhoto[]>([]);
+  const photosRef = useRef<DraftPhoto[]>([]);
+  const keepPhotos = (next: DraftPhoto[]) => {
+    photosRef.current = next;
+    setPhotos(next);
   };
-  useEffect(() => () => release(previewRef.current), []);
-  const [altText, setAltText] = useState("");
+  useEffect(() => () => photosRef.current.forEach((p) => release(p.url)), []);
   const [photoError, setPhotoError] = useState<string | null>(null);
+  const [showSupport, setShowSupport] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
 
   const rules = mine.data?.rules ?? DEFAULT_OWN_POST_RULES;
+  const limits = photoLimits(rules);
+  const support = whatYouCanPost(rules);
   const left = postsLeftThisWeek(rules);
   const problem = ownPostProblem(text, rules);
   const busy = write.isPending;
-  const altTooLong = [...altText.trim()].length > PHOTO_ALT_MAX_LENGTH;
-  const canPost = problem === null && left !== 0 && !busy && !altTooLong;
+  const altTooLong = photos.some((p) => [...p.alt.trim()].length > limits.altMax);
+  const tooManyPhotos = photos.length > limits.max;
+  const canPost = problem === null && left !== 0 && !busy && !altTooLong && !tooManyPhotos;
   const length = postLength(text);
   const person = me ? people.get(me.email.toLowerCase()) : undefined;
   const name = person?.name || me?.displayName || "You";
+  const roomForPhotos = Math.max(0, limits.max - photos.length);
 
-  const clearPhoto = () => {
-    showPreview(null);
-    setPhoto(null);
-    setAltText("");
+  const resetInput = () => {
     if (fileInput.current) fileInput.current.value = "";
   };
+
+  const removePhoto = (key: string) => {
+    const gone = photosRef.current.find((p) => p.key === key);
+    release(gone?.url ?? null);
+    keepPhotos(photosRef.current.filter((p) => p.key !== key));
+    setPhotoError(null);
+  };
+
+  const setAlt = (key: string, alt: string) =>
+    keepPhotos(photosRef.current.map((p) => (p.key === key ? { ...p, alt } : p)));
 
   // A new draft gets a new request id; a retry of the same draft keeps it.
   const close = () => {
     setText("");
     setTouched(false);
     setPhotoError(null);
-    clearPhoto();
+    setShowSupport(false);
+    photosRef.current.forEach((p) => release(p.url));
+    keepPhotos([]);
+    resetInput();
     setRequestId(crypto.randomUUID());
     onClose();
   };
 
-  const choose = (file: File | undefined) => {
-    if (!file) return;
-    const why = photoProblem(file);
-    setPhotoError(why);
-    if (why) {
-      if (fileInput.current) fileInput.current.value = "";
-      return;
+  // Adds the chosen files in order while there is room; the first one that can't be used says why.
+  const choose = (files: FileList | null | undefined) => {
+    const chosen = files ? Array.from(files) : [];
+    resetInput();
+    if (chosen.length === 0) return;
+    const added: DraftPhoto[] = [];
+    let why: string | null = null;
+    for (const file of chosen) {
+      if (photosRef.current.length + added.length >= limits.max) {
+        why = limits.max === 1 ? "You can add 1 photo to a post." : `You can add up to ${limits.max} photos to a post.`;
+        break;
+      }
+      const problemWithFile = photoProblem(file, limits);
+      if (problemWithFile) {
+        why = why ?? problemWithFile;
+        continue;
+      }
+      added.push({ key: crypto.randomUUID(), file, url: previewOf(file), alt: "" });
     }
-    showPreview(previewOf(file));
-    setPhoto(file);
+    setPhotoError(why);
+    if (added.length) keepPhotos([...photosRef.current, ...added]);
   };
 
   const post = () => {
     if (!canPost) return;
-    const alt = altText.trim();
     write.mutate(
-      { text: text.trim(), requestId, ...(photo ? { photo: { file: photo, ...(alt ? { altText: alt } : {}) } } : {}) },
+      {
+        text: text.trim(),
+        requestId,
+        ...(photos.length
+          ? {
+              photos: photos.map((p) => {
+                const alt = p.alt.trim();
+                return { file: p.file, ...(alt ? { altText: alt } : {}) };
+              }),
+            }
+          : {}),
+      },
       { onSuccess: close },
     );
   };
@@ -201,52 +245,80 @@ export default function WriteOwnPostDialog({ open, onClose }: { open: boolean; o
             sx={{ fontSize: 17, lineHeight: 1.5, alignItems: "flex-start", py: 0.5 }}
           />
 
-          {photo && (
-            <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
-              <Box
-                sx={{
-                  position: "relative",
-                  borderRadius: 2,
-                  overflow: "hidden",
-                  border: "1px solid",
-                  borderColor: "divider",
-                  bgcolor: "action.hover",
-                  minHeight: 64,
-                }}
-              >
-                {preview && (
-                  <Box
-                    component="img"
-                    src={preview}
-                    alt={altText.trim() || "Your photo"}
-                    sx={{ display: "block", width: "100%", maxHeight: 320, objectFit: "contain" }}
-                  />
-                )}
-                {!preview && (
-                  <Typography variant="body2" sx={{ p: 2 }}>
-                    {photo.name}
-                  </Typography>
-                )}
-                <IconButton
-                  aria-label="Remove photo"
-                  onClick={clearPhoto}
-                  disabled={busy}
-                  size="small"
-                  sx={{ position: "absolute", top: 8, right: 8, bgcolor: "background.paper", "&:hover": { bgcolor: "background.paper" } }}
-                >
-                  <XIcon size={16} />
-                </IconButton>
-              </Box>
-              <TextField
-                size="small"
-                label="Add alt text"
-                value={altText}
-                onChange={(e) => setAltText(e.target.value)}
-                disabled={busy}
-                error={altTooLong}
-                helperText={altTooLong ? `At most ${PHOTO_ALT_MAX_LENGTH} characters.` : "Describe the photo for people who can't see it."}
-                fullWidth
-              />
+          {photos.length > 0 && (
+            <Box
+              component="ul"
+              aria-label="Photos"
+              sx={{
+                listStyle: "none",
+                p: 0,
+                m: 0,
+                display: "grid",
+                gap: 1.5,
+                gridTemplateColumns: photos.length === 1 ? "1fr" : { xs: "1fr 1fr", sm: "repeat(3, 1fr)" },
+              }}
+            >
+              {photos.map((p, i) => {
+                const label = photos.length === 1 ? "photo" : `photo ${i + 1}`;
+                const tooLong = [...p.alt.trim()].length > limits.altMax;
+                return (
+                  <Box component="li" key={p.key} sx={{ display: "flex", flexDirection: "column", gap: 0.75, minWidth: 0 }}>
+                    <Box
+                      sx={{
+                        position: "relative",
+                        borderRadius: 2,
+                        overflow: "hidden",
+                        border: "1px solid",
+                        borderColor: "divider",
+                        bgcolor: "action.hover",
+                        minHeight: 64,
+                      }}
+                    >
+                      {p.url ? (
+                        <Box
+                          component="img"
+                          src={p.url}
+                          alt={p.alt.trim() || `Your ${label}`}
+                          sx={
+                            photos.length === 1
+                              ? { display: "block", width: "100%", maxHeight: 320, objectFit: "contain" }
+                              : { display: "block", width: "100%", aspectRatio: "1 / 1", objectFit: "cover" }
+                          }
+                        />
+                      ) : (
+                        <Typography variant="body2" sx={{ p: 2, overflowWrap: "anywhere" }}>
+                          {p.file.name}
+                        </Typography>
+                      )}
+                      <IconButton
+                        aria-label={`Remove ${label}`}
+                        onClick={() => removePhoto(p.key)}
+                        disabled={busy}
+                        size="small"
+                        sx={{ position: "absolute", top: 6, right: 6, bgcolor: "background.paper", "&:hover": { bgcolor: "background.paper" } }}
+                      >
+                        <XIcon size={16} />
+                      </IconButton>
+                    </Box>
+                    <TextField
+                      size="small"
+                      label={photos.length === 1 ? "Add alt text" : `Alt text ${i + 1}`}
+                      value={p.alt}
+                      onChange={(e) => setAlt(p.key, e.target.value)}
+                      disabled={busy}
+                      error={tooLong}
+                      helperText={
+                        tooLong
+                          ? `At most ${limits.altMax} characters.`
+                          : photos.length === 1
+                            ? "Describe the photo for people who can't see it."
+                            : undefined
+                      }
+                      fullWidth
+                    />
+                  </Box>
+                );
+              })}
             </Box>
           )}
 
@@ -286,6 +358,59 @@ export default function WriteOwnPostDialog({ open, onClose }: { open: boolean; o
             </Box>
           )}
 
+          <Box>
+            <Button
+              size="small"
+              color="inherit"
+              startIcon={<InfoIcon size={16} />}
+              onClick={() => setShowSupport((v) => !v)}
+              aria-expanded={showSupport}
+              aria-controls="own-post-support"
+              sx={{ px: 0.5, color: "text.secondary" }}
+            >
+              What you can post
+            </Button>
+            <Collapse in={showSupport} unmountOnExit>
+              <Box
+                id="own-post-support"
+                sx={{ mt: 1, p: 1.5, borderRadius: 2, bgcolor: "action.hover", display: "grid", gap: 1.5, gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" } }}
+              >
+                <Box>
+                  <Typography variant="body2" sx={{ fontWeight: 700, mb: 0.5 }}>
+                    You can post
+                  </Typography>
+                  <Box component="ul" aria-label="Supported" sx={{ listStyle: "none", p: 0, m: 0, display: "grid", gap: 0.5 }}>
+                    {support.supported.map((line) => (
+                      <Box component="li" key={line} sx={{ display: "flex", gap: 0.75, alignItems: "flex-start" }}>
+                        <Box component="span" sx={{ color: "success.main", display: "inline-flex", mt: 0.25 }}>
+                          <CheckIcon size={14} aria-hidden="true" />
+                        </Box>
+                        <Typography variant="body2">{line}</Typography>
+                      </Box>
+                    ))}
+                  </Box>
+                </Box>
+                <Box>
+                  <Typography variant="body2" sx={{ fontWeight: 700, mb: 0.5 }}>
+                    Not yet
+                  </Typography>
+                  <Box component="ul" aria-label="Not supported yet" sx={{ listStyle: "none", p: 0, m: 0, display: "grid", gap: 0.5 }}>
+                    {support.notYet.map((line) => (
+                      <Box component="li" key={line} sx={{ display: "flex", gap: 0.75, alignItems: "flex-start" }}>
+                        <Box component="span" sx={{ color: "text.disabled", display: "inline-flex", mt: 0.25 }}>
+                          <XIcon size={14} aria-hidden="true" />
+                        </Box>
+                        <Typography variant="body2" color="text.secondary">
+                          {line}
+                        </Typography>
+                      </Box>
+                    ))}
+                  </Box>
+                </Box>
+              </Box>
+            </Collapse>
+          </Box>
+
           <Typography variant="body2" color="text.secondary">
             {POSTS_AS_YOU_NOTE} You get{" "}
             <Box component="strong" sx={{ color: "text.primary" }}>
@@ -308,20 +433,29 @@ export default function WriteOwnPostDialog({ open, onClose }: { open: boolean; o
           <input
             ref={fileInput}
             type="file"
-            accept={PHOTO_TYPES.join(",")}
+            accept={limits.types.join(",")}
+            multiple={limits.max > 1}
             hidden
             data-testid="own-post-photo-input"
-            onChange={(e) => choose(e.target.files?.[0])}
+            onChange={(e) => choose(e.target.files)}
           />
-          <Tooltip title={photo ? "One photo per post" : "Add a photo (JPEG or PNG, up to 5 MB)"}>
+          <Tooltip
+            title={
+              limits.max <= 0
+                ? "Photos can't be added right now"
+                : roomForPhotos === 0
+                  ? `${limits.max} of ${limits.max} photos added`
+                  : `${limits.max === 1 ? "1 photo" : `Up to ${limits.max} photos`} (${typeNames(limits.types)}, up to ${megabytes(limits.maxBytes)} each)`
+            }
+          >
             <span>
               <Button
                 color="inherit"
                 startIcon={<ImageIcon size={18} />}
                 onClick={() => fileInput.current?.click()}
-                disabled={busy || photo !== null}
+                disabled={busy || roomForPhotos === 0}
               >
-                Add a photo
+                {photos.length > 0 && limits.max > 1 ? `Add a photo (${photos.length}/${limits.max})` : "Add a photo"}
               </Button>
             </span>
           </Tooltip>

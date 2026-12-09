@@ -40,8 +40,11 @@ export interface OwnPostRequest {
    * id, so a retry after a lost answer never posts twice.
    */
   requestId: string;
-  /** One photo, uploaded to LinkedIn first (POST /own-posts/photos), then sent with the post by its id. */
-  photo?: { file: File; altText?: string };
+  /**
+   * The photos in the order shown, each uploaded to LinkedIn first (POST /own-posts/photos, one call per photo), then
+   * sent with the post by their ids.
+   */
+  photos?: { file: File; altText?: string }[];
 }
 
 /** POST /own-posts/photos answer. */
@@ -98,12 +101,12 @@ export function useWriteOwnPost() {
   const { showError, showSuccess } = useNotifications();
   const refresh = () => qc.invalidateQueries({ queryKey: amplifyKey(MY_OWN_POSTS, sub), refetchType: "all" });
   return useMutation<OwnPost | null, Error, OwnPostRequest>({
-    mutationFn: async ({ text, requestId, photo }) => {
+    mutationFn: async ({ text, requestId, photos = [] }) => {
       const token = await getAccessToken();
-      let photoBody: { linkedinImageUrn: string; altText?: string } | undefined;
-      if (photo) {
-        // The photo goes to LinkedIn now; only its id travels with the post. A retry uploads it again, which only
-        // leaves an unused image at LinkedIn.
+      // Each photo goes to LinkedIn now, one at a time in order; only the ids travel with the post. A retry uploads them
+      // again, which only leaves unused images at LinkedIn.
+      const sent: { linkedinImageUrn: string; altText?: string }[] = [];
+      for (const photo of photos) {
         let uploaded: PhotoUploaded | null;
         try {
           uploaded = await authedPostBlob<PhotoUploaded>(amplifyServiceUrls.ownPostPhotos, token, photo.file, photo.file.type);
@@ -112,12 +115,12 @@ export function useWriteOwnPost() {
         }
         if (!uploaded?.linkedinImageUrn) throw new PhotoUploadError(new Error("LinkedIn didn't return the photo"));
         const alt = photo.altText?.trim();
-        photoBody = { linkedinImageUrn: uploaded.linkedinImageUrn, ...(alt ? { altText: alt } : {}) };
+        sent.push({ linkedinImageUrn: uploaded.linkedinImageUrn, ...(alt ? { altText: alt } : {}) });
       }
       return authedPost<OwnPost>(amplifyServiceUrls.ownPosts, token, {
         text,
         requestId,
-        ...(photoBody ? { photo: photoBody } : {}),
+        ...(sent.length ? { photos: sent } : {}),
       });
     },
     onSuccess: async () => {

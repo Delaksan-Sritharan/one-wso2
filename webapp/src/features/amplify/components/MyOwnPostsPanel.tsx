@@ -56,7 +56,8 @@ function WrittenPost({ post }: { post: OwnPost }) {
             color="text.secondary"
             sx={{ display: "inline-flex", alignItems: "center", gap: 0.5, ml: 1 }}
           >
-            <ImageIcon size={13} aria-hidden="true" /> With photo
+            <ImageIcon size={13} aria-hidden="true" />{" "}
+            {(post.photoCount ?? 1) > 1 ? `With ${post.photoCount} photos` : "With photo"}
           </Typography>
         )}
         {failure && (

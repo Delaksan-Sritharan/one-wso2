@@ -26,7 +26,11 @@ import {
   ownPostAwards,
   ownPostProblem,
   ownPostRuleHints,
+  megabytes,
+  photoLimits,
   photoProblem,
+  typeNames,
+  whatYouCanPost,
   postLength,
   postsLeftThisWeek,
 } from "./ownPosts";
@@ -147,5 +151,36 @@ describe("photoProblem", () => {
     expect(photoProblem(file("image/gif", 10))).toBe("Choose a JPEG or PNG photo.");
     expect(photoProblem(file("image/png", 5 * 1024 * 1024 + 1))).toBe("That photo is larger than 5 MB.");
     expect(photoProblem(file("image/png", 0))).toBe("That photo is empty.");
+  });
+});
+
+describe("photoLimits", () => {
+  it("uses amplify-api's numbers, else the defaults", () => {
+    expect(photoLimits(DEFAULT_OWN_POST_RULES)).toEqual({ max: 5, maxBytes: 5 * 1024 * 1024, types: ["image/jpeg", "image/png"], altMax: 300 });
+    expect(photoLimits({ ...DEFAULT_OWN_POST_RULES, maxPhotos: 2, photoMaxBytes: 1024 * 1024, photoTypes: ["image/png"], altTextMaxLength: 100 }))
+      .toEqual({ max: 2, maxBytes: 1024 * 1024, types: ["image/png"], altMax: 100 });
+  });
+  it("words sizes and types", () => {
+    expect(megabytes(5 * 1024 * 1024)).toBe("5 MB");
+    expect(megabytes(1.5 * 1024 * 1024)).toBe("1.5 MB");
+    expect(typeNames(["image/jpeg", "image/png"])).toBe("JPEG or PNG");
+    expect(typeNames(["image/png"])).toBe("PNG");
+  });
+});
+
+describe("whatYouCanPost", () => {
+  it("lists photos only while they are on", () => {
+    const on = whatYouCanPost({ ...DEFAULT_OWN_POST_RULES, maxPhotos: 5 });
+    expect(on.supported.some((l) => l.startsWith("Up to 5 photos"))).toBe(true);
+    expect(on.notYet).not.toContain("Photos");
+    const off = whatYouCanPost({ ...DEFAULT_OWN_POST_RULES, maxPhotos: 0 });
+    expect(off.supported.some((l) => l.includes("photo"))).toBe(false);
+    expect(off.notYet[0]).toBe("Photos");
+  });
+  it("carries the PO team's rules", () => {
+    const lines = whatYouCanPost({ ...DEFAULT_OWN_POST_RULES, minLength: 50, requiredText: " #ChoreoLabs ", weeklyLimit: 3 }).supported;
+    expect(lines).toContain("At least 50 characters per post");
+    expect(lines).toContain("Every post includes #ChoreoLabs");
+    expect(lines).toContain("Up to 3 posts in any 7 days");
   });
 });
