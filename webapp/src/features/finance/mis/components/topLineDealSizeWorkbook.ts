@@ -20,9 +20,11 @@ import type { MisPdfHeading } from "../export/misPdf";
 import { MIS_SCALES } from "../util/misViewVocabulary";
 import type { DealSizeRow, DealSizeTableModel } from "./topLineDealSizeTable";
 
-// What Deal Size VS Customer Size writes to CSV, Excel and PDF: one sheet per
-// period, built from the same models the screen draws. Numbers stay numbers.
+// What Deal Size VS Customer Size writes to CSV, Excel and PDF: one sheet, since CSV
+// and PDF carry only the first. A Period column names each block, built from the same
+// models the screen draws. Numbers stay numbers.
 
+const PERIOD_COLUMN_WIDTH = 12;
 const NAME_COLUMN_WIDTH = 34;
 const FIGURE_COLUMN_WIDTH = 13;
 
@@ -33,37 +35,48 @@ function numFmtFor(row: DealSizeRow, measure: "arr" | "count"): string {
 }
 
 export function dealSizeWorkbook(input: {
-  /** A period that did not load has no table, and no sheet. */
+  /** A period that did not load has no table, and no rows. */
   periods: readonly { label: string; table: DealSizeTableModel | undefined }[];
   category: string;
 }): MisWorkbookSpec {
-  const { category } = input;
-  const sheets = input.periods.flatMap(({ label, table }) => {
-    if (!table) return [];
-    const rows: MisWorkbookRow[] = [
-      { cells: [{ value: `${label}, ${category}: ARR by contract size and customer size, in USD.` }] },
-      { cells: [] },
-      { bold: true, cells: [{ value: "Customer size by no. employees" }, ...table.columns.map((column) => ({ value: column }))] },
-      ...table.sections.flatMap((section) => [
-        { bold: true, cells: [{ value: section.title }] },
-        ...section.rows.map((row) => ({
-          bold: row.kind === "total",
-          cells: [
-            { value: row.label },
-            ...row.cells.map((cell) => ({ value: cell.value, numFmt: numFmtFor(row, section.measure) })),
-          ],
-        })),
-      ]),
-    ];
-    return [
+  const loaded = input.periods.flatMap(({ label, table }) => (table ? [{ label, table }] : []));
+  if (loaded.length === 0) return { sheets: [] };
+
+  const periodRows = ({ label, table }: { label: string; table: DealSizeTableModel }): MisWorkbookRow[] =>
+    table.sections.flatMap((section) => [
+      { bold: true, cells: [{ value: label }, { value: section.title }] },
+      ...section.rows.map((row) => ({
+        bold: row.kind === "total",
+        cells: [
+          { value: label },
+          { value: row.label },
+          ...row.cells.map((cell) => ({ value: cell.value, numFmt: numFmtFor(row, section.measure) })),
+        ],
+      })),
+    ]);
+
+  const { columns } = loaded[0].table;
+  return {
+    sheets: [
       {
-        name: misSheetName(label),
-        columns: [{ width: NAME_COLUMN_WIDTH }, ...table.columns.map(() => ({ width: FIGURE_COLUMN_WIDTH }))],
-        rows,
+        name: misSheetName("Deal Size VS Customer Size"),
+        columns: [
+          { width: PERIOD_COLUMN_WIDTH },
+          { width: NAME_COLUMN_WIDTH },
+          ...columns.map(() => ({ width: FIGURE_COLUMN_WIDTH })),
+        ],
+        rows: [
+          { cells: [{ value: `${input.category}: ARR by contract size and customer size, in USD.` }] },
+          { cells: [] },
+          {
+            bold: true,
+            cells: ["Period", "Customer size by no. employees", ...columns].map((value) => ({ value })),
+          },
+          ...loaded.flatMap(periodRows),
+        ],
       },
-    ];
-  });
-  return { sheets };
+    ],
+  };
 }
 
 export function dealSizeExportHeading(input: {

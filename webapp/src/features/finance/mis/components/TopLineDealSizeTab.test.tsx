@@ -164,9 +164,11 @@ describe("the Deal Size VS Customer Size tab", () => {
     expect(state.retry).toHaveBeenCalled();
   });
 
-  it("hands the export a sheet per period that loaded", () => {
+  it("hands the export both periods in one sheet", () => {
     render(<TopLineDealSizeTab />);
-    const workbook = state.workbook?.() as { sheets: { name: string }[] };
-    expect(workbook.sheets.map((sheet) => sheet.name)).toEqual(["2026 Q3", "2025 FY"]);
+    const workbook = state.workbook?.() as { sheets: { rows: { cells: { value: unknown }[] }[] }[] };
+    expect(workbook.sheets).toHaveLength(1);
+    const periods = new Set(workbook.sheets[0].rows.slice(3).map((row) => row.cells[0].value));
+    expect(periods).toEqual(new Set(["2026 Q3", "2025 FY"]));
   });
 });

@@ -16,8 +16,10 @@
 
 
 import { describe, expect, it } from "vitest";
-import { rowsAfterCaption } from "../export/misCsv";
+import { misWorkbookCsv, rowsAfterCaption } from "../export/misCsv";
+import { misPdfTable } from "../export/misPdf";
 import { MIS_NUMBER_FORMATS } from "../export/misWorkbook";
+import { MIS_SCALES } from "../util/misViewVocabulary";
 import { MEASURE_FIELD, summarizeDealSize } from "./topLineDealSize";
 import { dealSizeTableModel } from "./topLineDealSizeTable";
 import { dealSizeExportHeading, dealSizeWorkbook } from "./topLineDealSizeWorkbook";
@@ -34,27 +36,41 @@ const workbook = dealSizeWorkbook({
 });
 
 describe("dealSizeWorkbook", () => {
-  it("writes a sheet per period that loaded, and none for one that did not", () => {
-    expect(workbook.sheets.map((sheet) => sheet.name)).toEqual(["2026 Q3", "2024 FY"]);
+  it("writes one sheet, so CSV and PDF, which read only the first, lose no period", () => {
+    expect(workbook.sheets).toHaveLength(1);
+  });
+
+  it("carries every period that loaded, and none that did not, into the CSV and the PDF table", () => {
+    const csv = misWorkbookCsv(workbook);
+    expect(csv).toContain("2026 Q3,ARR by contract size");
+    expect(csv).toContain("2024 FY,ARR by contract size");
+    expect(csv).not.toContain("2025 FY");
+    const pdf = misPdfTable(workbook, MIS_SCALES.THOUSANDS);
+    const periods = new Set(pdf.body.map((row) => row[0]));
+    expect(periods).toEqual(new Set(["2026 Q3", "2024 FY"]));
+  });
+
+  it("writes no sheet when no period loaded", () => {
+    expect(dealSizeWorkbook({ periods: [{ label: "2026 Q3", table: undefined }], category: "Exit" }).sheets).toEqual([]);
   });
 
   const body = rowsAfterCaption(workbook.sheets[0].rows);
-  const find = (label: string, nth = 0) => body.filter((row) => row.cells[0].value === label)[nth];
+  const find = (label: string, nth = 0) => body.filter((row) => row.cells[1].value === label)[nth];
 
   it("opens with a caption and a blank row, then the employee buckets and Total", () => {
     expect(workbook.sheets[0].rows[1].cells.length).toBe(0);
     expect(body[0].cells.map((c) => c.value)).toEqual([
-      "Customer size by no. employees", "Unknown", "11-50", "51-200", "201-500", "501-1000", "1001-5000", "5001-10000", "10001+", "Total",
+      "Period", "Customer size by no. employees", "Unknown", "11-50", "51-200", "201-500", "501-1000", "1001-5000", "5001-10000", "10001+", "Total",
     ]);
   });
 
   it("keeps dollars as numbers in a currency format and counts as counts", () => {
-    expect(find("ARR: >$50k <$100K")?.cells[2]).toEqual({ value: 60_000, numFmt: MIS_NUMBER_FORMATS.CURRENCY });
-    expect(find("ARR: >$50k <$100K", 1)?.cells[2]).toEqual({ value: 1, numFmt: MIS_NUMBER_FORMATS.COUNT });
+    expect(find("ARR: >$50k <$100K")?.cells[3]).toEqual({ value: 60_000, numFmt: MIS_NUMBER_FORMATS.CURRENCY });
+    expect(find("ARR: >$50k <$100K", 1)?.cells[3]).toEqual({ value: 1, numFmt: MIS_NUMBER_FORMATS.COUNT });
   });
 
   it("writes shares as fractions and bolds each Total", () => {
-    expect(find("%")?.cells[8]).toEqual({ value: 0.25, numFmt: MIS_NUMBER_FORMATS.PERCENTAGE });
+    expect(find("%")?.cells[9]).toEqual({ value: 0.25, numFmt: MIS_NUMBER_FORMATS.PERCENTAGE });
     expect(find("Total")?.bold).toBe(true);
   });
 });
