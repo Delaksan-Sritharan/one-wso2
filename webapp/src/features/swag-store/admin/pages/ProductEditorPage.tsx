@@ -42,6 +42,7 @@ import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { useDocumentTitle } from "@hooks/useDocumentTitle";
 import { visuallyHidden } from "@utils/visuallyHidden";
 import type { SwagStoreAdminProduct, SwagStoreAdminVariant, SwagStoreProductStatus } from "../../api/swagStoreTypes";
+import FlashAlert from "../../components/FlashAlert";
 import TintedChip from "../../components/TintedChip";
 import { formatCivilDate, formatInstant } from "../../util/civilDate";
 import { formatCoins } from "../../util/coins";
@@ -123,15 +124,11 @@ function Editor({ product }: { product: SwagStoreAdminProduct | undefined }): JS
             onEdit={() => setOptionsSaved(false)}
           />
           {optionsSaved && (
-            <Alert severity="success" role="status" onClose={() => setOptionsSaved(false)}>
-              Options saved. The variants below match them.
-            </Alert>
+            <FlashAlert onDismiss={() => setOptionsSaved(false)}>Options saved. The variants below match them.</FlashAlert>
           )}
           <Divider />
           {stockSaved && (
-            <Alert severity="success" role="status" onClose={() => setStockSaved(undefined)}>
-              {stockSaved}
-            </Alert>
+            <FlashAlert onDismiss={() => setStockSaved(undefined)}>{stockSaved}</FlashAlert>
           )}
           <VariantTable product={product} onStockSaved={setStockSaved} />
         </>
@@ -391,9 +388,7 @@ function BasicsForm({ product, form, setForm }: BasicsFormProps): JSX.Element {
       </FormControl>
       {save.isError && <Alert severity="error">{messageFor(save.error)}</Alert>}
       {update.isSuccess && product && savedInput === currentInput && (
-        <Alert severity="success" role="status">
-          Saved.
-        </Alert>
+        <FlashAlert onDismiss={() => setSavedInput(null)}>Saved.</FlashAlert>
       )}
       <Box>
         <Button type="submit" variant="contained" disabled={!canSave} startIcon={save.isPending ? <CircularProgress size={16} color="inherit" /> : undefined}>

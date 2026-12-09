@@ -114,7 +114,9 @@ describe("the checkout page", () => {
     expect(await screen.findByText("Pickup · Free")).toBeInTheDocument();
     expect(screen.getByTestId("quote-total")).toHaveTextContent("180 O2C");
     expect(screen.getByRole("button", { name: "Place order" })).toBeEnabled();
-    expect(screen.getAllByText(/Paid orders are final/).length).toBeGreaterThan(0);
+    expect(screen.getByText(/Paid orders are final/)).toHaveTextContent(
+      "Note: Paid orders are final. There are no cancellations, returns or refunds.",
+    );
   });
 
   it("re-prices when the shopper picks another office, and keeps it in the address", async () => {
@@ -143,6 +145,7 @@ describe("the checkout page", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Place order" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText(/You'll pay 180 O2C from Default wallet/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/Paid orders are final/)).toHaveTextContent(/^Note: Paid orders are final\./);
     expect(orderCalls()).toHaveLength(0);
     await userEvent.click(within(dialog).getByRole("button", { name: "Place order" }));
     await waitFor(() => expect(orderCalls()).toHaveLength(1));
