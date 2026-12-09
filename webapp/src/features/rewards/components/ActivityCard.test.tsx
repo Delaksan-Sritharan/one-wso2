@@ -54,6 +54,20 @@ describe("ActivityCard", () => {
     expect(getComputedStyle(column).flexGrow).toBe("0");
   });
 
+  it("lets the column move below the text when the card is too narrow for one line", () => {
+    renderCard(activity());
+    const column = screen.getByText("10 coins").parentElement as HTMLElement;
+    const card = column.parentElement as HTMLElement;
+    const text = column.previousElementSibling as HTMLElement;
+    expect(text).toContainElement(screen.getByRole("heading", { name: activity().name }));
+    // The card wraps, and the text asks for 320px and takes every spare pixel, so the column goes below it on a
+    // narrow card and beside it on a wide one.
+    expect(getComputedStyle(card).display).toBe("flex");
+    expect(getComputedStyle(card).flexWrap).toBe("wrap");
+    expect(getComputedStyle(text).flexBasis).toBe("320px");
+    expect(getComputedStyle(text).flexGrow).toBe("999");
+  });
+
   it("shows only the coins for an automatic activity", () => {
     renderCard(activity({ automatic: true, approver: "AUTOMATIC" }));
     expect(screen.getByText("10 coins")).toBeInTheDocument();
