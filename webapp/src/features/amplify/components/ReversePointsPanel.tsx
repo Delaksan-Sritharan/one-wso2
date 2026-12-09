@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Box, Typography } from "@wso2/oxygen-ui";
 import { useNotifications } from "@context/notifications/NotificationsContext";
 import type { LedgerEntry } from "../api/amplifyTypes";
@@ -22,7 +22,7 @@ import { useReversePoints } from "../api/useAmplifyMutations";
 import { activityText } from "../util/activity";
 import { describeAmplifyError, SELF_CORRECTION_MESSAGE } from "../util/amplifyError";
 import { shortDate } from "../util/dashboardFormat";
-import { correctionReasonText, signedPoints } from "../util/points";
+import { correctionNoteTooLong, correctionReasonText, signedPoints } from "../util/points";
 import { CorrectionEffect, CorrectionPanel, ReasonFields } from "./CorrectionParts";
 
 /**
@@ -35,6 +35,7 @@ export default function ReversePointsPanel({
   firstName,
   total,
   onClose,
+  onBusyChange,
 }: {
   entry: LedgerEntry;
   personName: string;
@@ -43,12 +44,18 @@ export default function ReversePointsPanel({
   /** The person's all-time total now, or null when it isn't known. */
   total: number | null;
   onClose: () => void;
+  /** Told while the request runs, so the page keeps this panel open until it settles. */
+  onBusyChange?: (busy: boolean) => void;
 }) {
   const reverse = useReversePoints();
   const { showError, showSuccess } = useNotifications();
   const [reason, setReason] = useState("");
   const [note, setNote] = useState("");
   const busy = reverse.isPending;
+  useEffect(() => {
+    onBusyChange?.(busy);
+    return () => onBusyChange?.(false);
+  }, [busy, onBusyChange]);
   const change = -entry.points;
   const what = activityText(entry, { forPerson: true });
   const post = entry.campaignTitle?.trim();
@@ -73,7 +80,7 @@ export default function ReversePointsPanel({
       effect={<CorrectionEffect total={total} change={change} />}
       confirmLabel={busy ? "Reversing…" : `Reverse · ${signedPoints(change)}`}
       onConfirm={confirm}
-      confirmDisabled={!reason}
+      confirmDisabled={!reason || correctionNoteTooLong(reason, note)}
       onCancel={onClose}
       busy={busy}
     >

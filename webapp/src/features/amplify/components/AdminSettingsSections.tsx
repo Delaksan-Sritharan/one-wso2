@@ -61,6 +61,19 @@ export const NEW_ACTIVITY_ONLY_NOTE = "New values apply to new activity; points 
 /** The toast after Save changes. */
 export const SAVED_MESSAGE = "Changes saved. They apply from the next run.";
 
+/** After a save of point values only: they count for activity from now on, with no run to wait for. */
+export const POINT_VALUES_SAVED_MESSAGE = "Point values saved. They apply to new activity.";
+
+/** After a save of both: each part's own timing. */
+export const MIXED_SAVED_MESSAGE =
+  "Changes saved. The Coins and own-post settings apply from the next run; point values apply to new activity.";
+
+/** Under the wallet switch while its state can't be read yet. */
+export const WALLETS_UNKNOWN_HELP = "Checking whether Coins go to wallets…";
+
+/** On the featured field when there's no approval value to add it to. */
+export const FEATURED_NEEDS_APPROVAL = "Set Own post approved first; the featured extra is added to it.";
+
 /** Before the error when a save stopped after some of the changes were stored. */
 export const PARTLY_SAVED_MESSAGE = "Some changes were saved; the ones still shown as changed weren't.";
 
@@ -74,6 +87,7 @@ const VALUE_FIELDS = [
   { key: "COMMENT", label: "Comment on LinkedIn" },
   { key: "OWN_POST", label: "Own post approved" },
   { key: "FEATURED_EXTRA", label: "Own post featured (extra)" },
+  { key: "CHALLENGE_WINNER", label: "Challenge winner" },
 ] as const;
 type ValueKey = (typeof VALUE_FIELDS)[number]["key"];
 type ValueTexts = Record<ValueKey, string>;
@@ -95,6 +109,7 @@ function savedValueTexts(values: PointValues): ValueTexts {
     COMMENT: text(values.COMMENT),
     OWN_POST: text(values.OWN_POST),
     FEATURED_EXTRA: text(extra),
+    CHALLENGE_WINNER: text(values.CHALLENGE_WINNER),
   };
 }
 
@@ -115,9 +130,15 @@ export interface RuleChange {
  * The point values to save, or null while any field is invalid. A blank field is no change when there is no value
  * yet, and invalid when there is one. Changing approval or the extra saves the featured total again.
  */
-export function pointValueChanges(saved: PointValues, texts: ValueTexts): RuleChange[] | null {
+export function pointValueChanges(
+  saved: PointValues,
+  texts: ValueTexts,
+  start: ValueTexts = savedValueTexts(saved),
+): RuleChange[] | null {
   const parsed: Partial<Record<ValueKey, number>> = {};
   const savedTexts = savedValueTexts(saved);
+  // Only fields edited since the form opened are saved, so a value someone else changed meanwhile isn't put back.
+  const edited = (key: ValueKey) => texts[key].trim() !== start[key].trim();
   for (const { key } of VALUE_FIELDS) {
     const t = texts[key].trim();
     if (t === "") {
@@ -129,12 +150,12 @@ export function pointValueChanges(saved: PointValues, texts: ValueTexts): RuleCh
     parsed[key] = n;
   }
   const changes: RuleChange[] = [];
-  for (const action of ["REPOST", "REPOST_COMMENTARY", "REACTION", "COMMENT", "OWN_POST"] as const) {
+  for (const action of ["REPOST", "REPOST_COMMENTARY", "REACTION", "COMMENT", "OWN_POST", "CHALLENGE_WINNER"] as const) {
     const n = parsed[action];
-    if (n !== undefined && n !== saved[action]) changes.push({ action, points: n });
+    if (n !== undefined && edited(action) && n !== saved[action]) changes.push({ action, points: n });
   }
-  const featuredEdited =
-    texts.OWN_POST.trim() !== savedTexts.OWN_POST || texts.FEATURED_EXTRA.trim() !== savedTexts.FEATURED_EXTRA;
+  const featuredEdited = edited("OWN_POST") || edited("FEATURED_EXTRA");
+  if (parsed.FEATURED_EXTRA !== undefined && parsed.OWN_POST === undefined && featuredEdited) return null;
   if (parsed.OWN_POST !== undefined && parsed.FEATURED_EXTRA !== undefined) {
     const total = parsed.OWN_POST + parsed.FEATURED_EXTRA;
     if (total > MAX_RULE_POINTS) return null;
@@ -243,7 +264,8 @@ export default function AdminSettingsForm() {
 
   if (!admin.hasAccess && !po.hasAccess) return null;
   if (settings.isPending) return <Skeleton variant="rounded" height={320} />;
-  if (settings.isError) {
+  // A failed refetch keeps the cached settings: the form stays, so what's typed isn't lost.
+  if (settings.isError && !settings.data) {
     return (
       <ErrorNotice error={settings.error} onRetry={() => void settings.refetch()} retrying={settings.isFetching}>
         Couldn&apos;t load the settings.
@@ -252,13 +274,8 @@ export default function AdminSettingsForm() {
   }
   const pointSource = po.hasAccess ? rules : values;
   if (pointSource.isPending) return <Skeleton variant="rounded" height={320} />;
-  if (pointSource.isError) {
-    return (
-      <ErrorNotice error={pointSource.error} onRetry={() => void pointSource.refetch()} retrying={pointSource.isFetching}>
-        Couldn&apos;t load the point values.
-      </ErrorNotice>
-    );
-  }
+  // Without point values the Coins and own-post settings still work; the Point values card offers a retry.
+  const valuesUnavailable = pointSource.isError && !pointSource.data;
   const saved = po.hasAccess ? rulesInForce((rules.data ?? []) as PointRule[]) : ((values.data ?? {}) as PointValues);
   const liveKey = `${settingsFormKey(settings.data)}#${JSON.stringify(saved)}#${resets}`;
   return (
@@ -267,11 +284,18 @@ export default function AdminSettingsForm() {
       settings={settings.data}
       scope={scope}
       savedValues={saved}
-      canEditValues={po.hasAccess}
+      canEditValues={po.hasAccess && !valuesUnavailable}
+      valuesNotice={
+        valuesUnavailable ? (
+          <ErrorNotice error={pointSource.error} onRetry={() => void pointSource.refetch()} retrying={pointSource.isFetching}>
+            Couldn&apos;t load the point values.
+          </ErrorNotice>
+        ) : null
+      }
       walletsOn={walletsOn}
       onSaveStart={() => setHeldKey((k) => k ?? liveKey)}
-      onSaveEnd={(partly) => {
-        if (!partly) setHeldKey(null);
+      onSaveEnd={(keep) => {
+        if (!keep) setHeldKey(null);
       }}
       onDiscard={() => {
         setHeldKey(null);
@@ -287,6 +311,7 @@ function AdminForm({
   scope,
   savedValues,
   canEditValues,
+  valuesNotice,
   walletsOn,
   onSaveStart,
   onSaveEnd,
@@ -296,11 +321,13 @@ function AdminForm({
   scope: SettingsScope;
   savedValues: PointValues;
   canEditValues: boolean;
+  /** Shown in place of the point values when they couldn't be loaded. */
+  valuesNotice: ReactNode;
   /** Whether Coins go to wallets, from GET /me/points: the PO scope's settings don't include the switch. */
   walletsOn: boolean | null;
   onSaveStart: () => void;
-  /** `partly` is true when the save stopped after storing some of the changes. */
-  onSaveEnd: (partly: boolean) => void;
+  /** `keep` is true when a point value failed to save: the form keeps what's typed. */
+  onSaveEnd: (keep: boolean) => void;
   onDiscard: () => void;
 }) {
   const saveSettings = useSaveSettings();
@@ -319,6 +346,8 @@ function AdminForm({
   const [wallets, setWallets] = useState(savedWallets ?? false);
   const [limitText, setLimitText] = useState(savedLimit === null ? "" : String(savedLimit));
   const [valueTexts, setValueTexts] = useState<ValueTexts>(() => savedValueTexts(savedValues));
+  // What the fields held when the form opened: only fields edited since then are saved or count as a draft.
+  const [start] = useState(() => ({ pointsText, coinsText, schedule, wallets, limitText, valueTexts }));
 
   const coinsAvailable = savedPoints !== null && savedCoins !== null && isCoinSchedule(savedSchedule);
   const blockPoints = parseWholeNumber(pointsText, SETTING_RANGES[COIN_BLOCK_POINTS]);
@@ -328,22 +357,32 @@ function AdminForm({
   const limit = savedLimit === null ? null : parseWholeNumber(limitText, limitRange);
   const limitValid = savedLimit === null || limit !== null;
   const canSwitch = scope === "admin" && savedWallets !== null;
-  const walletsShown = canSwitch ? wallets : (savedWallets ?? walletsOn ?? false);
+  const walletsShown: boolean | null = canSwitch ? wallets : (savedWallets ?? walletsOn);
   const totalTooHigh = canEditValues && featuredTotalTooHigh(valueTexts);
+  const featuredNeedsApproval =
+    canEditValues && valueTexts.OWN_POST.trim() === "" && valueTexts.FEATURED_EXTRA.trim() !== start.valueTexts.FEATURED_EXTRA.trim();
+  const rateEdited =
+    pointsText.trim() !== start.pointsText.trim() || coinsText.trim() !== start.coinsText.trim() || schedule !== start.schedule;
+  const limitEdited = limitText.trim() !== start.limitText.trim();
+  const walletsEdited = wallets !== start.wallets;
 
   const settingsChanges =
     rateValid && limitValid
       ? settingChanges(settings, {
-          ...(coinsAvailable && blockPoints !== null && blockCoins !== null
+          // Only what was edited is sent, so a value someone else changed since isn't put back with its new version.
+          ...(coinsAvailable && rateEdited && blockPoints !== null && blockCoins !== null
             ? { [COIN_BLOCK_POINTS]: blockPoints, [COIN_BLOCK_COINS]: blockCoins, [COIN_SCHEDULE]: schedule }
             : {}),
-          ...(canSwitch ? { [COIN_WALLETS_ENABLED]: wallets } : {}),
-          ...(limit !== null ? { [OWN_POST_DAILY_LIMIT]: limit } : {}),
+          ...(canSwitch && walletsEdited ? { [COIN_WALLETS_ENABLED]: wallets } : {}),
+          ...(limit !== null && limitEdited ? { [OWN_POST_DAILY_LIMIT]: limit } : {}),
         })
       : [];
-  const ruleChanges = canEditValues ? pointValueChanges(savedValues, valueTexts) : [];
+  const ruleChanges = canEditValues ? pointValueChanges(savedValues, valueTexts, start.valueTexts) : [];
   const valid = rateValid && limitValid && ruleChanges !== null;
   const dirty = settingsChanges.length > 0 || (ruleChanges?.length ?? 0) > 0;
+  // A draft can be invalid (nothing to save) and still be something to discard.
+  const drafted =
+    rateEdited || limitEdited || walletsEdited || VALUE_FIELDS.some(({ key }) => valueTexts[key].trim() !== start.valueTexts[key].trim());
   const example = blockPoints !== null && blockCoins !== null ? rateExample(blockPoints, blockCoins) : null;
 
   const save = async () => {
@@ -352,6 +391,7 @@ function AdminForm({
     onSaveStart();
     let savedSome = false;
     let failed = false;
+    let ruleFailed = false;
     try {
       if (settingsChanges.length > 0) {
         try {
@@ -369,15 +409,20 @@ function AdminForm({
           savedSome = true;
         } catch (err) {
           failed = true;
+          ruleFailed = true;
           const why = describeAmplifyError(err);
           showError(savedSome ? `${PARTLY_SAVED_MESSAGE} ${why}` : why);
           return;
         }
       }
-      showSuccess(SAVED_MESSAGE);
+      const rulesSaved = (ruleChanges?.length ?? 0) > 0;
+      showSuccess(
+        settingsChanges.length === 0 ? POINT_VALUES_SAVED_MESSAGE : rulesSaved ? MIXED_SAVED_MESSAGE : SAVED_MESSAGE,
+      );
     } finally {
       setBusy(false);
-      onSaveEnd(failed && savedSome);
+      // A settings refusal (a 409) starts again from the refreshed values; a point value refusal keeps the draft.
+      onSaveEnd(failed && ruleFailed);
     }
   };
 
@@ -442,17 +487,17 @@ function AdminForm({
         <Box sx={{ py: 1.75 }}>
           <Typography sx={{ fontWeight: 700, fontSize: 15 }}>Send Coins to wallets</Typography>
           <Typography variant="body2" color="text.secondary">
-            {walletsShown ? WALLETS_ON_HELP : WALLETS_HELP}
+            {walletsShown === null ? WALLETS_UNKNOWN_HELP : walletsShown ? WALLETS_ON_HELP : WALLETS_HELP}
           </Typography>
           <Box sx={{ display: "flex", alignItems: "center", gap: 1, mt: 1 }}>
             <Switch
-              checked={walletsShown}
+              checked={walletsShown === true}
               onChange={(e) => setWallets(e.target.checked)}
               disabled={!canSwitch || busy}
               slotProps={{ input: { role: "switch", "aria-label": "Send Coins to wallets" } }}
             />
-            <Typography variant="body2" sx={{ fontWeight: 700, color: walletsShown ? "success.main" : "warning.dark" }}>
-              {walletsShown ? "On" : "Off"}
+            <Typography variant="body2" sx={{ fontWeight: 700, color: walletsShown === null ? "text.secondary" : walletsShown ? "success.main" : "warning.dark" }}>
+              {walletsShown === null ? "Checking…" : walletsShown ? "On" : "Off"}
               {!canSwitch && ` · ${MANAGED_BY_ADMINS}`}
             </Typography>
           </Box>
@@ -472,7 +517,9 @@ function AdminForm({
 
       <Card title="Point values">
         <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "repeat(2, minmax(0, 1fr))" }, columnGap: 5 }}>
-          {VALUE_FIELDS.map(({ key: k, label }) => {
+          {valuesNotice}
+          {!valuesNotice &&
+            VALUE_FIELDS.filter(({ key }) => key !== "CHALLENGE_WINNER" || savedValues.CHALLENGE_WINNER !== undefined).map(({ key: k, label }) => {
             const t = valueTexts[k];
             const bad = t.trim() !== "" && parseRulePoints(t) === null;
             return (
@@ -485,7 +532,7 @@ function AdminForm({
                   label={label}
                   value={t}
                   onChange={(v) => setValue(k, v)}
-                  error={bad || (t.trim() === "" && savedValueTexts(savedValues)[k] !== "") || (k === "FEATURED_EXTRA" && totalTooHigh)}
+                  error={bad || (t.trim() === "" && savedValueTexts(savedValues)[k] !== "") || (k === "FEATURED_EXTRA" && (totalTooHigh || featuredNeedsApproval))}
                   disabled={busy || !canEditValues}
                   max={MAX_RULE_POINTS}
                 />
@@ -493,6 +540,11 @@ function AdminForm({
             );
           })}
         </Box>
+        {featuredNeedsApproval && (
+          <Typography variant="caption" color="error" sx={{ display: "block", mt: 1 }}>
+            {FEATURED_NEEDS_APPROVAL}
+          </Typography>
+        )}
         {totalTooHigh && (
           <Typography variant="caption" color="error" sx={{ display: "block", mt: 1 }}>
             {FEATURED_TOTAL_ERROR}
@@ -525,7 +577,7 @@ function AdminForm({
       )}
 
       <Box sx={{ display: "flex", justifyContent: "flex-end", gap: 1.5, flexWrap: "wrap" }}>
-        <Button variant="outlined" onClick={onDiscard} disabled={!dirty || busy}>
+        <Button variant="outlined" onClick={onDiscard} disabled={!(dirty || drafted) || busy}>
           Discard
         </Button>
         <Button variant="contained" onClick={() => void save()} disabled={!dirty || !valid || busy}>

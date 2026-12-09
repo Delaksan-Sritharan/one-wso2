@@ -72,12 +72,16 @@ vi.mock("@context/notifications/NotificationsContext", () => ({
 
 import AdminSettingsForm, {
   FEATURED_TOTAL_ERROR,
+  FEATURED_NEEDS_APPROVAL,
   MANAGED_BY_ADMINS,
+  MIXED_SAVED_MESSAGE,
   NEW_ACTIVITY_ONLY_NOTE,
+  POINT_VALUES_SAVED_MESSAGE,
   PARTLY_SAVED_MESSAGE,
   SAVED_MESSAGE,
   WALLETS_HELP,
   WALLETS_ON_HELP,
+  WALLETS_UNKNOWN_HELP,
   pointValueChanges,
 } from "./AdminSettingsSections";
 import { SETTINGS_CONFLICT_MESSAGE } from "../util/amplifyError";
@@ -165,6 +169,7 @@ describe("Coins", () => {
   });
 
   it("shows the PO team the wallet switch, off and managed by admins", () => {
+    h.walletsOn = false;
     render(<AdminSettingsForm />);
     const toggle = screen.getByRole("switch", { name: "Send Coins to wallets" }) as HTMLInputElement;
     expect(toggle.disabled).toBe(true);
@@ -186,6 +191,12 @@ describe("Coins", () => {
     expect((screen.getByRole("switch", { name: "Send Coins to wallets" }) as HTMLInputElement).checked).toBe(true);
     expect(screen.getByText(`On · ${MANAGED_BY_ADMINS}`)).toBeTruthy();
     expect(screen.getByText(WALLETS_ON_HELP)).toBeTruthy();
+  });
+
+  it("says it is checking the wallet state until GET /me/points answers, not Off", () => {
+    render(<AdminSettingsForm />);
+    expect(screen.getByText(`Checking… · ${MANAGED_BY_ADMINS}`)).toBeTruthy();
+    expect(screen.getByText(WALLETS_UNKNOWN_HELP)).toBeTruthy();
   });
 
   it("offers a retry when the settings fail to load", () => {
@@ -218,6 +229,7 @@ describe("Point values", () => {
       COMMENT: "",
       OWN_POST: "12",
       FEATURED_EXTRA: "15",
+      CHALLENGE_WINNER: "",
     };
     expect(pointValueChanges(saved, texts)).toEqual([
       { action: "OWN_POST_AMPLIFIED", points: 27 },
@@ -237,7 +249,7 @@ describe("Point values", () => {
     ]);
     // A saved featured total below approval isn't saved again unless approval or the extra was edited.
     const low = { OWN_POST: 30, OWN_POST_AMPLIFIED: 25 };
-    expect(pointValueChanges(low, { REPOST: "", REPOST_COMMENTARY: "", REACTION: "", COMMENT: "", OWN_POST: "30", FEATURED_EXTRA: "0" })).toEqual([]);
+    expect(pointValueChanges(low, { REPOST: "", REPOST_COMMENTARY: "", REACTION: "", COMMENT: "", OWN_POST: "30", FEATURED_EXTRA: "0", CHALLENGE_WINNER: "" })).toEqual([]);
     // A value that exists can't be blanked, and a fraction is refused.
     expect(pointValueChanges(saved, { ...texts, REPOST: "" })).toBeNull();
     expect(pointValueChanges(saved, { ...texts, REACTION: "1.5" })).toBeNull();
@@ -250,6 +262,34 @@ describe("Point values", () => {
     expect(saveButton().disabled).toBe(true);
     expect(screen.getByText(FEATURED_TOTAL_ERROR)).toBeTruthy();
     expect(field("Own post featured (extra)").getAttribute("aria-invalid")).toBe("true");
+  });
+
+  it("won't save a featured extra with no approval value to add it to", () => {
+    h.rules = ok([rule("REPOST", 2)]);
+    render(<AdminSettingsForm />);
+    fireEvent.change(field("Own post featured (extra)"), { target: { value: "5" } });
+    expect(saveButton().disabled).toBe(true);
+    expect(screen.getByText(FEATURED_NEEDS_APPROVAL)).toBeTruthy();
+  });
+
+  it("shows an in-force Challenge winner value and saves a change to it", async () => {
+    h.rules = ok([rule("REPOST", 2), rule("OWN_POST", 10), rule("OWN_POST_AMPLIFIED", 25), rule("CHALLENGE_WINNER", 50)]);
+    render(<AdminSettingsForm />);
+    expect(field("Challenge winner").value).toBe("50");
+    fireEvent.change(field("Challenge winner"), { target: { value: "60" } });
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(h.showSuccess).toHaveBeenCalledWith(POINT_VALUES_SAVED_MESSAGE));
+    expect(h.setRule).toHaveBeenCalledWith({ action: "CHALLENGE_WINNER", points: 60 });
+  });
+
+  it("keeps the Coins settings usable when the point values can't load", () => {
+    h.grants = ["CAN_ADMIN"];
+    load(adminSettings());
+    h.values = { ...ok(undefined as unknown as Record<string, number>), isError: true, error: new Error("down") };
+    render(<AdminSettingsForm />);
+    expect(screen.getByText(/load the point values/)).toBeTruthy();
+    expect(screen.getByRole("switch", { name: "Send Coins to wallets" })).toBeTruthy();
+    expect(field("Points").value).toBe("100");
   });
 
   it("is read-only for an admin without CAN_POINT_RULES, from GET /point-values", () => {
@@ -297,7 +337,7 @@ describe("Save changes and Discard", () => {
     fireEvent.change(field("Repost"), { target: { value: "3" } });
     fireEvent.change(field("Own post featured (extra)"), { target: { value: "20" } });
     fireEvent.click(saveButton());
-    await waitFor(() => expect(h.showSuccess).toHaveBeenCalledWith(SAVED_MESSAGE));
+    await waitFor(() => expect(h.showSuccess).toHaveBeenCalledWith(MIXED_SAVED_MESSAGE));
     expect(h.saveSettings).toHaveBeenCalledWith({
       scope: "po",
       changes: [
@@ -325,6 +365,35 @@ describe("Save changes and Discard", () => {
       changes: [{ key: "coin.wallets_enabled", value: true, version: 4 }],
     });
     expect(h.setRule).not.toHaveBeenCalled();
+    await waitFor(() => expect(h.showSuccess).toHaveBeenCalledWith(SAVED_MESSAGE));
+  });
+
+  it("Discard is on for an invalid edit, and puts the saved value back", () => {
+    render(<AdminSettingsForm />);
+    fireEvent.change(field("Own posts one person can submit a day"), { target: { value: "51" } });
+    expect(saveButton().disabled).toBe(true);
+    expect(discard().disabled).toBe(false);
+    fireEvent.click(discard());
+    expect(field("Own posts one person can submit a day").value).toBe("3");
+  });
+
+  it("don't send a setting someone else changed meanwhile when retrying a save", async () => {
+    h.saveSettings.mockImplementation(async () => {
+      // Someone else moved the schedule to WEEKLY just before the refetch.
+      load([setting("coin.block_points", 200, 4), setting("coin.block_coins", 10, 2), setting("coin.schedule", "WEEKLY", 2), setting("external_share.daily_limit", 4, 6)]);
+      return {};
+    });
+    h.setRule.mockRejectedValue(new HttpError("/po/point-rules", 422, JSON.stringify({ status: 422, code: "INVALID_SETTING" })));
+    render(<AdminSettingsForm />);
+    fireEvent.change(field("Own posts one person can submit a day"), { target: { value: "4" } });
+    fireEvent.change(field("Repost"), { target: { value: "3" } });
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(h.showError).toHaveBeenCalled());
+    h.saveSettings.mockClear();
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(h.setRule).toHaveBeenCalledTimes(2));
+    // The limit was stored by the first save and the schedule was never edited: nothing goes to /po/settings.
+    expect(h.saveSettings).not.toHaveBeenCalled();
   });
 
   it("Discard puts the saved values back", () => {
@@ -377,10 +446,12 @@ describe("Save changes and Discard", () => {
     );
     expect(field("Points").value).toBe("200");
     expect(field("Repost").value).toBe("3");
-    // Only the point value is still a change.
+    // Only the point value is still a change; a second refusal still keeps it.
     fireEvent.click(saveButton());
     await waitFor(() => expect(h.setRule).toHaveBeenCalledTimes(2));
     expect(h.saveSettings).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(saveButton().disabled).toBe(false));
+    expect(field("Repost").value).toBe("3");
   });
 });
 

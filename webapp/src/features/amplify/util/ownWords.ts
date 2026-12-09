@@ -25,8 +25,9 @@ const EDGE_PUNCTUATION = /^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu;
 function words(text: string): string[] {
   const out: string[] = [];
   for (const raw of text.split(/\s+/)) {
-    if (!raw || raw.startsWith("#") || raw.startsWith("@")) continue;
-    const trimmed = raw.replace(/[),.;:!?"']+$/u, "");
+    // Opening and closing punctuation off first, keeping # and @, so "(#Cloud)" or "(https://…)" are still left out.
+    const trimmed = raw.replace(/^[^\p{L}\p{N}#@]+/u, "").replace(/[),.;:!?"']+$/u, "");
+    if (!trimmed || trimmed.startsWith("#") || trimmed.startsWith("@")) continue;
     if (LINK.test(trimmed)) continue;
     const word = trimmed.replace(EDGE_PUNCTUATION, "").toLowerCase();
     if (word) out.push(word);

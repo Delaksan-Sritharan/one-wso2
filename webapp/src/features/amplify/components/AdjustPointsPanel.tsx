@@ -14,13 +14,13 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Box, TextField, Typography } from "@wso2/oxygen-ui";
 import { useNotifications } from "@context/notifications/NotificationsContext";
 import { useAdjustPoints } from "../api/useAmplifyMutations";
 import { describeAmplifyError, SELF_CORRECTION_MESSAGE } from "../util/amplifyError";
 import { num } from "../util/dashboardFormat";
-import { MAX_ADJUSTMENT_POINTS, correctionReasonText, parseAdjustmentPoints, signedPoints } from "../util/points";
+import { MAX_ADJUSTMENT_POINTS, correctionNoteTooLong, correctionReasonText, parseAdjustmentPoints, signedPoints } from "../util/points";
 import { CorrectionEffect, CorrectionPanel, ReasonFields } from "./CorrectionParts";
 
 const POINTS_HINT =
@@ -37,6 +37,7 @@ export default function AdjustPointsPanel({
   firstName,
   total,
   onClose,
+  onBusyChange,
 }: {
   employeeId: string;
   personName: string;
@@ -45,6 +46,8 @@ export default function AdjustPointsPanel({
   /** The person's all-time total now, or null when it isn't known. */
   total: number | null;
   onClose: () => void;
+  /** Told while the request runs, so the page keeps this panel open until it settles. */
+  onBusyChange?: (busy: boolean) => void;
 }) {
   const adjust = useAdjustPoints();
   const { showError, showSuccess } = useNotifications();
@@ -52,6 +55,10 @@ export default function AdjustPointsPanel({
   const [reason, setReason] = useState("");
   const [note, setNote] = useState("");
   const busy = adjust.isPending;
+  useEffect(() => {
+    onBusyChange?.(busy);
+    return () => onBusyChange?.(false);
+  }, [busy, onBusyChange]);
   const points = parseAdjustmentPoints(pointsText);
   const pointsInvalid = pointsText.trim() !== "" && points === null;
 
@@ -75,7 +82,7 @@ export default function AdjustPointsPanel({
       effect={<CorrectionEffect total={total} change={points} />}
       confirmLabel={busy ? "Saving…" : "Save"}
       onConfirm={save}
-      confirmDisabled={points === null || !reason}
+      confirmDisabled={points === null || !reason || correctionNoteTooLong(reason, note)}
       onCancel={onClose}
       busy={busy}
     >

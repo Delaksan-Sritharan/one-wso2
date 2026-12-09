@@ -114,6 +114,11 @@ export function correctionNoteMaxLength(reason: string): number {
   return REASON_MAX_LENGTH - reason.length - CORRECTION_SEPARATOR.length;
 }
 
+/** True when `note` doesn't fit beside `reason` (the API takes 1000 characters for both). */
+export function correctionNoteTooLong(reason: string, note: string): boolean {
+  return reason !== "" && note.trim().length > correctionNoteMaxLength(reason);
+}
+
 /**
  * The `reason` sent with a correction: the chosen reason, plus " — " and the note when there is one. The note is cut
  * to what fits beside `reason`, since a note typed under a shorter reason can be longer.

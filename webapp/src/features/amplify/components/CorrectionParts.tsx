@@ -16,7 +16,7 @@
 
 import type { ReactNode } from "react";
 import { Box, Button, Divider, TextField, Typography } from "@wso2/oxygen-ui";
-import { CORRECTION_REASONS, correctionNoteMaxLength, effectPreview, signedPoints } from "../util/points";
+import { CORRECTION_REASONS, correctionNoteMaxLength, correctionNoteTooLong, effectPreview, signedPoints } from "../util/points";
 
 /** Under the effect: what happens to points that already became Coins. */
 export const COINS_KEPT_NOTE =
@@ -103,6 +103,12 @@ export function ReasonFields({
           maxRows={8}
           fullWidth
           disabled={disabled}
+          error={correctionNoteTooLong(reason, note)}
+          helperText={
+            correctionNoteTooLong(reason, note)
+              ? `Shorten the note to ${correctionNoteMaxLength(reason)} characters for this reason.`
+              : undefined
+          }
           slotProps={{ htmlInput: { maxLength: correctionNoteMaxLength(reason || CORRECTION_REASONS[0]) } }}
         />
       </Box>

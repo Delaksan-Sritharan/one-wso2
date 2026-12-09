@@ -157,7 +157,10 @@ function CoinsBand() {
       <Box component="dl" sx={{ m: 0, display: "flex", flexDirection: "column", gap: 0.75 }}>
         <Fact label="All-time points" value={num(allTime)} />
         <Fact label="Converted to Coins" value={num(convertedPoints(allTime, coins.heldPoints))} />
-        <Fact label="Next conversion" value={shortDate(nextConversion(coins.schedule).toISOString())} />
+        {/* Only while wallets are on: until then no conversion runs, so a date would be a promise nothing keeps. */}
+        {coins.walletsEnabled && (
+          <Fact label="Next conversion" value={shortDate(nextConversion(coins.schedule).toISOString())} />
+        )}
       </Box>
     </Box>
   );

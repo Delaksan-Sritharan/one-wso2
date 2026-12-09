@@ -13,7 +13,7 @@
 // KIND, either express or implied.  See the License for the
 // specific language governing permissions and limitations
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { ScorecardMeasure } from "../api/amplifyTypes";
 import {
   agoText,
@@ -198,7 +198,13 @@ describe("fullDate and initialsOf", () => {
     expect(fullDate("2026-11-20T10:00:00Z")).toMatch(/2026/);
     expect(fullDate(null)).toBe("");
     expect(fullDate("not a date")).toBe("");
-    expect(localShortDate("2026-11-20T10:00:00Z")).toMatch(/^Nov (19|20|21)$/);
+    vi.stubEnv("TZ", "Pacific/Kiritimati");
+    try {
+      // 10:00 UTC on Nov 20 is already Nov 21 at UTC+14.
+      expect(localShortDate("2026-11-20T10:00:00Z")).toBe("Nov 21");
+    } finally {
+      vi.unstubAllEnvs();
+    }
     expect(localShortDate(null)).toBe("");
     expect(localShortDate("not a date")).toBe("");
   });

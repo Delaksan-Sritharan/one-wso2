@@ -43,6 +43,10 @@ describe("countOwnWords", () => {
     ).toBe(1);
   });
 
+  it("leaves out hashtags, mentions and links wrapped in punctuation", () => {
+    expect(countOwnWords("(#Cloud) (#DevOps) (@Alice) (@Bob) (https://example.com/x) (Great)", post)).toBe(1);
+  });
+
   it("counts a word with a dot in it, like Node.js, as a word", () => {
     expect(countOwnWords("Great Node.js talks today", post)).toBe(4);
   });

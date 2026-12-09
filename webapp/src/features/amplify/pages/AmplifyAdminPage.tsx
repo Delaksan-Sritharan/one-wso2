@@ -19,7 +19,8 @@ import AmplifyShell from "../components/AmplifyShell";
 
 /** The line under the title. */
 export const ADMIN_SUBTITLE =
-  "Amplify's rules and switches. Changes apply from the next run and are recorded in the audit log. " +
+  "Amplify's rules and switches. Coins changes apply from the next run, point values to new activity, and every change " +
+  "is recorded in the audit log. " +
   "Your own LinkedIn link stays in Choreo Labs Settings → My Connections.";
 
 /**

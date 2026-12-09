@@ -196,6 +196,8 @@ function PersonPoints({ person }: { person: AmplifyPersonMatch }) {
   const lookup = usePersonLookup();
   const [reversing, setReversing] = useState<LedgerEntry | null>(null);
   const [adjusting, setAdjusting] = useState(false);
+  // While a correction is saving its panel stays, so a failure is still reported.
+  const [panelBusy, setPanelBusy] = useState(false);
 
   const who = lookup({ employeeId: person.employeeId, email: person.email, displayName: person.displayName });
   const known = who.name !== UNKNOWN_EMPLOYEE;
@@ -210,10 +212,12 @@ function PersonPoints({ person }: { person: AmplifyPersonMatch }) {
   const panelOpen = reversing !== null || adjusting;
 
   const startReverse = (e: LedgerEntry) => {
+    if (panelBusy) return;
     setAdjusting(false);
     setReversing(e);
   };
   const startAdjust = () => {
+    if (panelBusy) return;
     setReversing(null);
     setAdjusting(true);
   };
@@ -321,6 +325,7 @@ function PersonPoints({ person }: { person: AmplifyPersonMatch }) {
                               size="small"
                               variant={active ? "contained" : "outlined"}
                               onClick={() => startReverse(e)}
+                              disabled={panelBusy}
                               aria-label={`Reverse ${what} on ${shortDate(e.createdAt)}`}
                             >
                               {active ? "Reversing" : "Reverse…"}
@@ -375,7 +380,7 @@ function PersonPoints({ person }: { person: AmplifyPersonMatch }) {
             )}
           </Typography>
           {!isSelf && (
-            <Button variant="outlined" onClick={startAdjust} disabled={history.isPending}>
+            <Button variant="outlined" onClick={startAdjust} disabled={history.isPending || panelBusy}>
               Add or remove points…
             </Button>
           )}
@@ -390,6 +395,7 @@ function PersonPoints({ person }: { person: AmplifyPersonMatch }) {
           firstName={firstName}
           total={total}
           onClose={() => setReversing(null)}
+          onBusyChange={setPanelBusy}
         />
       )}
       {adjusting && (
@@ -399,6 +405,7 @@ function PersonPoints({ person }: { person: AmplifyPersonMatch }) {
           firstName={firstName}
           total={total}
           onClose={() => setAdjusting(false)}
+          onBusyChange={setPanelBusy}
         />
       )}
     </Box>

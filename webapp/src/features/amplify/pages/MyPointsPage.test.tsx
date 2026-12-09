@@ -150,8 +150,19 @@ describe("the top of My points & Coins", () => {
     expect(band.textContent).toContain("Every 100 points becomes 10 Coins, automatically.");
     expect(band.textContent).toContain("All-time points1,240");
     expect(band.textContent).toContain("Converted to Coins1,000");
-    expect(band.textContent).toContain("Next conversion");
+    // No conversion runs while wallets are off, so no date is promised.
+    expect(band.textContent).not.toContain("Next conversion");
     expect(within(band).getByRole("progressbar").getAttribute("aria-valuenow")).toBe("40");
+  });
+
+  it("shows the next conversion date once wallets are on", () => {
+    h.walletsEnabled = true;
+    try {
+      render(<MyPointsPage />);
+      expect(screen.getByRole("region", { name: "Your Coins" }).textContent).toContain("Next conversion");
+    } finally {
+      h.walletsEnabled = false;
+    }
   });
 
   it("says Coins aren't sent yet while wallets are off", () => {
