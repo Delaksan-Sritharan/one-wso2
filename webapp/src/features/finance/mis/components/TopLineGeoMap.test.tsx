@@ -74,6 +74,25 @@ describe("TopLineGeoMap", () => {
     expect(screen.getByText(/Not on the map \(1\): Atlantis \(\$500.00K\)/)).toBeInTheDocument();
   });
 
+  it("says how many countries earn no ARR and so have no bubble", () => {
+    show();
+    expect(screen.getByText("1 country earns no ARR and has no bubble.")).toBeInTheDocument();
+  });
+
+  it("says nothing about countries without ARR when every country earns", () => {
+    const earning = summarizeGeoSpread([{ billingCountry: "Japan", partnerType: "Direct", arrGrandTotal: 1_000_000 }]);
+    render(
+      <TopLineGeoMap
+        label="2026 Q3"
+        countries={earning.countries}
+        globalArr={earning.total.arr}
+        region="Global"
+        everyPeriodsCountries={[earning.countries]}
+      />,
+    );
+    expect(screen.queryByText(/no bubble/)).not.toBeInTheDocument();
+  });
+
   it("names the three sales models and says bubble area is ARR", () => {
     show();
     for (const name of ["100% Direct", "Direct + Partner", "100% Partner", "Bubble area ∝ ARR"]) {

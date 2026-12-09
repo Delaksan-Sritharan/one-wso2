@@ -89,6 +89,9 @@ export function unplacedSentence(unplaced: readonly GeoCountry[]): string {
   return `Not on the map (${unplaced.length}): ${listed}${more} — the country name has no match in the atlas. Their ARR is still counted in the table above.`;
 }
 
+export const noBubbleSentence = (count: number): string =>
+  `${count} ${count === 1 ? "country earns" : "countries earn"} no ARR and ${count === 1 ? "has" : "have"} no bubble.`;
+
 const wrapLongitude = (lng: number): number => ((((lng + 180) % 360) + 360) % 360) - 180;
 
 /** The widest half span a zoom can take: the whole world, with the 180° line kept off its edge. */

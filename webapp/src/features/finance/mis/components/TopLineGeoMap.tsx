@@ -18,7 +18,7 @@
 import { useMemo, useState } from "react";
 import { Box, Stack, Typography, useTheme } from "@wso2/oxygen-ui";
 import { resolveCountryPoint } from "./topLineCountryPoint";
-import { BUBBLE_STROKE, VIEW_HEIGHT, VIEW_WIDTH, placeBubbles, unplacedSentence } from "./topLineGeoBubbles";
+import { BUBBLE_STROKE, VIEW_HEIGHT, VIEW_WIDTH, noBubbleSentence, placeBubbles, unplacedSentence } from "./topLineGeoBubbles";
 import { SALES_MODEL, formatCompactUsd, type GeoCountry, type SalesModel } from "./topLineGeoSpread";
 import { buildMapView } from "./topLineGeoView";
 
@@ -72,6 +72,8 @@ export default function TopLineGeoMap({
     () => placeBubbles(countries, resolveCountryPoint, (point) => view.projection([point[0], point[1]])),
     [countries, view],
   );
+
+  const earningNothing = countries.filter((entry) => entry.arr <= 0).length;
 
   const share = (arr: number) => (globalArr > 0 ? (arr / globalArr) * 100 : 0);
   const describe = (entry: GeoCountry) =>
@@ -189,6 +191,12 @@ export default function TopLineGeoMap({
           Bubble area ∝ ARR
         </Typography>
       </Stack>
+
+      {earningNothing > 0 && (
+        <Typography variant="caption" color="text.secondary" sx={{ display: "block", pt: 0.5 }}>
+          {noBubbleSentence(earningNothing)}
+        </Typography>
+      )}
 
       {unplaced.length > 0 && (
         <Typography variant="caption" color="text.secondary" sx={{ display: "block", pt: 0.5 }}>
