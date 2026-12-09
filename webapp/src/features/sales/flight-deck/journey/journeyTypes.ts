@@ -52,5 +52,6 @@ export interface JourneyProduct {
   code: string;
   name: string;
   status: "DRAFT" | "PUBLISHED";
+  scene: string;
   stageCount: number;
 }

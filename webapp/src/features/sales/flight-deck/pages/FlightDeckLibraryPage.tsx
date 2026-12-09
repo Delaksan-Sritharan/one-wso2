@@ -29,8 +29,6 @@ import ContentCard from "../components/ContentCard";
 import ItemPanel from "../components/ItemPanel";
 import LibrarySearch from "../components/LibrarySearch";
 import LibraryShelves from "../components/LibraryShelves";
-import { isPreviewEnabled } from "@config/previewFeatures";
-import JourneysSection from "../components/JourneysSection";
 import ProductsSection from "../components/ProductsSection";
 import SalesAssetsSection from "../components/SalesAssetsSection";
 import ScrollToTop from "../components/ScrollToTop";
@@ -117,7 +115,6 @@ export default function FlightDeckLibraryPage() {
     body = (
       <>
         <ProductsSection />
-        {isPreviewEnabled("salesJourney") && <JourneysSection />}
         <SalesAssetsSection onAdded={isAdmin ? setNotice : undefined} />
         <LibraryShelves onOpen={setSelected} onProblem={setProblem} />
       </>

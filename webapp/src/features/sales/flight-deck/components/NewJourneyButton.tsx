@@ -14,14 +14,11 @@
 // specific language governing permissions and limitations
 
 import { useState } from "react";
-import { Link } from "react-router";
-import { Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Stack, TextField, Typography } from "@wso2/oxygen-ui";
-import { PlusIcon, RouteIcon } from "@wso2/oxygen-ui-icons-react";
+import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, TextField, Typography } from "@wso2/oxygen-ui";
+import { PlusIcon } from "@wso2/oxygen-ui-icons-react";
 import { humanizeHttpError } from "@api/http";
 import { useFlightDeckAdminGate } from "../admin/useFlightDeckAdminGate";
-import { useCreateJourney, useJourneyProducts } from "../api/useJourney";
-import { SectionTitle } from "../flight/kit";
-import { flightDeckJourneyPath } from "../flightDeckPaths";
+import { useCreateJourney } from "../api/useJourney";
 import { stageKeyFrom } from "../journey/stageKey";
 
 function NewJourneyDialog({ taken, onClose }: { taken: string[]; onClose: () => void }) {
@@ -49,23 +46,15 @@ function NewJourneyDialog({ taken, onClose }: { taken: string[]; onClose: () => 
   );
 }
 
-/** The products that have a sales journey, each a link to it. A Sales Admin can start a new one. */
-export default function JourneysSection() {
-  const products = useJourneyProducts();
+/** "New journey" for Sales Admins: starts a journey for a new product. Nothing for anyone else. */
+export default function NewJourneyButton({ taken }: { taken: string[] }) {
   const gate = useFlightDeckAdminGate(true);
   const [adding, setAdding] = useState(false);
-  const list = products.data ?? [];
-  if (!gate.isAdmin && list.length === 0) return null;
+  if (!gate.isAdmin) return null;
   return (
-    <Box component="section" aria-labelledby="lib-journeys" sx={{ mb: 5 }}>
-      <SectionTitle id="lib-journeys" title="Sales journeys" sub="Stage by stage, for each product" />
-      <Stack direction="row" sx={{ flexWrap: "wrap", gap: 1, alignItems: "center" }}>
-        {list.map((p) => (
-          <Chip key={p.code} component={Link} to={flightDeckJourneyPath(p.code)} clickable icon={<RouteIcon size={14} />} label={p.status === "DRAFT" ? `${p.name} (draft)` : p.name} />
-        ))}
-        {gate.isAdmin && <Button size="small" variant="outlined" startIcon={<PlusIcon size={14} />} onClick={() => setAdding(true)}>New journey</Button>}
-      </Stack>
-      {adding && <NewJourneyDialog taken={list.map((p) => p.code)} onClose={() => setAdding(false)} />}
-    </Box>
+    <>
+      <Button size="small" variant="outlined" startIcon={<PlusIcon size={14} />} onClick={() => setAdding(true)}>New journey</Button>
+      {adding && <NewJourneyDialog taken={taken} onClose={() => setAdding(false)} />}
+    </>
   );
 }

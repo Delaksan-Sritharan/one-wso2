@@ -69,16 +69,16 @@ export function useJourney(code: string) {
 }
 
 /** The products, for the lists that link to a journey. Drafts come only to Sales Admins. */
-export function useJourneyProducts() {
+export function useJourneyProducts(enabled = true) {
   const { getAccessToken, userSub, ready } = useFlightDeckBasis();
   return useQuery<JourneyProduct[]>({
     queryKey: [ROOT, userSub, "journey-products"],
-    enabled: ready,
+    enabled: ready && enabled,
     queryFn: async () => {
       const token = await getAccessToken();
       const raw = await authedGet<unknown>(flightDeckServiceUrls.journeyProducts(), token);
       return (Array.isArray(raw) ? raw : []).map(rec).filter((p) => typeof p.code === "string").map((p) => ({
-        code: p.code as string, name: str(p.name, p.code as string), status: status(p.status), stageCount: typeof p.stageCount === "number" ? p.stageCount : 0,
+        code: p.code as string, name: str(p.name, p.code as string), status: status(p.status), scene: str(p.scene, "formation"), stageCount: typeof p.stageCount === "number" ? p.stageCount : 0,
       }));
     },
     staleTime: 60 * 1000,
