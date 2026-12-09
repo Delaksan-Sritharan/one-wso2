@@ -176,7 +176,8 @@ export function flightColors(palette: PaletteLike | undefined, scheme: "light" |
   const accent = over(primary, panel);
   // Icons and small labels take the theme's main colour too, so they change with the theme like everything else.
   const blue = accent;
-  const accentInk = contrast(accent, WHITE) >= 3 ? WHITE : contrast(accent, DARK_INK) >= contrast(accent, BLACK) ? DARK_INK : BLACK;
+  // 4.5 is the bar for small text. Only the design's own orange (white on it is 3.4) stays below it, set by hand above.
+  const accentInk = contrast(accent, WHITE) >= 4.5 ? WHITE : contrast(accent, DARK_INK) >= contrast(accent, BLACK) ? DARK_INK : BLACK;
   const dark = scheme === "dark";
   return {
     canvas: toHex(base),
