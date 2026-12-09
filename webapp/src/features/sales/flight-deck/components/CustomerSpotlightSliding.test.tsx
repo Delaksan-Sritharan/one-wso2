@@ -110,6 +110,17 @@ describe("the arrows", () => {
     expect(state(container)).toBe("running");
   });
 
+  it("move a sliding row of two customers by half a loop, not by a whole loop that would look like nothing moved", () => {
+    measure(300, 500);
+    mocks.list = people(2);
+    const { container } = render(<CustomerSpotlight />);
+    const before = getComputedStyle(track(container)).animationDelay;
+    fireEvent.click(screen.getByRole("button", { name: "Scroll customers on" }));
+    const after = getComputedStyle(track(container)).animationDelay;
+    expect(before).not.toBe(after);
+    expect(after).toBe("-6.5s");
+  });
+
   it("let go of the row when it goes away", () => {
     vi.useFakeTimers();
     measure(600, 1200);

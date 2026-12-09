@@ -163,8 +163,10 @@ export function SpotlightRow({ list, controlRef }: { list: readonly FlightDeckTe
         outer?.scrollBy({ left: direction * SLIDE_STEP, behavior: "smooth" });
         return;
       }
-      // Jump on by two cards, then rest a few seconds so the customer can be read.
-      setSkip((v) => v + (direction * SLIDE_STEP) / SLIDE_SPEED);
+      // Jump on by two cards, then rest a few seconds so the customer can be read. With two customers two cards is a whole loop, which
+      // would look like nothing moved, so the jump is half a loop (about one card).
+      const step = list.length === 2 ? period / 2 : SLIDE_STEP;
+      setSkip((v) => v + (direction * step) / SLIDE_SPEED);
       setHeld(true);
       clearTimeout(holdTimer.current);
       holdTimer.current = setTimeout(() => setHeld(false), 4000);
@@ -172,7 +174,7 @@ export function SpotlightRow({ list, controlRef }: { list: readonly FlightDeckTe
     return () => {
       controlRef.current = null;
     };
-  }, [controlRef, sliding, outer]);
+  }, [controlRef, sliding, outer, list.length, period]);
 
   const setOf = (copy: boolean) => (
     <Box
