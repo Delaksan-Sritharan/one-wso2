@@ -59,7 +59,7 @@ export default function LibrarySearch({ onSearch, initial }: { onSearch: (query:
         e.preventDefault();
         search();
       }}
-      sx={{ width: "100%", maxWidth: 560, display: "flex", alignItems: "center", gap: 1.5, p: "7px 7px 7px 22px", boxSizing: "border-box", borderRadius: "999px", bgcolor: "var(--fd-panel)", boxShadow: "0 20px 50px rgba(0,0,0,0.35)" }}
+      sx={{ width: "100%", maxWidth: 560, display: "flex", alignItems: "center", gap: 1.5, p: "7px 7px 7px 22px", boxSizing: "border-box", borderRadius: "999px", bgcolor: "var(--fd-panel)", boxShadow: "0 20px 50px rgba(0,0,0,0.35)", "&:focus-within": { boxShadow: "0 0 0 3px var(--fd-hero-accent), 0 20px 50px rgba(0,0,0,0.35)" } }}
 >
       <Box sx={{ color: "var(--fd-blue)", display: "flex", flex: "none" }}><SearchIcon size={20} strokeWidth={1.8} /></Box>
       <Autocomplete<FlightDeckTag, true, false, true>
