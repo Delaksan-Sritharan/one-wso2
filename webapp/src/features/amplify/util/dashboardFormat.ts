@@ -53,6 +53,14 @@ export function shortDate(iso: string): string {
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 }
 
+/** An ISO timestamp as "Oct 21" in the reader's timezone, or "" when it isn't a date. */
+export function localShortDate(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
 /** An ISO timestamp as "Nov 20, 2026" in the reader's locale and timezone, or "" when it isn't a date. */
 export function fullDate(iso: string | null | undefined): string {
   if (!iso) return "";

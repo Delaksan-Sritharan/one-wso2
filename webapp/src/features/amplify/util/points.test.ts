@@ -17,7 +17,10 @@
 import { describe, expect, it } from "vitest";
 import type { LedgerEntry } from "../api/amplifyTypes";
 import {
+  CORRECTION_REASONS,
   canReverse,
+  correctionNoteMaxLength,
+  correctionReasonText,
   effectPreview,
   isReversed,
   ledgerActionLabel,
@@ -121,5 +124,19 @@ describe("action labels", () => {
     expect(ledgerActionLabel({ sourceType: "ADJUSTMENT", action: null })).toBe("Correction by the PO team");
     expect(ledgerActionLabel({ sourceType: "REVERSAL", action: "REPOST" })).toBe("Reversal");
     expect(ledgerActionLabel({ sourceType: "ENGAGEMENT", action: "NEW_KIND" })).toBe("NEW_KIND");
+  });
+});
+
+describe("correction reasons", () => {
+  it("lists the reasons, and joins the note after a dash", () => {
+    expect(CORRECTION_REASONS[0]).toBe("Duplicate of another activity");
+    expect(correctionReasonText("No longer on LinkedIn", "  ")).toBe("No longer on LinkedIn");
+    expect(correctionReasonText("Other", " Paid twice ")).toBe("Other — Paid twice");
+    // A note typed under a shorter reason is cut to what fits beside the reason chosen last.
+    const long = "x".repeat(990);
+    const sent = correctionReasonText("Duplicate of another activity", long);
+    expect(sent.length).toBe(1000);
+    expect(sent.startsWith("Duplicate of another activity — x")).toBe(true);
+    expect(correctionNoteMaxLength("Other")).toBe(1000 - 5 - 3);
   });
 });
