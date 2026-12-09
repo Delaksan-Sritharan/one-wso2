@@ -73,4 +73,22 @@ describe("useQueryState", () => {
     window.sessionStorage.setItem("mis.topLine.test.region", "NA");
     expect(both("/t?region=EMEA").result.current.state[0]).toBe("EMEA");
   });
+
+  it("keeps both filters when two are set in the same tick", () => {
+    const { result } = renderHook(
+      () => ({
+        region: useQueryState<string>("test", "region", "Global"),
+        subRegion: useQueryState<string>("test", "subRegion", "All"),
+        search: useLocation().search,
+      }),
+      { wrapper: wrap("/t") },
+    );
+    act(() => {
+      result.current.region[1]("EMEA");
+      result.current.subRegion[1]("UK");
+    });
+    const search = new URLSearchParams(result.current.search);
+    expect(search.get("region")).toBe("EMEA");
+    expect(search.get("subRegion")).toBe("UK");
+  });
 });
