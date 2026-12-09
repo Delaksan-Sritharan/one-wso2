@@ -3361,6 +3361,9 @@ export const swagStoreServiceUrls = {
     dashboard: `${swagStoreBackendUrl}/admin/dashboard`,
     /** POST with filters, so search text never goes into a URL. `Accept: text/csv` exports the same rows. */
     ordersSearch: `${swagStoreBackendUrl}/admin/orders/search`,
+    /** CSV reports over paid orders: POSTs, so an e-mail address never goes into a URL. */
+    report: (name: "product-sales" | "user-purchases" | "top-spenders"): string =>
+      `${swagStoreBackendUrl}/admin/reports/${name}`,
     order: (orderNo: string): string => `${swagStoreBackendUrl}/admin/orders/${encodeURIComponent(orderNo)}`,
     orderNotes: (orderNo: string): string =>
       `${swagStoreBackendUrl}/admin/orders/${encodeURIComponent(orderNo)}/notes`,

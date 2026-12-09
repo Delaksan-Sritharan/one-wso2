@@ -25,6 +25,7 @@ export const swagStoreAdminPaths = {
   order: (orderNo: string): string =>
     `${SWAG_STORE_ADMIN_PATH}/orders/${encodeURIComponent(orderNo)}`,
   locations: `${SWAG_STORE_ADMIN_PATH}/locations`,
+  reports: `${SWAG_STORE_ADMIN_PATH}/reports`,
   products: `${SWAG_STORE_ADMIN_PATH}/products`,
   productsTab: (tab: "active" | "draft" | "removed"): string =>
     `${SWAG_STORE_ADMIN_PATH}/products/${tab}`,
@@ -86,6 +87,12 @@ export const SWAG_STORE_ADMIN_SCREENS = {
     id: "swag-store-admin-locations",
     label: "Locations",
     path: swagStoreAdminPaths.locations,
+    need: "FULFILMENT_OPS",
+  },
+  reports: {
+    id: "swag-store-admin-reports",
+    label: "Reports",
+    path: swagStoreAdminPaths.reports,
     need: "FULFILMENT_OPS",
   },
 } as const satisfies Record<string, SwagStoreAdminScreen>;

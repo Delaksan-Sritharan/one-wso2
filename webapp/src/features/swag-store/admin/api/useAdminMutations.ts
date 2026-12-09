@@ -92,6 +92,28 @@ export function useExportOrders(): UseMutationResult<void, Error, AdminOrdersVie
   });
 }
 
+/** The CSV reports Fulfilment Ops can download. */
+export type SwagStoreReport = "product-sales" | "user-purchases" | "top-spenders";
+
+export interface SwagStoreReportRequest {
+  readonly report: SwagStoreReport;
+  readonly body: Readonly<Record<string, unknown>>;
+  readonly fileName: string;
+}
+
+/** Download a report: a POST asked for as `text/csv`, saved as a file. */
+export function useDownloadReport(): UseMutationResult<void, Error, SwagStoreReportRequest> {
+  const { getToken } = useSwagStoreBasis();
+  return useMutation<void, Error, SwagStoreReportRequest>({
+    mutationFn: async ({ report, body, fileName }) => {
+      const csv = await authedPostText(swagStoreServiceUrls.admin.report(report), await getToken(), body, {
+        Accept: "text/csv",
+      });
+      saveCsv(fileName, csv);
+    },
+  });
+}
+
 /** Office changes move the admin list, HR's list (which marks the picked ones) and shoppers' list. */
 function useRefreshOffices(): () => Promise<void> {
   const { key } = useSwagStoreBasis();
