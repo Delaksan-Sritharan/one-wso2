@@ -25,7 +25,7 @@ export interface SectionDraft { title: string; block: Block }
 export default function SectionDialog({ initial, saving, error, onSave, onClose }: { initial: SectionDraft; saving: boolean; error: string | null; onSave: (d: SectionDraft) => void; onClose: () => void }) {
   const [title, setTitle] = useState(initial.title);
   const [block, setBlock] = useState<Block>(initial.block);
-  const issue = !isBlock(block) ? block.type === "quiz" ? "Fill in every field and mark the right answer for each question." : "Fill in every field to save." : completenessIssue(block);
+  const issue = !isBlock(block) ? initial.block.type === "quiz" ? "Fill in every field and mark the right answer for each question." : "Fill in every field to save." : completenessIssue(block);
   const ready = title.trim() !== "" && issue === null;
   return (
     <Dialog open onClose={saving ? undefined : onClose} fullWidth maxWidth="lg" aria-labelledby="section-dialog-title">
