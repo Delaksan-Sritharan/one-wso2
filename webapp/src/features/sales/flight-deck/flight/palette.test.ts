@@ -129,7 +129,13 @@ describe("the real themes, in light and dark", () => {
     }
   });
 
-  it("keeps the default theme on the design's own colours", () => {
+  it("keeps the default theme, read from the theme itself, on the design's own colours", () => {
     expect(DEFAULT_THEME_KEY).toBe("choreoLabs");
+    const theme = resolveTheme(DEFAULT_THEME_KEY) as unknown as { colorSchemes?: Record<string, { palette?: PaletteArg } | undefined>; palette?: PaletteArg };
+    const light = flightColors(theme.colorSchemes?.light?.palette ?? theme.palette, "light");
+    const dark = flightColors(theme.colorSchemes?.dark?.palette ?? theme.palette, "dark");
+    expect([light.accent, light.canvas, light.accentInk].map((v) => v.toLowerCase())).toEqual(["#ff4600", "#f5f6fa", "#ffffff"]);
+    expect(dark.accent.toLowerCase()).toBe("#ff4600");
+    expect(dark.blue.toLowerCase()).toBe("#7fa6ff");
   });
 });

@@ -17,6 +17,7 @@
 
 import { GlobalStyles, useTheme } from "@wso2/oxygen-ui";
 import { useLiveScheme } from "@components/charts/useLiveScheme";
+import { DEFAULT_THEME_KEY, THEMES } from "@config/themeConfig";
 import { FLOATING_SURFACES } from "./primitives";
 
 /**
@@ -154,6 +155,15 @@ interface PaletteLike {
   divider?: string;
 }
 
+/** Whether these are the default theme's own main and page colours, read from the default theme itself so retuning it keeps it recognised. */
+function isDefaultTheme(primary: Rgba, canvas: Rgba, scheme: "light" | "dark"): boolean {
+  const theme = THEMES[DEFAULT_THEME_KEY] as unknown as { colorSchemes?: Record<string, { palette?: PaletteLike } | undefined>; palette?: PaletteLike };
+  const own = theme.colorSchemes?.[scheme]?.palette ?? theme.palette;
+  const ownPrimary = parseColor(own?.primary?.main);
+  const ownCanvas = parseColor(own?.background?.default);
+  return !!ownPrimary && !!ownCanvas && toHex(primary) === toHex(ownPrimary) && toHex(canvas) === toHex(ownCanvas);
+}
+
 /** The colours for a theme's palette in one scheme. Anything the palette doesn't give falls back to the design's. */
 export function flightColors(palette: PaletteLike | undefined, scheme: "light" | "dark"): FlightColors {
   const fallback = CHOREO[scheme];
@@ -165,7 +175,7 @@ export function flightColors(palette: PaletteLike | undefined, scheme: "light" |
   const divider = parseColor(palette?.divider);
   if (!primary || !canvas || !paper || !text) return fallback;
   // The default theme is the design: its own colours are used as drawn.
-  if (toHex(primary).toUpperCase() === "#FF4600" && ["#F4F6FA", "#050A1C"].includes(toHex(canvas).toUpperCase())) return fallback;
+  if (isDefaultTheme(primary, canvas, scheme)) return fallback;
   const rawBase = over(canvas, scheme === "dark" ? BLACK : WHITE);
   const rawPanel = over(paper, rawBase);
   const ink = over(text, rawPanel);
