@@ -20,10 +20,11 @@ describe("readJourney", () => {
   it("reads a journey as the backend sends it", () => {
     const j = readJourney({
       product: { code: "sample", name: "Sample", status: "PUBLISHED" },
-      stages: [{ key: "overview", number: "1.1", title: "Overview", question: "Why?", items: [{ item: { contentId: 3, name: "Deck", contentType: "slides", contentLink: "https://x.test" } }], sections: [{ id: 5, title: "Brief", block: { type: "text", paragraphs: ["a"] } }] }],
+      stages: [{ key: "overview", number: "1.1", title: "Overview", question: "Why?", items: [{ item: { contentId: 3, name: "Deck", contentType: "slides", contentLink: "https://x.test" } }], sections: [{ id: 5, title: "Brief", block: { type: "text", paragraphs: ["a"] } }], sectionsRevision: "r7" }],
     });
     expect(j?.stages[0].materials[0].name).toBe("Deck");
     expect(j?.stages[0].sections[0]).toEqual({ id: 5, title: "Brief", block: { type: "text", paragraphs: ["a"] } });
+    expect(j?.stages[0].sectionsRevision).toBe("r7");
     expect(j?.status).toBe("PUBLISHED");
   });
   it("skips entries it can't use instead of failing", () => {

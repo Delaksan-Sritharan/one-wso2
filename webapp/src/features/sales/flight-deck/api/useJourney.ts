@@ -44,6 +44,7 @@ export function readJourney(raw: unknown): Journey | null {
       contentId: c.contentId as number, name: str(c.name), contentType: str(c.contentType), contentLink: str(c.contentLink), note: strOrNull(c.note),
     })),
     sections: (Array.isArray(s.sections) ? s.sections : []).map(rec).filter((x) => typeof x.id === "number").map((x): JourneySection => ({ id: x.id as number, title: str(x.title), block: x.block })),
+    sectionsRevision: str(s.sectionsRevision),
   }));
   return { code: product.code, name: str(product.name, product.code), status: status(product.status), stages };
 }
@@ -142,8 +143,8 @@ export function useJourneyEditor(code: string) {
     pending: mutation.isPending,
     error: mutation.error,
     reset: mutation.reset,
-    saveSections: (stageKey: string, sections: { id?: number; title: string; block: unknown }[]) =>
-      run((t) => authedPut(flightDeckServiceUrls.journeyStageSections(code, stageKey), t, { sections })),
+    saveSections: (stageKey: string, sections: { id?: number; title: string; block: unknown }[], basedOn?: string) =>
+      run((t) => authedPut(flightDeckServiceUrls.journeyStageSections(code, stageKey), t, basedOn ? { sections, basedOn } : { sections })),
     setMaterials: (stageKey: string, items: { contentId: number; note?: string | null }[]) =>
       run((t) => authedPut(flightDeckServiceUrls.journeyStageItems(code, stageKey), t, { items })),
     addStage: (stage: NewStage) => run((t) => authedPost(flightDeckServiceUrls.journeyStages(code), t, stage)),

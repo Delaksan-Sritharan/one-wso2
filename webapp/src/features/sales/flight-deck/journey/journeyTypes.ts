@@ -38,6 +38,8 @@ export interface JourneyStage {
   internalOnly: boolean;
   materials: JourneyMaterial[];
   sections: JourneySection[];
+  /** Identifies the list of sections as read; sent back when saving so a change by someone else is not overwritten. */
+  sectionsRevision: string;
 }
 
 export interface Journey {

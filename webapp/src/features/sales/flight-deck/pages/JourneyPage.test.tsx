@@ -17,6 +17,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useNavigate } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { HttpError } from "@api/http";
 import type { Journey } from "../journey/journeyTypes";
 
 // Stand-ins for the data hooks: they pull Asgardeo in, which does not resolve under vitest's ESM loader.
@@ -36,7 +37,7 @@ vi.mock("../admin/useAdminContent", () => ({ useAdminContentPicker: () => ({ isP
 
 import JourneyPage from "./JourneyPage";
 
-const stage = (key: string, over = {}) => ({ key, number: "1", title: key, question: null, summary: null, internalOnly: false, materials: [], sections: [], ...over });
+const stage = (key: string, over = {}) => ({ key, number: "1", title: key, question: null, summary: null, internalOnly: false, materials: [], sections: [], sectionsRevision: `rev-${key}`, ...over });
 const journey: Journey = {
   code: "sample", name: "Sample product", status: "PUBLISHED",
   stages: [
@@ -131,12 +132,12 @@ describe("building a journey on the page", () => {
     at("/journey/sample/overview");
     await userEvent.click(screen.getByRole("button", { name: "Edit this journey" }));
     await userEvent.click(screen.getByRole("button", { name: "Remove In brief" }));
-    expect(mocks.editor.saveSections).toHaveBeenCalledWith("overview", [{ id: 2, title: "Check", block: { type: "callout", kind: "gap", text: "No pricing yet." } }]);
+    expect(mocks.editor.saveSections).toHaveBeenCalledWith("overview", [{ id: 2, title: "Check", block: { type: "callout", kind: "gap", text: "No pricing yet." } }], "rev-overview");
     await userEvent.click(screen.getByRole("button", { name: "Move Check up" }));
     expect(mocks.editor.saveSections).toHaveBeenLastCalledWith("overview", [
       { id: 2, title: "Check", block: { type: "callout", kind: "gap", text: "No pricing yet." } },
       { id: 1, title: "In brief", block: { type: "text", paragraphs: ["Short."] } },
-    ]);
+    ], "rev-overview");
   });
   it("adds a section from a starter, with a preview, and saves it at the end", async () => {
     mocks.gate.isAdmin = true;
@@ -148,7 +149,7 @@ describe("building a journey on the page", () => {
     await userEvent.clear(screen.getByLabelText("Text"));
     await userEvent.type(screen.getByLabelText("Text"), "Pricing is internal.");
     await userEvent.click(screen.getByRole("button", { name: "Save section" }));
-    expect(mocks.editor.saveSections).toHaveBeenCalledWith("pricing", [{ title: "Callout", block: { type: "callout", kind: "info", text: "Pricing is internal." } }]);
+    expect(mocks.editor.saveSections).toHaveBeenCalledWith("pricing", [{ title: "Callout", block: { type: "callout", kind: "info", text: "Pricing is internal." } }], "rev-pricing");
   });
   it("won't save a section with a blank field", async () => {
     mocks.gate.isAdmin = true;
@@ -221,6 +222,24 @@ describe("building a journey on the page", () => {
     await userEvent.click(screen.getByRole("button", { name: "Edit In brief" }));
     await userEvent.click(screen.getByRole("button", { name: "Save section" }));
     await waitFor(() => expect(mocks.editor.saveSections).toHaveBeenCalledTimes(1));
+  });
+  it("keeps the draft and offers a reload when someone else changed the sections", async () => {
+    mocks.gate.isAdmin = true;
+    const refetch = vi.fn();
+    mocks.query = { ...mocks.query, refetch };
+    mocks.editor.saveSections.mockImplementationOnce(() => Promise.reject(new HttpError("u", 409, JSON.stringify({ message: "Someone else changed this stage's sections." }))));
+    const view = at("/journey/sample/overview");
+    await userEvent.click(screen.getByRole("button", { name: "Edit this journey" }));
+    await userEvent.click(screen.getByRole("button", { name: "Edit In brief" }));
+    await userEvent.type(screen.getByLabelText("Section title"), " v2");
+    await userEvent.click(screen.getByRole("button", { name: "Save section" }));
+    mocks.editor.error = new HttpError("u", 409, JSON.stringify({ message: "Someone else changed this stage's sections." }));
+    view.rerender(ui("/journey/sample/overview"));
+    expect(screen.getByRole("button", { name: "Save section" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Section title")).toHaveValue("In brief v2");
+    expect(screen.getByText(/Someone else changed this stage's sections/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Reload the list" }));
+    expect(refetch).toHaveBeenCalledTimes(1);
   });
   it("saves an edited section by its id, so a reload that changed the list can't hit another section", async () => {
     mocks.gate.isAdmin = true;

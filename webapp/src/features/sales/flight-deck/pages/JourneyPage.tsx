@@ -17,7 +17,7 @@ import { useState } from "react";
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router";
 import { Alert, Box, Button, Card, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Menu, MenuItem, Skeleton, Stack, Typography } from "@wso2/oxygen-ui";
 import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon, ArrowUpIcon, PencilIcon, PlusIcon, Trash2Icon } from "@wso2/oxygen-ui-icons-react";
-import { humanizeHttpError } from "@api/http";
+import { HttpError, humanizeHttpError } from "@api/http";
 import { useFlightDeckAdminGate } from "../admin/useFlightDeckAdminGate";
 import { useJourney, useJourneyEditor, useProductContents } from "../api/useJourney";
 import { DeckStripe, FLIGHT } from "../flight/art";
@@ -123,12 +123,15 @@ function JourneyPageBody() {
   const sectionCount = journey.stages.reduce((n, s) => n + s.sections.length, 0);
   const materialCount = new Set(journey.stages.flatMap((s) => s.materials.map((m) => m.contentId))).size;
   const problem = editor.error ? humanizeHttpError(editor.error) : null;
+  // Someone else changed the sections after this page read them: nothing was saved, and a reload brings the current list.
+  const changedByOthers = editor.error instanceof HttpError && editor.error.status === 409;
+  const reload = () => { editor.reset(); void query.refetch(); };
   const open = dialog && dialog.stageKey === current.key ? dialog : null;
   const close = () => { setDialog(null); setGone(false); editor.reset(); };
   const list: { id?: number; title: string; block: unknown }[] = current.sections.map((s) => ({ id: s.id, title: s.title, block: s.block }));
   // Only a save made from the section dialog closes it: a move or a remove must not close a dialog opened meanwhile.
   const saveList = (next: { id?: number; title: string; block: unknown }[], closeDialog = false) =>
-    void editor.saveSections(current.key, next).then(() => { if (closeDialog) setDialog(null); }, () => undefined);
+    void editor.saveSections(current.key, next, current.sectionsRevision).then(() => { if (closeDialog) setDialog(null); }, () => undefined);
   const moveStage = (n: number, by: -1 | 1) => {
     const keys = journey.stages.map((s) => s.key);
     [keys[n], keys[n + by]] = [keys[n + by], keys[n]];
@@ -178,7 +181,9 @@ function JourneyPageBody() {
           <Stack direction="row" spacing={1} sx={{ mb: 2, alignItems: "center", flexWrap: "wrap", gap: 1 }}>
             <Button size="small" variant={editing ? "contained" : "outlined"} startIcon={<PencilIcon size={14} />} aria-pressed={editing} onClick={() => setEditing(!editing)}>{editing ? "Done editing" : "Edit this journey"}</Button>
             {edit && <Button size="small" variant="outlined" disabled={editor.pending} onClick={() => void editor.setStatus(journey.status === "DRAFT" ? "PUBLISHED" : "DRAFT").catch(() => undefined)}>{journey.status === "DRAFT" ? "Publish journey" : "Unpublish journey"}</Button>}
-            {edit && !dialog && problem && <Alert severity="error" sx={{ py: 0 }}>{problem}</Alert>}
+            {edit && !dialog && problem && (
+              <Alert severity="error" sx={{ py: 0 }} action={changedByOthers ? <Button color="inherit" size="small" onClick={reload}>Reload the list</Button> : undefined}>{problem}</Alert>
+            )}
           </Stack>
         )}
 
@@ -286,7 +291,7 @@ function JourneyPageBody() {
       )}
 
       {open?.kind === "section" && (
-        <SectionDialog initial={{ title: open.title, block: open.block }} saving={editor.pending} error={gone ? "This section was changed or removed by someone else. Close this and reload the page to see the current list." : problem} onClose={close}
+        <SectionDialog initial={{ title: open.title, block: open.block }} saving={editor.pending} error={gone ? "This section was changed or removed by someone else. Reload the list, then save again." : problem} onReload={gone || changedByOthers ? () => { setGone(false); reload(); } : undefined} onClose={close}
           onSave={(d) => {
             // The section is found by its id in the list as it is now, not by where it was when the dialog opened.
             const at = open.id === null ? -1 : current.sections.findIndex((s) => s.id === open.id);

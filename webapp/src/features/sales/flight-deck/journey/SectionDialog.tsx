@@ -22,7 +22,7 @@ import { completenessIssue, isBlock, type Block } from "./blocks";
 export interface SectionDraft { title: string; block: Block }
 
 /** Write or change one section: the form on the left, the section as it will look on the right. */
-export default function SectionDialog({ initial, saving, error, onSave, onClose }: { initial: SectionDraft; saving: boolean; error: string | null; onSave: (d: SectionDraft) => void; onClose: () => void }) {
+export default function SectionDialog({ initial, saving, error, onReload, onSave, onClose }: { initial: SectionDraft; saving: boolean; error: string | null; onReload?: () => void; onSave: (d: SectionDraft) => void; onClose: () => void }) {
   const [title, setTitle] = useState(initial.title);
   const [block, setBlock] = useState<Block>(initial.block);
   const issue = !isBlock(block) ? initial.block.type === "quiz" ? "Fill in every field and mark the right answer for each question." : "Fill in every field to save." : completenessIssue(block);
@@ -45,7 +45,9 @@ export default function SectionDialog({ initial, saving, error, onSave, onClose 
           </Box>
         </Box>
         {(issue || title.trim() === "") && <Alert severity="warning" sx={{ mt: 2 }}>{title.trim() === "" ? "Give the section a title to save." : issue}</Alert>}
-        {error && <Alert severity="error" sx={{ mt: 2 }}>{error}</Alert>}
+        {error && (
+          <Alert severity="error" sx={{ mt: 2 }} action={onReload ? <Button color="inherit" size="small" onClick={onReload}>Reload the list</Button> : undefined}>{error}</Alert>
+        )}
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose} disabled={saving}>Cancel</Button>
