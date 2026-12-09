@@ -101,6 +101,7 @@ const table = () => screen.getByRole("table", { name: "Exit by ARR band" });
 const headers = () => within(table()).getAllByRole("columnheader").map((head) => head.textContent);
 
 beforeEach(() => {
+  window.sessionStorage.clear();
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-10-13T20:00:00Z"));
   state.snapshots = ["2021", "2022", "2023", "2024", "2025"].map((year, i) => book(`${year}-12-31`, 100_000 * (i + 1)));
@@ -139,7 +140,47 @@ describe("the ARR Customer Buckets tab", () => {
     show("/buckets?view=quarterly");
     expect(screen.getByRole("button", { name: "Quarterly" })).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(screen.getByRole("button", { name: "Annual" }));
-    expect(screen.getByTestId("search")).toHaveTextContent("view=annual");
+    expect(screen.getByRole("button", { name: "Annual" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Quarterly" }));
+    expect(screen.getByTestId("search")).toHaveTextContent("view=quarterly");
+  });
+
+  it("opens on the filters the address names", () => {
+    show("/buckets?region=EMEA&subRegion=UK&customerSize=11-50&saleType=ALL_SOFTWARE&category=Lost&valueMode=percent");
+    expect(screen.getByRole("combobox", { name: /^region/i })).toHaveTextContent("EMEA");
+    expect(screen.getByRole("combobox", { name: /sub region/i })).toHaveTextContent("UK");
+    expect(screen.getByRole("combobox", { name: /customer size/i })).toHaveTextContent("11-50");
+    expect(screen.getByRole("combobox", { name: /sale type/i })).toHaveTextContent("Software");
+    expect(screen.getByRole("button", { name: "Lost" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "% of total" })).toHaveAttribute("aria-pressed", "true");
+    expect(state.requests.at(-1)?.cut).toEqual({ region: "EMEA", subRegion: "UK" });
+  });
+
+  it("writes each chosen filter to the address, and clears the Sub Region when the Region changes", () => {
+    show();
+    choose(/^region/i, "EMEA");
+    choose(/sub region/i, "UK");
+    choose(/customer size/i, "11-50");
+    choose(/sale type/i, "Software");
+    fireEvent.click(screen.getByRole("button", { name: "Lost" }));
+    fireEvent.click(screen.getByRole("button", { name: "% of total" }));
+    const search = () => new URLSearchParams(screen.getByTestId("search").textContent ?? "");
+    expect(Object.fromEntries(search())).toEqual({
+      region: "EMEA",
+      subRegion: "UK",
+      customerSize: "11-50",
+      saleType: "ALL_SOFTWARE",
+      category: "Lost",
+      valueMode: "percent",
+    });
+    choose(/^region/i, "NA");
+    expect(search().get("region")).toBe("NA");
+    expect(search().has("subRegion")).toBe(false);
+  });
+
+  it("ignores a customer size the tab does not have", () => {
+    show("/buckets?customerSize=bogus");
+    expect(screen.getByRole("combobox", { name: /customer size/i })).toHaveTextContent("All");
   });
 
   it("asks for one book more than there are annual columns, plus the Moesif window the 2025 column spans", () => {

@@ -15,8 +15,7 @@
 // under the License.
 
 
-import { useMemo, useState } from "react";
-import { useSearchParams } from "react-router";
+import { useEffect, useMemo, useState } from "react";
 import {
   Card,
   LinearProgress,
@@ -27,6 +26,7 @@ import {
 import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { useMisAppConfigs } from "../api/useMisAppConfigs";
 import { useTopLineSnapshots } from "../api/useTopLineSnapshots";
+import { useQueryState } from "../util/useQueryState";
 import { misExportFilename, misFilenameWord } from "../export/misExportFilename";
 import MisExportMenu from "./MisExportMenu";
 import { ALL_SUB_REGIONS, GLOBAL_REGION, plainOptions as plain, useRegionMenus } from "./topLineRegionMenus";
@@ -64,35 +64,26 @@ import {
 
 const CATEGORY_OPTIONS = ARR_CATEGORIES.map((value) => ({ value, label: value }));
 
-const isBucketView = (value: string | null): value is BucketView => BUCKET_VIEWS.some((view) => view.value === value);
-
-/**
- * The View lives in the URL (`?view=`), so the Summary card's link, a reload, a
- * shared link and Back all agree with the toggle. A URL without one, as the tab
- * bar links to, keeps the view already chosen.
- */
-function useBucketView(): [BucketView, (next: BucketView) => void] {
-  const [params, setParams] = useSearchParams();
-  const requested = params.get("view");
-  const [remembered, setRemembered] = useState<BucketView>("annual");
-  if (isBucketView(requested) && requested !== remembered) setRemembered(requested);
-  const view = isBucketView(requested) ? requested : remembered;
-
-  const setView = (next: BucketView) => {
-    setRemembered(next);
-    setParams((current) => new URLSearchParams({ ...Object.fromEntries(current), view: next }), { replace: true });
-  };
-  return [view, setView];
-}
+const BUCKET_VIEW_VALUES = BUCKET_VIEWS.map((view) => view.value);
+const VALUE_MODE_VALUES = BUCKET_VALUE_MODES.map((mode) => mode.value);
+const SALE_TYPE_VALUES = SALE_TYPE_OPTIONS.map((option) => option.value);
+const CUSTOMER_SIZE_VALUES = [ALL_CUSTOMER_SIZES, ...EMPLOYEE_BUCKETS.map((bucket) => bucket.key)];
 
 export default function TopLineBuckets() {
-  const [view, setView] = useBucketView();
-  const [category, setCategory] = useState<ArrCategory>("Exit");
-  const [region, setRegion] = useState(GLOBAL_REGION);
-  const [subRegion, setSubRegion] = useState(ALL_SUB_REGIONS);
-  const [customerSize, setCustomerSize] = useState(ALL_CUSTOMER_SIZES);
-  const [saleType, setSaleType] = useState<SaleTypeValue>("ALL_BU");
-  const [valueMode, setValueMode] = useState<BucketValueMode>("absolute");
+  const [view, setView] = useQueryState<BucketView>("buckets", "view", "annual", BUCKET_VIEW_VALUES);
+  const [category, setCategory] = useQueryState<ArrCategory>("buckets", "category", "Exit", ARR_CATEGORIES);
+  const [region, setRegion] = useQueryState<string>("buckets", "region", GLOBAL_REGION);
+  const [chosenSubRegion, setSubRegion] = useQueryState<string>("buckets", "subRegion", ALL_SUB_REGIONS);
+  // Choosing a Region cannot also clear the Sub Region in the same handler (the second address write
+  // would overwrite the first), so a Sub Region chosen under another Region reads as All until the effect clears it.
+  const [subRegionRegion, setSubRegionRegion] = useState(region);
+  const subRegion = subRegionRegion === region ? chosenSubRegion : ALL_SUB_REGIONS;
+  useEffect(() => {
+    if (subRegionRegion !== region && chosenSubRegion !== ALL_SUB_REGIONS) setSubRegion(ALL_SUB_REGIONS);
+  }, [region, subRegionRegion, chosenSubRegion, setSubRegion]);
+  const [customerSize, setCustomerSize] = useQueryState<string>("buckets", "customerSize", ALL_CUSTOMER_SIZES, CUSTOMER_SIZE_VALUES);
+  const [saleType, setSaleType] = useQueryState<SaleTypeValue>("buckets", "saleType", "ALL_BU", SALE_TYPE_VALUES);
+  const [valueMode, setValueMode] = useQueryState<BucketValueMode>("buckets", "valueMode", "absolute", VALUE_MODE_VALUES);
 
   // Read once per view: a value that moved mid-session would re-key every request at midnight Pacific.
   const periods = useMemo(() => bucketPeriods(view), [view]);
@@ -155,17 +146,17 @@ export default function TopLineBuckets() {
               label="Region"
               value={region}
               options={plain(regionOptions)}
-              onChange={(next) => {
-                setRegion(next);
-                setSubRegion(ALL_SUB_REGIONS);
-              }}
+              onChange={setRegion}
             />
             <TopLineSelectFilter
               id="top-line-buckets-sub-region"
               label="Sub Region"
               value={subRegion}
               options={plain(subRegionOptions)}
-              onChange={setSubRegion}
+              onChange={(next) => {
+                setSubRegionRegion(region);
+                setSubRegion(next);
+              }}
             />
             <TopLineSelectFilter
               id="top-line-buckets-customer-size"
