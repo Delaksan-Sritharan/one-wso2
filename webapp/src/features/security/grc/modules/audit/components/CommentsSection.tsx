@@ -32,11 +32,12 @@ import {
 import { Lock, MessageSquare, Trash2 } from "@wso2/oxygen-ui-icons-react";
 import { useMemo, useState, type JSX } from "react";
 import { useAddComment, useDeleteComment, useGetComments } from "@features/security/grc/modules/audit/api/useComments";
-import { useGetTrail, type TrailEntry } from "@features/security/grc/modules/audit/api/useGetTrail";
+import { useGetTrailPage, type TrailEntry } from "@features/security/grc/modules/audit/api/useGetTrail";
 import { useCurrentUserId } from "@features/security/grc/modules/audit/hooks/useCurrentUserId";
 import { useAuditPrivileges } from "@features/security/grc/modules/audit/hooks/useAuditPrivileges";
 import { AuditPrivilege } from "@features/security/grc/modules/audit/privileges";
 import { formatTimestamp } from "@features/security/grc/modules/audit/utils/format";
+import { readDetails } from "@features/security/grc/modules/audit/utils/trailDetails";
 
 /** One row of the thread: a typed comment, or a rejection reason from the trail. */
 interface ThreadItem {
@@ -55,9 +56,10 @@ interface ThreadItem {
 /** Rejection reasons are recorded on the audit trail, not as comments — see ControlService.UpdateStatus. */
 function rejectionToItem(e: TrailEntry): ThreadItem | null {
   if (e.action !== "REJECTED") return null;
-  const content = typeof e.details?.comment === "string" ? e.details.comment.trim() : "";
+  const d = readDetails(e.details);
+  const content = typeof d.comment === "string" ? d.comment.trim() : "";
   if (content === "") return null;
-  const to = typeof e.details?.to === "string" ? e.details.to : "";
+  const to = typeof d.to === "string" ? d.to : "";
   return {
     key: `r-${e.id}`,
     at: e.createdAt,
@@ -88,7 +90,7 @@ export default function CommentsSection({
   // Same query and gate as the History tab (shared cache): rejection reasons are
   // written to the trail, which is internal-only, so only users who can view it
   // request it and get the reasons merged in here.
-  const trail = useGetTrail(auditId, controlId, can(AuditPrivilege.ViewInternalComments));
+  const trail = useGetTrailPage(auditId, controlId, can(AuditPrivilege.ViewInternalComments));
   const addComment = useAddComment();
   const deleteComment = useDeleteComment();
   const currentUserId = useCurrentUserId();
@@ -97,6 +99,10 @@ export default function CommentsSection({
 
   const [text, setText] = useState("");
   const [internal, setInternal] = useState(false);
+  // The backend caps the trail at the newest N entries; older rejection reasons
+  // may be outside that window.
+  const trailTruncated = trail.data !== undefined && trail.data.total > trail.data.items.length;
+
   const [deletingId, setDeletingId] = useState<number | null>(null);
 
   function handleAdd() {
@@ -125,7 +131,7 @@ export default function CommentsSection({
       commentId: c.id,
       createdBy: c.createdBy,
     }));
-    for (const e of trail.data ?? []) {
+    for (const e of trail.data?.items ?? []) {
       const r = rejectionToItem(e);
       if (r) out.push(r);
     }
@@ -137,10 +143,18 @@ export default function CommentsSection({
     <Box>
       {trail.isError && !comments.isLoading && !comments.isError && (
         <Alert severity="warning" sx={{ mb: 1.5, fontSize: "0.8rem" }}>
-          Couldn&apos;t load rejection reasons. Only regular comments are shown.
+          {trail.data === undefined
+            ? "Couldn't load rejection reasons. Only regular comments are shown."
+            : "Couldn't refresh rejection reasons. The latest one may be missing."}
         </Alert>
       )}
-      {comments.isLoading || trail.isLoading ? (
+      {trailTruncated && !comments.isLoading && !comments.isError && (
+        <Alert severity="info" sx={{ mb: 1.5, fontSize: "0.8rem" }}>
+          Only the most recent {trail.data?.items.length} history entries were checked, so older rejection
+          reasons may not appear here. See the History tab for the full record.
+        </Alert>
+      )}
+      {comments.isLoading ? (
         <Skeleton variant="rectangular" height={56} sx={{ borderRadius: 1, mb: 2 }} />
       ) : comments.isError ? (
         <Typography variant="body2" color="error" sx={{ mb: 2 }}>Failed to load comments.</Typography>
@@ -205,7 +219,7 @@ export default function CommentsSection({
                   </IconButton>
                 )}
               </Box>
-              <Typography variant="body2" sx={{ lineHeight: 1.7 }}>{c.content}</Typography>
+              <Typography variant="body2" sx={{ lineHeight: 1.7, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{c.content}</Typography>
             </Box>
           ))}
         </Box>
