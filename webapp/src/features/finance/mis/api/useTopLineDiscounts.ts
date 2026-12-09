@@ -56,7 +56,7 @@ export function useTopLineDiscounts(periods: readonly DiscountPeriod[], filters:
   });
 
   return {
-    rows: state.columns[0]?.data,
+    rows: state.isError ? undefined : state.columns[0]?.data,
     isLoading: state.isLoading,
     isError: state.isError,
     errorMessage: state.errorMessage,

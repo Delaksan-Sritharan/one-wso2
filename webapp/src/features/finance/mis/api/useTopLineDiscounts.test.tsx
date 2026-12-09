@@ -17,7 +17,7 @@
 
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { HttpError } from "@api/http";
 
@@ -101,5 +101,17 @@ describe("useTopLineDiscounts", () => {
     rerender({ channel: "Direct" });
     await waitFor(() => expect(authedPost).toHaveBeenCalledTimes(2));
     expect(authedPost.mock.calls[1][1]).toMatchObject({ partnerType: "Direct" });
+  });
+
+  it("drops the rows it had once a refetch of the same request fails", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const sharedClient = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+    const { result } = renderHook(() => useTopLineDiscounts(periods, {}), { wrapper: sharedClient });
+    await waitFor(() => expect(result.current.rows).toEqual([{ year: 2025, pso: { totalBookings: 5 } }]));
+
+    answer.status = 403;
+    await act(() => client.refetchQueries());
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(result.current.rows).toBeUndefined();
   });
 });
