@@ -370,13 +370,13 @@ describe("PostPerformanceBoard", () => {
     commented: false,
     impressions: null,
     membersReached: null,
-    postUrl: null,
+    linkedinUrl: null,
     ...over,
   });
 
   it("shows each person's comment, reaction, comment on the post and reach, most reached first", () => {
     const members = [
-      member(1, { membersReached: 400, impressions: 900, reacted: true, postUrl: "https://www.linkedin.com/feed/update/urn:li:share:9" }),
+      member(1, { membersReached: 400, impressions: 900, reacted: true, linkedinUrl: "https://www.linkedin.com/feed/update/urn:li:share:9" }),
       member(2, { action: "REPOST_COMMENTARY", withComments: true, commented: true, membersReached: 120 }),
       member(3),
       member(4, { action: null, reacted: true, commented: true }),

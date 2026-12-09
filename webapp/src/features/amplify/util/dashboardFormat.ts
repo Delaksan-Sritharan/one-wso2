@@ -283,7 +283,7 @@ export function exportRangeProblem(from: string, to: string): string | null {
 /** The table's rows: `members` from the API, or, from an older API, the two name lists with no numbers. */
 export function membersOf(sel: DashboardCampaignDetail): DashboardCampaignMember[] {
   if (sel.members) return sel.members;
-  const bare = { reacted: false, commented: false, impressions: null, membersReached: null, postUrl: null };
+  const bare = { reacted: false, commented: false, impressions: null, membersReached: null, linkedinUrl: null };
   return [
     ...(sel.people?.reposts ?? []).map((p) => ({ ...p, ...bare, action: "REPOST" as const, withComments: false })),
     ...(sel.people?.withComments ?? []).map((p) => ({ ...p, ...bare, action: "REPOST_COMMENTARY" as const, withComments: true })),

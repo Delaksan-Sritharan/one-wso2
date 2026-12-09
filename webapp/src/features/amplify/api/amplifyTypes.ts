@@ -351,7 +351,7 @@ export interface DashboardCampaignMember extends DashboardPerson {
   impressions: number | null;
   membersReached: number | null;
   /** The person's repost on LinkedIn. */
-  postUrl: string | null;
+  linkedinUrl: string | null;
 }
 
 /** GET /dashboards/people/{employeeId}: one person's Post Performance. */

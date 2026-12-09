@@ -150,8 +150,8 @@ export default function CampaignMemberTable({ members, onPerson }: { members: Da
                           <PersonLink person={m} onSelect={onPerson}>
                             {name}
                           </PersonLink>
-                          {m.postUrl?.startsWith("https://www.linkedin.com/") && (
-                            <Link href={m.postUrl} target="_blank" rel="noopener noreferrer" aria-label={`${name}'s repost on LinkedIn`} sx={{ display: "inline-flex" }}>
+                          {m.linkedinUrl?.startsWith("https://www.linkedin.com/") && (
+                            <Link href={m.linkedinUrl} target="_blank" rel="noopener noreferrer" aria-label={`${name}'s repost on LinkedIn`} sx={{ display: "inline-flex" }}>
                               <ExternalLinkIcon size={14} />
                             </Link>
                           )}
