@@ -35,6 +35,8 @@ export interface FlightColors {
   accent: string;
   accentHover: string;
   accentInk: string;
+  /** The accent as small text on a card: the accent itself, darkened or lightened until it reads at 4.5:1 (the design's own orange is kept as designed). */
+  accentText: string;
   accentTint: string;
   /** The accent where it sits on the dark photo of a hero: the accent itself, or white when the accent is too dark to see there. */
   heroAccent: string;
@@ -59,6 +61,7 @@ export const FD = {
   accent: "var(--fd-accent)",
   accentHover: "var(--fd-accent-hover)",
   accentInk: "var(--fd-accent-ink)",
+  accentText: "var(--fd-accent-text)",
   accentTint: "var(--fd-accent-tint)",
   heroAccent: "var(--fd-hero-accent)",
   blue: "var(--fd-blue)",
@@ -133,12 +136,12 @@ const LIFT_DARK = "0 2px 4px rgba(0,0,0,.4), 0 20px 44px rgba(0,0,0,.5)";
 const CHOREO: Record<"light" | "dark", FlightColors> = {
   light: {
     canvas: "#F5F6FA", panel: "#FFFFFF", panelHover: "#EEF3F8", line: "#E3E7F0", lineStrong: "#B7C3D4", ink: "#0B1633", muted: "#5A6072",
-    accent: "#FF4600", accentHover: "#E63F00", accentInk: "#FFFFFF", accentTint: "#FFEDE5", heroAccent: "#FF4600", blue: "#1F4FFF", blueLabel: "#1F4FFF", blueTint: "#EBF0FF",
+    accent: "#FF4600", accentHover: "#E63F00", accentInk: "#FFFFFF", accentText: "#FF4600", accentTint: "#FFEDE5", heroAccent: "#FF4600", blue: "#1F4FFF", blueLabel: "#1F4FFF", blueTint: "#EBF0FF",
     selectedInk: "#EEF2FA", mark: "#1F4FFF", shadow: SHADOW_LIGHT, shadowLift: LIFT_LIGHT,
   },
   dark: {
     canvas: "#060B17", panel: "#0E1734", panelHover: "#16224A", line: "#26304A", lineStrong: "#3A4A70", ink: "#EEF2FA", muted: "#A3ADC2",
-    accent: "#FF4600", accentHover: "#E63F00", accentInk: "#FFFFFF", accentTint: "#2B1B27", heroAccent: "#FF4600", blue: "#7FA6FF", blueLabel: "#8FB0FF", blueTint: "#16264F",
+    accent: "#FF4600", accentHover: "#E63F00", accentInk: "#FFFFFF", accentText: "#FF4600", accentTint: "#2B1B27", heroAccent: "#FF4600", blue: "#7FA6FF", blueLabel: "#8FB0FF", blueTint: "#16264F",
     selectedInk: "#0B1633", mark: "#FFFFFF", shadow: SHADOW_DARK, shadowLift: LIFT_DARK,
   },
 };
@@ -178,6 +181,9 @@ export function flightColors(palette: PaletteLike | undefined, scheme: "light" |
   const blue = accent;
   // 4.5 is the bar for small text. Only the design's own orange (white on it is 3.4) stays below it, set by hand above.
   const accentInk = contrast(accent, WHITE) >= 4.5 ? WHITE : contrast(accent, DARK_INK) >= contrast(accent, BLACK) ? DARK_INK : BLACK;
+  // Small text in the theme's colour must read on the card: move it toward the text colour until it does.
+  let text4 = accent;
+  for (let step = 1; step <= 20 && contrast(text4, panel) < 4.5; step++) text4 = mix(accent, ink, step * 0.05);
   const dark = scheme === "dark";
   return {
     canvas: toHex(base),
@@ -190,10 +196,11 @@ export function flightColors(palette: PaletteLike | undefined, scheme: "light" |
     accent: toHex(accent),
     accentHover: toHex(mix(accent, dark ? WHITE : BLACK, 0.12)),
     accentInk: toHex(accentInk),
+    accentText: toHex(text4),
     accentTint: toHex(mix(panel, accent, dark ? 0.2 : 0.14)),
     heroAccent: toHex(contrast(accent, HERO_BASE) >= 3 ? accent : WHITE),
     blue: toHex(blue),
-    blueLabel: toHex(blue),
+    blueLabel: toHex(text4),
     blueTint: toHex(mix(panel, blue, dark ? 0.2 : 0.14)),
     selectedInk: toHex(panel),
     mark: toHex(ink),
@@ -211,7 +218,7 @@ export function useFlightColors(): FlightColors {
 
 const VAR_NAMES: Record<keyof FlightColors, string> = {
   canvas: "--fd-canvas", panel: "--fd-panel", panelHover: "--fd-panel-hover", line: "--fd-line", lineStrong: "--fd-line-strong", ink: "--fd-ink", muted: "--fd-muted",
-  accent: "--fd-accent", accentHover: "--fd-accent-hover", accentInk: "--fd-accent-ink", accentTint: "--fd-accent-tint", heroAccent: "--fd-hero-accent", blue: "--fd-blue", blueLabel: "--fd-blue-label",
+  accent: "--fd-accent", accentHover: "--fd-accent-hover", accentInk: "--fd-accent-ink", accentText: "--fd-accent-text", accentTint: "--fd-accent-tint", heroAccent: "--fd-hero-accent", blue: "--fd-blue", blueLabel: "--fd-blue-label",
   blueTint: "--fd-blue-tint", selectedInk: "--fd-selected-ink", mark: "--fd-mark", shadow: "--fd-shadow", shadowLift: "--fd-shadow-lift",
 };
 

@@ -72,6 +72,14 @@ describe("the Flight Deck colours", () => {
     expect(pale.accentInk.toLowerCase()).not.toBe("#ffffff");
   });
 
+  it("give small text in the theme's colour at least 4.5:1 on the card, keeping the design's own orange", () => {
+    const pale = flightColors({ primary: { main: "#FFC107" }, background: { default: "#FFFFFF", paper: "#FFFFFF" }, text: { primary: "#212121" } }, "light");
+    expect(pale.blueLabel).not.toBe("#ffc107");
+    expect(pale.accentText).toBe(pale.blueLabel);
+    const strong = flightColors({ primary: { main: "#1F4FFF" }, background: { default: "#F5F5F5", paper: "#FFFFFF" }, text: { primary: "#212121" } }, "light");
+    expect(strong.accentText.toLowerCase()).toBe("#1f4fff");
+  });
+
   it("keep the accent visible on a hero photo, using white when the accent is too dark", () => {
     const grey = flightColors({ primary: { main: "#212121" }, background: { default: "#F5F5F5", paper: "#FFFFFF" }, text: { primary: "#212121" } }, "light");
     expect(grey.heroAccent.toLowerCase()).toBe("#ffffff");

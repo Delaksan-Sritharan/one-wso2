@@ -67,7 +67,7 @@ export function SpotlightCard({ t, index, reserveSubtitle = false }: { t: Flight
         {href && (
           // The link sits at the bottom in a slot of two lines, so the first line of every link starts at the same height whether it takes one line or two.
           <Box sx={{ mt: "auto", pt: 0.5, minHeight: "2.9em", display: "flex", alignItems: "flex-start", justifyContent: "center" }}>
-            <Box component="a" href={href} target="_blank" rel="noopener noreferrer" aria-label={`${t.name}: ${label} (opens in a new tab)`} sx={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 0.5, color: "var(--fd-accent)", fontSize: "0.78rem", fontWeight: 600, lineHeight: 1.35, textDecoration: "none", overflowWrap: "anywhere", "&:hover": { textDecoration: "underline" } }}>
+            <Box component="a" href={href} target="_blank" rel="noopener noreferrer" aria-label={`${t.name}: ${label} (opens in a new tab)`} sx={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 0.5, color: "var(--fd-accent-text)", fontSize: "0.78rem", fontWeight: 600, lineHeight: 1.35, textDecoration: "none", overflowWrap: "anywhere", "&:hover": { textDecoration: "underline" } }}>
               {label}
               <ExternalLinkIcon size={13} aria-hidden />
             </Box>
