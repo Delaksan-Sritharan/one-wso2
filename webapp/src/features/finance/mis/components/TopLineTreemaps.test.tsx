@@ -150,4 +150,11 @@ describe("the Treemaps tab", () => {
     render(<TopLineTreemaps />);
     expect(screen.getByText("Colour shows rank within each chart.")).toBeInTheDocument();
   });
+
+  it("writes a whole-million total with two decimals, on every runtime", () => {
+    render(<TopLineTreemaps />);
+    const titles = screen.getAllByTestId("treemap").map((node) => node.textContent);
+    expect(titles.some((title) => title?.includes("$2.00M"))).toBe(true);
+    expect(titles.some((title) => title?.includes("$2M "))).toBe(false);
+  });
 });
