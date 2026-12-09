@@ -265,6 +265,7 @@ import MisSession from "@features/finance/mis/components/MisSession";
 import { misPaths } from "@constants/misApps";
 import { MIS_PERIODS } from "@features/finance/mis/util/misViewVocabulary";
 import MisArrAnalysisPage from "@features/finance/mis/pages/MisArrAnalysisPage";
+import MisTopLineAnalysisPage from "@features/finance/mis/pages/MisTopLineAnalysisPage";
 import MisAnalysisRedirect from "@features/finance/mis/pages/MisAnalysisRedirect";
 import ExpenseClaimsTab from "@features/finance/expense/pages/ExpenseHistoryPage";
 import ClaimApprovalPage, {
@@ -633,6 +634,7 @@ export default function App() {
               element={<MisArrBuildPage period={MIS_PERIODS.MONTHLY} />}
             />
             <Route path="finance/mis/portfolio" element={<MisArrAnalysisPage />} />
+            <Route path="finance/mis/top-line-analysis/*" element={<MisTopLineAnalysisPage />} />
             <Route path={misPaths.legacyAnalysis} element={<MisAnalysisRedirect />} />
           </Route>
           <Route path="people-ops" element={<PerspectiveLanding />} />

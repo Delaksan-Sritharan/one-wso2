@@ -58,7 +58,7 @@ describe("Finance MIS's rail entries", () => {
       .filter((id) => id.startsWith("mis-"));
 
   it("are present with no preview flags set", async () => {
-    expect(misIdsIn(await load({}))).toEqual(["mis-arr-build", "mis-analysis"]);
+    expect(misIdsIn(await load({}))).toEqual(["mis-arr-build", "mis-analysis", "mis-top-line"]);
   });
 });
 
