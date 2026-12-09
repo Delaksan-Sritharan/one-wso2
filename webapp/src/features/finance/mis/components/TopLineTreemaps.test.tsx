@@ -145,4 +145,9 @@ describe("the Treemaps tab", () => {
     render(<TopLineTreemaps />);
     expect(screen.getByRole("progressbar", { name: "Loading regional treemaps" })).toBeInTheDocument();
   });
+
+  it("says that colour shows rank within each chart, not across them", () => {
+    render(<TopLineTreemaps />);
+    expect(screen.getByText("Colour shows rank within each chart.")).toBeInTheDocument();
+  });
 });

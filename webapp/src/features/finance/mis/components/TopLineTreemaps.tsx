@@ -78,6 +78,10 @@ export default function TopLineTreemaps() {
     <Stack spacing={2}>
       {isLoading && <LinearProgress aria-label="Loading regional treemaps" />}
 
+      <Typography variant="caption" color="text.secondary">
+        Colour shows rank within each chart.
+      </Typography>
+
       <Card sx={(theme) => ({ ...analysisSurfaceSx(theme), p: 2 })}>
         {isError ? (
           <ErrorNotice onRetry={retry}>
