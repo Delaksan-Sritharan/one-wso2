@@ -29,6 +29,7 @@ import type {
   SwagStoreAdminOrderList,
   SwagStoreDashboard,
   SwagStoreDemandRow,
+  SwagStoreHROffice,
 } from "../../api/swagStoreTypes";
 import { orderSearchBody, type AdminOrdersView } from "../../util/adminOrdersViewState";
 import { swagStoreRetry } from "../../util/swagStoreError";
@@ -103,6 +104,19 @@ export function useAdminOffices(): UseQueryResult<readonly SwagStoreAdminOffice[
       (await authedGet<{ items: SwagStoreAdminOffice[] }>(swagStoreServiceUrls.admin.pickupOffices, await getToken()))
         .items,
     enabled: ready,
+    staleTime: ADMIN_STALE_MS,
+    retry: swagStoreRetry,
+  });
+}
+
+/** HR's office list, each with the pickup office picked from it. Read only while `enabled` (the picker is open). */
+export function useAdminHROffices(enabled = true): UseQueryResult<readonly SwagStoreHROffice[], Error> {
+  const { getToken, ready, key } = useSwagStoreBasis();
+  return useQuery<readonly SwagStoreHROffice[], Error>({
+    queryKey: key(ADMIN_KEY, "hr-offices"),
+    queryFn: async () =>
+      (await authedGet<{ items: SwagStoreHROffice[] }>(swagStoreServiceUrls.admin.hrOffices, await getToken())).items,
+    enabled: ready && enabled,
     staleTime: ADMIN_STALE_MS,
     retry: swagStoreRetry,
   });

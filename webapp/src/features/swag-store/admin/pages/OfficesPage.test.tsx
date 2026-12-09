@@ -56,10 +56,22 @@ function renderPage() {
   );
 }
 
+const hrOffices = {
+  items: [
+    { hrOfficeId: 7, name: "Colombo Office", country: "Sri Lanka", addresses: ["20 Palm Grove, Colombo 3"], pickupOfficeId: "office-colombo", active: true },
+    { hrOfficeId: 9, name: "Kandy Office", country: "Sri Lanka", addresses: ["1 Temple Road, Kandy"], pickupOfficeId: "office-kandy", active: false },
+    { hrOfficeId: 3, name: "London Office", country: "United Kingdom", addresses: ["London"], pickupOfficeId: null, active: false },
+  ],
+};
+
 beforeEach(() => {
   window.config = { ...(originalConfig ?? {}), ONE_WSO2_PREVIEW_FEATURES: { swagStore: true } } as Window["config"];
   Object.values(http).forEach((f) => f.mockReset());
-  http.authedGet.mockResolvedValue({ items: [adminOffice(), adminOffice({ id: "office-kandy", name: "Kandy", active: false, hrLocations: [] })] });
+  http.authedGet.mockImplementation(async (url: string) =>
+    url.endsWith("/admin/hr-offices")
+      ? hrOffices
+      : { items: [adminOffice(), adminOffice({ id: "office-kandy", hrOfficeId: 9, name: "Kandy", active: false })] },
+  );
 });
 
 afterEach(() => {
@@ -67,11 +79,12 @@ afterEach(() => {
 });
 
 describe("the pickup offices page", () => {
-  it("lists every office with its lead time, HR locations and whether it is open", async () => {
+  it("lists every office with its collection point, lead time and whether it is open, without HR locations", async () => {
     renderPage();
     expect(screen.getByRole("heading", { level: 1, name: "Pickup offices" })).toBeInTheDocument();
-    expect(await screen.findByRole("row", { name: /Colombo.*Sri Lanka.*2 days.*Colombo.*Active/ })).toBeInTheDocument();
+    expect(await screen.findByRole("row", { name: /Colombo.*Sri Lanka.*Reception, level 2.*2 days.*Active/ })).toBeInTheDocument();
     expect(screen.getByRole("row", { name: /Kandy.*Inactive/ })).toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: "HR locations" })).toBeNull();
   });
 
   it("keeps the hidden Actions heading 1px wide, so it can't widen the table", async () => {
@@ -80,72 +93,86 @@ describe("the pickup offices page", () => {
     expect(getComputedStyle(screen.getByText("Actions")).width).toBe("1px");
   });
 
-  it("adds an office", async () => {
-    http.authedPost.mockResolvedValue(adminOffice({ id: "office-galle", name: "Galle" }));
+  it("adds an office only by picking it from HR's list; open ones can't be picked again", async () => {
+    http.authedPost.mockResolvedValue(adminOffice({ id: "office-london", hrOfficeId: 3, name: "London Office" }));
     renderPage();
     await userEvent.click(await screen.findByRole("button", { name: "Add office" }));
     const dialog = screen.getByRole("dialog", { name: "Add office" });
-    await userEvent.type(within(dialog).getByRole("textbox", { name: "Name" }), "Galle");
-    await userEvent.type(within(dialog).getByRole("textbox", { name: "Address" }), "1 Fort Road");
-    await userEvent.type(within(dialog).getByRole("textbox", { name: "Country" }), "Sri Lanka");
-    await userEvent.type(within(dialog).getByRole("textbox", { name: "Collection point" }), "Front desk");
-    await userEvent.type(within(dialog).getByRole("textbox", { name: "Hours" }), "Mon–Fri 9–5");
-    await userEvent.clear(within(dialog).getByRole("spinbutton", { name: "Lead time (working days)" }));
-    await userEvent.type(within(dialog).getByRole("spinbutton", { name: "Lead time (working days)" }), "3");
-    await userEvent.type(within(dialog).getByRole("textbox", { name: "HR locations" }), "Galle, Matara");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
-    expect(http.authedPost).toHaveBeenCalledWith("/admin/pickup-offices", "token", {
-      name: "Galle",
-      address: "1 Fort Road",
-      country: "Sri Lanka",
-      collectionPoint: "Front desk",
-      hours: "Mon–Fri 9–5",
-      leadTimeDays: 3,
-      hrLocations: ["Galle", "Matara"],
-      active: true,
-      sort: 0,
-    });
+    expect(within(dialog).queryByRole("textbox")).toBeNull();
+    expect(await within(dialog).findByRole("radio", { name: /Colombo Office/ })).toBeDisabled();
+    expect(within(dialog).getByRole("radio", { name: /Kandy Office.*Adding it opens it again/ })).toBeEnabled();
+    expect(within(dialog).getByRole("button", { name: "Add office" })).toBeDisabled();
+    await userEvent.click(within(dialog).getByRole("radio", { name: /London Office · United Kingdom/ }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Add office" }));
+    expect(http.authedPost).toHaveBeenCalledWith("/admin/pickup-offices", "token", { hrOfficeId: 3 });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  }, 15000);
-
-  it("holds the fields while saving, so nothing typed then is lost", async () => {
-    http.authedPost.mockReturnValue(new Promise(() => {}));
-    renderPage();
-    await userEvent.click(await screen.findByRole("button", { name: "Add office" }));
-    const dialog = screen.getByRole("dialog", { name: "Add office" });
-    await userEvent.type(within(dialog).getByRole("textbox", { name: "Name" }), "Galle");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
-    expect(within(dialog).getByRole("textbox", { name: "Name" })).toBeDisabled();
-    expect(within(dialog).getByRole("textbox", { name: "HR locations" })).toBeDisabled();
-    expect(within(dialog).getByRole("spinbutton", { name: "Lead time (working days)" })).toBeDisabled();
-    expect(within(dialog).getByRole("checkbox", { name: "Open for pickup" })).toBeDisabled();
   });
 
-  it("edits an office, sending the whole office back", async () => {
-    http.authedPatch.mockResolvedValue(adminOffice({ leadTimeDays: 4 }));
+  it("says so when HR's office list can't be read, and when a pick fails because HR is down", async () => {
+    const hrDown = () =>
+      new HttpError("/admin/hr-offices", 503, JSON.stringify({ errorCode: "hr_unavailable", message: "HR's office list can't be reached right now." }));
+    http.authedGet.mockImplementation(async (url: string) => {
+      if (url.endsWith("/admin/hr-offices")) throw hrDown();
+      return { items: [adminOffice()] };
+    });
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Add office" }));
+    expect(await within(screen.getByRole("dialog")).findByText(/Couldn't load HR's offices/)).toBeInTheDocument();
+
+    http.authedGet.mockImplementation(async (url: string) => (url.endsWith("/admin/hr-offices") ? hrOffices : { items: [adminOffice()] }));
+    http.authedPost.mockRejectedValue(hrDown());
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Retry" }));
+    await userEvent.click(await within(screen.getByRole("dialog")).findByRole("radio", { name: /London Office/ }));
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Add office" }));
+    expect(await screen.findByText("HR's office list can't be reached right now. Try again in a minute.")).toBeInTheDocument();
+  });
+
+  it("edits only the collection point; HR's details are shown, not editable", async () => {
+    http.authedPatch.mockResolvedValue(adminOffice({ collectionPoint: "Security desk" }));
     renderPage();
     await userEvent.click(await screen.findByRole("button", { name: "Edit Colombo" }));
     const dialog = screen.getByRole("dialog", { name: "Edit Colombo" });
-    const lead = within(dialog).getByRole("spinbutton", { name: "Lead time (working days)" });
-    await userEvent.clear(lead);
-    await userEvent.type(lead, "4");
+    expect(within(dialog).getAllByRole("textbox")).toHaveLength(1);
+    expect(within(dialog).getByText("20 Palm Grove, Colombo 3")).toBeInTheDocument();
+    expect(within(dialog).queryByRole("textbox", { name: "HR locations" })).toBeNull();
+    const point = within(dialog).getByRole("textbox", { name: "Collection point" });
+    await userEvent.clear(point);
+    await userEvent.type(point, "  Security desk ");
     await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
-    expect(http.authedPatch).toHaveBeenCalledWith(
-      "/admin/pickup-offices/office-colombo",
-      "token",
-      expect.objectContaining({ name: "Colombo", leadTimeDays: 4, hrLocations: ["Colombo"], active: true }),
-    );
+    expect(http.authedPatch).toHaveBeenCalledWith("/admin/pickup-offices/office-colombo", "token", { collectionPoint: "Security desk" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
-  it("won't save without a name, and shows the backend's refusal", async () => {
-    http.authedPost.mockRejectedValue(new HttpError("/admin/pickup-offices", 400, JSON.stringify({ message: "hours is required." })));
+  it("sends an empty collection point, which the backend saves as Reception", async () => {
+    http.authedPatch.mockResolvedValue(adminOffice({ collectionPoint: "Reception" }));
     renderPage();
-    await userEvent.click(await screen.findByRole("button", { name: "Add office" }));
-    const dialog = screen.getByRole("dialog", { name: "Add office" });
-    expect(within(dialog).getByRole("button", { name: "Save" })).toBeDisabled();
-    await userEvent.type(within(dialog).getByRole("textbox", { name: "Name" }), "Galle");
+    await userEvent.click(await screen.findByRole("button", { name: "Edit Colombo" }));
+    const dialog = screen.getByRole("dialog", { name: "Edit Colombo" });
+    expect(within(dialog).getByText(/Left empty, it is Reception/)).toBeInTheDocument();
+    await userEvent.clear(within(dialog).getByRole("textbox", { name: "Collection point" }));
     await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
-    expect(await within(dialog).findByText("hours is required.")).toBeInTheDocument();
+    expect(http.authedPatch).toHaveBeenCalledWith("/admin/pickup-offices/office-colombo", "token", { collectionPoint: "" });
+  });
+
+  it("holds the field while saving and shows the backend's refusal", async () => {
+    let refuse: (e: Error) => void = () => {};
+    http.authedPatch.mockReturnValue(new Promise((_, reject) => (refuse = reject)));
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Edit Colombo" }));
+    const dialog = screen.getByRole("dialog", { name: "Edit Colombo" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(within(dialog).getByRole("textbox", { name: "Collection point" })).toBeDisabled();
+    refuse(new HttpError("/admin/pickup-offices/office-colombo", 400, JSON.stringify({ message: "collectionPoint is too long." })));
+    expect(await within(dialog).findByText("collectionPoint is too long.")).toBeInTheDocument();
+  });
+
+  it("closes an open office and reopens a closed one", async () => {
+    http.authedPatch.mockResolvedValue(adminOffice());
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Close Colombo" }));
+    expect(http.authedPatch).toHaveBeenCalledWith("/admin/pickup-offices/office-colombo", "token", { active: false });
+    await userEvent.click(screen.getByRole("button", { name: "Reopen Kandy" }));
+    expect(http.authedPatch).toHaveBeenCalledWith("/admin/pickup-offices/office-kandy", "token", { active: true });
   });
 
   it("shows a failure with Retry, never as no offices", async () => {

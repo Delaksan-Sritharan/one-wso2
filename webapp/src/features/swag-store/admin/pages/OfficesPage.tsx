@@ -16,6 +16,7 @@
 
 import { useState, type JSX } from "react";
 import {
+  Alert,
   Box,
   Button,
   Card,
@@ -33,15 +34,22 @@ import { useDocumentTitle } from "@hooks/useDocumentTitle";
 import { visuallyHidden } from "@utils/visuallyHidden";
 import type { SwagStoreAdminOffice } from "../../api/swagStoreTypes";
 import TintedChip from "../../components/TintedChip";
+import { messageFor } from "../../util/swagStoreError";
 import { useAdminOffices } from "../api/useAdminData";
+import { usePatchOffice } from "../api/useAdminMutations";
+import HROfficePickerDialog from "../components/HROfficePickerDialog";
 import OfficeFormDialog from "../components/OfficeFormDialog";
 
-/** `/people-ops/swag-store/locations`: where orders can be collected, for fulfilment ops. */
+/**
+ * `/people-ops/swag-store/locations`: where orders can be collected, for fulfilment ops. Offices are picked from
+ * HR's office list; here only the collection point changes, and an office opens or closes for pickup.
+ */
 export default function OfficesPage(): JSX.Element {
   useDocumentTitle("Pickup offices · Swag Store");
   const offices = useAdminOffices();
-  // undefined: closed; null: adding; an office: editing it.
-  const [editing, setEditing] = useState<SwagStoreAdminOffice | null | undefined>(undefined);
+  const toggle = usePatchOffice();
+  const [editing, setEditing] = useState<SwagStoreAdminOffice | undefined>(undefined);
+  const [picking, setPicking] = useState(false);
 
   let body: JSX.Element;
   if (offices.isPending) {
@@ -53,7 +61,9 @@ export default function OfficesPage(): JSX.Element {
       </ErrorNotice>
     );
   } else if (offices.data.length === 0) {
-    body = <Typography color="text.secondary">There are no pickup offices yet. Add the first one.</Typography>;
+    body = (
+      <Typography color="text.secondary">There are no pickup offices yet. Add the first one from HR&apos;s office list.</Typography>
+    );
   } else {
     body = (
       <Card variant="outlined" sx={{ borderRadius: 1.5, overflowX: "auto" }}>
@@ -64,7 +74,6 @@ export default function OfficesPage(): JSX.Element {
               <TableCell>Country</TableCell>
               <TableCell>Collection point</TableCell>
               <TableCell>Lead time</TableCell>
-              <TableCell>HR locations</TableCell>
               <TableCell>Status</TableCell>
               <TableCell align="right">
                 <Box component="span" sx={visuallyHidden}>
@@ -80,13 +89,20 @@ export default function OfficesPage(): JSX.Element {
                 <TableCell>{o.country || "—"}</TableCell>
                 <TableCell>{o.collectionPoint || "—"}</TableCell>
                 <TableCell>{o.leadTimeDays === 1 ? "1 day" : `${o.leadTimeDays} days`}</TableCell>
-                <TableCell>{o.hrLocations.length > 0 ? o.hrLocations.join(", ") : "—"}</TableCell>
                 <TableCell>
                   <TintedChip color={o.active ? "success" : "default"} label={o.active ? "Active" : "Inactive"} />
                 </TableCell>
-                <TableCell align="right">
+                <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
                   <Button size="small" onClick={() => setEditing(o)} aria-label={`Edit ${o.name}`}>
                     Edit
+                  </Button>
+                  <Button
+                    size="small"
+                    disabled={toggle.isPending}
+                    onClick={() => toggle.mutate({ id: o.id, patch: { active: !o.active } })}
+                    aria-label={`${o.active ? "Close" : "Reopen"} ${o.name}`}
+                  >
+                    {o.active ? "Close" : "Reopen"}
                   </Button>
                 </TableCell>
               </TableRow>
@@ -106,15 +122,21 @@ export default function OfficesPage(): JSX.Element {
         <Typography component="h1" variant="h5" sx={{ m: 0 }}>
           Pickup offices
         </Typography>
-        <Button variant="contained" startIcon={<PlusIcon size={16} />} onClick={() => setEditing(null)}>
+        <Button variant="contained" startIcon={<PlusIcon size={16} />} onClick={() => setPicking(true)}>
           Add office
         </Button>
       </Box>
-      {body}
-      {editing !== undefined && (
-        // Keyed by office, so each opening starts from that office's saved values.
-        <OfficeFormDialog key={editing?.id ?? "new"} office={editing ?? undefined} onClose={() => setEditing(undefined)} />
+      {toggle.isError && (
+        <Alert severity="error" onClose={() => toggle.reset()} sx={{ mb: 2 }}>
+          {messageFor(toggle.error)}
+        </Alert>
       )}
+      {body}
+      {editing && (
+        // Keyed by office, so each opening starts from that office's saved values.
+        <OfficeFormDialog key={editing.id} office={editing} onClose={() => setEditing(undefined)} />
+      )}
+      {picking && <HROfficePickerDialog onClose={() => setPicking(false)} />}
     </Box>
   );
 }

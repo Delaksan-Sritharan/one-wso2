@@ -19,146 +19,87 @@ import {
   Alert,
   Box,
   Button,
-  Checkbox,
   CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
-  FormControlLabel,
   TextField,
+  Typography,
 } from "@wso2/oxygen-ui";
-import type { SwagStoreAdminOffice, SwagStoreOfficeInput } from "../../api/swagStoreTypes";
+import type { SwagStoreAdminOffice } from "../../api/swagStoreTypes";
 import { messageFor } from "../../util/swagStoreError";
-import { useSaveOffice } from "../api/useAdminMutations";
+import { usePatchOffice } from "../api/useAdminMutations";
 
-const EMPTY: SwagStoreOfficeInput = {
-  name: "",
-  address: "",
-  country: "",
-  collectionPoint: "",
-  hours: "",
-  leadTimeDays: 2,
-  hrLocations: [],
-  active: true,
-  sort: 0,
-};
-
-/** An office's editable fields: everything but its id. */
-function toInput(office: SwagStoreAdminOffice): SwagStoreOfficeInput {
-  return {
-    name: office.name,
-    address: office.address,
-    country: office.country,
-    collectionPoint: office.collectionPoint,
-    hours: office.hours,
-    leadTimeDays: office.leadTimeDays,
-    hrLocations: office.hrLocations,
-    active: office.active,
-    sort: office.sort,
-  };
-}
+/** What an office's collection point is when HR doesn't give one and nobody has changed it. */
+export const DEFAULT_COLLECTION_POINT = "Reception";
 
 interface OfficeFormDialogProps {
-  /** The office to edit, or undefined to add one. */
-  readonly office?: SwagStoreAdminOffice;
+  readonly office: SwagStoreAdminOffice;
   readonly onClose: () => void;
 }
 
 /**
- * Add or edit a pickup office. An edit sends the whole office back. The dialog
- * stays open and can't be closed while saving; the backend's refusal shows inline.
+ * Edit a pickup office's collection point, the one thing the store keeps of its own. Name, address and country
+ * come from HR's office list and change in the People app. The dialog can't be closed while saving; the
+ * backend's refusal shows inline.
  */
 export default function OfficeFormDialog({ office, onClose }: OfficeFormDialogProps): JSX.Element {
-  const save = useSaveOffice();
-  const [form, setForm] = useState<SwagStoreOfficeInput>(() => (office ? toInput(office) : EMPTY));
-  const [locations, setLocations] = useState(() => (office?.hrLocations ?? []).join(", "));
-  const title = office ? `Edit ${office.name}` : "Add office";
-  const set = <K extends keyof SwagStoreOfficeInput>(field: K, value: SwagStoreOfficeInput[K]) =>
-    setForm((f) => ({ ...f, [field]: value }));
-
-  const leadOk = Number.isInteger(form.leadTimeDays) && form.leadTimeDays >= 0 && form.leadTimeDays <= 60;
-  const canSave = form.name.trim() !== "" && leadOk && !save.isPending;
-  // Held while saving: what was sent is what gets saved, and the dialog closes on success.
+  const save = usePatchOffice();
+  const [collectionPoint, setCollectionPoint] = useState(office.collectionPoint);
   const held = save.isPending;
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (!canSave) return;
-    const hrLocations = locations
-      .split(",")
-      .map((l) => l.trim())
-      .filter(Boolean);
-    const trimmed: SwagStoreOfficeInput = {
-      ...form,
-      name: form.name.trim(),
-      address: form.address.trim(),
-      country: form.country.trim(),
-      collectionPoint: form.collectionPoint.trim(),
-      hours: form.hours.trim(),
-      hrLocations,
-    };
-    save.mutate({ id: office?.id, office: trimmed }, { onSuccess: onClose });
+    if (held) return;
+    // An empty collection point is saved as Reception.
+    save.mutate({ id: office.id, patch: { collectionPoint: collectionPoint.trim() } }, { onSuccess: onClose });
   };
 
-  const text = (field: "name" | "address" | "country" | "collectionPoint" | "hours", label: string, required = false) => (
-    <TextField
-      label={label}
-      size="small"
-      required={required}
-      disabled={held}
-      value={form[field]}
-      onChange={(e) => set(field, e.target.value)}
-      slotProps={{ htmlInput: { maxLength: 200 } }}
-    />
-  );
-
   return (
-    <Dialog open onClose={save.isPending ? undefined : onClose} maxWidth="sm" fullWidth aria-labelledby="swag-store-office-form">
+    <Dialog open onClose={held ? undefined : onClose} maxWidth="sm" fullWidth aria-labelledby="swag-store-office-form">
       <Box component="form" onSubmit={submit} noValidate>
-        <DialogTitle id="swag-store-office-form">{title}</DialogTitle>
+        <DialogTitle id="swag-store-office-form">Edit {office.name}</DialogTitle>
         <DialogContent sx={{ display: "flex", flexDirection: "column", gap: 2, pt: "8px !important" }}>
-          {text("name", "Name", true)}
-          {text("address", "Address")}
-          {text("country", "Country")}
-          {text("collectionPoint", "Collection point")}
-          {text("hours", "Hours")}
+          <Box component="dl" sx={{ m: 0, display: "grid", gridTemplateColumns: "auto 1fr", columnGap: 2, rowGap: 0.5 }}>
+            <Typography component="dt" variant="body2" color="text.secondary">
+              Address
+            </Typography>
+            <Typography component="dd" variant="body2" sx={{ m: 0 }}>
+              {office.address || "—"}
+            </Typography>
+            <Typography component="dt" variant="body2" color="text.secondary">
+              Country
+            </Typography>
+            <Typography component="dd" variant="body2" sx={{ m: 0 }}>
+              {office.country || "—"}
+            </Typography>
+          </Box>
+          <Typography variant="body2" color="text.secondary">
+            These come from HR&apos;s office list. Change them in the People app.
+          </Typography>
           <TextField
-            label="Lead time (working days)"
-            size="small"
-            type="number"
-            disabled={held}
-            value={Number.isNaN(form.leadTimeDays) ? "" : form.leadTimeDays}
-            onChange={(e) => set("leadTimeDays", e.target.value === "" ? Number.NaN : Number(e.target.value))}
-            error={!leadOk}
-            helperText={leadOk ? "From payment to ready for pickup." : "A whole number from 0 to 60."}
-            slotProps={{ htmlInput: { min: 0, max: 60, step: 1 } }}
-          />
-          <TextField
-            label="HR locations"
+            label="Collection point"
             size="small"
             disabled={held}
-            value={locations}
-            onChange={(e) => setLocations(e.target.value)}
-            helperText="Comma-separated. People in these HR locations get this office by default."
-          />
-          <FormControlLabel
-            control={<Checkbox checked={form.active} disabled={held} onChange={(e) => set("active", e.target.checked)} />}
-            label="Open for pickup"
+            value={collectionPoint}
+            onChange={(e) => setCollectionPoint(e.target.value)}
+            helperText={`Where shoppers collect their orders. Left empty, it is ${DEFAULT_COLLECTION_POINT}.`}
+            slotProps={{ htmlInput: { maxLength: 200 } }}
           />
           {save.isError && <Alert severity="error">{messageFor(save.error)}</Alert>}
         </DialogContent>
         <DialogActions>
-          <Button onClick={onClose} disabled={save.isPending}>
+          <Button onClick={onClose} disabled={held}>
             Cancel
           </Button>
           <Button
             type="submit"
             variant="contained"
-            disabled={!canSave}
-            startIcon={save.isPending ? <CircularProgress size={16} color="inherit" /> : undefined}
+            disabled={held}
+            startIcon={held ? <CircularProgress size={16} color="inherit" /> : undefined}
           >
-            {save.isPending ? "Saving…" : "Save"}
+            {held ? "Saving…" : "Save"}
           </Button>
         </DialogActions>
       </Box>

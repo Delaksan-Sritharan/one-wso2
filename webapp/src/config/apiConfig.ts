@@ -3365,6 +3365,8 @@ export const swagStoreServiceUrls = {
     orderNotes: (orderNo: string): string =>
       `${swagStoreBackendUrl}/admin/orders/${encodeURIComponent(orderNo)}/notes`,
     pickupOffices: `${swagStoreBackendUrl}/admin/pickup-offices`,
+    /** HR's office list; pickup offices are picked from it. */
+    hrOffices: `${swagStoreBackendUrl}/admin/hr-offices`,
     pickupOffice: (id: string): string => `${swagStoreBackendUrl}/admin/pickup-offices/${encodeURIComponent(id)}`,
     products: `${swagStoreBackendUrl}/admin/products`,
     product: (id: string): string => `${swagStoreBackendUrl}/admin/products/${encodeURIComponent(id)}`,
