@@ -14,9 +14,9 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { QuarterlyReviewQuarter, QuarterlyReviewRegister } from "../../api/riskApi";
 import ReviewCompletionButton from "./ReviewCompletionButton";
 
@@ -55,11 +55,16 @@ beforeEach(() => {
   api.previewQuarterlyReview.mockResolvedValue({ reassessed_count: 14, recipient_count: 23, email_enabled: true });
 });
 
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
 describe("ReviewCompletionButton", () => {
   it("renders nothing for someone who assigns no register", async () => {
     api.fetchQuarterlyReviews.mockResolvedValue([]);
     const { container } = render(<ReviewCompletionButton />);
     await waitFor(() => expect(api.fetchQuarterlyReviews).toHaveBeenCalled());
+    await act(async () => {}); // let the fetch settle before asserting
     expect(container).toBeEmptyDOMElement();
   });
 
@@ -68,6 +73,7 @@ describe("ReviewCompletionButton", () => {
     api.fetchQuarterlyReviews.mockRejectedValue(new Error("boom"));
     const { container } = render(<ReviewCompletionButton />);
     await waitFor(() => expect(api.fetchQuarterlyReviews).toHaveBeenCalled());
+    await act(async () => {}); // let the fetch settle before asserting
     expect(container).toBeEmptyDOMElement();
   });
 
@@ -176,8 +182,49 @@ describe("ReviewCompletionButton", () => {
 
     expect(await screen.findByText(/could not be sent/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Yes, send" })).toBeEnabled();
-    // 502 means nothing was recorded, so the button behind is unchanged.
-    expect(api.fetchQuarterlyReviews).toHaveBeenCalledTimes(1);
+    // A 502 can still mean the quarter was recorded (no answer from the
+    // email-service), so the state is reloaded after it too.
+    await waitFor(() => expect(api.fetchQuarterlyReviews).toHaveBeenCalledTimes(2));
+  });
+
+  it("shows a fallback error when the failure has an empty message", async () => {
+    api.fetchQuarterlyReviews.mockResolvedValue(asgardeo(previousMissed, quarter()));
+    api.previewQuarterlyReview.mockRejectedValue(new Error(""));
+    const user = userEvent.setup();
+    render(<ReviewCompletionButton />);
+
+    await user.click(await screen.findByRole("button", { name: /Completed the Risk Review for Q4/ }));
+    expect(await screen.findByText("Could not load the review summary.")).toBeInTheDocument();
+  });
+
+  it("refuses up front when there is nobody to email", async () => {
+    api.fetchQuarterlyReviews.mockResolvedValue(asgardeo(previousMissed, quarter()));
+    api.previewQuarterlyReview.mockResolvedValue({ reassessed_count: 14, recipient_count: 0, email_enabled: true });
+    const user = userEvent.setup();
+    render(<ReviewCompletionButton />);
+
+    await user.click(await screen.findByRole("button", { name: /Completed the Risk Review for Q4/ }));
+    expect(await screen.findByText(/nobody to email/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Yes, send" })).toBeDisabled();
+  });
+
+  it("keeps the buttons and the open dialog when a reload fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    api.fetchQuarterlyReviews.mockResolvedValueOnce(asgardeo(previousMissed, quarter()));
+    api.completeQuarterlyReview.mockRejectedValue(
+      Object.assign(new Error("the review email could not be sent"), { status: 502 }),
+    );
+    const user = userEvent.setup();
+    render(<ReviewCompletionButton />);
+
+    await user.click(await screen.findByRole("button", { name: /Completed the Risk Review for Q4/ }));
+    api.fetchQuarterlyReviews.mockRejectedValue(new Error("boom"));
+    await user.click(await screen.findByRole("button", { name: "Yes, send" }));
+
+    await waitFor(() => expect(api.fetchQuarterlyReviews).toHaveBeenCalledTimes(2));
+    await act(async () => {});
+    expect(screen.getByText(/could not be sent/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Completed the Risk Review for Q4/, hidden: true })).toBeInTheDocument();
   });
 
   it("refreshes the button when somebody else completed the quarter first (409)", async () => {

@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Stack, Tooltip } from "@wso2/oxygen-ui";
 import type { JSX } from "react";
 import { useAuthApiClient } from "@features/security/grc/shim/useAuthApiClient";
@@ -42,14 +42,25 @@ export default function ReviewCompletionButton({ onCompleted, refreshSignal }: R
   const [registers, setRegisters] = useState<QuarterlyReviewRegister[]>([]);
   const [selected, setSelected] = useState<ReviewTarget | null>(null);
 
+  // Only the latest request may set state: loads overlap (refresh, stale, after
+  // completing) and an older response must not undo a newer COMPLETED.
+  const loadSeqRef = useRef(0);
+
   const load = useCallback(() => {
+    const seq = ++loadSeqRef.current;
     fetchQuarterlyReviews(authFetch)
-      .then(setRegisters)
+      .then((r) => {
+        if (seq !== loadSeqRef.current) return;
+        setRegisters(r);
+        // The buttons are gone (the caller no longer assigns a register), so a
+        // dialog left open would reappear on its own after a later load.
+        if (reviewTargets(r).length === 0) setSelected(null);
+      })
       // The button is a convenience: if its state can't be loaded it is simply
-      // not drawn, and the rest of the page is unaffected.
+      // not drawn (nothing was loaded yet) or left as it was (a reload failed;
+      // wiping it would also close an open dialog). The page is unaffected.
       .catch((e: unknown) => {
         console.error(e);
-        setRegisters([]);
       });
   }, [authFetch]);
 

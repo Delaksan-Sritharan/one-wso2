@@ -1505,7 +1505,9 @@ export async function previewQuarterlyReview(
 }
 
 // Completes the quarter and emails the report. Final: a second call, by anyone,
-// is refused with 409. A 502 means the email failed and nothing was recorded.
+// is refused with 409. A 502 is ambiguous: usually the email failed and nothing
+// was recorded, but when the email-service never answered the completion is
+// KEPT (it may have been sent). Callers reload the state after any failure.
 export async function completeQuarterlyReview(
   authFetch: AuthFetch,
   registerId: number,

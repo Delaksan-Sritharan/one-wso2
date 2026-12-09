@@ -62,7 +62,9 @@ export default function ReviewCompletionDialog({
   const [apiError, setApiError] = useState("");
   // Set once the server says the quarter is already completed (409). Sending
   // again can only get the same answer, so confirmation stays off. A 502 does
-  // not set it: nothing was recorded then, so retrying is right.
+  // not set it: the email-service may have refused (nothing recorded, retrying
+  // is right) or never answered (recorded, retrying gets a 409), and the status
+  // alone can't tell which. The state is reloaded after every failure instead.
   const [conflict, setConflict] = useState(false);
 
   const registerId = target?.registerId;
@@ -83,7 +85,8 @@ export default function ReviewCompletionDialog({
         if (!cancelled) setPreview(p);
       })
       .catch((e: unknown) => {
-        if (!cancelled) setPreviewError(e instanceof Error ? e.message : "Could not load the review summary.");
+        // An empty message (HTTP/2 has no status text) must still show an error.
+        if (!cancelled) setPreviewError((e instanceof Error && e.message) || "Could not load the review summary.");
       });
     return () => {
       cancelled = true;
@@ -105,12 +108,13 @@ export default function ReviewCompletionDialog({
       const result = await completeQuarterlyReview(authFetch, target.registerId, target.quarter.year, target.quarter.quarter);
       onCompleted(result, target);
     } catch (e: unknown) {
-      setApiError(e instanceof Error ? e.message : "The review could not be completed.");
-      // 409: somebody else completed it first. The button behind is out of date.
-      if ((e as { status?: number }).status === 409) {
-        setConflict(true);
-        onStale();
-      }
+      setApiError((e instanceof Error && e.message) || "The review could not be completed.");
+      // 409: somebody else completed it first. Sending again can only fail.
+      if ((e as { status?: number }).status === 409) setConflict(true);
+      // Whatever the failure, the server may have recorded the quarter anyway (a
+      // 502 with no answer from the email-service keeps the claim; a dropped
+      // connection can hide a success), so the button behind must reload.
+      onStale();
     } finally {
       setSubmitting(false);
     }
@@ -118,6 +122,7 @@ export default function ReviewCompletionDialog({
 
   const nothingToReport = preview !== null && preview.reassessed_count === 0;
   const emailOff = preview !== null && !preview.email_enabled;
+  const noRecipients = preview !== null && !nothingToReport && preview.recipient_count === 0;
 
   return (
     <Dialog open={open} onClose={handleClose} maxWidth="sm" fullWidth PaperProps={{ sx: dialogPaperSx }}>
@@ -151,7 +156,12 @@ export default function ReviewCompletionDialog({
             completed here.
           </Alert>
         )}
-        {preview && !nothingToReport && (
+        {noRecipients && (
+          <Alert severity="error" sx={{ mb: 2 }}>
+            There is nobody to email this review to, so it can&apos;t be completed.
+          </Alert>
+        )}
+        {preview && !nothingToReport && !noRecipients && (
           <Box sx={{ display: "grid", gap: 1.5 }}>
             <Typography variant="body1">
               <strong>{preview.reassessed_count}</strong> {preview.reassessed_count === 1 ? "risk was" : "risks were"} reassessed in {name}.
@@ -175,7 +185,7 @@ export default function ReviewCompletionDialog({
         <Button
           variant="contained"
           onClick={() => void handleConfirm()}
-          disabled={submitting || !preview || nothingToReport || emailOff || conflict}
+          disabled={submitting || !preview || nothingToReport || noRecipients || emailOff || conflict}
           startIcon={submitting ? <CircularProgress size={14} color="inherit" /> : undefined}
         >
           {submitting ? "Sending…" : "Yes, send"}
