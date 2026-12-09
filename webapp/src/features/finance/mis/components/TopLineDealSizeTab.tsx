@@ -15,11 +15,12 @@
 // under the License.
 
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { Card, LinearProgress, ListingTable, Stack, Typography } from "@wso2/oxygen-ui";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { useTopLineSnapshots } from "../api/useTopLineSnapshots";
 import { misExportFilename, misFilenameWord } from "../export/misExportFilename";
+import { useQueryState } from "../util/useQueryState";
 import MisExportMenu from "./MisExportMenu";
 import { analysisSurfaceSx } from "./misLookTokens";
 import TopLineSelectFilter from "./TopLineSelectFilter";
@@ -45,15 +46,17 @@ import { ALL_SUB_REGIONS, GLOBAL_REGION, plainOptions, useRegionMenus } from "./
 // Only Region, Sub Region and whether the category is Exit decide which books are
 // asked for. Sale Type and the other categories read the books already fetched.
 
+const SCOPE = "dealSize";
 const CATEGORY_OPTIONS = plainOptions(ARR_CATEGORIES);
+const SALE_TYPE_VALUES = SALE_TYPE_OPTIONS.map((option) => option.value);
 
 export default function TopLineDealSizeTab() {
   // Read once per mount: a value that moved mid-session would re-key every request at midnight Pacific.
   const periods = useMemo(() => dealSizePeriods(), []);
-  const [region, setRegion] = useState(GLOBAL_REGION);
-  const [subRegion, setSubRegion] = useState(ALL_SUB_REGIONS);
-  const [saleType, setSaleType] = useState<SaleTypeValue>("ALL_BU");
-  const [category, setCategory] = useState<ArrCategory>("Exit");
+  const [region, setRegion] = useQueryState(SCOPE, "region", GLOBAL_REGION);
+  const [subRegion, setSubRegion] = useQueryState(SCOPE, "subRegion", ALL_SUB_REGIONS);
+  const [saleType, setSaleType] = useQueryState<SaleTypeValue>(SCOPE, "saleType", "ALL_BU", SALE_TYPE_VALUES);
+  const [category, setCategory] = useQueryState<ArrCategory>(SCOPE, "category", "Exit", ARR_CATEGORIES);
 
   // Exit against the rest decides which books are needed, so New, Expansion, Reduction and Lost never refetch.
   const isExit = category === "Exit";
@@ -80,11 +83,11 @@ export default function TopLineDealSizeTab() {
 
   const failedDays = snapshots.filter((snapshot) => snapshot.isError).map((snapshot) => snapshot.label);
   const saleTypeLabel = SALE_TYPE_OPTIONS.find((option) => option.value === saleType)?.label ?? saleType;
-  const exportPeriods = tables.map(({ period, table }) => ({ label: period.label, table }));
+  const exportPeriods = tables.flatMap(({ period, table }) => (table ? [{ label: period.label, table }] : []));
 
   return (
     <Stack spacing={2}>
-      {isLoading && <LinearProgress />}
+      {isLoading && <LinearProgress aria-label="Loading deal size" />}
       {failedDays.length > 0 && (
         <ErrorNotice onRetry={retry}>Data unavailable for {failedDays.join(", ")}.</ErrorNotice>
       )}
@@ -103,7 +106,7 @@ export default function TopLineDealSizeTab() {
               options={plainOptions(regionOptions)}
               onChange={(next) => {
                 setRegion(next);
-                setSubRegion(ALL_SUB_REGIONS);
+                if (subRegion !== ALL_SUB_REGIONS) setSubRegion(ALL_SUB_REGIONS);
               }}
             />
             <TopLineSelectFilter
@@ -128,26 +131,28 @@ export default function TopLineDealSizeTab() {
               onChange={(next) => setCategory(next as ArrCategory)}
             />
           </Stack>
-          <MisExportMenu
-            scale="thousands"
-            heading={() =>
-              dealSizeExportHeading({
-                periods,
-                category,
-                filters: [`Region: ${region}`, `Sub Region: ${subRegion}`, `Sale Type: ${saleTypeLabel}`],
-              })
-            }
-            workbook={() => dealSizeWorkbook({ periods: exportPeriods, category })}
-            filename={() =>
-              misExportFilename([
-                "top_line",
-                "deal_size_vs_customer_size",
-                misFilenameWord(category),
-                misFilenameWord(region),
-                misFilenameWord(saleTypeLabel),
-              ])
-            }
-          />
+          {!isLoading && exportPeriods.length > 0 && (
+            <MisExportMenu
+              scale="thousands"
+              heading={() =>
+                dealSizeExportHeading({
+                  periods: exportPeriods,
+                  category,
+                  filters: [`Region: ${region}`, `Sub Region: ${subRegion}`, `Sale Type: ${saleTypeLabel}`],
+                })
+              }
+              workbook={() => dealSizeWorkbook({ periods: exportPeriods, category })}
+              filename={() =>
+                misExportFilename([
+                  "top_line",
+                  "deal_size_vs_customer_size",
+                  misFilenameWord(category),
+                  misFilenameWord(region),
+                  misFilenameWord(saleTypeLabel),
+                ])
+              }
+            />
+          )}
         </Stack>
 
         {!isExit && (

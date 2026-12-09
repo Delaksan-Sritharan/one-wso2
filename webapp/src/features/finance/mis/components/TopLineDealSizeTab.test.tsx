@@ -16,7 +16,8 @@
 
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render as renderInto, screen, within } from "@testing-library/react";
+import { MemoryRouter, useLocation } from "react-router";
 import type { TopLineSnapshot } from "../api/useTopLineSnapshots";
 
 // The Deal Size VS Customer Size tab: a table per period, the four controls, and
@@ -29,6 +30,7 @@ const state = {
   retry: vi.fn(),
   requests: [] as { labels: string[]; cut: { region?: string; subRegion?: string } }[],
   workbook: undefined as (() => unknown) | undefined,
+  heading: undefined as (() => { lines: string[] }) | undefined,
 };
 
 vi.mock("../api/useTopLineSnapshots", () => ({
@@ -52,8 +54,9 @@ vi.mock("../api/useMisAppConfigs", () => ({
   }),
 }));
 vi.mock("./MisExportMenu", () => ({
-  default: ({ workbook }: { workbook: () => unknown }) => {
+  default: ({ workbook, heading }: { workbook: () => unknown; heading: () => { lines: string[] } }) => {
     state.workbook = workbook;
+    state.heading = heading;
     return <button type="button">Export</button>;
   },
 }));
@@ -65,6 +68,19 @@ const book = (label: string, arr: number): TopLineSnapshot => ({
   isError: false,
   accounts: [{ id: "a", employeeCount: "11-50", salesRegions: "EMEA", subRegion: "UK", arrGrandTotal: arr }],
 });
+
+const address = { search: "" };
+const AddressProbe = () => {
+  address.search = useLocation().search;
+  return null;
+};
+const render = (search = "") =>
+  renderInto(
+    <MemoryRouter initialEntries={[`/top-line/deal-size${search}`]}>
+      <TopLineDealSizeTab />
+      <AddressProbe />
+    </MemoryRouter>,
+  );
 
 const choose = (control: RegExp, option: string) => {
   fireEvent.mouseDown(screen.getByRole("combobox", { name: control }));
@@ -79,12 +95,13 @@ beforeEach(() => {
   state.requests = [];
   state.workbook = undefined;
   state.retry.mockClear();
+  window.sessionStorage.clear();
 });
 afterEach(() => vi.useRealTimers());
 
 describe("the Deal Size VS Customer Size tab", () => {
   it("opens on Global, every sub region, Software + Cloud and Exit", () => {
-    render(<TopLineDealSizeTab />);
+    render();
     expect(screen.getByRole("combobox", { name: /^region/i })).toHaveTextContent("Global");
     expect(screen.getByRole("combobox", { name: /sub region/i })).toHaveTextContent("All");
     expect(screen.getByRole("combobox", { name: /sale type/i })).toHaveTextContent("Software + Cloud");
@@ -92,13 +109,13 @@ describe("the Deal Size VS Customer Size tab", () => {
   });
 
   it("draws a table for the last closed quarter and one for the year before it", () => {
-    render(<TopLineDealSizeTab />);
+    render();
     expect(screen.getByRole("table", { name: "2026 Q3 by customer size" })).toBeInTheDocument();
     expect(screen.getByRole("table", { name: "2025 FY by customer size" })).toBeInTheDocument();
   });
 
   it("gives each table the employee buckets and a Total", () => {
-    render(<TopLineDealSizeTab />);
+    render();
     const heads = within(screen.getByRole("table", { name: "2026 Q3 by customer size" })).getAllByRole("columnheader");
     expect(heads.map((head) => head.textContent)).toEqual([
       "Customer size by no. employees", "Unknown", "11-50", "51-200", "201-500", "501-1000", "1001-5000", "5001-10000", "10001+", "Total",
@@ -106,19 +123,19 @@ describe("the Deal Size VS Customer Size tab", () => {
   });
 
   it("totals each period's ARR in thousands and counts its customers", () => {
-    render(<TopLineDealSizeTab />);
+    render();
     const table = screen.getByRole("table", { name: "2026 Q3 by customer size" });
     expect(within(table).getAllByText("Total")[1].closest("tr")).toHaveTextContent("$300");
     expect(within(table).getAllByText("Total")[2].closest("tr")).toHaveTextContent("1");
   });
 
   it("asks only for the periods' own books for Exit", () => {
-    render(<TopLineDealSizeTab />);
+    render();
     expect(state.requests.at(-1)?.labels).toEqual(["2025-12-31", "2026-09-30"]);
   });
 
   it("also asks for the comparison books, and the Moesif window, for any other category", () => {
-    render(<TopLineDealSizeTab />);
+    render();
     choose(/arr category/i, "New");
     expect(state.requests.at(-1)?.labels).toEqual(["2024-12-31", "2025-04-01", "2025-06-30", "2025-12-31", "2026-09-30"]);
     expect(screen.getByText(/measured against 31 December of the prior year/i)).toBeInTheDocument();
@@ -130,7 +147,7 @@ describe("the Deal Size VS Customer Size tab", () => {
       { label: "2025-04-01", isError: false, accounts: [] },
       { label: "2025-06-30", isError: true },
     ];
-    render(<TopLineDealSizeTab />);
+    render();
     choose(/arr category/i, "New");
     const year = screen.getByRole("region", { name: "2025 FY" });
     expect(within(year).getByText("Data unavailable for this period.")).toBeInTheDocument();
@@ -139,7 +156,7 @@ describe("the Deal Size VS Customer Size tab", () => {
   });
 
   it("does not ask for other books when moving between the other categories or Sale Type", () => {
-    render(<TopLineDealSizeTab />);
+    render();
     choose(/arr category/i, "New");
     const labels = state.requests.at(-1)?.labels;
     choose(/arr category/i, "Lost");
@@ -148,7 +165,7 @@ describe("the Deal Size VS Customer Size tab", () => {
   });
 
   it("asks for a region's books, and puts Sub Region back to All", () => {
-    render(<TopLineDealSizeTab />);
+    render();
     choose(/sub region/i, "UK");
     choose(/^region/i, "NA");
     expect(state.requests.at(-1)?.cut).toEqual({ region: "NA", subRegion: undefined });
@@ -157,15 +174,70 @@ describe("the Deal Size VS Customer Size tab", () => {
 
   it("says a period's data is unavailable, and which days failed", () => {
     state.snapshots = [book("2025-12-31", 200_000), { label: "2026-09-30", isError: true }];
-    render(<TopLineDealSizeTab />);
+    render();
     expect(within(screen.getByRole("region", { name: "2026 Q3" })).getByText("Data unavailable for this period.")).toBeInTheDocument();
     expect(screen.getByText(/Data unavailable for 2026-09-30/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /retry|try again/i }));
     expect(state.retry).toHaveBeenCalled();
   });
 
+  it("applies the filters named in the address, and ignores a value it does not know", () => {
+    render("?region=NA&subRegion=UK&saleType=ALL_CLOUD&category=New");
+    expect(screen.getByRole("combobox", { name: /^region/i })).toHaveTextContent("NA");
+    expect(screen.getByRole("combobox", { name: /sub region/i })).toHaveTextContent("UK");
+    expect(screen.getByRole("combobox", { name: /sale type/i })).toHaveTextContent("Cloud");
+    expect(screen.getByRole("combobox", { name: /arr category/i })).toHaveTextContent("New");
+  });
+
+  it("falls back to the default for a sale type or category that does not exist", () => {
+    render("?saleType=nope&category=nope");
+    expect(screen.getByRole("combobox", { name: /sale type/i })).toHaveTextContent("Software + Cloud");
+    expect(screen.getByRole("combobox", { name: /arr category/i })).toHaveTextContent("Exit");
+  });
+
+  it("writes a chosen filter to the address", () => {
+    render();
+    choose(/sale type/i, "Cloud");
+    choose(/arr category/i, "Lost");
+    choose(/^region/i, "NA");
+    const params = new URLSearchParams(address.search);
+    expect(params.get("saleType")).toBe("ALL_CLOUD");
+    expect(params.get("category")).toBe("Lost");
+    expect(params.get("region")).toBe("NA");
+  });
+
+  it("names what the progress bar is loading", () => {
+    state.isLoading = true;
+    render();
+    expect(screen.getByRole("progressbar", { name: "Loading deal size" })).toBeInTheDocument();
+  });
+
+  it("offers no export while the books load, nor when no period has a table", () => {
+    state.isLoading = true;
+    const { unmount } = render();
+    expect(screen.queryByRole("button", { name: "Export" })).not.toBeInTheDocument();
+    unmount();
+    state.isLoading = false;
+    state.snapshots = [
+      { label: "2025-12-31", isError: true },
+      { label: "2026-09-30", isError: true },
+    ];
+    render();
+    expect(screen.queryByRole("button", { name: "Export" })).not.toBeInTheDocument();
+  });
+
+  it("exports only the periods that have a table", () => {
+    state.snapshots = [book("2025-12-31", 200_000), { label: "2026-09-30", isError: true }];
+    render();
+    const workbook = state.workbook?.() as { sheets: { rows: { cells: { value: unknown }[] }[] }[] };
+    const periods = new Set(workbook.sheets[0].rows.slice(3).map((row) => row.cells[0].value));
+    expect(periods).toEqual(new Set(["2025 FY"]));
+    const periodsLine = state.heading?.().lines.find((line) => line.startsWith("Periods:"));
+    expect(periodsLine).toBe("Periods: 2025 FY");
+  });
+
   it("hands the export both periods in one sheet", () => {
-    render(<TopLineDealSizeTab />);
+    render();
     const workbook = state.workbook?.() as { sheets: { rows: { cells: { value: unknown }[] }[] }[] };
     expect(workbook.sheets).toHaveLength(1);
     const periods = new Set(workbook.sheets[0].rows.slice(3).map((row) => row.cells[0].value));
