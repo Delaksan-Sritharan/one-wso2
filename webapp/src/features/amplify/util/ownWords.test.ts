@@ -39,8 +39,12 @@ describe("countOwnWords", () => {
 
   it("leaves out hashtags, @-mentions and links", () => {
     expect(
-      countOwnWords("#PlatformEngineering @ChoreoLabs https://choreo.dev/x www.wso2.com wso2.com/kubecon great", post),
+      countOwnWords("#PlatformEngineering @ChoreoLabs https://app.example.com/x www.example.com example.com/kubecon great", post),
     ).toBe(1);
+  });
+
+  it("counts a word with a dot in it, like Node.js, as a word", () => {
+    expect(countOwnWords("Great Node.js talks today", post)).toBe(4);
   });
 
   it("leaves out one-character words", () => {

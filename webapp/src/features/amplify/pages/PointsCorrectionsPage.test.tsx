@@ -164,7 +164,7 @@ describe("a picked person", () => {
     expect(h.historyIds.at(-1)).toBe("e-9");
     expect(new Set(h.historyPages.map((p) => JSON.stringify(p)))).toEqual(new Set([JSON.stringify(["e-9", 0, 5])]));
     expect(screen.getByRole("region", { name: "All-time points" }).textContent).toContain("1,040");
-    expect(screen.getByRole("region", { name: "Toward next Coins" }).textContent).toContain("140");
+    expect(screen.getByRole("region", { name: "Not yet converted" }).textContent).toContain("140");
     expect(screen.getByRole("heading", { name: "Jane Doe" })).toBeTruthy();
     expect(screen.getByText("Engineering · Colombo")).toBeTruthy();
   });

@@ -252,7 +252,7 @@ function PersonPoints({ person }: { person: AmplifyPersonMatch }) {
               value={history.isPending ? <Skeleton width={80} /> : total === null ? "—" : num(total)}
             />
             <Stat
-              label="Toward next Coins"
+              label="Not yet converted"
               value={history.isPending ? <Skeleton width={60} /> : held === null ? "—" : num(held)}
             />
           </Box>

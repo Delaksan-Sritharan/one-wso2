@@ -55,7 +55,7 @@ import {
   progressFraction,
   rateSentence,
 } from "../util/coins";
-import { num, shortDate } from "../util/dashboardFormat";
+import { localShortDate, num, shortDate } from "../util/dashboardFormat";
 import { OWN_POST_STATUS_LABELS } from "../util/ownPosts";
 import { signedPoints } from "../util/points";
 
@@ -367,7 +367,7 @@ function LedgerRow({ entry }: { entry: LedgerEntry }) {
   const reason = isCorrection(entry) ? entry.reason?.trim() : undefined;
   return (
     <Row
-      date={shortDate(entry.createdAt)}
+      date={localShortDate(entry.createdAt)}
       what={activityText(entry)}
       sub={reason}
       post={entry.campaignTitle?.trim() || "—"}
@@ -382,7 +382,7 @@ function ClaimRow({ claim }: { claim: ExternalShare }) {
   const declined = claim.status === "REJECTED";
   return (
     <Row
-      date={shortDate(claim.createdAt)}
+      date={localShortDate(claim.createdAt)}
       what={declined ? "Own post declined" : "Own post submitted"}
       sub={declined ? claim.decisionReason?.trim() : null}
       post={

@@ -55,7 +55,7 @@ export function ReasonFields({
   onReason: (r: string) => void;
   note: string;
   onNote: (n: string) => void;
-  /** For "Note for Nimal"; null says "Note". */
+  /** For "Note for Jane"; null says "Note". */
   firstName: string | null;
   disabled: boolean;
 }) {

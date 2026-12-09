@@ -40,7 +40,7 @@ export default function AdjustPointsPanel({
 }: {
   employeeId: string;
   personName: string;
-  /** For "Note for Nimal"; null when unknown. */
+  /** For "Note for Jane"; null when unknown. */
   firstName: string | null;
   /** The person's all-time total now, or null when it isn't known. */
   total: number | null;

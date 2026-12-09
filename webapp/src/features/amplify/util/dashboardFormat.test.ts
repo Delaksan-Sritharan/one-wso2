@@ -27,6 +27,7 @@ import {
   deltaText,
   fraction,
   fullDate,
+  localShortDate,
   initialsOf,
   measureValue,
   num,
@@ -197,6 +198,9 @@ describe("fullDate and initialsOf", () => {
     expect(fullDate("2026-11-20T10:00:00Z")).toMatch(/2026/);
     expect(fullDate(null)).toBe("");
     expect(fullDate("not a date")).toBe("");
+    expect(localShortDate("2026-11-20T10:00:00Z")).toMatch(/^Nov (19|20|21)$/);
+    expect(localShortDate(null)).toBe("");
+    expect(localShortDate("not a date")).toBe("");
   });
 
   it("takes the first and last initials", () => {

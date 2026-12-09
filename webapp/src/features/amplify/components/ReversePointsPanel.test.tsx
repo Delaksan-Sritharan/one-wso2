@@ -56,12 +56,12 @@ describe("ReversePointsPanel", () => {
 
   it("shows the activity and its points, and the reversal on the button", () => {
     render(
-      <ReversePointsPanel firstName="Nimal" entry={{ ...entry, campaignTitle: "KubeCon" }} personName="Nimal" total={10} onClose={() => {}} />,
+      <ReversePointsPanel firstName="Jane" entry={{ ...entry, campaignTitle: "KubeCon" }} personName="Jane" total={10} onClose={() => {}} />,
     );
     expect(screen.getByRole("region", { name: "Reverse this activity" }).textContent).toContain("Reposted · +2");
     expect(screen.getByText("KubeCon · Nov 10")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Reverse · −2" })).toBeTruthy();
-    expect(screen.getByLabelText("Note for Nimal (shown in their history)")).toBeTruthy();
+    expect(screen.getByLabelText("Note for Jane (shown in their history)")).toBeTruthy();
   });
 
   it("adds back the points of a negative row", () => {

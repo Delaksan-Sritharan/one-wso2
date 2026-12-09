@@ -251,6 +251,8 @@ export function useMyExternalShares() {
     queryFn: async () =>
       (await authedGet<{ items: ExternalShare[] }>(amplifyServiceUrls.myExternalShares, await getAccessToken())).items,
     staleTime: 30 * 1000,
+    refetchOnMount: true,
+    refetchOnWindowFocus: true,
     retry: amplifyRetry,
   });
   return foldIdentityError(query, subState, retryIdentity);
@@ -273,6 +275,8 @@ export function useExternalSharesForReview(status: ExternalShareStatus, page: nu
       return authedGet<ExternalSharePage>(`${amplifyServiceUrls.poExternalShares}?${params}`, await getAccessToken());
     },
     staleTime: 30 * 1000,
+    refetchOnMount: true,
+    refetchOnWindowFocus: true,
     placeholderData: keepPreviousData,
     retry: amplifyRetry,
   });
@@ -296,6 +300,9 @@ export function useWaitingReviewCount(enabled: boolean) {
       return (await authedGet<ExternalSharePage>(url, await getAccessToken())).total;
     },
     staleTime: 60 * 1000,
+    refetchOnMount: true,
+    refetchOnWindowFocus: true,
+    refetchInterval: 5 * 60 * 1000,
     retry: amplifyRetry,
   });
   return foldIdentityError(query, subState, retryIdentity);
@@ -379,6 +386,8 @@ export function useMyActivity(employeeId: string | undefined) {
     },
     getNextPageParam: nextHistoryPage,
     staleTime: 30 * 1000,
+    refetchOnMount: true,
+    refetchOnWindowFocus: true,
     retry: amplifyRetry,
   });
 }

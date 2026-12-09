@@ -50,7 +50,7 @@ import { ClosableDialogTitle } from "../components/ShareDialog";
 import DeclineOwnPostForm from "../components/DeclineOwnPostForm";
 import { describeAmplifyError } from "../util/amplifyError";
 import { fullDate, initialsOf } from "../util/dashboardFormat";
-import { originOf } from "../util/linkedinPost";
+import { isAllowedLink } from "../util/linkedinPost";
 import { REVIEW_TABS, ownPostAwards, type OwnPostAwards } from "../util/ownPosts";
 
 /** The error when Feature approved a post but couldn't feature it. */
@@ -240,6 +240,12 @@ function ReviewCard({
   const [declining, setDeclining] = useState(false);
   // Approve and Feature award points at once, so each asks first: a stray click must not decide a post.
   const [confirming, setConfirming] = useState<"approve" | "feature" | null>(null);
+  // The dialog keeps the last action while it closes, so the fade-out doesn't switch to the Approve wording.
+  const [shown, setShown] = useState<"approve" | "feature">("approve");
+  const ask = (action: "approve" | "feature") => {
+    setShown(action);
+    setConfirming(action);
+  };
   const known = who.name !== UNKNOWN_EMPLOYEE;
   const email = share.employeeEmail?.trim() || null;
   // Without a name, the work email is the next best way to say who sent it; the id only when there is neither.
@@ -247,7 +253,7 @@ function ReviewCard({
   const where = [who.team, who.location].filter(Boolean).join(" · ");
   const target = { id: share.id, employeeId: share.employeeId };
   const open = share.status === "PENDING" || share.status === "APPROVED";
-  const link = originOf(share.evidenceUrl) !== null ? share.evidenceUrl : null;
+  const link = isAllowedLink(share.evidenceUrl) ? share.evidenceUrl : null;
 
   const run = async (step: () => Promise<void>) => {
     setWorking(true);
@@ -388,14 +394,14 @@ function ReviewCard({
       {open && !declining && (
         <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, flexWrap: "wrap", mt: 2 }}>
           {share.status === "PENDING" && (
-            <Button variant="contained" onClick={() => setConfirming("approve")} disabled={working || isOwn}>
+            <Button variant="contained" onClick={() => ask("approve")} disabled={working || isOwn}>
               Approve
             </Button>
           )}
           <Button
             variant="outlined"
             color="warning"
-            onClick={() => setConfirming("feature")}
+            onClick={() => ask("feature")}
             disabled={working || isOwn}
             sx={{ color: "warning.dark", bgcolor: (t) => alpha(t.palette.warning.main, 0.1) }}
           >
@@ -423,11 +429,11 @@ function ReviewCard({
         slotProps={{ paper: { sx: dialogPaperSx } }}
       >
         <ClosableDialogTitle id={`confirm-${share.id}`} onClose={() => setConfirming(null)} disabled={working}>
-          {confirming === "feature" ? "Feature this post?" : "Approve this post?"}
+          {shown === "feature" ? "Feature this post?" : "Approve this post?"}
         </ClosableDialogTitle>
         <DialogContent>
           <Typography variant="body2" color="text.secondary">
-            {confirming === "feature"
+            {shown === "feature"
               ? share.status === "PENDING"
                 ? `${name}'s post will be approved and featured.`
                 : `${name}'s post will be featured.`
@@ -449,10 +455,10 @@ function ReviewCard({
             }}
           >
             <Typography variant="body2" color="text.secondary">
-              {confirming === "feature" && share.status !== "PENDING" ? "Extra points awarded" : "Points awarded"}
+              {shown === "feature" && share.status !== "PENDING" ? "Extra points awarded" : "Points awarded"}
             </Typography>
-            <Typography sx={{ fontWeight: 700, fontSize: 18, color: confirming === "feature" ? "warning.dark" : "primary.main" }}>
-              +{confirming === "feature" ? (share.status === "PENDING" ? awards.featured : awards.topUp) : awards.approved}
+            <Typography sx={{ fontWeight: 700, fontSize: 18, color: shown === "feature" ? "warning.dark" : "primary.main" }}>
+              +{shown === "feature" ? (share.status === "PENDING" ? awards.featured : awards.topUp) : awards.approved}
             </Typography>
           </Box>
           <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1.5 }}>
@@ -462,15 +468,15 @@ function ReviewCard({
         <DialogActions sx={{ px: 3, pb: 2.5, gap: 1 }}>
           <Button
             variant="contained"
-            color={confirming === "feature" ? "warning" : "primary"}
+            color={shown === "feature" ? "warning" : "primary"}
             disabled={working}
             onClick={() => {
-              const step = confirming === "feature" ? (share.status === "PENDING" ? approveAndFeature : featureApproved) : approveOnly;
+              const step = shown === "feature" ? (share.status === "PENDING" ? approveAndFeature : featureApproved) : approveOnly;
               setConfirming(null);
               void step();
             }}
           >
-            {confirming === "feature" ? "Yes, feature" : "Yes, approve"}
+            {shown === "feature" ? "Yes, feature" : "Yes, approve"}
           </Button>
           <Button variant="text" onClick={() => setConfirming(null)} disabled={working}>
             Cancel

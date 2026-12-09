@@ -19,7 +19,7 @@ import { Box, Button, Divider, Skeleton, Switch, TextField, Typography } from "@
 import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { useNotifications } from "@context/notifications/NotificationsContext";
 import type { AmplifySetting, CoinSchedule, PointAction, PointRule, PointValues } from "../api/amplifyTypes";
-import { useAmplifySettings, usePointRules, usePointValues, type SettingsScope } from "../api/useAmplifyData";
+import { useAmplifySettings, useMyPoints, usePointRules, usePointValues, type SettingsScope } from "../api/useAmplifyData";
 import { useAmplifyGrant } from "../api/useAmplifyEditorAccess";
 import { useSaveSettings, useSetPointRule } from "../api/useAmplifyMutations";
 import { SETTINGS_CONFLICT_MESSAGE, describeAmplifyError } from "../util/amplifyError";
@@ -46,6 +46,12 @@ import { CoinMark } from "./AmplifyTone";
 export const WALLETS_HELP =
   "Off until the WSO2 Coins service is ready. Points keep counting and convert on the first run after it's on.";
 
+/** Under the wallet switch while it is on. */
+export const WALLETS_ON_HELP = "On: verified points convert on the schedule and the Coins go to each person's WSO2 Coins wallet.";
+
+/** Under the point values when approval plus the featured extra is over the most one rule can award. */
+export const FEATURED_TOTAL_ERROR = `Own post approved plus the featured extra can't be more than ${MAX_RULE_POINTS.toLocaleString("en-US")}.`;
+
 /** Beside the wallet switch for the PO team, who see it but can't change it. */
 export const MANAGED_BY_ADMINS = "Managed by admins";
 
@@ -54,6 +60,9 @@ export const NEW_ACTIVITY_ONLY_NOTE = "New values apply to new activity; points 
 
 /** The toast after Save changes. */
 export const SAVED_MESSAGE = "Changes saved. They apply from the next run.";
+
+/** Before the error when a save stopped after some of the changes were stored. */
+export const PARTLY_SAVED_MESSAGE = "Some changes were saved; the ones still shown as changed weren't.";
 
 const SCHEDULES = Object.keys(SCHEDULE_LABELS) as CoinSchedule[];
 
@@ -124,12 +133,26 @@ export function pointValueChanges(saved: PointValues, texts: ValueTexts): RuleCh
     const n = parsed[action];
     if (n !== undefined && n !== saved[action]) changes.push({ action, points: n });
   }
+  const featuredEdited =
+    texts.OWN_POST.trim() !== savedTexts.OWN_POST || texts.FEATURED_EXTRA.trim() !== savedTexts.FEATURED_EXTRA;
   if (parsed.OWN_POST !== undefined && parsed.FEATURED_EXTRA !== undefined) {
     const total = parsed.OWN_POST + parsed.FEATURED_EXTRA;
     if (total > MAX_RULE_POINTS) return null;
-    if (total !== saved.OWN_POST_AMPLIFIED) changes.push({ action: "OWN_POST_AMPLIFIED", points: total });
+    if (featuredEdited && total !== saved.OWN_POST_AMPLIFIED) {
+      // Keep featured at or above approval after each save: a total that covers the old approval goes first.
+      const change: RuleChange = { action: "OWN_POST_AMPLIFIED", points: total };
+      if (total >= (saved.OWN_POST ?? 0)) changes.unshift(change);
+      else changes.push(change);
+    }
   }
   return changes;
+}
+
+/** True when approval plus the featured extra, both valid numbers, is over `MAX_RULE_POINTS`. */
+function featuredTotalTooHigh(texts: ValueTexts): boolean {
+  const own = parseRulePoints(texts.OWN_POST.trim());
+  const extra = parseRulePoints(texts.FEATURED_EXTRA.trim());
+  return own !== null && extra !== null && own + extra > MAX_RULE_POINTS;
 }
 
 /** A section of Amplify Admin: a bordered card with a title. */
@@ -212,7 +235,11 @@ export default function AdminSettingsForm() {
   const settings = useAmplifySettings(scope, admin.hasAccess || po.hasAccess);
   const rules = usePointRules(po.hasAccess);
   const values = usePointValues();
+  const walletsOn = useMyPoints("ALL").data?.coins.walletsEnabled ?? null;
   const [resets, setResets] = useState(0);
+  // While a save runs, and after one that stopped partway, the form keeps its key so the refetches don't start it
+  // again: what was saved drops out of the changes and what wasn't stays as typed.
+  const [heldKey, setHeldKey] = useState<string | null>(null);
 
   if (!admin.hasAccess && !po.hasAccess) return null;
   if (settings.isPending) return <Skeleton variant="rounded" height={320} />;
@@ -233,15 +260,23 @@ export default function AdminSettingsForm() {
     );
   }
   const saved = po.hasAccess ? rulesInForce((rules.data ?? []) as PointRule[]) : ((values.data ?? {}) as PointValues);
-  const key = `${settingsFormKey(settings.data)}#${JSON.stringify(saved)}#${resets}`;
+  const liveKey = `${settingsFormKey(settings.data)}#${JSON.stringify(saved)}#${resets}`;
   return (
     <AdminForm
-      key={key}
+      key={heldKey ?? liveKey}
       settings={settings.data}
       scope={scope}
       savedValues={saved}
       canEditValues={po.hasAccess}
-      onDiscard={() => setResets((n) => n + 1)}
+      walletsOn={walletsOn}
+      onSaveStart={() => setHeldKey((k) => k ?? liveKey)}
+      onSaveEnd={(partly) => {
+        if (!partly) setHeldKey(null);
+      }}
+      onDiscard={() => {
+        setHeldKey(null);
+        setResets((n) => n + 1);
+      }}
     />
   );
 }
@@ -252,12 +287,20 @@ function AdminForm({
   scope,
   savedValues,
   canEditValues,
+  walletsOn,
+  onSaveStart,
+  onSaveEnd,
   onDiscard,
 }: {
   settings: AmplifySetting[];
   scope: SettingsScope;
   savedValues: PointValues;
   canEditValues: boolean;
+  /** Whether Coins go to wallets, from GET /me/points: the PO scope's settings don't include the switch. */
+  walletsOn: boolean | null;
+  onSaveStart: () => void;
+  /** `partly` is true when the save stopped after storing some of the changes. */
+  onSaveEnd: (partly: boolean) => void;
   onDiscard: () => void;
 }) {
   const saveSettings = useSaveSettings();
@@ -285,6 +328,8 @@ function AdminForm({
   const limit = savedLimit === null ? null : parseWholeNumber(limitText, limitRange);
   const limitValid = savedLimit === null || limit !== null;
   const canSwitch = scope === "admin" && savedWallets !== null;
+  const walletsShown = canSwitch ? wallets : (savedWallets ?? walletsOn ?? false);
+  const totalTooHigh = canEditValues && featuredTotalTooHigh(valueTexts);
 
   const settingsChanges =
     rateValid && limitValid
@@ -304,11 +349,16 @@ function AdminForm({
   const save = async () => {
     if (!valid || !dirty || busy) return;
     setBusy(true);
+    onSaveStart();
+    let savedSome = false;
+    let failed = false;
     try {
       if (settingsChanges.length > 0) {
         try {
           await saveSettings.mutateAsync({ scope, changes: settingsChanges });
+          savedSome = true;
         } catch (err) {
+          failed = true;
           showError(describeAmplifyError(err, { VERSION_CONFLICT: SETTINGS_CONFLICT_MESSAGE }));
           return;
         }
@@ -316,14 +366,18 @@ function AdminForm({
       for (const change of ruleChanges ?? []) {
         try {
           await setRule.mutateAsync(change);
+          savedSome = true;
         } catch (err) {
-          showError(describeAmplifyError(err));
+          failed = true;
+          const why = describeAmplifyError(err);
+          showError(savedSome ? `${PARTLY_SAVED_MESSAGE} ${why}` : why);
           return;
         }
       }
       showSuccess(SAVED_MESSAGE);
     } finally {
       setBusy(false);
+      onSaveEnd(failed && savedSome);
     }
   };
 
@@ -388,17 +442,17 @@ function AdminForm({
         <Box sx={{ py: 1.75 }}>
           <Typography sx={{ fontWeight: 700, fontSize: 15 }}>Send Coins to wallets</Typography>
           <Typography variant="body2" color="text.secondary">
-            {WALLETS_HELP}
+            {walletsShown ? WALLETS_ON_HELP : WALLETS_HELP}
           </Typography>
           <Box sx={{ display: "flex", alignItems: "center", gap: 1, mt: 1 }}>
             <Switch
-              checked={canSwitch ? wallets : (savedWallets ?? false)}
+              checked={walletsShown}
               onChange={(e) => setWallets(e.target.checked)}
               disabled={!canSwitch || busy}
               slotProps={{ input: { role: "switch", "aria-label": "Send Coins to wallets" } }}
             />
-            <Typography variant="body2" sx={{ fontWeight: 700, color: (canSwitch ? wallets : savedWallets) ? "success.main" : "warning.dark" }}>
-              {(canSwitch ? wallets : savedWallets) ? "On" : "Off"}
+            <Typography variant="body2" sx={{ fontWeight: 700, color: walletsShown ? "success.main" : "warning.dark" }}>
+              {walletsShown ? "On" : "Off"}
               {!canSwitch && ` · ${MANAGED_BY_ADMINS}`}
             </Typography>
           </Box>
@@ -431,7 +485,7 @@ function AdminForm({
                   label={label}
                   value={t}
                   onChange={(v) => setValue(k, v)}
-                  error={bad || (t.trim() === "" && savedValueTexts(savedValues)[k] !== "")}
+                  error={bad || (t.trim() === "" && savedValueTexts(savedValues)[k] !== "") || (k === "FEATURED_EXTRA" && totalTooHigh)}
                   disabled={busy || !canEditValues}
                   max={MAX_RULE_POINTS}
                 />
@@ -439,6 +493,11 @@ function AdminForm({
             );
           })}
         </Box>
+        {totalTooHigh && (
+          <Typography variant="caption" color="error" sx={{ display: "block", mt: 1 }}>
+            {FEATURED_TOTAL_ERROR}
+          </Typography>
+        )}
         <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
           {NEW_ACTIVITY_ONLY_NOTE}
         </Typography>

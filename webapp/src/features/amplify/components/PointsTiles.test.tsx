@@ -41,6 +41,7 @@ vi.mock("../api/useAmplifyData", () => ({
 }));
 
 import PointsTiles from "./PointsTiles";
+import { WALLETS_OFF_NOTE } from "../util/coins";
 
 const coins = {
   walletsEnabled: false,
@@ -77,11 +78,18 @@ describe("PointsTiles", () => {
     expect(tile("All time").textContent).toContain("1,240 points");
     expect(tile("All time").textContent).toContain("Since you joined Amplify");
     expect(tile("Coins received").textContent).toContain("120");
-    expect(tile("Coins received").textContent).toContain("In your WSO2 Coins wallet");
+    expect(tile("Coins received").textContent).toContain(WALLETS_OFF_NOTE);
     expect(tile("Next Coins").textContent).toContain("40 / 100 points");
     expect(tile("Next Coins").textContent).toContain("60 more for 10 Coins");
     const bar = within(tile("Next Coins")).getByRole("progressbar", { name: "Progress to your next Coins" });
     expect(bar.getAttribute("aria-valuenow")).toBe("40");
+  });
+
+  it("says the Coins are in the wallet once wallets are on", () => {
+    const on = loaded("ALL", 1240, 12);
+    h.all = { ...on, data: { ...on.data!, coins: { ...coins, walletsEnabled: true } } };
+    render(<PointsTiles />);
+    expect(tile("Coins received").textContent).toContain("In your WSO2 Coins wallet");
   });
 
   it("says when the caller has no rank this month", () => {

@@ -114,8 +114,11 @@ export function correctionNoteMaxLength(reason: string): number {
   return REASON_MAX_LENGTH - reason.length - CORRECTION_SEPARATOR.length;
 }
 
-/** The `reason` sent with a correction: the chosen reason, plus " — " and the note when there is one. */
+/**
+ * The `reason` sent with a correction: the chosen reason, plus " — " and the note when there is one. The note is cut
+ * to what fits beside `reason`, since a note typed under a shorter reason can be longer.
+ */
 export function correctionReasonText(reason: string, note: string): string {
-  const text = note.trim();
+  const text = note.trim().slice(0, Math.max(0, correctionNoteMaxLength(reason))).trim();
   return text ? `${reason}${CORRECTION_SEPARATOR}${text}` : reason;
 }

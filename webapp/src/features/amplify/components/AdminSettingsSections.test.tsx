@@ -34,6 +34,7 @@ const h = vi.hoisted(() => ({
   settings: undefined as unknown as Query<AmplifySetting[]>,
   rules: undefined as unknown as Query<PointRule[]>,
   values: undefined as unknown as Query<Record<string, number>>,
+  walletsOn: undefined as boolean | undefined,
   // The settings query is a store the form subscribes to, so a refetch re-renders it as React Query would.
   listeners: new Set<() => void>(),
   saveSettings: vi.fn(),
@@ -55,6 +56,7 @@ vi.mock("../api/useAmplifyData", async () => {
     },
     usePointRules: () => h.rules,
     usePointValues: () => h.values,
+    useMyPoints: () => ({ data: h.walletsOn === undefined ? undefined : { coins: { walletsEnabled: h.walletsOn } } }),
   };
 });
 vi.mock("../api/useAmplifyEditorAccess", () => ({
@@ -69,10 +71,13 @@ vi.mock("@context/notifications/NotificationsContext", () => ({
 }));
 
 import AdminSettingsForm, {
+  FEATURED_TOTAL_ERROR,
   MANAGED_BY_ADMINS,
   NEW_ACTIVITY_ONLY_NOTE,
+  PARTLY_SAVED_MESSAGE,
   SAVED_MESSAGE,
   WALLETS_HELP,
+  WALLETS_ON_HELP,
   pointValueChanges,
 } from "./AdminSettingsSections";
 import { SETTINGS_CONFLICT_MESSAGE } from "../util/amplifyError";
@@ -127,6 +132,7 @@ beforeEach(() => {
   h.setRule.mockReset().mockResolvedValue({});
   h.showSuccess.mockClear();
   h.showError.mockClear();
+  h.walletsOn = undefined;
 });
 
 const field = (name: string) => screen.getByRole("spinbutton", { name }) as HTMLInputElement;
@@ -174,6 +180,14 @@ describe("Coins", () => {
     expect(screen.getByText("Use whole numbers from 1 to 100,000.")).toBeTruthy();
   });
 
+  it("shows the PO team the real wallet state from GET /me/points once admins turn it on", () => {
+    h.walletsOn = true;
+    render(<AdminSettingsForm />);
+    expect((screen.getByRole("switch", { name: "Send Coins to wallets" }) as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByText(`On · ${MANAGED_BY_ADMINS}`)).toBeTruthy();
+    expect(screen.getByText(WALLETS_ON_HELP)).toBeTruthy();
+  });
+
   it("offers a retry when the settings fail to load", () => {
     h.settings = { ...h.settings, data: undefined, isError: true, error: new Error("down") };
     render(<AdminSettingsForm />);
@@ -206,14 +220,36 @@ describe("Point values", () => {
       FEATURED_EXTRA: "15",
     };
     expect(pointValueChanges(saved, texts)).toEqual([
+      { action: "OWN_POST_AMPLIFIED", points: 27 },
       { action: "REPOST", points: 3 },
       { action: "REACTION", points: 1 },
       { action: "OWN_POST", points: 12 },
-      { action: "OWN_POST_AMPLIFIED", points: 27 },
     ]);
+    // A total that covers the old approval is saved before approval, so featured never drops below it.
+    expect(pointValueChanges(saved, { ...texts, REPOST: "2", REACTION: "", OWN_POST: "30", FEATURED_EXTRA: "15" })).toEqual([
+      { action: "OWN_POST_AMPLIFIED", points: 45 },
+      { action: "OWN_POST", points: 30 },
+    ]);
+    // A lower total than the old approval goes after approval.
+    expect(pointValueChanges(saved, { ...texts, REPOST: "2", REACTION: "", OWN_POST: "4", FEATURED_EXTRA: "4" })).toEqual([
+      { action: "OWN_POST", points: 4 },
+      { action: "OWN_POST_AMPLIFIED", points: 8 },
+    ]);
+    // A saved featured total below approval isn't saved again unless approval or the extra was edited.
+    const low = { OWN_POST: 30, OWN_POST_AMPLIFIED: 25 };
+    expect(pointValueChanges(low, { REPOST: "", REPOST_COMMENTARY: "", REACTION: "", COMMENT: "", OWN_POST: "30", FEATURED_EXTRA: "0" })).toEqual([]);
     // A value that exists can't be blanked, and a fraction is refused.
     expect(pointValueChanges(saved, { ...texts, REPOST: "" })).toBeNull();
     expect(pointValueChanges(saved, { ...texts, REACTION: "1.5" })).toBeNull();
+  });
+
+  it("marks the extra when approval plus the extra is over 10,000", () => {
+    render(<AdminSettingsForm />);
+    fireEvent.change(field("Own post approved"), { target: { value: "6000" } });
+    fireEvent.change(field("Own post featured (extra)"), { target: { value: "5000" } });
+    expect(saveButton().disabled).toBe(true);
+    expect(screen.getByText(FEATURED_TOTAL_ERROR)).toBeTruthy();
+    expect(field("Own post featured (extra)").getAttribute("aria-invalid")).toBe("true");
   });
 
   it("is read-only for an admin without CAN_POINT_RULES, from GET /point-values", () => {
@@ -271,8 +307,8 @@ describe("Save changes and Discard", () => {
       ],
     });
     expect(h.setRule.mock.calls.map((c) => c[0])).toEqual([
-      { action: "REPOST", points: 3 },
       { action: "OWN_POST_AMPLIFIED", points: 30 },
+      { action: "REPOST", points: 3 },
     ]);
   });
 
@@ -323,6 +359,28 @@ describe("Save changes and Discard", () => {
     fireEvent.click(saveButton());
     await waitFor(() => expect(h.showError).toHaveBeenCalledWith("Check the values and try again."));
     expect(h.showSuccess).not.toHaveBeenCalled();
+  });
+
+  it("keep what was typed when a save stops partway, and say some of it was saved", async () => {
+    h.saveSettings.mockImplementation(async () => {
+      // The settings refetch lands while the point values are still saving.
+      load([setting("coin.block_points", 200, 4), ...poSettings().slice(1)]);
+      return {};
+    });
+    h.setRule.mockRejectedValue(new HttpError("/po/point-rules", 422, JSON.stringify({ status: 422, code: "INVALID_SETTING" })));
+    render(<AdminSettingsForm />);
+    fireEvent.change(field("Points"), { target: { value: "200" } });
+    fireEvent.change(field("Repost"), { target: { value: "3" } });
+    fireEvent.click(saveButton());
+    await waitFor(() =>
+      expect(h.showError).toHaveBeenCalledWith(`${PARTLY_SAVED_MESSAGE} Check the values and try again.`),
+    );
+    expect(field("Points").value).toBe("200");
+    expect(field("Repost").value).toBe("3");
+    // Only the point value is still a change.
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(h.setRule).toHaveBeenCalledTimes(2));
+    expect(h.saveSettings).toHaveBeenCalledTimes(1);
   });
 });
 

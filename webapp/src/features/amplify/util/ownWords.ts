@@ -17,7 +17,8 @@
 /** Own words "Add your thoughts" needs before the repost earns the with-your-thoughts points. */
 export const OWN_WORDS_THRESHOLD = 5;
 
-const LINK = /^(https?:\/\/|www\.)|^[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)*\.[a-z]{2,}(\/\S*)?$/iu;
+/** A link: a scheme, `www.`, or a domain with a path. A bare "Node.js" or "ASP.NET" is a word. */
+const LINK = /^(https?:\/\/|www\.)|^[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)*\.[a-z]{2,}\/\S*$/iu;
 const EDGE_PUNCTUATION = /^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu;
 
 /** The words of `text`, lowercased with edge punctuation trimmed. Hashtags, @-mentions and links are dropped. */
