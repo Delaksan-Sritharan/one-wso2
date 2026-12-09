@@ -16,7 +16,7 @@
 import { usePageTimeTracker } from "../api/usePageTimeTracker";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useSyncExternalStore } from "react";
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation, useNavigate } from "react-router";
 import type { FlightDeckContent, FlightDeckPageDetails, FlightDeckRoute, FlightDeckSection } from "../api/flightDeckTypes";
@@ -72,6 +72,9 @@ vi.mock("../api/useFlightDeckPages", () => ({
     return mocks.linked;
   },
 }));
+
+// A flight picture is shown as a marker with its name, so a test can tell which picture a place was given.
+vi.mock("../flight/art", async (original) => ({ ...(await original<typeof import("../flight/art")>()), FlightScene: ({ scene }: { scene: string }) => <i data-testid="scene" data-scene={scene} /> }));
 
 import FlightDeckPagePage from "./FlightDeckPagePage";
 
@@ -647,3 +650,57 @@ describe("a retired link tile on a page", () => {
   });
 });
 
+describe("the picture an admin chose for a page and its tiles", () => {
+  const IMAGE = "https://images.example.com/chosen.png";
+  const hero = () => screen.getByRole("region", { name: "Products" });
+  const withChildren = (picture?: string) => {
+    mocks.routes = ready([route(3, "/products", { children: [route(31, "/products/api", { menuItem: "WSO2 API Platform", routeOrder: 1, thumbnail: picture })] })]);
+  };
+
+  it("shows a chosen picture address in the hero and in a page tile", async () => {
+    mocks.details = ready(details({ thumbnail: IMAGE }));
+    withChildren(IMAGE);
+    renderPage();
+    await screen.findByRole("heading", { name: "Products" });
+    expect(hero().querySelector(`img[src="${IMAGE}"]`)).not.toBeNull();
+    expect(within(screen.getByRole("link", { name: "WSO2 API Platform" })).getByRole("presentation", { hidden: true }, ).getAttribute("src")).toBe(IMAGE);
+  });
+
+  it("shows a chosen flight picture in the hero and in a page tile, never as an address", async () => {
+    mocks.details = ready(details({ thumbnail: "scene:radar" }));
+    withChildren("scene:radar");
+    const { container } = renderPage();
+    await screen.findByRole("heading", { name: "Products" });
+    expect(within(hero()).getByTestId("scene")).toHaveAttribute("data-scene", "radar");
+    expect(within(screen.getByRole("link", { name: "WSO2 API Platform" })).getByTestId("scene")).toHaveAttribute("data-scene", "radar");
+    expect(container.querySelector('img[src^="scene:"]')).toBeNull();
+  });
+
+  it("falls back to a flight picture in the hero when the chosen address can't be loaded", async () => {
+    mocks.details = ready(details({ thumbnail: IMAGE }));
+    renderPage();
+    await screen.findByRole("heading", { name: "Products" });
+    const picture = hero().querySelector(`img[src="${IMAGE}"]`) as HTMLImageElement;
+    fireEvent.error(picture);
+    expect(hero().querySelector("img")).toBeNull();
+    expect(within(hero()).getByTestId("scene")).toBeInTheDocument();
+  });
+
+  it("shows a chosen picture on a link tile", async () => {
+    mocks.details = ready(details({ routeContents: [content(50, { description: "Price list", contentType: "external", thumbnail: IMAGE })] }));
+    renderPage();
+    await screen.findByRole("heading", { name: "Products" });
+    expect(screen.getByRole("button", { name: "Price list" }).querySelector(`img[src="${IMAGE}"]`)).not.toBeNull();
+  });
+
+  it("picks a flight picture itself when none was chosen, and never leaves a place without one", async () => {
+    mocks.details = ready(details({ routeContents: [content(50, { description: "Price list", contentType: "external" })] }));
+    withChildren(undefined);
+    renderPage();
+    await screen.findByRole("heading", { name: "Products" });
+    expect(hero().querySelector("img")).toBeNull();
+    expect(within(hero()).getByTestId("scene")).toBeInTheDocument();
+    expect(within(screen.getByRole("link", { name: "WSO2 API Platform" })).getByTestId("scene")).toBeInTheDocument();
+    expect(within(screen.getByRole("button", { name: "Price list" })).getByTestId("scene")).toBeInTheDocument();
+  });
+});

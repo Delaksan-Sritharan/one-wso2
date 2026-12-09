@@ -133,7 +133,7 @@ afterEach(() => vi.restoreAllMocks());
 describe("Flight Deck Home", () => {
   it("shows the hero, the quick links, the feed and the customers", () => {
     renderPage();
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/how can i help\s*you win\?/i);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/what’s your\s*mission today\?/i);
     expect(screen.getByRole("search")).toBeInTheDocument();
     for (const name of ["My Board", "Products", "Sales journeys"]) {
       expect(screen.getByRole("link", { name })).toBeInTheDocument();
@@ -158,7 +158,7 @@ describe("Flight Deck Home", () => {
   it("asks Smart Search with what was typed, trimmed", async () => {
     const user = userEvent.setup();
     renderPage();
-    await user.type(screen.getByRole("textbox", { name: "Ask Flight Deck" }), "  beat competitor a  ");
+    await user.type(screen.getByRole("textbox", { name: "Ask your Wingman anything" }), "  beat competitor a  ");
     await user.click(screen.getByRole("button", { name: "Ask" }));
     expect(screen.getByTestId("where")).toHaveTextContent("/sales/flight-deck/search?q=beat%20competitor%20a");
   });
@@ -166,7 +166,7 @@ describe("Flight Deck Home", () => {
   it("does nothing for a blank question", async () => {
     const user = userEvent.setup();
     renderPage();
-    await user.type(screen.getByRole("textbox", { name: "Ask Flight Deck" }), "   ");
+    await user.type(screen.getByRole("textbox", { name: "Ask your Wingman anything" }), "   ");
     await user.click(screen.getByRole("button", { name: "Ask" }));
     expect(screen.getByTestId("where")).toHaveTextContent("/sales/flight-deck");
   });

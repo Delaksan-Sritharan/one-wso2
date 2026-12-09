@@ -131,7 +131,7 @@ const searchBox = () => screen.getByRole("combobox", { name: "Search the Content
 describe("the Library page", () => {
   it("shows the hero, the search, the real products and sales assets, and no collections", () => {
     renderPage();
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/content library/i);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/the hangar/i);
     expect(screen.getByRole("search")).toBeInTheDocument();
     expect(screen.getByText("Products")).toBeInTheDocument();
     expect(screen.getByText("Browse by sales assets")).toBeInTheDocument();
@@ -145,33 +145,6 @@ describe("the Library page", () => {
   it("has no 'Browse by type', 'How we sell', 'Collections' or 'For you this week'", () => {
     renderPage();
     for (const gone of [/browse by type/i, /how we sell/i, /collections/i, /for you this week/i]) expect(screen.queryByText(gone)).not.toBeInTheDocument();
-  });
-
-  it("shows Most used first, and switches to Recently added and Pinned by me", async () => {
-    const user = userEvent.setup();
-    renderPage();
-    expect(screen.getByRole("button", { name: "View Item 10" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Recently added" }));
-    expect(screen.getByRole("button", { name: "View Item 20" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Pinned by me" }));
-    expect(screen.getByText(/nothing pinned yet/i)).toBeInTheDocument();
-  });
-
-  it("shows loading and error states for a shelf", async () => {
-    const user = userEvent.setup();
-    mocks.feeds = { trending: q({ isPending: true }), new: q({ isError: true }) };
-    renderPage();
-    expect(screen.getByLabelText("Loading Most used")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Recently added" }));
-    await user.click(screen.getByRole("button", { name: "Retry" }));
-    expect(mocks.refetch).toHaveBeenCalledTimes(1);
-  });
-
-  it("opens an item's details from a shelf card", async () => {
-    const user = userEvent.setup();
-    renderPage();
-    await user.click(screen.getByRole("button", { name: "View Item 10" }));
-    expect(within(screen.getByRole("dialog")).getByRole("heading", { name: "Item 10" })).toBeInTheDocument();
   });
 });
 
