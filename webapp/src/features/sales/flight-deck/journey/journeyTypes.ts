@@ -13,28 +13,44 @@
 // KIND, either express or implied.  See the License for the
 // specific language governing permissions and limitations
 
-import type { Block } from "./blocks";
+/** A Library item placed in a stage: the stage's materials. */
+export interface JourneyMaterial {
+  contentId: number;
+  name: string;
+  contentType: string;
+  contentLink: string;
+  note: string | null;
+}
 
-/** A section is one block, with the Library items it was built from (for the "Built from" line). */
+/** A section written for a stage: one block of content. */
 export interface JourneySection {
   id: number;
   title: string;
   block: unknown;
-  sources: { contentId: number; title: string }[];
 }
 
 export interface JourneyStage {
   key: string;
+  number: string;
   title: string;
-  question: string;
-  description: string;
+  question: string | null;
+  summary: string | null;
+  internalOnly: boolean;
+  materials: JourneyMaterial[];
   sections: JourneySection[];
 }
 
 export interface Journey {
-  product: string;
-  label: string;
+  code: string;
+  name: string;
+  status: "DRAFT" | "PUBLISHED";
   stages: JourneyStage[];
 }
 
-export type { Block };
+/** A product that has a journey, for the lists that link to one. */
+export interface JourneyProduct {
+  code: string;
+  name: string;
+  status: "DRAFT" | "PUBLISHED";
+  stageCount: number;
+}

@@ -36,6 +36,8 @@ const mocks = vi.hoisted(() => ({
   assets: {} as Record<string, unknown>,
 }));
 
+// The journey list has its own tests; it asks for products the Library page never provides.
+vi.mock("../components/JourneysSection", () => ({ default: () => null }));
 vi.mock("../api/usePageTimeTracker", () => ({ usePageTimeTracker: vi.fn() }));
 vi.mock("../admin/useFlightDeckAdminGate", () => ({ useFlightDeckAdminGate: () => ({ isAdmin: false }) }));
 vi.mock("../api/useContentButtons", () => ({ useContentButtons: () => ({ data: [] }) }));

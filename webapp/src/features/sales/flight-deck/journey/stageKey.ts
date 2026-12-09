@@ -13,10 +13,8 @@
 // KIND, either express or implied.  See the License for the
 // specific language governing permissions and limitations
 
-import type { Journey } from "./journeyTypes";
-import { SAMPLE_JOURNEY } from "./sampleJourney";
-
-/** The journey for a product. Reads the built-in sample until the backend serves journeys. */
-export function useJourney(product: string): { journey: Journey | null; isLoading: boolean } {
-  return { journey: product === SAMPLE_JOURNEY.product ? SAMPLE_JOURNEY : null, isLoading: false };
+/** A short address-safe name for a stage, made from its title. */
+export function stageKeyFrom(title: string): string {
+  const key = title.toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+  return /^[a-z]/.test(key) ? key : `stage-${key}`.slice(0, 40);
 }

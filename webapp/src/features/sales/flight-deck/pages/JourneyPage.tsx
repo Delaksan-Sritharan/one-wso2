@@ -14,20 +14,24 @@
 // specific language governing permissions and limitations
 
 import { useState } from "react";
-import { Link, useParams } from "react-router";
-import { Alert, Box, Button, Card, Chip, Menu, MenuItem, Stack, Typography } from "@wso2/oxygen-ui";
+import { Link, Navigate, useNavigate, useParams } from "react-router";
+import { Alert, Box, Button, Card, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Menu, MenuItem, Skeleton, Stack, Typography } from "@wso2/oxygen-ui";
 import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon, ArrowUpIcon, PencilIcon, PlusIcon, Trash2Icon } from "@wso2/oxygen-ui-icons-react";
+import { humanizeHttpError } from "@api/http";
+import { useFlightDeckAdminGate } from "../admin/useFlightDeckAdminGate";
+import { useJourney, useJourneyEditor } from "../api/useJourney";
 import { DeckStripe, FLIGHT } from "../flight/art";
 import { HUD, HUD_MONO, JetGlyph, NIGHT_CANVAS_SX, WARM_INK } from "../flight/bold";
 import { Eyebrow, FlightHero } from "../flight/kit";
 import { riseIn } from "../flight/motion";
 import { SALES_FLIGHT_DECK_LIBRARY_PATH, flightDeckJourneyPath } from "../flightDeckPaths";
-import { useFlightDeckAdminGate } from "../admin/useFlightDeckAdminGate";
 import BlockView from "../journey/BlockView";
-import { BLOCK_LABEL, BLOCK_TYPES } from "../journey/blockTemplates";
-import type { JourneyStage } from "../journey/journeyTypes";
-import { useSectionEdits } from "../journey/useSectionEdits";
-import { useJourney } from "../journey/useJourney";
+import { isBlock, type Block } from "../journey/blocks";
+import { BLOCK_LABEL, BLOCK_TEMPLATE, BLOCK_TYPES } from "../journey/blockTemplates";
+import type { Journey, JourneyStage } from "../journey/journeyTypes";
+import MaterialsDialog from "../journey/MaterialsDialog";
+import SectionDialog from "../journey/SectionDialog";
+import StageDialog from "../journey/StageDialog";
 
 const NODE = 30;
 
@@ -41,91 +45,82 @@ function StageNode({ n, current }: { n: number; current: boolean }) {
   );
 }
 
-/** One stage's sections. A Sales Admin can edit them on the page itself. */
-function StageSections({ stage, canEdit }: { stage: JourneyStage; canEdit: boolean }) {
-  const [editing, setEditing] = useState(false);
-  const [menu, setMenu] = useState<HTMLElement | null>(null);
-  const { sections, dirty, move, remove, add } = useSectionEdits(stage.sections);
-  const edit = canEdit && editing;
-  return (
-    <>
-      {canEdit && (
-        <Stack direction="row" spacing={1} sx={{ mt: 2, alignItems: "center" }}>
-          <Button size="small" variant={editing ? "contained" : "outlined"} startIcon={<PencilIcon size={14} />} aria-pressed={editing} onClick={() => setEditing(!editing)}>{editing ? "Done editing" : "Edit this stage"}</Button>
-        </Stack>
-      )}
-      {edit && dirty && <Alert severity="warning" sx={{ mt: 2 }}>These changes are not saved yet. They are lost when you leave the page.</Alert>}
-      <Stack spacing={3} sx={{ mt: 3 }}>
-        {sections.length === 0 && <Alert severity="info">Nothing has been added to this stage yet.</Alert>}
-        {sections.map((sec, n) => (
-          <Card key={sec.id} component="section" aria-label={sec.title} sx={{ p: { xs: 2, md: 3 }, ...riseIn(n) }}>
-            <Stack direction="row" spacing={1.5} sx={{ alignItems: "center", mb: 2 }}>
-              <Typography className="hud-num" sx={{ fontSize: 13, color: WARM_INK }}>{String(n + 1).padStart(2, "0")}</Typography>
-              <Typography component="h2" className="deck-title" sx={{ fontSize: 20 }}>{sec.title}</Typography>
-              {!edit && sec.sources.length > 0 && <Chip size="small" label="AI summary" variant="outlined" sx={{ ml: "auto" }} />}
-              {edit && (
-                <Stack direction="row" sx={{ ml: "auto" }}>
-                  <Button size="small" aria-label={`Move ${sec.title} up`} disabled={n === 0} onClick={() => move(n, -1)}><ArrowUpIcon size={16} /></Button>
-                  <Button size="small" aria-label={`Move ${sec.title} down`} disabled={n === sections.length - 1} onClick={() => move(n, 1)}><ArrowDownIcon size={16} /></Button>
-                  <Button size="small" color="error" aria-label={`Remove ${sec.title}`} onClick={() => remove(n)}><Trash2Icon size={16} /></Button>
-                </Stack>
-              )}
-            </Stack>
-            <BlockView block={sec.block} />
-            {sec.sources.length > 0 && (
-              <Stack direction="row" spacing={1} sx={{ mt: 2, alignItems: "center", flexWrap: "wrap", gap: 0.5 }}>
-                <Typography variant="caption" color="text.secondary">Built from</Typography>
-                {sec.sources.map((src) => <Chip key={src.contentId} size="small" label={src.title} />)}
-              </Stack>
-            )}
-          </Card>
-        ))}
-        {edit && (
-          <Box>
-            <Button variant="outlined" startIcon={<PlusIcon size={16} />} aria-haspopup="menu" onClick={(e) => setMenu(e.currentTarget)}>Add a section</Button>
-            <Menu anchorEl={menu} open={Boolean(menu)} onClose={() => setMenu(null)}>
-              {BLOCK_TYPES.map((t) => <MenuItem key={t} onClick={() => { add(t); setMenu(null); }}>{BLOCK_LABEL[t]}</MenuItem>)}
-            </Menu>
-          </Box>
-        )}
-      </Stack>
-    </>
-  );
-}
+type Dialogs =
+  | { kind: "section"; index: number | null; title: string; block: Block }
+  | { kind: "stage"; stage: JourneyStage | null }
+  | { kind: "materials" }
+  | { kind: "removeStage" }
+  | null;
+
+const Shell = ({ children }: { children: React.ReactNode }) => <Box sx={{ flex: "1 0 auto", m: -3, p: 3, minWidth: 0, ...NIGHT_CANVAS_SX }}>{children}</Box>;
 
 export default function JourneyPage() {
+  const { product = "", stage } = useParams();
+  const navigate = useNavigate();
   const gate = useFlightDeckAdminGate(true);
-  const { product = "", stage = "" } = useParams();
-  const { journey } = useJourney(product);
-  const index = journey ? journey.stages.findIndex((s) => s.key === stage) : -1;
+  const query = useJourney(product);
+  const editor = useJourneyEditor(product);
+  const [editing, setEditing] = useState(false);
+  const [dialog, setDialog] = useState<Dialogs>(null);
+  const [addMenu, setAddMenu] = useState<HTMLElement | null>(null);
 
-  if (!journey || index < 0) {
+  if (query.isPending) return <Shell><Skeleton variant="rectangular" height={320} /></Shell>;
+  if (query.isError) {
+    return <Shell><Alert severity="warning" sx={{ maxWidth: 560, mx: "auto", mt: 8 }} action={<Button color="inherit" size="small" onClick={() => void query.refetch()}>Retry</Button>}>Couldn&apos;t load this journey.</Alert></Shell>;
+  }
+  const journey: Journey | null = query.data;
+  if (!journey || journey.stages.length === 0) {
     return (
-      <Box sx={{ flex: "1 0 auto", m: -3, p: 3, ...NIGHT_CANVAS_SX }}>
+      <Shell>
         <Alert severity="info" sx={{ maxWidth: 560, mx: "auto", mt: 8 }}>
           There is no sales journey here yet.
           <Button component={Link} to={SALES_FLIGHT_DECK_LIBRARY_PATH} sx={{ ml: 1 }}>Back to the Library</Button>
         </Alert>
-      </Box>
+      </Shell>
     );
   }
+  if (!stage) return <Navigate replace to={flightDeckJourneyPath(journey.code, journey.stages[0].key)} />;
+  const index = journey.stages.findIndex((s) => s.key === stage);
+  if (index < 0) return <Navigate replace to={flightDeckJourneyPath(journey.code, journey.stages[0].key)} />;
+
+  const canEdit = gate.isAdmin;
+  const edit = canEdit && editing;
   const current = journey.stages[index];
   const prev = journey.stages[index - 1];
   const next = journey.stages[index + 1];
-  const materials = new Set(journey.stages.flatMap((s) => s.sections.flatMap((x) => x.sources.map((src) => src.contentId)))).size;
+  const materialCount = new Set(journey.stages.flatMap((s) => s.materials.map((m) => m.contentId))).size;
+  const problem = editor.error ? humanizeHttpError(editor.error) : null;
+  const close = () => { setDialog(null); editor.reset(); };
+  const list = current.sections.map((s) => ({ title: s.title, block: s.block }));
+  const saveList = (next: { title: string; block: unknown }[], done?: () => void) =>
+    void editor.saveSections(current.key, next).then(() => { done?.(); setDialog(null); }, () => undefined);
+  const moveStage = (n: number, by: -1 | 1) => {
+    const keys = journey.stages.map((s) => s.key);
+    [keys[n], keys[n + by]] = [keys[n + by], keys[n]];
+    void editor.orderStages(keys).catch(() => undefined);
+  };
 
   return (
-    <Box sx={{ flex: "1 0 auto", m: -3, p: 3, minWidth: 0, ...NIGHT_CANVAS_SX }}>
+    <Shell>
       <FlightHero
-        eyebrow={`${journey.label} sales journey`}
-        title={journey.label}
+        eyebrow={`${journey.name} sales journey`}
+        title={journey.name}
         scene="hud"
         variant="panel"
-        hud={[{ label: "Waypoint", value: `${index + 1}/${journey.stages.length}` }, { label: "Materials", value: materials }]}
+        hud={[{ label: "Waypoint", value: `${index + 1}/${journey.stages.length}` }, { label: "Materials", value: materialCount }]}
         track={{ label: "Journey", value: index + 1, max: journey.stages.length }}
       >
         <Typography sx={{ color: "rgba(248,250,252,.85)" }}>{current.question}</Typography>
+        {journey.status === "DRAFT" && <Chip size="small" color="warning" label="Draft: only Sales Admins can see this journey" sx={{ mt: 1.5 }} />}
       </FlightHero>
+
+      {canEdit && (
+        <Stack direction="row" spacing={1} sx={{ mb: 2, alignItems: "center", flexWrap: "wrap", gap: 1 }}>
+          <Button size="small" variant={editing ? "contained" : "outlined"} startIcon={<PencilIcon size={14} />} aria-pressed={editing} onClick={() => setEditing(!editing)}>{editing ? "Done editing" : "Edit this journey"}</Button>
+          {edit && <Button size="small" variant="outlined" disabled={editor.pending} onClick={() => void editor.setStatus(journey.status === "DRAFT" ? "PUBLISHED" : "DRAFT").catch(() => undefined)}>{journey.status === "DRAFT" ? "Publish journey" : "Unpublish journey"}</Button>}
+          {edit && !dialog && problem && <Alert severity="error" sx={{ py: 0 }}>{problem}</Alert>}
+        </Stack>
+      )}
 
       <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "290px minmax(0, 1fr)" }, gap: 4 }}>
         <Box component="nav" aria-label="Journey stages" sx={{ alignSelf: "start", position: { md: "sticky" }, top: 16 }}>
@@ -134,37 +129,131 @@ export default function JourneyPage() {
             <Stack component="ol" spacing={0.5} sx={{ listStyle: "none", m: 0, p: 0, mt: 1.5 }}>
               {journey.stages.map((s, n) => (
                 <li key={s.key}>
-                  <Box component={Link} to={flightDeckJourneyPath(journey.product, s.key)} aria-current={n === index ? "step" : undefined}
-                    sx={{ display: "flex", alignItems: "center", gap: 1.25, py: 0.75, px: 0.5, textDecoration: "none", color: n === index ? "#F8FAFC" : "rgba(248,250,252,.7)", fontWeight: n === index ? 700 : 500, "&:hover": { color: "#F8FAFC" } }}>
-                    <StageNode n={n + 1} current={n === index} />
-                    <Typography component="span" sx={{ fontSize: 14, lineHeight: 1.25 }}>{s.title}</Typography>
-                  </Box>
+                  <Stack direction="row" sx={{ alignItems: "center" }}>
+                    <Box component={Link} to={flightDeckJourneyPath(journey.code, s.key)} aria-current={n === index ? "step" : undefined}
+                      sx={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 1.25, py: 0.75, px: 0.5, textDecoration: "none", color: n === index ? "#F8FAFC" : "rgba(248,250,252,.7)", fontWeight: n === index ? 700 : 500, "&:hover": { color: "#F8FAFC" } }}>
+                      <StageNode n={n + 1} current={n === index} />
+                      <Typography component="span" sx={{ fontSize: 14, lineHeight: 1.25 }}>{s.title}</Typography>
+                    </Box>
+                    {edit && (
+                      <Stack direction="row">
+                        <Button size="small" sx={{ minWidth: 0, px: 0.5 }} aria-label={`Move stage ${s.title} up`} disabled={n === 0 || editor.pending} onClick={() => moveStage(n, -1)}><ArrowUpIcon size={14} /></Button>
+                        <Button size="small" sx={{ minWidth: 0, px: 0.5 }} aria-label={`Move stage ${s.title} down`} disabled={n === journey.stages.length - 1 || editor.pending} onClick={() => moveStage(n, 1)}><ArrowDownIcon size={14} /></Button>
+                      </Stack>
+                    )}
+                  </Stack>
                 </li>
               ))}
             </Stack>
+            {edit && <Button size="small" variant="outlined" startIcon={<PlusIcon size={14} />} sx={{ mt: 1.5 }} onClick={() => setDialog({ kind: "stage", stage: null })}>Add a stage</Button>}
           </Card>
         </Box>
 
         <Box component="article" sx={{ minWidth: 0 }}>
           <Box sx={{ display: "flex", alignItems: "baseline", gap: 2 }}>
-            <Typography aria-hidden className="hud-num" sx={{ fontSize: { xs: 56, md: 96 }, lineHeight: 0.9, color: "transparent", WebkitTextStroke: `1.5px ${FLIGHT.burner}`, fontFamily: HUD_MONO }}>1.{index + 1}</Typography>
+            <Typography aria-hidden className="hud-num" sx={{ fontSize: { xs: 56, md: 96 }, lineHeight: 0.9, color: "transparent", WebkitTextStroke: `1.5px ${FLIGHT.burner}`, fontFamily: HUD_MONO }}>{current.number || index + 1}</Typography>
             <Box>
               <Typography component="h1" sx={{ fontSize: { xs: 26, md: 40 }, lineHeight: 1.05 }}>{current.title}</Typography>
               <DeckStripe />
             </Box>
           </Box>
-          <Typography sx={{ fontStyle: "italic", mt: 2 }}>{current.question}</Typography>
-          <Typography color="text.secondary" sx={{ mt: 0.5 }}>{current.description}</Typography>
+          {current.question && <Typography sx={{ fontStyle: "italic", mt: 2 }}>{current.question}</Typography>}
+          {current.summary && <Typography color="text.secondary" sx={{ mt: 0.5 }}>{current.summary}</Typography>}
+          {edit && (
+            <Stack direction="row" spacing={1} sx={{ mt: 2 }}>
+              <Button size="small" variant="outlined" startIcon={<PencilIcon size={14} />} onClick={() => setDialog({ kind: "stage", stage: current })}>Stage details</Button>
+              <Button size="small" variant="outlined" color="error" startIcon={<Trash2Icon size={14} />} onClick={() => setDialog({ kind: "removeStage" })}>Remove this stage</Button>
+            </Stack>
+          )}
 
-          <StageSections key={current.key} stage={current} canEdit={gate.isAdmin} />
+          <Stack spacing={3} sx={{ mt: 3 }}>
+            {(current.materials.length > 0 || edit) && (
+              <Card component="section" aria-label="Materials" sx={{ p: { xs: 2, md: 3 } }}>
+                <Stack direction="row" sx={{ alignItems: "center", mb: 1.5 }}>
+                  <Typography component="h2" className="deck-title" sx={{ fontSize: 20 }}>Materials</Typography>
+                  {edit && <Button size="small" variant="outlined" sx={{ ml: "auto" }} onClick={() => setDialog({ kind: "materials" })}>Choose materials</Button>}
+                </Stack>
+                {current.materials.length === 0 ? <Typography variant="body2" color="text.secondary">No materials chosen yet.</Typography> : (
+                  <Box component="ul" sx={{ m: 0, pl: 2.5 }}>
+                    {current.materials.map((m) => (
+                      <li key={m.contentId}>
+                        <Typography variant="body2">
+                          {m.contentLink ? <a href={m.contentLink} target="_blank" rel="noopener noreferrer">{m.name}</a> : m.name}
+                          {m.note ? ` (${m.note})` : ""}
+                        </Typography>
+                      </li>
+                    ))}
+                  </Box>
+                )}
+              </Card>
+            )}
+
+            {current.sections.length === 0 && !edit && current.materials.length === 0 && <Alert severity="info">Nothing has been added to this stage yet.</Alert>}
+            {current.sections.map((sec, n) => (
+              <Card key={sec.id} component="section" aria-label={sec.title} sx={{ p: { xs: 2, md: 3 }, ...riseIn(n) }}>
+                <Stack direction="row" spacing={1.5} sx={{ alignItems: "center", mb: 2 }}>
+                  <Typography className="hud-num" sx={{ fontSize: 13, color: WARM_INK }}>{String(n + 1).padStart(2, "0")}</Typography>
+                  <Typography component="h2" className="deck-title" sx={{ fontSize: 20 }}>{sec.title}</Typography>
+                  {edit && (
+                    <Stack direction="row" sx={{ ml: "auto" }}>
+                      <Button size="small" aria-label={`Edit ${sec.title}`} disabled={!isBlock(sec.block)} onClick={() => isBlock(sec.block) && setDialog({ kind: "section", index: n, title: sec.title, block: sec.block })}><PencilIcon size={16} /></Button>
+                      <Button size="small" aria-label={`Move ${sec.title} up`} disabled={n === 0 || editor.pending} onClick={() => { const l = [...list]; [l[n - 1], l[n]] = [l[n], l[n - 1]]; saveList(l); }}><ArrowUpIcon size={16} /></Button>
+                      <Button size="small" aria-label={`Move ${sec.title} down`} disabled={n === list.length - 1 || editor.pending} onClick={() => { const l = [...list]; [l[n + 1], l[n]] = [l[n], l[n + 1]]; saveList(l); }}><ArrowDownIcon size={16} /></Button>
+                      <Button size="small" color="error" aria-label={`Remove ${sec.title}`} disabled={editor.pending} onClick={() => saveList(list.filter((_, i) => i !== n))}><Trash2Icon size={16} /></Button>
+                    </Stack>
+                  )}
+                </Stack>
+                <BlockView block={sec.block} />
+              </Card>
+            ))}
+            {edit && (
+              <Box>
+                <Button variant="outlined" startIcon={<PlusIcon size={16} />} aria-haspopup="menu" disabled={editor.pending} onClick={(e) => setAddMenu(e.currentTarget)}>Add a section</Button>
+                <Menu anchorEl={addMenu} open={Boolean(addMenu)} onClose={() => setAddMenu(null)}>
+                  {BLOCK_TYPES.map((t) => <MenuItem key={t} onClick={() => { setAddMenu(null); setDialog({ kind: "section", index: null, title: BLOCK_LABEL[t], block: structuredClone(BLOCK_TEMPLATE[t]) }); }}>{BLOCK_LABEL[t]}</MenuItem>)}
+                </Menu>
+              </Box>
+            )}
+          </Stack>
 
           <Stack direction="row" sx={{ mt: 4, justifyContent: "space-between" }}>
-            {prev ? <Button component={Link} to={flightDeckJourneyPath(journey.product, prev.key)} startIcon={<ArrowLeftIcon size={16} />}>{prev.title}</Button> : <span />}
-            {next && <Button component={Link} to={flightDeckJourneyPath(journey.product, next.key)} endIcon={<ArrowRightIcon size={16} />} variant="contained">{`1.${index + 2} ${next.title}`}</Button>}
+            {prev ? <Button component={Link} to={flightDeckJourneyPath(journey.code, prev.key)} startIcon={<ArrowLeftIcon size={16} />}>{prev.title}</Button> : <span />}
+            {next && <Button component={Link} to={flightDeckJourneyPath(journey.code, next.key)} endIcon={<ArrowRightIcon size={16} />} variant="contained">{`${next.number} ${next.title}`}</Button>}
           </Stack>
         </Box>
       </Box>
-    </Box>
+
+      {dialog?.kind === "section" && (
+        <SectionDialog initial={{ title: dialog.title, block: dialog.block }} saving={editor.pending} error={problem} onClose={close}
+          onSave={(d) => saveList(dialog.index === null ? [...list, d] : list.map((s, i) => (i === dialog.index ? d : s)))} />
+      )}
+      {dialog?.kind === "stage" && (
+        <StageDialog stage={dialog.stage} taken={journey.stages.map((s) => s.key)} saving={editor.pending} error={problem} onClose={close}
+          onSave={(d) => {
+            const done = dialog.stage
+              ? editor.updateStage(d.key, { number: d.number, title: d.title, question: d.question || null })
+              : editor.addStage({ key: d.key, number: d.number, title: d.title, question: d.question || undefined }).then(() => navigate(flightDeckJourneyPath(journey.code, d.key)));
+            void done.then(() => setDialog(null), () => undefined);
+          }} />
+      )}
+      {dialog?.kind === "materials" && (
+        <MaterialsDialog current={current.materials} saving={editor.pending} error={problem} onClose={close}
+          onSave={(items) => void editor.setMaterials(current.key, items).then(() => setDialog(null), () => undefined)} />
+      )}
+      {dialog?.kind === "removeStage" && (
+        <Dialog open onClose={close} aria-labelledby="remove-stage-title">
+          <DialogTitle id="remove-stage-title">Remove {current.title}?</DialogTitle>
+          <DialogContent>
+            <Typography>This removes the stage with its materials list and its sections. The Library items themselves stay. It can&apos;t be undone.</Typography>
+            {problem && <Alert severity="error" sx={{ mt: 2 }}>{problem}</Alert>}
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={close} disabled={editor.pending}>Cancel</Button>
+            <Button color="error" variant="contained" disabled={editor.pending}
+              onClick={() => void editor.removeStage(current.key).then(() => { setDialog(null); navigate(flightDeckJourneyPath(journey.code)); }, () => undefined)}>Remove stage</Button>
+          </DialogActions>
+        </Dialog>
+      )}
+    </Shell>
   );
 }
-
