@@ -48,7 +48,7 @@ function StageNode({ n, current }: { n: number; current: boolean }) {
 
 /** The open dialog. Each belongs to the stage that opened it: it is not shown on any other stage, and what it saves goes only there. */
 type Dialogs =
-  | { kind: "section"; stageKey: string; index: number | null; title: string; block: Block }
+  | { kind: "section"; stageKey: string; id: number | null; title: string; block: Block }
   | { kind: "stage"; stageKey: string; stage: JourneyStage | null }
   | { kind: "materials"; stageKey: string }
   | { kind: "removeStage"; stageKey: string }
@@ -74,19 +74,39 @@ function JourneyPageBody() {
   const [editing, setEditing] = useState(false);
   const [dialog, setDialog] = useState<Dialogs>(null);
   const [addMenu, setAddMenu] = useState<HTMLElement | null>(null);
+  const [gone, setGone] = useState(false);
+  const [firstStage, setFirstStage] = useState(false);
 
   if (query.isPending) return <Shell><Skeleton variant="rectangular" height={320} /></Shell>;
   if (query.isError) {
     return <Shell><Alert severity="warning" sx={{ maxWidth: 560, mx: "auto", mt: 8 }} action={<Button color="inherit" size="small" onClick={() => void query.refetch()}>Retry</Button>}>Couldn&apos;t load this journey.</Alert></Shell>;
   }
   const journey: Journey | null = query.data;
-  if (!journey || journey.stages.length === 0) {
+  if (!journey) {
     return (
       <Shell>
         <Alert severity="info" sx={{ maxWidth: 560, mx: "auto", mt: 8 }}>
           There is no sales journey here yet.
           <Button component={Link} to={SALES_FLIGHT_DECK_LIBRARY_PATH} sx={{ ml: 1 }}>Back to the Library</Button>
         </Alert>
+      </Shell>
+    );
+  }
+  if (journey.stages.length === 0) {
+    // A journey whose last stage was removed: an admin can add a stage again, anyone else is told it is empty.
+    return (
+      <Shell>
+        <Alert severity="info" sx={{ maxWidth: 560, mx: "auto", mt: 8 }}
+          action={gate.isAdmin ? <Button color="inherit" size="small" startIcon={<PlusIcon size={14} />} onClick={() => setFirstStage(true)}>Add a stage</Button> : undefined}>
+          {journey.name} has no stages yet.
+          <Button component={Link} to={SALES_FLIGHT_DECK_LIBRARY_PATH} sx={{ ml: 1 }}>Back to the Library</Button>
+        </Alert>
+        {firstStage && (
+          <StageDialog stage={null} taken={[]} saving={editor.pending} error={editor.error ? humanizeHttpError(editor.error) : null}
+            onClose={() => { setFirstStage(false); editor.reset(); }}
+            onSave={(d) => void editor.addStage({ key: d.key, number: d.number, title: d.title, question: d.question || undefined })
+              .then(() => { setFirstStage(false); navigate(flightDeckJourneyPath(journey.code, d.key)); }, () => undefined)} />
+        )}
       </Shell>
     );
   }
@@ -104,7 +124,7 @@ function JourneyPageBody() {
   const materialCount = new Set(journey.stages.flatMap((s) => s.materials.map((m) => m.contentId))).size;
   const problem = editor.error ? humanizeHttpError(editor.error) : null;
   const open = dialog && dialog.stageKey === current.key ? dialog : null;
-  const close = () => { setDialog(null); editor.reset(); };
+  const close = () => { setDialog(null); setGone(false); editor.reset(); };
   const list = current.sections.map((s) => ({ title: s.title, block: s.block }));
   // Only a save made from the section dialog closes it: a move or a remove must not close a dialog opened meanwhile.
   const saveList = (next: { title: string; block: unknown }[], closeDialog = false) =>
@@ -236,7 +256,7 @@ function JourneyPageBody() {
                     <Typography component="h2" className="deck-title" sx={{ fontSize: 20 }}>{sec.title}</Typography>
                     {edit && (
                       <Stack direction="row" sx={{ ml: "auto" }}>
-                        <Button size="small" aria-label={`Edit ${sec.title}`} disabled={!isBlock(sec.block) || editor.pending} onClick={() => isBlock(sec.block) && setDialog({ kind: "section", stageKey: current.key, index: n, title: sec.title, block: sec.block })}><PencilIcon size={16} /></Button>
+                        <Button size="small" aria-label={`Edit ${sec.title}`} disabled={!isBlock(sec.block) || editor.pending} onClick={() => isBlock(sec.block) && setDialog({ kind: "section", stageKey: current.key, id: sec.id, title: sec.title, block: sec.block })}><PencilIcon size={16} /></Button>
                         <Button size="small" aria-label={`Move ${sec.title} up`} disabled={n === 0 || editor.pending} onClick={() => { const l = [...list]; [l[n - 1], l[n]] = [l[n], l[n - 1]]; saveList(l); }}><ArrowUpIcon size={16} /></Button>
                         <Button size="small" aria-label={`Move ${sec.title} down`} disabled={n === list.length - 1 || editor.pending} onClick={() => { const l = [...list]; [l[n + 1], l[n]] = [l[n], l[n + 1]]; saveList(l); }}><ArrowDownIcon size={16} /></Button>
                         <Button size="small" color="error" aria-label={`Remove ${sec.title}`} disabled={editor.pending} onClick={() => saveList(list.filter((_, i) => i !== n))}><Trash2Icon size={16} /></Button>
@@ -250,7 +270,7 @@ function JourneyPageBody() {
                 <Box>
                   <Button variant="outlined" startIcon={<PlusIcon size={16} />} aria-haspopup="menu" disabled={editor.pending} onClick={(e) => setAddMenu(e.currentTarget)}>Add a section</Button>
                   <Menu anchorEl={addMenu} open={Boolean(addMenu)} onClose={() => setAddMenu(null)}>
-                    {BLOCK_TYPES.map((t) => <MenuItem key={t} onClick={() => { setAddMenu(null); setDialog({ kind: "section", stageKey: current.key, index: null, title: BLOCK_LABEL[t], block: structuredClone(BLOCK_TEMPLATE[t]) }); }}>{BLOCK_LABEL[t]}</MenuItem>)}
+                    {BLOCK_TYPES.map((t) => <MenuItem key={t} onClick={() => { setAddMenu(null); setDialog({ kind: "section", stageKey: current.key, id: null, title: BLOCK_LABEL[t], block: structuredClone(BLOCK_TEMPLATE[t]) }); }}>{BLOCK_LABEL[t]}</MenuItem>)}
                   </Menu>
                 </Box>
               )}
@@ -266,8 +286,14 @@ function JourneyPageBody() {
       )}
 
       {open?.kind === "section" && (
-        <SectionDialog initial={{ title: open.title, block: open.block }} saving={editor.pending} error={problem} onClose={close}
-          onSave={(d) => saveList(open.index === null ? [...list, d] : list.map((s, i) => (i === open.index ? d : s)), true)} />
+        <SectionDialog initial={{ title: open.title, block: open.block }} saving={editor.pending} error={gone ? "This section was changed or removed by someone else. Close this and reload the page to see the current list." : problem} onClose={close}
+          onSave={(d) => {
+            // The section is found by its id in the list as it is now, not by where it was when the dialog opened.
+            const at = open.id === null ? -1 : current.sections.findIndex((s) => s.id === open.id);
+            if (open.id !== null && at < 0) { setGone(true); return; }
+            setGone(false);
+            saveList(open.id === null ? [...list, d] : list.map((s, i) => (i === at ? d : s)), true);
+          }} />
       )}
       {open?.kind === "stage" && (
         <StageDialog stage={open.stage} taken={journey.stages.map((s) => s.key)} saving={editor.pending} error={problem} onClose={close}

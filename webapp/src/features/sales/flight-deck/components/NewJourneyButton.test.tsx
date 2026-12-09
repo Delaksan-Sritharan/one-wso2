@@ -42,4 +42,16 @@ describe("the New journey button", () => {
     await userEvent.click(screen.getByRole("button", { name: /Couldn't check your access/ }));
     expect(mocks.gate.retry).toHaveBeenCalledTimes(1);
   });
+  it("shows the permanent address, and offers no Create for a name that can't make one", async () => {
+    mocks.gate.isAdmin = true;
+    render(<NewJourneyButton taken={[]} />);
+    await userEvent.click(screen.getByRole("button", { name: "New journey" }));
+    await userEvent.type(screen.getByLabelText("Product name"), "Atlas Platform");
+    expect(screen.getByText("atlas-platform")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Create journey" })).toBeEnabled();
+    await userEvent.clear(screen.getByLabelText("Product name"));
+    await userEvent.type(screen.getByLabelText("Product name"), "365 Suite");
+    expect(screen.getByText(/has to give an address that starts with a letter/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Create journey" })).toBeDisabled();
+  });
 });

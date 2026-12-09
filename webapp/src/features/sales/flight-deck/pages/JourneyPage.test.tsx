@@ -46,9 +46,10 @@ const journey: Journey = {
   ],
 };
 
-const at = (url: string) => render(
-  <MemoryRouter initialEntries={[url]}><Routes><Route path="/journey/:product/:stage?" element={<JourneyPage />} /><Route path="/sales/flight-deck/journey/:product/:stage?" element={<JourneyPage />} /></Routes></MemoryRouter>,
+const ui = (url: string) => (
+  <MemoryRouter initialEntries={[url]}><Routes><Route path="/journey/:product/:stage?" element={<JourneyPage />} /><Route path="/sales/flight-deck/journey/:product/:stage?" element={<JourneyPage />} /></Routes></MemoryRouter>
 );
+const at = (url: string) => render(ui(url));
 
 beforeEach(() => {
   mocks.gate.isAdmin = false;
@@ -80,6 +81,23 @@ describe("journey page", () => {
     mocks.query = { ...mocks.query, data: null };
     at("/journey/nope/overview");
     expect(screen.getByText(/no sales journey here yet/)).toBeInTheDocument();
+  });
+  it("lets an admin add a stage to a journey whose last stage was removed", async () => {
+    mocks.gate.isAdmin = true;
+    mocks.query = { ...mocks.query, data: { ...journey, stages: [] } };
+    at("/journey/sample");
+    expect(screen.getByText(/Sample product has no stages yet/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Add a stage" }));
+    await userEvent.type(screen.getByLabelText("Title"), "Overview");
+    await userEvent.type(screen.getByLabelText("Number shown on the path"), "1");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(mocks.editor.addStage).toHaveBeenCalledWith({ key: "overview", number: "1", title: "Overview", question: undefined });
+  });
+  it("tells anyone else the journey has no stages, with nothing to edit", () => {
+    mocks.query = { ...mocks.query, data: { ...journey, stages: [] } };
+    at("/journey/sample");
+    expect(screen.getByText(/Sample product has no stages yet/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add a stage" })).toBeNull();
   });
   it("says so when the journey can't be loaded", () => {
     mocks.query = { ...mocks.query, isError: true, data: undefined };
@@ -203,6 +221,30 @@ describe("building a journey on the page", () => {
     await userEvent.click(screen.getByRole("button", { name: "Edit In brief" }));
     await userEvent.click(screen.getByRole("button", { name: "Save section" }));
     await waitFor(() => expect(mocks.editor.saveSections).toHaveBeenCalledTimes(1));
+  });
+  it("saves an edited section by its id, so a reload that changed the list can't hit another section", async () => {
+    mocks.gate.isAdmin = true;
+    const view = at("/journey/sample/overview");
+    await userEvent.click(screen.getByRole("button", { name: "Edit this journey" }));
+    await userEvent.click(screen.getByRole("button", { name: "Edit Check" }));
+    // Meanwhile another admin removed "In brief": the list reloads, and "Check" is now first.
+    mocks.query = { ...mocks.query, data: { ...journey, stages: [{ ...journey.stages[0], sections: [journey.stages[0].sections[1]] }, journey.stages[1]] } };
+    view.rerender(ui("/journey/sample/overview"));
+    await userEvent.click(screen.getByRole("button", { name: "Save section" }));
+    const saved = mocks.editor.saveSections.mock.calls[0] as unknown as [string, { title: string }[]];
+    expect(saved[1]).toHaveLength(1);
+    expect(saved[1][0].title).toBe("Check");
+  });
+  it("refuses to save a section that someone else removed meanwhile", async () => {
+    mocks.gate.isAdmin = true;
+    const view = at("/journey/sample/overview");
+    await userEvent.click(screen.getByRole("button", { name: "Edit this journey" }));
+    await userEvent.click(screen.getByRole("button", { name: "Edit Check" }));
+    mocks.query = { ...mocks.query, data: { ...journey, stages: [{ ...journey.stages[0], sections: [journey.stages[0].sections[0]] }, journey.stages[1]] } };
+    view.rerender(ui("/journey/sample/overview"));
+    await userEvent.click(screen.getByRole("button", { name: "Save section" }));
+    expect(mocks.editor.saveSections).not.toHaveBeenCalled();
+    expect(screen.getByText(/changed or removed by someone else/)).toBeInTheDocument();
   });
   it("keeps a dialog open that was opened while a move was still being saved", async () => {
     mocks.gate.isAdmin = true;

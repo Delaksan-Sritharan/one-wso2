@@ -19,12 +19,12 @@ import { PlusIcon } from "@wso2/oxygen-ui-icons-react";
 import { humanizeHttpError } from "@api/http";
 import { useFlightDeckAdminGate } from "../admin/useFlightDeckAdminGate";
 import { useCreateJourney } from "../api/useJourney";
-import { stageKeyFrom } from "../journey/stageKey";
+import { productCodeFrom } from "../journey/productCode";
 
 function NewJourneyDialog({ taken, onClose }: { taken: string[]; onClose: () => void }) {
   const [name, setName] = useState("");
   const create = useCreateJourney();
-  const code = stageKeyFrom(name);
+  const code = productCodeFrom(name);
   const clash = taken.includes(code);
   return (
     <Dialog open onClose={create.isPending ? undefined : onClose} fullWidth maxWidth="xs" aria-labelledby="new-journey-title">
@@ -33,13 +33,15 @@ function NewJourneyDialog({ taken, onClose }: { taken: string[]; onClose: () => 
         <Stack spacing={2} sx={{ pt: 0.5 }}>
           <TextField autoFocus fullWidth size="small" label="Product name" value={name} onChange={(e) => setName(e.target.value)} slotProps={{ htmlInput: { maxLength: 100 } }} />
           <Typography variant="caption" color="text.secondary">It starts with the standard stages and is a draft until you publish it.</Typography>
+          {name.trim() !== "" && code === "" && <Alert severity="warning">The name has to give an address that starts with a letter (a to z) and has at least two characters, for example &quot;Suite 365&quot; rather than &quot;365 Suite&quot;.</Alert>}
+          {code !== "" && <Typography variant="caption" color="text.secondary">Its address will be <strong>{code}</strong>. The address is permanent: it can&apos;t be changed or reused later.</Typography>}
           {clash && <Alert severity="warning">A journey with this name already exists.</Alert>}
           {create.error && <Alert severity="error">{humanizeHttpError(create.error)}</Alert>}
         </Stack>
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose} disabled={create.isPending}>Cancel</Button>
-        <Button variant="contained" disabled={name.trim() === "" || code.length < 2 || clash || create.isPending}
+        <Button variant="contained" disabled={name.trim() === "" || code === "" || clash || create.isPending}
           onClick={() => create.mutate({ code, name: name.trim() }, { onSuccess: onClose })}>{create.isPending ? "Creating…" : "Create journey"}</Button>
       </DialogActions>
     </Dialog>
