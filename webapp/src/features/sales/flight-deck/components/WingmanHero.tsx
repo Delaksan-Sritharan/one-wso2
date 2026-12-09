@@ -77,7 +77,11 @@ export function HeroFrame({ label, image, objectPosition, minHeight, eyebrow, ti
   return (
     <Box component="section" aria-label={label} data-color-scheme="dark" sx={{ colorScheme: "dark", WebkitFontSmoothing: "auto", MozOsxFontSmoothing: "auto", position: "relative", overflow: "hidden", mt: 0.5, mb: bottomGap, minHeight, borderRadius: "26px", bgcolor: "#050A1C", boxShadow: "0 1px 2px rgba(0,0,0,0.3), 0 14px 36px rgba(0,0,0,0.35)", display: "flex", alignItems: "center", fontFamily: FONT }}>
       {background ?? <Box component="img" src={`${BASE}${image}`} alt="" sx={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", objectPosition }} />}
-      <Box aria-hidden sx={{ position: "absolute", inset: 0, background: "linear-gradient(90deg, rgba(5,10,28,0.88) 0%, rgba(5,10,28,0.6) 38%, rgba(5,10,28,0.05) 72%), linear-gradient(0deg, rgba(5,10,28,0.55) 0%, rgba(5,10,28,0) 35%)" }} />
+      <Box aria-hidden sx={{ position: "absolute", inset: 0, background: {
+        // The text runs the full width on a phone and about 60-75% of it on a laptop, so the dark side reaches past the text, whatever picture is behind.
+        xs: "linear-gradient(rgba(5,10,28,0.72), rgba(5,10,28,0.72)), linear-gradient(0deg, rgba(5,10,28,0.55) 0%, rgba(5,10,28,0) 35%)",
+        md: "linear-gradient(90deg, rgba(5,10,28,0.88) 0%, rgba(5,10,28,0.72) 45%, rgba(5,10,28,0.3) 70%, rgba(5,10,28,0.05) 90%), linear-gradient(0deg, rgba(5,10,28,0.55) 0%, rgba(5,10,28,0) 35%)",
+      } }} />
       {CORNERS.map((c, i) => (
         <Box key={i} component="span" aria-hidden sx={{ position: "absolute", width: 22, height: 22, borderColor: "rgba(255,255,255,0.7)", borderStyle: "solid", pointerEvents: "none", ...c }} />
       ))}
