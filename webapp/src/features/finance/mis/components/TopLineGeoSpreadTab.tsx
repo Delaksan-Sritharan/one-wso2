@@ -15,12 +15,13 @@
 // under the License.
 
 
-import { Suspense, lazy, useMemo, useState } from "react";
+import { Suspense, lazy, useMemo } from "react";
 import { Box, Card, LinearProgress, ListingTable, Stack, Typography } from "@wso2/oxygen-ui";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { useMisAppConfigs } from "../api/useMisAppConfigs";
 import { useTopLineSnapshots } from "../api/useTopLineSnapshots";
 import { misExportFilename, misFilenameWord } from "../export/misExportFilename";
+import { useQueryState } from "../util/useQueryState";
 import MisExportMenu from "./MisExportMenu";
 import { analysisSurfaceSx } from "./misLookTokens";
 import TopLineSelectFilter from "./TopLineSelectFilter";
@@ -49,7 +50,7 @@ const countryCount = (n: number) => `${n} ${n === 1 ? "Country" : "Countries"}`;
 export default function TopLineGeoSpreadTab() {
   // Read once per mount: a value that moved mid-session would re-key every request at midnight Pacific.
   const periods = useMemo(() => geoSpreadPeriods(), []);
-  const [region, setRegion] = useState(GLOBAL_REGION);
+  const [region, setRegion] = useQueryState<string>("geo", "region", GLOBAL_REGION);
   const configs = useMisAppConfigs();
   const snapshotPeriods = useMemo(() => periods.map(({ key, asOf }) => ({ label: key, asOf })), [periods]);
 
@@ -81,7 +82,7 @@ export default function TopLineGeoSpreadTab() {
 
   return (
     <Stack spacing={2}>
-      {isLoading && <LinearProgress />}
+      {isLoading && <LinearProgress aria-label="Loading customer geo spread" />}
       {failed.length > 0 && <ErrorNotice onRetry={retry}>Data unavailable for {failed.join(", ")}.</ErrorNotice>}
       {configs.isError && (
         <ErrorNotice onRetry={configs.retry}>Couldn&apos;t load the region list. {configs.errorMessage}</ErrorNotice>
@@ -110,7 +111,7 @@ export default function TopLineGeoSpreadTab() {
               options={regionOptions}
               onChange={setRegion}
             />
-            {hasSummary && (
+            {!isLoading && hasSummary && (
               <MisExportMenu
                 heading={() => geoSpreadExportHeading({ periods: loadedPeriods, region: regionLabel })}
                 workbook={() =>

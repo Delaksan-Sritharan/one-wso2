@@ -16,7 +16,9 @@
 
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render as renderPlain, screen, within } from "@testing-library/react";
+import type { ReactElement } from "react";
+import { MemoryRouter, useLocation } from "react-router";
 import type { TopLineSnapshot } from "../api/useTopLineSnapshots";
 
 // The Customer Geo Spread tab: a table per period, the Sales Region cut it asks
@@ -53,6 +55,15 @@ vi.mock("./MisExportMenu", () => ({
 
 const { default: TopLineGeoSpreadTab } = await import("./TopLineGeoSpreadTab");
 
+const Address = () => <output data-testid="address">{useLocation().search}</output>;
+const render = (ui: ReactElement, address = "/") =>
+  renderPlain(
+    <MemoryRouter initialEntries={[address]}>
+      {ui}
+      <Address />
+    </MemoryRouter>,
+  );
+
 const book = (label: string, accounts: TopLineSnapshot["accounts"]): TopLineSnapshot => ({ label, isError: false, accounts });
 const ACCOUNTS = [
   { billingCountry: "Japan", partnerType: "Direct", arrGrandTotal: 2_500_000 },
@@ -67,6 +78,7 @@ beforeEach(() => {
   state.cuts = [];
   state.workbook = undefined;
   state.retry.mockClear();
+  window.sessionStorage.clear();
 });
 afterEach(() => vi.useRealTimers());
 
@@ -75,6 +87,24 @@ describe("the Customer Geo Spread tab", () => {
     render(<TopLineGeoSpreadTab />);
     expect(screen.getByRole("combobox", { name: /sales region/i })).toHaveTextContent("All Regions");
     expect(state.cuts.at(-1)).toEqual({ region: undefined });
+  });
+
+  it("applies a region named in the address", () => {
+    render(<TopLineGeoSpreadTab />, "/?region=EMEA");
+    expect(screen.getByRole("combobox", { name: /sales region/i })).toHaveTextContent("EMEA");
+    expect(state.cuts.at(-1)).toEqual({ region: "EMEA" });
+  });
+
+  it("writes a chosen region to the address, and clears it for All Regions", () => {
+    render(<TopLineGeoSpreadTab />);
+    const choose = (name: string) => {
+      fireEvent.mouseDown(screen.getByRole("combobox", { name: /sales region/i }));
+      fireEvent.click(screen.getByRole("option", { name }));
+    };
+    choose("NA");
+    expect(screen.getByTestId("address")).toHaveTextContent("?region=NA");
+    choose("All Regions");
+    expect(screen.getByTestId("address")).toBeEmptyDOMElement();
   });
 
   it("offers All Regions, then the sales regions in the service's order", () => {
@@ -146,6 +176,12 @@ describe("the Customer Geo Spread tab", () => {
     state.snapshots = [{ label: "2026-Q3", isError: true }, { label: "2025-FY", isError: true }];
     render(<TopLineGeoSpreadTab />);
     expect(state.workbook).toBeUndefined();
+  });
+
+  it("offers no export while a period is still loading", () => {
+    state.isLoading = true;
+    render(<TopLineGeoSpreadTab />);
+    expect(screen.queryByRole("button", { name: "Export" })).not.toBeInTheDocument();
   });
 
   it("lists every country in a table under the map, for people who cannot point at a bubble", async () => {
