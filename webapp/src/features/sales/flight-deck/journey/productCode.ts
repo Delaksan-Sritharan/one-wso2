@@ -15,9 +15,9 @@
 
 
 /**
- * The permanent address of a product, made from its name: lowercase letters, digits and dashes, starting with a letter,
- * 2 to 40 characters. Returns "" when the name cannot give such a code (it has no latin letters, or it starts with a
- * digit): a product code is never reused, so one is not invented for the author.
+ * The address for a product name: lowercased, "&" read as "and", every other run of characters outside a to z and 0 to 9
+ * turned into one dash, dashes trimmed from the ends, cut to 40 characters. Returns "" when the result is not 2 to 40
+ * lowercase letters, digits or dashes starting with a letter.
  */
 export function productCodeFrom(name: string): string {
   const code = name.toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/, "");
