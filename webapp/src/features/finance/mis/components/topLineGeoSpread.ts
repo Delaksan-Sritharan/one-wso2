@@ -66,6 +66,8 @@ export interface GeoSpreadSummary {
   countries: GeoCountry[];
   byModel: Record<SalesModel, GeoModelFigure>;
   total: { countries: number; arr: number };
+  /** ARR of accounts with no billing country: in none of the countries above, nor in the total. */
+  noCountryArr: number;
 }
 
 /** The two periods this view compares, newest first. */
@@ -96,10 +98,14 @@ export const formatCompactUsd = (value: number): string => compactUsd.format(val
  */
 export function summarizeGeoSpread(accounts: readonly GeoAccount[]): GeoSpreadSummary {
   const byCountry = new Map<string, Omit<GeoCountry, "model">>();
+  let noCountryArr = 0;
 
   for (const account of accounts) {
     const rawCountry = String(account.billingCountry ?? "").trim();
-    if (!rawCountry || rawCountry.toUpperCase() === MISSING_COUNTRY) continue;
+    if (!rawCountry || rawCountry.toUpperCase() === MISSING_COUNTRY) {
+      noCountryArr += safeNumber(account.arrGrandTotal);
+      continue;
+    }
     // Salesforce sends free text ("USA", "United States"); grouping by the atlas name makes spelling variants one country.
     const country = resolveCountryName(rawCountry) ?? rawCountry;
 
@@ -141,5 +147,5 @@ export function summarizeGeoSpread(accounts: readonly GeoAccount[]): GeoSpreadSu
     byModel[key] = { countries: inModel.length, arr, share: total.arr > 0 ? (arr / total.arr) * 100 : 0 };
   }
 
-  return { countries, byModel, total };
+  return { countries, byModel, total, noCountryArr };
 }

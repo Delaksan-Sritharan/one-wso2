@@ -145,6 +145,11 @@ export default function TopLineGeoSpreadTab() {
               {summary ? (
                 <>
                   <GeoSpreadTable label={period.label} summary={summary} scope={scope} />
+                  {summary.noCountryArr > 0 && (
+                    <Typography variant="caption" color="text.secondary">
+                      {formatCompactUsd(summary.noCountryArr)} ARR has no billing country and is not in this table.
+                    </Typography>
+                  )}
                   <TopLineGeoMapBoundary>
                     <Suspense fallback={<Typography variant="caption" color="text.secondary">Loading the map…</Typography>}>
                       <TopLineGeoMap

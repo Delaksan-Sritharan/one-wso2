@@ -152,6 +152,14 @@ describe("the Customer Geo Spread tab", () => {
     expect(within(table).getByText("$5.00M Global ARR")).toBeInTheDocument();
   });
 
+  it("says how much ARR has no billing country and is left out of each table", () => {
+    const unlocated = { billingCountry: "N/A", partnerType: "Direct", arrGrandTotal: 750_000 };
+    state.snapshots = [book("2026-Q3", [...ACCOUNTS, unlocated]), book("2025-FY", ACCOUNTS)];
+    render(<TopLineGeoSpreadTab />);
+    expect(screen.getAllByText(/has no billing country/)).toHaveLength(1);
+    expect(screen.getByText("$750.00K ARR has no billing country and is not in this table.")).toBeInTheDocument();
+  });
+
   it("draws a map under each period's table, loaded as its own chunk", async () => {
     render(<TopLineGeoSpreadTab />);
     expect(await screen.findAllByRole("img", { name: /ARR by customer country/ })).toHaveLength(2);

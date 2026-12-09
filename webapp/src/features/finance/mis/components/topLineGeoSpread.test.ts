@@ -104,6 +104,17 @@ describe("summarizeGeoSpread", () => {
     expect(total).toEqual({ countries: 2, arr: 400 });
   });
 
+  it("reports the ARR of accounts with no billing country, which is in no country and not in the total", () => {
+    const { noCountryArr, total } = summarizeGeoSpread([
+      account("", "Direct", 900),
+      account(null, "Direct", 50),
+      account("N/A", "Channel", 25),
+      account("Japan", "Direct", 100),
+    ]);
+    expect(noCountryArr).toBe(975);
+    expect(total.arr).toBe(100);
+  });
+
   it("is empty, not broken, with nothing to summarize", () => {
     expect(summarizeGeoSpread([])).toEqual({
       countries: [],
@@ -113,6 +124,7 @@ describe("summarizeGeoSpread", () => {
         [SALES_MODEL.PARTNER_ONLY]: { countries: 0, arr: 0, share: 0 },
       },
       total: { countries: 0, arr: 0 },
+      noCountryArr: 0,
     });
   });
 });
