@@ -94,6 +94,14 @@ describe("dealSizeTableModel", () => {
     expect(share.cells[8]).toEqual({ text: "100%", value: 1 });
   });
 
+  it("reads 0% across the % row, the Total column included, when the total is 0", () => {
+    const empty = dealSizeTableModel(summarizeDealSize([], [], { category: "Exit", measureField: MEASURE_FIELD.ALL_BU }));
+    for (const section of empty.sections) {
+      const share = section.rows.find((r) => r.kind === "percent");
+      expect(share?.cells.map((cell) => cell.text)).toEqual(Array(share?.cells.length).fill("0%"));
+    }
+  });
+
   it("gives the average ARR per customer, blank where a bucket has none", () => {
     const acv = row(0, "Avg ARR per customer (ACV)");
     expect(acv.cells[1].value).toBe(40_000);

@@ -76,7 +76,6 @@ export function dealSizeTableModel(summary: DealSizeSummary): DealSizeTableModel
     const fraction = (nonZero ? whole !== 0 : whole > 0) ? part / whole : 0;
     return { text: formatPercent(fraction * 100), value: fraction };
   };
-  const whole: BucketCell = { text: formatPercent(100), value: 1 };
 
   const section = (title: string, measure: "arr" | "count"): DealSizeSection => {
     const read = (figure: { arr: number; customers: number }) => (measure === "arr" ? figure.arr : figure.customers);
@@ -91,7 +90,9 @@ export function dealSizeTableModel(summary: DealSizeSummary): DealSizeTableModel
       {
         label: "%",
         kind: "percent",
-        cells: [...bucketKeys.map((key) => share(read(bucketTotals[key]), read(total), measure === "arr")), whole],
+        cells: [...bucketKeys.map((key) => share(read(bucketTotals[key]), read(total), measure === "arr")),
+          share(read(total), read(total), measure === "arr"),
+        ],
       },
     ];
     if (measure === "arr") {
