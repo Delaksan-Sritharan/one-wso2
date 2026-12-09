@@ -1381,7 +1381,7 @@ function OEEvidenceSection({
                 auditId={control.auditId}
                 controlId={control.id}
                 canDelete={canSubmitEvidence || canManageControls}
-            canDeleteAny={canManageControls}
+                canDeleteAny={canManageControls}
                 onStatusChange={(s) => onStatusChange(s as ControlStatus)}
               />
               <Box sx={{ mt: 2, pt: 2, borderTop: "1px solid", borderColor: "divider" }}>
@@ -1414,7 +1414,7 @@ function OEEvidenceSection({
               auditId={control.auditId}
               controlId={control.id}
               canDelete={canSubmitEvidence || canManageControls}
-            canDeleteAny={canManageControls}
+              canDeleteAny={canManageControls}
               rejectionReason={control.status === "EVIDENCE_PENDING" ? (control.comments ?? null) : undefined}
               onStatusChange={(s) => onStatusChange(s as ControlStatus)}
             />
@@ -1442,7 +1442,7 @@ function OEEvidenceSection({
               auditId={control.auditId}
               controlId={control.id}
               canDelete={canSubmitEvidence || canManageControls}
-            canDeleteAny={canManageControls}
+              canDeleteAny={canManageControls}
               onStatusChange={(s) => onStatusChange(s as ControlStatus)}
             />
             {canSubmitEvidence && (
