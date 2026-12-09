@@ -146,10 +146,11 @@ function Chosen({ chosen: c, to, onClick }: { chosen: Chosen; to?: string; onCli
     const linkSx = { alignSelf: "flex-start", px: 0, minWidth: 0, color: HUD_LINK, fontSize: 14, fontWeight: 600, textTransform: "none" } as const;
     return (
       <Box sx={panelSx}>
-        <Box sx={{ position: "relative", flex: "0 0 64%", bgcolor: "var(--fd-panel-hover)", overflow: "hidden" }}>
+        <Box sx={{ position: "relative", flex: "1 1 0", minHeight: 110, bgcolor: "var(--fd-panel-hover)", overflow: "hidden" }}>
           <FlightScene scene={c.scene} motion />
         </Box>
-        <Box sx={{ flex: 1, p: "22px 28px", boxSizing: "border-box", display: "flex", flexDirection: "column", justifyContent: "center", gap: "10px", borderTop: "1px solid var(--fd-line)", minWidth: 0 }}>
+        {/* The words take the room they need (at least a third of the card, so a short title leaves the picture about two thirds); the picture gives way. */}
+        <Box sx={{ flex: "0 0 auto", minHeight: "36%", p: "22px 28px", boxSizing: "border-box", display: "flex", flexDirection: "column", justifyContent: "center", gap: "10px", borderTop: "1px solid var(--fd-line)", minWidth: 0 }}>
           <Box component="span" sx={{ alignSelf: "flex-start", p: "5px 10px", borderRadius: "6px", bgcolor: "var(--fd-accent)", color: "var(--fd-accent-ink)", fontSize: 10, fontWeight: 600, letterSpacing: "1.5px", textTransform: "uppercase" }}>{c.eyebrow}</Box>
           <Typography component="h3" sx={{ fontSize: 26, fontWeight: 600, letterSpacing: "-0.5px", lineHeight: 1.15, overflowWrap: "anywhere" }}>{c.title}</Typography>
           {c.text && <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>{c.text}</Typography>}
