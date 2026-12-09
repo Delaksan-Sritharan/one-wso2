@@ -27,6 +27,9 @@ import type { ReviewTarget } from "./reviewCompletion";
 interface ReviewCompletionButtonProps {
   // Told once a review has been sent, so the page can show its own banner.
   onCompleted?: (message: string) => void;
+  // Bump to reload the state, e.g. after a reassessment is saved: a quarter that
+  // was BLOCKED (nothing reassessed) becomes available without a page reload.
+  refreshSignal?: number;
 }
 
 // "Completed the Risk Review for Qx": one button per register the caller is a
@@ -34,7 +37,7 @@ interface ReviewCompletionButtonProps {
 // is still actionable. It asks the backend which registers those are, so it
 // renders NOTHING for anyone who assigns no register, and for an environment
 // where the feature is off — there is no privilege to check client-side.
-export default function ReviewCompletionButton({ onCompleted }: ReviewCompletionButtonProps): JSX.Element {
+export default function ReviewCompletionButton({ onCompleted, refreshSignal }: ReviewCompletionButtonProps): JSX.Element {
   const authFetch = useAuthApiClient();
   const [registers, setRegisters] = useState<QuarterlyReviewRegister[]>([]);
   const [selected, setSelected] = useState<ReviewTarget | null>(null);
@@ -50,9 +53,10 @@ export default function ReviewCompletionButton({ onCompleted }: ReviewCompletion
       });
   }, [authFetch]);
 
+  // Runs on mount and again whenever the page bumps refreshSignal.
   useEffect(() => {
     load();
-  }, [load]);
+  }, [load, refreshSignal]);
 
   const targets = reviewTargets(registers);
   if (targets.length === 0) return <></>;

@@ -194,4 +194,40 @@ describe("ReviewCompletionButton", () => {
     expect(await screen.findByText(/already been completed by Dilini/)).toBeInTheDocument();
     await waitFor(() => expect(api.fetchQuarterlyReviews).toHaveBeenCalledTimes(2));
   });
+
+  it("turns confirmation off after a 409: sending again can only fail the same way", async () => {
+    api.fetchQuarterlyReviews.mockResolvedValue(asgardeo(previousMissed, quarter()));
+    api.completeQuarterlyReview.mockRejectedValue(
+      Object.assign(new Error("the Q4 2026 review for this register has already been completed by Dilini"), { status: 409 }),
+    );
+    const user = userEvent.setup();
+    render(<ReviewCompletionButton />);
+
+    await user.click(await screen.findByRole("button", { name: /Completed the Risk Review for Q4/ }));
+    await user.click(await screen.findByRole("button", { name: "Yes, send" }));
+
+    expect(await screen.findByText(/already been completed by Dilini/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Yes, send" })).toBeDisabled();
+    expect(api.completeQuarterlyReview).toHaveBeenCalledTimes(1);
+  });
+
+  it("enables the button after a reassessment: the page bumps refreshSignal", async () => {
+    api.fetchQuarterlyReviews.mockResolvedValueOnce(asgardeo(previousMissed, quarter({ state: "BLOCKED", reassessed_count: 0 })));
+    const { rerender } = render(<ReviewCompletionButton refreshSignal={0} />);
+    expect(await screen.findByRole("button", { name: /Completed the Risk Review for Q4/ })).toBeDisabled();
+
+    api.fetchQuarterlyReviews.mockResolvedValueOnce(asgardeo(previousMissed, quarter({ state: "AVAILABLE", reassessed_count: 1 })));
+    rerender(<ReviewCompletionButton refreshSignal={1} />);
+
+    await waitFor(() => expect(screen.getByRole("button", { name: /Completed the Risk Review for Q4/ })).toBeEnabled());
+    expect(api.fetchQuarterlyReviews).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not reload when refreshSignal is unchanged", async () => {
+    api.fetchQuarterlyReviews.mockResolvedValue(asgardeo(previousMissed, quarter()));
+    const { rerender } = render(<ReviewCompletionButton refreshSignal={0} />);
+    await screen.findByRole("button", { name: /Completed the Risk Review for Q4/ });
+    rerender(<ReviewCompletionButton refreshSignal={0} />);
+    expect(api.fetchQuarterlyReviews).toHaveBeenCalledTimes(1);
+  });
 });

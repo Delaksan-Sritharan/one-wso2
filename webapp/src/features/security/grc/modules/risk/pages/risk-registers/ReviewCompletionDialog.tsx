@@ -60,6 +60,10 @@ export default function ReviewCompletionDialog({
   const [previewError, setPreviewError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [apiError, setApiError] = useState("");
+  // Set once the server says the quarter is already completed (409). Sending
+  // again can only get the same answer, so confirmation stays off. A 502 does
+  // not set it: nothing was recorded then, so retrying is right.
+  const [conflict, setConflict] = useState(false);
 
   const registerId = target?.registerId;
   const year = target?.quarter.year;
@@ -73,6 +77,7 @@ export default function ReviewCompletionDialog({
     setPreview(null);
     setPreviewError("");
     setApiError("");
+    setConflict(false);
     previewQuarterlyReview(authFetch, registerId, year, quarter)
       .then((p) => {
         if (!cancelled) setPreview(p);
@@ -102,7 +107,10 @@ export default function ReviewCompletionDialog({
     } catch (e: unknown) {
       setApiError(e instanceof Error ? e.message : "The review could not be completed.");
       // 409: somebody else completed it first. The button behind is out of date.
-      if ((e as { status?: number }).status === 409) onStale();
+      if ((e as { status?: number }).status === 409) {
+        setConflict(true);
+        onStale();
+      }
     } finally {
       setSubmitting(false);
     }
@@ -167,7 +175,7 @@ export default function ReviewCompletionDialog({
         <Button
           variant="contained"
           onClick={() => void handleConfirm()}
-          disabled={submitting || !preview || nothingToReport || emailOff}
+          disabled={submitting || !preview || nothingToReport || emailOff || conflict}
           startIcon={submitting ? <CircularProgress size={14} color="inherit" /> : undefined}
         >
           {submitting ? "Sending…" : "Yes, send"}

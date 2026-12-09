@@ -504,6 +504,8 @@ export default function RiskRegisters(): JSX.Element {
 
   const [actionError, setActionError] = useState("");
   const [actionSuccess, setActionSuccess] = useState("");
+  // Bumped to make the quarterly-review button reload its state.
+  const [reviewRefresh, setReviewRefresh] = useState(0);
   const [actionInFlight, setActionInFlight] = useState(false);
 
   const loadSeqRef = useRef(0);
@@ -1046,6 +1048,8 @@ export default function RiskRegisters(): JSX.Element {
     if (!drawerDetail) return;
     await createAssessment(authFetch, drawerDetail.id, payload);
     setActionSuccess("Assessment saved.");
+    // The first reassessment of a quarter is what enables the review button.
+    setReviewRefresh((n) => n + 1);
     setAssessOpen(false);
     openDrawer(drawerDetail.id);
     loadRisks();
@@ -1090,7 +1094,7 @@ export default function RiskRegisters(): JSX.Element {
           Risk Registers
         </Typography>
         <Stack direction="row" gap={1} flexWrap="wrap">
-          <ReviewCompletionButton onCompleted={setActionSuccess} />
+          <ReviewCompletionButton onCompleted={setActionSuccess} refreshSignal={reviewRefresh} />
           {canBulkImport && (
             <Button variant="outlined" size="small" startIcon={<Upload size={16} />} onClick={() => setImportOpen(true)}>
               Import risks
@@ -1175,7 +1179,10 @@ export default function RiskRegisters(): JSX.Element {
           onApprovedFilterChange={setApprovedFilter}
           showRiskTypeFilter={activeTabDef.showRiskType || allStagesView}
           onChange={setFilters}
-          onRefresh={loadRisks}
+          onRefresh={() => {
+            loadRisks();
+            setReviewRefresh((n) => n + 1);
+          }}
         />
       </Paper>
 
