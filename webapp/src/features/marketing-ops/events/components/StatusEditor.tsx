@@ -22,6 +22,8 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  MenuItem,
+  Select,
   Switch,
   TextField,
   Tooltip,
@@ -29,6 +31,7 @@ import {
 } from "@wso2/oxygen-ui";
 import { Copy, Trash2 } from "@wso2/oxygen-ui-icons-react";
 import type { FieldDef, MemberStatus } from "../eventsTypes";
+import { DEFAULT_TOUCH, TOUCH_SOURCES } from "../rules/schema";
 import ColumnEditor from "./ColumnEditor";
 import { fieldInput, fieldLabel, primaryBtn, quietBtn } from "./eventsStyles";
 
@@ -55,6 +58,7 @@ export default function StatusEditor({
     score: number;
     enabled: boolean;
     sf_member_status: string | null;
+    touch_source: string;
   }) => Promise<void>;
   onSaveFields: (fields: FieldDef[]) => Promise<void>;
   onDuplicate: (name: string) => Promise<void>;
@@ -68,6 +72,7 @@ export default function StatusEditor({
   const [score, setScore] = useState(String(status.score));
   const [enabled, setEnabled] = useState(status.enabled);
   const [sfStatus, setSfStatus] = useState(status.sf_member_status ?? "");
+  const [touch, setTouch] = useState(status.touch_source || DEFAULT_TOUCH);
   const [saving, setSaving] = useState(false);
 
   const [draft, setDraft] = useState<FieldDef[]>(() => structuredClone(fields));
@@ -79,7 +84,8 @@ export default function StatusEditor({
     name !== status.name ||
     score !== String(status.score) ||
     enabled !== status.enabled ||
-    sfStatus.trim() !== (status.sf_member_status ?? "");
+    sfStatus.trim() !== (status.sf_member_status ?? "") ||
+    touch !== (status.touch_source || DEFAULT_TOUCH);
 
   async function run(action: () => Promise<void>, setFlag: (v: boolean) => void) {
     setFlag(true);
@@ -129,6 +135,23 @@ export default function StatusEditor({
             onChange={(e) => setSfStatus(e.target.value)}
           />
         </Box>
+        <Box sx={{ width: 190 }}>
+          <Typography sx={fieldLabel}>Salesforce source</Typography>
+          <Select
+            size="small"
+            fullWidth
+            value={touch}
+            sx={fieldInput}
+            inputProps={{ "aria-label": "Salesforce source" }}
+            onChange={(e) => setTouch(String(e.target.value))}
+          >
+            {TOUCH_SOURCES.map((v) => (
+              <MenuItem key={v} value={v} sx={{ fontSize: 13 }}>
+                {v}
+              </MenuItem>
+            ))}
+          </Select>
+        </Box>
         <Box sx={{ pt: 2.2 }}>
           <Tooltip
             arrow
@@ -158,7 +181,10 @@ export default function StatusEditor({
         interpreted. Renaming it takes this status' {fields.length} columns with it, and changes
         what MOP will accept from everyone. The score is what one row is worth. The Salesforce
         member status is what these leads are added to the event's campaign as — written exactly
-        as the campaign names it; a list is refused while its campaign doesn't have it.
+        as the campaign names it; a list is refused while its campaign doesn't have it. The
+        Salesforce source is how these leads reached WSO2: a new lead gets it as its Source and
+        Most Recent Lead Source, and a lead Salesforce already has gets it as its Most Recent Lead
+        Source only.
       </Typography>
 
       <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 3 }}>
@@ -170,6 +196,7 @@ export default function StatusEditor({
                 score: Number.parseInt(score, 10) || 0,
                 enabled,
                 sf_member_status: sfStatus.trim() || null,
+                touch_source: touch,
               });
             }, setSaving)
           }
@@ -189,6 +216,7 @@ export default function StatusEditor({
               setScore(String(status.score));
               setEnabled(status.enabled);
               setSfStatus(status.sf_member_status ?? "");
+              setTouch(status.touch_source || DEFAULT_TOUCH);
             }}
           >
             Discard

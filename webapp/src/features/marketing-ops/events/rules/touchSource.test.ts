@@ -15,8 +15,8 @@
 // under the License.
 
 // Lead Sub Channel Source and Most Recent Source, the lead's first and last touch, are
-// filled from the lead type rather than read from the file. The Marketing Ops backend
-// sends Salesforce the same values, so the grid and Salesforce cannot disagree.
+// filled from the lead type's Salesforce source in Settings rather than read from the
+// file. The push sends Salesforce the same setting, so the grid and Salesforce agree.
 
 import { describe, expect, it } from "vitest";
 import { derive } from "./validate";
@@ -24,25 +24,28 @@ import { MAPPABLE_COMPUTED, labelOf, touchSource, type EventsConfig } from "./sc
 
 const config: EventsConfig = {
   statuses: [
-    { name: "Booth", score: 5, enabled: true },
-    { name: "Content Syndication", score: 3, enabled: true },
+    { name: "Booth", score: 5, enabled: true, touch_source: "Events" },
+    { name: "Content Syndication", score: 3, enabled: true, touch_source: "Lists" },
+    { name: "Partners", score: 3, enabled: true, touch_source: "Partner Portal" },
+    { name: "Workshop", score: 3, enabled: true },
   ],
-  fields: { Booth: [], "Content Syndication": [] },
+  fields: { Booth: [], "Content Syndication": [], Partners: [], Workshop: [] },
 };
 
 describe("touchSource", () => {
   it.each([
     ["Booth", "Events"],
-    ["Registrants", "Events"],
     ["Content Syndication", "Lists"],
-    [" content  syndication ", "Lists"],
-  ])("gives %s the touch %s", (tab, touch) => {
-    expect(touchSource(tab)).toBe(touch);
+    ["Partners", "Partner Portal"],
+    ["Workshop", "Events"],
+    ["Not a lead type", "Events"],
+  ])("gives %s the source %s", (tab, touch) => {
+    expect(touchSource(config, tab)).toBe(touch);
   });
 });
 
 describe("derive", () => {
-  it("fills both touches from the lead type, whatever the file said", () => {
+  it("fills both touches from the lead type's source, whatever the file said", () => {
     const row = derive(
       { email: "a@b.co", lead_sub_channel_source: "Direct", most_recent_source: "" },
       "Booth", { name: "Summit", date: "2026-08-13" }, config,
@@ -50,9 +53,12 @@ describe("derive", () => {
     expect([row.lead_sub_channel_source, row.most_recent_source]).toEqual(["Events", "Events"]);
   });
 
-  it("gives Content Syndication Lists", () => {
-    const row = derive({ email: "a@b.co" }, "Content Syndication", { name: "Summit", date: "2026-08-13" }, config);
-    expect([row.lead_sub_channel_source, row.most_recent_source]).toEqual(["Lists", "Lists"]);
+  it("follows the setting of each lead type", () => {
+    const event = { name: "Summit", date: "2026-08-13" };
+    const cs = derive({ email: "a@b.co" }, "Content Syndication", event, config);
+    expect([cs.lead_sub_channel_source, cs.most_recent_source]).toEqual(["Lists", "Lists"]);
+    const partners = derive({ email: "a@b.co" }, "Partners", event, config);
+    expect(partners.most_recent_source).toBe("Partner Portal");
   });
 });
 

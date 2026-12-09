@@ -56,6 +56,8 @@ export interface MemberStatus {
   /** What one row on this tab is worth. */
   score: number
   enabled: boolean
+  /** The lead's first and last touch these leads record, one of TOUCH_SOURCES. */
+  touch_source?: string
 }
 
 /** One configured column of one member status. */
@@ -226,16 +228,20 @@ export const COMPUTED_LABEL: Record<Field, string> = {
 // ---- first and last touch -----------------------------------------------------------------------
 //
 // Lead Sub Channel Source and Most Recent Source are the lead's first and last touch in
-// Salesforce, restricted pick lists of how a person reached WSO2. A list is an event
-// touch, except Content Syndication, whose leads come from a vendor's list. Mirrors
-// touch_source in the backend's push, which is what Salesforce gets.
+// Salesforce, restricted pick lists of how a person reached WSO2. Each lead type has its
+// own, set in Settings → Events: "Events" to start with, "Lists" for Content Syndication,
+// whose leads come from a vendor's list. The push sends Salesforce the same setting.
 
-const LISTS_LEAD_TYPES = new Set(['content syndication'])
+/** The values Salesforce allows for both touches. Mirrors TOUCH_SOURCES in the backend. */
+export const TOUCH_SOURCES = [
+  'Lists', 'Events', 'Contact us', 'Direct', 'Partner Portal', 'Product Download', 'Cloud Providers',
+] as const
 
-/** The touch a list of this lead type records: "Lists" for Content Syndication,
- *  "Events" for every other. */
-export function touchSource(tab: Tab): string {
-  return LISTS_LEAD_TYPES.has(tab.trim().replace(/\s+/g, ' ').toLowerCase()) ? 'Lists' : 'Events'
+export const DEFAULT_TOUCH = 'Events'
+
+/** The touch a list of this lead type records: its Salesforce source in Settings. */
+export function touchSource(config: EventsConfig, tab: Tab): string {
+  return config.statuses.find(s => s.name === tab)?.touch_source || DEFAULT_TOUCH
 }
 
 // ---- reading the configuration ----------------------------------------------------------------
