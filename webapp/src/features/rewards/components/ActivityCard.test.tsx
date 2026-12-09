@@ -54,6 +54,12 @@ describe("ActivityCard", () => {
     expect(getComputedStyle(column).flexGrow).toBe("0");
   });
 
+  it("right-aligns the coins and Claim this, so a narrow amount shares the link's right edge", () => {
+    renderCard(activity({ coins: 8 }));
+    const column = screen.getByText("8 coins").parentElement as HTMLElement;
+    expect(getComputedStyle(column).alignItems).toBe("flex-end");
+  });
+
   it("lets the column move below the text when the card is too narrow for one line", () => {
     renderCard(activity());
     const column = screen.getByText("10 coins").parentElement as HTMLElement;
