@@ -69,11 +69,7 @@ const book = (label: string, arr: number): TopLineSnapshot => ({
   accounts: [{ id: "a", employeeCount: "11-50", salesRegions: "EMEA", subRegion: "UK", arrGrandTotal: arr }],
 });
 
-const address = { search: "" };
-const AddressProbe = () => {
-  address.search = useLocation().search;
-  return null;
-};
+const AddressProbe = () => <output data-testid="address">{useLocation().search}</output>;
 const render = (search = "") =>
   renderInto(
     <MemoryRouter initialEntries={[`/top-line/deal-size${search}`]}>
@@ -200,7 +196,7 @@ describe("the Deal Size VS Customer Size tab", () => {
     choose(/sale type/i, "Cloud");
     choose(/arr category/i, "Lost");
     choose(/^region/i, "NA");
-    const params = new URLSearchParams(address.search);
+    const params = new URLSearchParams(screen.getByTestId("address").textContent ?? "");
     expect(params.get("saleType")).toBe("ALL_CLOUD");
     expect(params.get("category")).toBe("Lost");
     expect(params.get("region")).toBe("NA");

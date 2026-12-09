@@ -53,8 +53,8 @@ const SALE_TYPE_VALUES = SALE_TYPE_OPTIONS.map((option) => option.value);
 export default function TopLineDealSizeTab() {
   // Read once per mount: a value that moved mid-session would re-key every request at midnight Pacific.
   const periods = useMemo(() => dealSizePeriods(), []);
-  const [region, setRegion] = useQueryState(SCOPE, "region", GLOBAL_REGION);
-  const [subRegion, setSubRegion] = useQueryState(SCOPE, "subRegion", ALL_SUB_REGIONS);
+  const [region, setRegion] = useQueryState<string>(SCOPE, "region", GLOBAL_REGION);
+  const [subRegion, setSubRegion] = useQueryState<string>(SCOPE, "subRegion", ALL_SUB_REGIONS);
   const [saleType, setSaleType] = useQueryState<SaleTypeValue>(SCOPE, "saleType", "ALL_BU", SALE_TYPE_VALUES);
   const [category, setCategory] = useQueryState<ArrCategory>(SCOPE, "category", "Exit", ARR_CATEGORIES);
 
