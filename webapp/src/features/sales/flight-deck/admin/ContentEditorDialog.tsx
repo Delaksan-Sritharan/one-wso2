@@ -85,7 +85,7 @@ function ContentEditorSession({ row, open, onClose, onDone, fixedSection, fixedP
   const transcriptApplies = !isTile && needsTranscript(form.contentType, form.contentSubtype) && !(mode === "edit" && transcript.data === null);
   const fetchedTranscript = transcript.data ?? "";
   const effective: ContentForm = { ...form, transcriptLink: typedTranscript ?? fetchedTranscript };
-  const unchanged = mode === "edit" && row ? { contentLink: row.contentLink ?? "", transcriptLink: fetchedTranscript } : undefined;
+  const unchanged = mode === "edit" && row ? { contentLink: row.contentLink ?? "", transcriptLink: fetchedTranscript, thumbnail: row.thumbnail ?? "" } : undefined;
   const errors = showErrors ? validateForm(effective, mode, isTile || effective.where === TILE, placed, unchanged) : {};
   const page = pages.find((p) => p.path === form.pagePath);
   const tile = mode === "add" && form.where === TILE;
