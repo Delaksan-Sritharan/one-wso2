@@ -25,8 +25,7 @@ import {
   type IndustrySummary,
 } from "./topLineIndustryTable";
 
-// ARR By Industry's figures and table, ported from the MIS app's
-// `arrByIndustryApi.test.js` and the arithmetic inside its `ArrByIndustry` tab.
+// ARR By Industry's figures and table.
 
 const account = (naicsIndustry: string | null, arrGrandTotal: number) => ({ naicsIndustry, arrGrandTotal });
 
@@ -60,6 +59,25 @@ describe("summarizeByIndustry", () => {
     expect(rows.map((r) => r.industry)).toEqual(["Utilities", UNSPECIFIED_INDUSTRY]);
     expect(rows[1]).toEqual({ industry: UNSPECIFIED_INDUSTRY, arr: 50, accounts: 2 });
     expect(total).toEqual({ arr: 55, accounts: 3 });
+  });
+
+  it("matches an account's industry to the taxonomy by case and spacing, and shows the taxonomy's spelling", () => {
+    const { rows, total } = summarizeByIndustry(
+      [account("retail trade", 10), account("  Retail   TRADE ", 5), account("Utilities", 1)],
+      ["Utilities", "Retail Trade"],
+    );
+    expect(rows).toEqual([
+      { industry: "Utilities", arr: 1, accounts: 1 },
+      { industry: "Retail Trade", arr: 15, accounts: 2 },
+      { industry: UNSPECIFIED_INDUSTRY, arr: 0, accounts: 0 },
+    ]);
+    expect(total).toEqual({ arr: 16, accounts: 3 });
+  });
+
+  it("lists an industry once when the taxonomy repeats it", () => {
+    const { rows } = summarizeByIndustry([account("Utilities", 5)], ["Utilities", "utilities ", "Retail Trade", "Utilities"]);
+    expect(rows.map((r) => r.industry)).toEqual(["Utilities", "Retail Trade", UNSPECIFIED_INDUSTRY]);
+    expect(rows[0]).toEqual({ industry: "Utilities", arr: 5, accounts: 1 });
   });
 
   it("keeps N/A trailing even an industry outside the known taxonomy", () => {
@@ -189,9 +207,14 @@ describe("industryTableModel", () => {
     const failed = [...all];
     failed[1] = undefined as unknown as IndustrySummary;
     const m = model({ summaries: failed });
-    expect(cell(m, "Utilities", "2024-FY-value")).toMatchObject({ text: "–", value: null });
+    expect(cell(m, "Utilities", "2024-FY-value")).toMatchObject({ text: "–", value: "–" });
     expect(cell(m, "Utilities", "2024-FY-yoy")).toMatchObject({ text: "", value: null });
     expect(cell(m, "Utilities", "2025-FY-yoy")).toMatchObject({ text: "", value: null });
+  });
+
+  it("gives a taxonomy that repeats an industry one table row, so row keys stay unique", () => {
+    const m = model({ taxonomy: ["Utilities", "Retail Trade", "utilities"] });
+    expect(m.rows.map((r) => r.industry)).toEqual(["Utilities", "Retail Trade", UNSPECIFIED_INDUSTRY]);
   });
 
   describe("sorting", () => {

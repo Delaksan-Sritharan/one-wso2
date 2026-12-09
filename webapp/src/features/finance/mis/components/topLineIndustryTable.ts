@@ -19,14 +19,29 @@ import { pacificCivilDate } from "../util/misPacificTime";
 import { formatArrThousands, formatCount, formatPercent, formatYoy, safeNumber, yearOverYear } from "../util/misTopLineFigures";
 import { topLinePeriods, type TopLinePeriod } from "../util/misTopLinePeriods";
 
-// ARR By Industry's figures and table, ported from the MIS app's
-// `arrByIndustryApi.js` and the arithmetic inside its `ArrByIndustry` tab.
+// ARR By Industry's figures and table.
 //
 // The table is built here, as data, so the screen and the export read the same
 // cells and cannot disagree about a figure, a row or a column.
 
 /** The catch-all row for an account with no industry, trailing the taxonomy. */
 export const UNSPECIFIED_INDUSTRY = "N/A";
+
+const UNAVAILABLE = "–";
+
+/** How two spellings of an industry are compared: case, spacing and edge whitespace do not matter. */
+const industryKey = (industry: string): string => industry.trim().replace(/\s+/g, " ").toLowerCase();
+
+/** The taxonomy with each industry once, in the service's order, under its own spelling. */
+const distinctIndustries = (industries: readonly string[]): string[] => {
+  const seenKeys = new Set<string>();
+  return industries.filter((industry) => {
+    const key = industryKey(industry);
+    if (seenKeys.has(key)) return false;
+    seenKeys.add(key);
+    return true;
+  });
+};
 
 export type IndustryView = "arr" | "accounts";
 
@@ -95,7 +110,8 @@ export function industryTableColumns(periods: readonly TopLinePeriod[]): Industr
  * Roll accounts up by industry against a fixed row order, so an industry with
  * nothing this period still gets its zero row, as the source sheet keeps its full
  * taxonomy every year. N/A always trails, whatever position its first account
- * fell in.
+ * fell in. An account's industry is matched to the taxonomy without regard to case
+ * or spacing, and the row carries the taxonomy's spelling.
  */
 export function summarizeByIndustry(
   accounts: readonly IndustryAccount[],
@@ -103,20 +119,22 @@ export function summarizeByIndustry(
 ): IndustrySummary {
   const byIndustry = new Map<string, IndustryRow>();
   const rowFor = (industry: string): IndustryRow => {
-    const held = byIndustry.get(industry) ?? { industry, arr: 0, accounts: 0 };
-    byIndustry.set(industry, held);
+    const key = industryKey(industry);
+    const held = byIndustry.get(key) ?? { industry: industry.trim(), arr: 0, accounts: 0 };
+    byIndustry.set(key, held);
     return held;
   };
 
-  knownIndustries.forEach(rowFor);
+  distinctIndustries(knownIndustries).forEach(rowFor);
   for (const account of accounts) {
     const row = rowFor(String(account.naicsIndustry ?? "").trim() || UNSPECIFIED_INDUSTRY);
     row.arr += safeNumber(account.arrGrandTotal);
     row.accounts += 1;
   }
 
-  const unspecified = byIndustry.get(UNSPECIFIED_INDUSTRY) ?? { industry: UNSPECIFIED_INDUSTRY, arr: 0, accounts: 0 };
-  byIndustry.delete(UNSPECIFIED_INDUSTRY);
+  const unspecifiedKey = industryKey(UNSPECIFIED_INDUSTRY);
+  const unspecified = byIndustry.get(unspecifiedKey) ?? { industry: UNSPECIFIED_INDUSTRY, arr: 0, accounts: 0 };
+  byIndustry.delete(unspecifiedKey);
   const rows = [...byIndustry.values(), unspecified];
   return {
     rows,
@@ -134,10 +152,11 @@ export interface IndustryCell {
   text: string;
   /**
    * What the cell holds as a number, for the export: dollars or a count, and a
-   * fraction for a percentage. Null where the cell is a dash or blank. The screen
-   * shows dollars in thousands; Excel and CSV keep the exact figure.
+   * fraction for a percentage. A dash where the period is unavailable, as on the
+   * screen, and null where the cell is legitimately blank. The screen shows
+   * dollars in thousands; Excel and CSV keep the exact figure.
    */
-  value: number | null;
+  value: number | string | null;
 }
 
 export interface IndustryTableModel {
@@ -170,12 +189,12 @@ export function industryTableModel(input: {
   const columns = industryTableColumns(periods);
   const summaryOf = (period: TopLinePeriod) => summaries[periods.indexOf(period)];
   const figuresOf = (period: TopLinePeriod, industry: string) =>
-    summaryOf(period)?.rows.find((row) => row.industry === industry) ?? NO_FIGURES;
+    summaryOf(period)?.rows.find((row) => industryKey(row.industry) === industryKey(industry)) ?? NO_FIGURES;
 
-  const seen = new Set<string>();
-  summaries.forEach((summary) => summary?.rows.forEach((row) => seen.add(row.industry)));
-  const extras = [...seen].filter((industry) => industry !== UNSPECIFIED_INDUSTRY && !taxonomy.includes(industry));
-  const industries = [...taxonomy.filter((industry) => industry !== UNSPECIFIED_INDUSTRY), ...extras];
+  const found = summaries.flatMap((summary) => summary?.rows.map((row) => row.industry) ?? []);
+  const industries = distinctIndustries([...taxonomy, ...found]).filter(
+    (industry) => industryKey(industry) !== industryKey(UNSPECIFIED_INDUSTRY),
+  );
 
   // The number a cell shows, null where it shows a dash or is blank.
   const numberOf = (column: IndustryColumn, figuresFor: (period: TopLinePeriod) => { arr: number; accounts: number } | undefined): number | null => {
@@ -195,7 +214,7 @@ export function industryTableModel(input: {
     if (column.type === "yoy") {
       return { text: number === null ? "" : formatYoy(number), value: number === null ? null : number / 100 };
     }
-    if (number === null) return { text: "–", value: null };
+    if (number === null) return { text: UNAVAILABLE, value: UNAVAILABLE };
     if (column.type === "percent") {
       return { text: formatPercent(isTotalPercent ? 100 : number), value: (isTotalPercent ? 100 : number) / 100 };
     }

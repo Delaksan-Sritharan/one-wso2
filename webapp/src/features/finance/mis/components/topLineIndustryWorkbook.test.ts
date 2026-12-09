@@ -71,7 +71,7 @@ describe("industryWorkbook", () => {
     expect(total.cells[1].value).toBe(400_000);
   });
 
-  it("leaves a cell with no figure empty, not zero", () => {
+  it("writes a dash for a period with no figure, and leaves a YoY with nothing to compare blank", () => {
     const failed = industryTableModel({
       periods,
       summaries: [undefined, book([1, 1]), book([1, 1]), book([1, 1])],
@@ -80,7 +80,9 @@ describe("industryWorkbook", () => {
       sort: null,
     });
     const first = rowsAfterCaption(industryWorkbook(failed, "arr").sheets[0].rows)[1];
-    expect(first.cells[1].value).toBeNull();
+    expect(first.cells[1].value).toBe("–");
+    expect(first.cells[2].value).toBe("–");
+    expect(first.cells[5].value).toBeNull();
   });
 
   it("is a CSV a spreadsheet can sum", () => {
