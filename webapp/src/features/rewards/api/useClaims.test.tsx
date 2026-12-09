@@ -643,6 +643,69 @@ describe("useClaim", () => {
       expect(listAsks()).toBe(2);
     });
 
+    it("asks for the list again when the claim, read first, is further on than a list that comes after it", async () => {
+      // A claim's own address opens the list and the claim together. The list answers later, from before the decision.
+      let release: () => void = () => {};
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      let listAsks = 0;
+      authedGet.mockImplementation(async (url: string) => {
+        if (!url.startsWith(`${CLAIMS}?`)) return claim({ claimNo: "RW-0012", status: "APPROVED" });
+        if (listAsks++ === 0) {
+          await gate;
+          return claimList([claimSummary({ claimNo: "RW-0012", status: "WAITING" })]);
+        }
+        return claimList([claimSummary({ claimNo: "RW-0012", status: "APPROVED" })]);
+      });
+      const { result } = renderHook(() => ({ list: useClaims(), claim: useClaim("RW-0012") }), {
+        wrapper: providerFor(newClient()),
+      });
+      await waitFor(() => expect(result.current.claim.data?.status).toBe("APPROVED"));
+      expect(result.current.list.data).toBeUndefined();
+
+      release();
+      await waitFor(() => expect(result.current.list.data?.items[0]?.status).toBe("APPROVED"));
+      expect(result.current.list.data?.counts).toEqual(claimCounts({ APPROVED: 1 }));
+      expect(listAsks).toBe(2);
+    });
+
+    it("leaves a list that comes after the claim alone when they agree", async () => {
+      let release: () => void = () => {};
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      authedGet.mockImplementation(async (url: string) => {
+        if (!url.startsWith(`${CLAIMS}?`)) return claim({ claimNo: "RW-0012", status: "WAITING" });
+        await gate;
+        return claimList([claimSummary({ claimNo: "RW-0012", status: "WAITING" })]);
+      });
+      const { result } = renderHook(() => ({ list: useClaims(), claim: useClaim("RW-0012") }), {
+        wrapper: providerFor(newClient()),
+      });
+      await waitFor(() => expect(result.current.claim.data?.status).toBe("WAITING"));
+      release();
+      await waitFor(() => expect(result.current.list.data?.items[0]?.status).toBe("WAITING"));
+      await settle();
+      expect(listAsks()).toBe(1);
+      expect(authedGet).toHaveBeenCalledTimes(2);
+    });
+
+    it("does not ask for the list again for a claim that is no longer open, whatever it said when it was", async () => {
+      serve("WAITING");
+      const { result, rerender } = renderHook(
+        ({ open }) => ({ list: useClaims(), claim: useClaim(open ? "RW-0012" : undefined) }),
+        { initialProps: { open: true }, wrapper: providerFor(newClient()) },
+      );
+      await waitFor(() => expect(result.current.list.data?.items[0]?.status).toBe("WAITING"));
+      await waitFor(() => expect(result.current.claim.data?.status).toBe("WAITING"));
+      // The drawer closes, and a later read of the list finds the claim decided: the claim is not on screen to disagree.
+      rerender({ open: false });
+      serve("APPROVED");
+      await act(async () => {
+        await result.current.list.refetch();
+      });
+      await waitFor(() => expect(result.current.list.data?.items[0]?.status).toBe("APPROVED"));
+      await settle();
+      expect(listAsks()).toBe(2);
+    });
+
     it("leaves the list alone when the claim stands where the list has it", async () => {
       const { result, rerender } = await listThenClaim();
       rerender({ open: true });
