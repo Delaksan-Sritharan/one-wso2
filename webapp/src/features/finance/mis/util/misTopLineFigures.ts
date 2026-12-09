@@ -31,7 +31,9 @@ const wholeNumber = new Intl.NumberFormat("en-US");
 export function formatArrThousands(value: number): string {
   if (value === 0) return "$ -";
   // Rounded on the magnitude, so -1,500 and 1,500 round alike.
-  return usdThousands.format(Math.sign(value) * Math.round(Math.abs(value) / 1000));
+  const thousands = Math.sign(value) * Math.round(Math.abs(value) / 1000);
+  // A small negative rounds to -0, which Intl would print as "-$0".
+  return usdThousands.format(thousands || 0);
 }
 
 export const formatCount = (value: number): string => wholeNumber.format(value);
