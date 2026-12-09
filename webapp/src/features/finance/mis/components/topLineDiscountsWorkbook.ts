@@ -24,8 +24,10 @@ import type { DiscountRow, DiscountsTableModel } from "./topLineDiscountsTable";
 // full, Software and Cloud included, whether or not the screen has them unfolded: a
 // file is not the place for a fold. Numbers stay numbers.
 
-const numFmtFor = (row: DiscountRow, columnKind: "period" | "yoy"): string =>
-  columnKind === "yoy" || row.key === "percent" ? MIS_NUMBER_FORMATS.PERCENTAGE : MIS_NUMBER_FORMATS.CURRENCY;
+const numFmtFor = (row: DiscountRow, columnKind: "period" | "yoy"): string => {
+  if (columnKind === "yoy") return MIS_NUMBER_FORMATS.PERCENTAGE_WHOLE;
+  return row.key === "percent" ? MIS_NUMBER_FORMATS.PERCENTAGE_ONE_DECIMAL : MIS_NUMBER_FORMATS.CURRENCY;
+};
 
 export function discountsWorkbook(input: {
   /** The model with every group unfolded. */

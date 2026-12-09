@@ -17,7 +17,9 @@
 
 import { describe, expect, it } from "vitest";
 import { rowsAfterCaption } from "../export/misCsv";
+import { misPdfTable } from "../export/misPdf";
 import { MIS_NUMBER_FORMATS } from "../export/misWorkbook";
+import { MIS_SCALES } from "../util/misViewVocabulary";
 import { discountPeriods, sectionsInResponse, summarizeDiscountResponse, type DiscountYearRow } from "./topLineDiscounts";
 import { discountsTableModel, yoyPairsOf } from "./topLineDiscountsTable";
 import { discountsExportHeading, discountsWorkbook } from "./topLineDiscountsWorkbook";
@@ -85,13 +87,21 @@ describe("discountsTableModel", () => {
     expect(model().blocks[0].rows.map((r) => r.label)).toEqual(["Total bookings", "Discount", "Bookings aft dis", "Discount %"]);
   });
 
-  it("works Discount % out of the discount over the bookings, as a fraction, and 0% when there are none", () => {
+  it("works Discount % out of the discount over the bookings, as a fraction, and a dash when there is no base", () => {
     const percent = model().blocks[0].rows[3];
     expect(percent.cells[0].value).toBeCloseTo(120_000 / 1_200_000);
     expect(percent.cells[0].text).toBe("10.0%");
     const none = model({}, [{ year: 2023, software: segment(0, 0) }]).blocks[0].rows[3];
-    expect(none.cells[0].text).toBe("0.0%");
-    expect(none.cells[0].value).toBe(0);
+    expect(none.cells[0].text).toBe("–");
+    expect(none.cells[0].value).toBe("–");
+  });
+
+  it("shows a dash, not a percentage, for a discount over no bookings or a negative total", () => {
+    const percentAt = (total: number, discount: number) =>
+      model({}, [{ year: 2023, software: segment(total, discount) }]).blocks[0].rows[3].cells[0];
+    expect(percentAt(0, 5_000)).toEqual({ text: "–", value: "–", tone: null });
+    expect(percentAt(-1_000, 500)).toEqual({ text: "–", value: "–", tone: null });
+    expect(percentAt(1_000, 500).text).toBe("50.0%");
   });
 
   it("leaves a YoY cell under a Discount % row empty", () => {
@@ -142,8 +152,21 @@ describe("discountsWorkbook", () => {
 
   it("keeps dollars as numbers in a currency format, and percentages as fractions", () => {
     expect(find("Total bookings")?.cells[1]).toEqual({ value: 1_200_000, numFmt: MIS_NUMBER_FORMATS.CURRENCY });
-    expect(find("Discount %")?.cells[1]).toEqual({ value: 0.1, numFmt: MIS_NUMBER_FORMATS.PERCENTAGE });
-    expect(find("Total bookings")?.cells[5].numFmt).toBe(MIS_NUMBER_FORMATS.PERCENTAGE);
+    expect(find("Discount %")?.cells[1]).toEqual({ value: 0.1, numFmt: MIS_NUMBER_FORMATS.PERCENTAGE_ONE_DECIMAL });
+    expect(find("Total bookings")?.cells[5].numFmt).toBe(MIS_NUMBER_FORMATS.PERCENTAGE_WHOLE);
+  });
+
+  it("writes the same dash the screen shows where a Discount % has no base", () => {
+    const noBase = discountsWorkbook({ ...model({ "group-pso": true }, [{ year: 2023, software: segment(0, 0) }]), filters: [] });
+    const percent = rowsAfterCaption(noBase.sheets[0].rows).find((row) => row.cells[0].value === "Discount %");
+    expect(percent?.cells[1].value).toBe("–");
+  });
+
+  it("shows the PDF the screen's rounding: a Discount % to one decimal and a YoY to a whole number", () => {
+    const pdf = misPdfTable({ sheets: [sheet] }, MIS_SCALES.THOUSANDS);
+    const row = (label: string) => pdf.body.find((cells) => cells[0] === label);
+    expect(row("Discount %")?.[1]).toBe("10.0%");
+    expect(row("Discount")?.[5]).toBe("267%");
   });
 });
 

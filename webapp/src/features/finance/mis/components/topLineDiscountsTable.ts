@@ -39,8 +39,8 @@ export type DiscountTone = "up" | "down" | null;
 
 export interface DiscountCell {
   text: string;
-  /** Dollars; a fraction for a percentage. Null when there is nothing to write. */
-  value: number | null;
+  /** Dollars; a fraction for a percentage; the dash the screen shows when there is no base. Null when there is nothing to write. */
+  value: number | string | null;
   tone: DiscountTone;
 }
 
@@ -73,6 +73,8 @@ const MONEY_ROWS = [
   { key: "bookingsAfterDiscount", label: "Bookings aft dis" },
 ] as const;
 
+const UNAVAILABLE = "–";
+
 const shortYear = (period: DiscountPeriod) => (/^\d{4}/.exec(period.label)?.[0] ?? "").slice(2);
 
 /** Each closed financial year against the one before it. The year in progress has no full year to compare with. */
@@ -82,6 +84,7 @@ export function yoyPairsOf(periods: readonly DiscountPeriod[]): { prev: Discount
 }
 
 const NO_CELL: DiscountCell = { text: "", value: null, tone: null };
+const NO_BASE_CELL: DiscountCell = { text: UNAVAILABLE, value: UNAVAILABLE, tone: null };
 
 export function discountsTableModel(input: {
   periods: readonly DiscountPeriod[];
@@ -124,7 +127,8 @@ export function discountsTableModel(input: {
       cells: [
         ...periods.map((period): DiscountCell => {
           const entry = at(period.key);
-          const fraction = entry?.totalBookings ? safeNumber(entry.discount) / entry.totalBookings : 0;
+          if (!entry || entry.totalBookings <= 0) return NO_BASE_CELL;
+          const fraction = safeNumber(entry.discount) / entry.totalBookings;
           return { text: `${(fraction * 100).toFixed(1)}%`, value: fraction, tone: null };
         }),
         ...pairs.map(() => NO_CELL),
