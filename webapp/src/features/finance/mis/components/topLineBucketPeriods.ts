@@ -66,17 +66,22 @@ export interface BucketSnapshotDate {
 /**
  * Every distinct day the periods read, oldest first. One column's day is the next
  * one's comparison, so M columns need M + 1 books rather than 2M. A column that
- * spans the Moesif window also needs the window's two ends.
+ * spans the Moesif window also needs the window's two ends. A category that reads
+ * only each period's own book (Exit) asks for `ownDaysOnly`.
  */
-export function snapshotDatesFor(periods: readonly BucketPeriod[]): BucketSnapshotDate[] {
+export function snapshotDatesFor(
+  periods: readonly BucketPeriod[],
+  { ownDaysOnly = false }: { ownDaysOnly?: boolean } = {},
+): BucketSnapshotDate[] {
   const byKey = new Map<string, MisCivilDate>();
   const add = (date: MisCivilDate) => byKey.set(civilDateKey(date), date);
 
   const windowStart = civilDateKey(MOESIF_BOOK.windowStart);
   const windowEnd = civilDateKey(MOESIF_BOOK.windowEnd);
   for (const period of periods) {
-    add(period.comparedTo);
     add(period.asOf);
+    if (ownDaysOnly) continue;
+    add(period.comparedTo);
     if (civilDateKey(period.asOf) > windowStart && civilDateKey(period.comparedTo) < windowEnd) {
       add(MOESIF_BOOK.windowStart);
       add(MOESIF_BOOK.windowEnd);
