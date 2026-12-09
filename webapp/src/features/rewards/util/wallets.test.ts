@@ -16,7 +16,7 @@
 
 import { describe, expect, it } from "vitest";
 import { wallet } from "../testing/fixtures";
-import { shortAddress, walletLabel } from "./wallets";
+import { balanceLabel, shortAddress, walletLabel } from "./wallets";
 
 describe("shortAddress", () => {
   it("keeps the last four characters, so wallets can be told apart", () => {
@@ -27,6 +27,29 @@ describe("shortAddress", () => {
   it("shows a very short address whole", () => {
     expect(shortAddress("ab")).toBe("…ab");
     expect(shortAddress("")).toBe("…");
+  });
+});
+
+describe("balanceLabel", () => {
+  it("groups the thousands and says coins", () => {
+    expect(balanceLabel("4950")).toBe("4,950 coins");
+    expect(balanceLabel("1000")).toBe("1,000 coins");
+  });
+
+  it("keeps a fraction that is not only zeros as it was sent", () => {
+    expect(balanceLabel("950.50")).toBe("950.50 coins");
+  });
+
+  it("drops a fraction of only zeros", () => {
+    expect(balanceLabel("4950.00")).toBe("4,950 coins");
+  });
+
+  it("says coin for exactly one", () => {
+    expect(balanceLabel("1")).toBe("1 coin");
+  });
+
+  it("shows a value that is not a decimal as it came", () => {
+    expect(balanceLabel("n/a")).toBe("n/a coins");
   });
 });
 

@@ -16,35 +16,20 @@
 
 import { useEffect, useState, type JSX } from "react";
 import { Link as RouterLink, Outlet, useLocation, useOutlet, useSearchParams } from "react-router";
-import {
-  alpha,
-  Alert,
-  Box,
-  Button,
-  Card,
-  Chip,
-  Link,
-  Skeleton,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableRow,
-  Typography,
-} from "@wso2/oxygen-ui";
+import { Alert, Box, Button, Link, TableBody, TableCell, TableHead, TableRow, Typography } from "@wso2/oxygen-ui";
 import { PlusIcon } from "@wso2/oxygen-ui-icons-react";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { PageTitle } from "@components/perspective-landing/PerspectiveLanding";
 import { useDocumentTitle } from "@hooks/useDocumentTitle";
 import { useUrlViewState } from "@hooks/useUrlViewState";
 import { useClaims } from "../api/useClaims";
-import type {
-  RewardsClaimApprover,
-  RewardsClaimCounts,
-  RewardsClaimStatus,
-  RewardsClaimSummary,
-} from "../api/rewardsTypes";
+import type { RewardsClaimApprover, RewardsClaimCounts, RewardsClaimSummary } from "../api/rewardsTypes";
+import ActivityCell from "../components/ActivityCell";
 import ClaimStatusChip from "../components/ClaimStatusChip";
+import ClaimsTableCard from "../components/ClaimsTableCard";
+import FilterChips from "../components/FilterChips";
+import ListLoading from "../components/ListLoading";
+import ReasonBox from "../components/ReasonBox";
 import { rewardsPaths } from "../rewardsPaths";
 import {
   claimsViewCodec,
@@ -90,7 +75,7 @@ export default function MyClaimsPage(): JSX.Element {
 
   let body: JSX.Element;
   if (claims.isPending) {
-    body = <Loading />;
+    body = <ListLoading label="Loading your claims" chips={STATUS_FILTERS.length} />;
   } else if (!data) {
     body = (
       <ErrorNotice onRetry={() => void claims.refetch()} retrying={claims.isFetching}>
@@ -107,7 +92,17 @@ export default function MyClaimsPage(): JSX.Element {
   } else {
     body = (
       <>
-        <StatusFilters counts={data.counts} selected={view.status} onSelect={(status) => setView({ status })} />
+        <FilterChips
+          aria-label="Filter by status"
+          options={STATUS_FILTERS.map(({ status, label }) => ({
+            key: status ?? "all",
+            value: status,
+            label,
+            badge: status ? data.counts[status] : totalOf(data.counts),
+          }))}
+          selected={view.status}
+          onSelect={(status) => setView({ status })}
+        />
         {keptNotice}
         {data.items.length === 0 ? (
           <Typography color="text.secondary" sx={{ py: 3, textAlign: "center" }}>
@@ -213,27 +208,6 @@ function useSentBanner(): { claimNo: string | null; approver: RewardsClaimApprov
   return { claimNo: shown?.claimNo ?? null, approver: shown?.approver ?? null, dismiss: () => setShown(null) };
 }
 
-/** Placeholders shaped like the filter chips and a few rows. */
-function Loading(): JSX.Element {
-  return (
-    <Box
-      role="status"
-      aria-busy="true"
-      aria-label="Loading your claims"
-      sx={{ display: "flex", flexDirection: "column", gap: 2 }}
-    >
-      <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
-        {Array.from({ length: 5 }, (_, i) => (
-          <Skeleton key={i} variant="rounded" width={110} height={32} />
-        ))}
-      </Box>
-      {Array.from({ length: 3 }, (_, i) => (
-        <Skeleton key={i} variant="rounded" height={64} />
-      ))}
-    </Box>
-  );
-}
-
 /** The caller has sent no claim at all, in any state. */
 function NoClaimsYet(): JSX.Element {
   return (
@@ -251,61 +225,6 @@ function NoClaimsYet(): JSX.Element {
   );
 }
 
-interface StatusFiltersProps {
-  readonly counts: RewardsClaimCounts;
-  /** The state listed, or undefined for All. */
-  readonly selected: RewardsClaimStatus | undefined;
-  readonly onSelect: (status: RewardsClaimStatus | undefined) => void;
-}
-
-/** All and one chip per state, each with how many claims are in it. The one listed is pressed. */
-function StatusFilters({ counts, selected, onSelect }: StatusFiltersProps): JSX.Element {
-  return (
-    <Box role="group" aria-label="Filter by status" sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
-      {STATUS_FILTERS.map(({ status, label }) => {
-        const pressed = status === selected;
-        const count = status ? counts[status] : totalOf(counts);
-        return (
-          <Chip
-            key={label}
-            variant="outlined"
-            color={pressed ? "primary" : "default"}
-            aria-pressed={pressed}
-            onClick={() => onSelect(status)}
-            label={
-              <>
-                {label}{" "}
-                <Box
-                  component="span"
-                  sx={(theme) => ({
-                    ml: 0.5,
-                    px: 0.75,
-                    py: 0.125,
-                    borderRadius: 1,
-                    border: 1,
-                    borderColor: "divider",
-                    bgcolor: alpha(theme.palette.primary.main, 0.1),
-                    fontSize: "0.75rem",
-                    fontWeight: 600,
-                  })}
-                >
-                  {count}
-                </Box>
-              </>
-            }
-            sx={(theme) => ({
-              bgcolor: pressed ? alpha(theme.palette.primary.main, 0.1) : "transparent",
-              // Primary on its own tint is too faint for text; the border carries the colour.
-              color: "text.primary",
-              fontWeight: pressed ? 600 : 400,
-            })}
-          />
-        );
-      })}
-    </Box>
-  );
-}
-
 interface ClaimsTableProps {
   readonly claims: readonly RewardsClaimSummary[];
   /** The address's query without its `?`, so a claim opens with the list's filter still in place. */
@@ -317,32 +236,23 @@ interface ClaimsTableProps {
 /** The claims as a table inside a box that scrolls sideways, and that a keyboard can scroll. */
 function ClaimsTable({ claims, search, busy }: ClaimsTableProps): JSX.Element {
   return (
-    <Card
-      variant="outlined"
-      role="region"
-      aria-label="Your claims"
-      aria-busy={busy}
-      tabIndex={0}
-      sx={{ borderRadius: 1.5, overflowX: "auto", opacity: busy ? 0.6 : 1 }}
-    >
-      <Table size="small" aria-label="Your claims" sx={{ minWidth: TABLE_MIN_WIDTH }}>
-        <TableHead>
-          <TableRow>
-            <TableCell>Claim</TableCell>
-            <TableCell>Activity</TableCell>
-            <TableCell>Completed</TableCell>
-            <TableCell align="right">Coins</TableCell>
-            <TableCell>Status</TableCell>
-            <TableCell>Where it stands</TableCell>
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {claims.map((claim) => (
-            <ClaimRow key={claim.claimNo} claim={claim} search={search} />
-          ))}
-        </TableBody>
-      </Table>
-    </Card>
+    <ClaimsTableCard label="Your claims" minWidth={TABLE_MIN_WIDTH} busy={busy}>
+      <TableHead>
+        <TableRow>
+          <TableCell>Claim</TableCell>
+          <TableCell>Activity</TableCell>
+          <TableCell>Completed</TableCell>
+          <TableCell align="right">Coins</TableCell>
+          <TableCell>Status</TableCell>
+          <TableCell>Where it stands</TableCell>
+        </TableRow>
+      </TableHead>
+      <TableBody>
+        {claims.map((claim) => (
+          <ClaimRow key={claim.claimNo} claim={claim} search={search} />
+        ))}
+      </TableBody>
+    </ClaimsTableCard>
   );
 }
 
@@ -361,17 +271,7 @@ function ClaimRow({ claim, search }: { readonly claim: RewardsClaimSummary; read
         </Typography>
       </TableCell>
       <TableCell sx={{ maxWidth: 300 }}>
-        <Typography variant="body2" sx={{ fontWeight: 500 }}>
-          {claim.activity.name}
-        </Typography>
-        <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>
-          {claim.activity.category} › {claim.activity.subcategory}
-        </Typography>
-        {claim.eventName ? (
-          <Typography variant="caption" color="text.secondary" component="div">
-            {claim.eventName}
-          </Typography>
-        ) : null}
+        <ActivityCell activity={claim.activity} eventName={claim.eventName} />
       </TableCell>
       <TableCell sx={{ whiteSpace: "nowrap" }}>{formatDate(claim.dateCompleted)}</TableCell>
       <TableCell align="right" sx={{ fontWeight: 700 }}>
@@ -382,23 +282,7 @@ function ClaimRow({ claim, search }: { readonly claim: RewardsClaimSummary; read
       </TableCell>
       <TableCell sx={{ maxWidth: 280 }}>
         <Typography variant="body2">{whereItStands(claim)}</Typography>
-        {reason ? (
-          <Box
-            sx={(theme) => ({
-              mt: 0.75,
-              px: 1.25,
-              py: 1,
-              borderRadius: 1,
-              border: 1,
-              borderColor: alpha(theme.palette.error.main, 0.4),
-              bgcolor: alpha(theme.palette.error.main, 0.08),
-            })}
-          >
-            <Typography variant="body2" component="div">
-              <strong>Reason:</strong> {reason}
-            </Typography>
-          </Box>
-        ) : null}
+        {reason ? <ReasonBox reason={reason} tinted /> : null}
       </TableCell>
     </TableRow>
   );

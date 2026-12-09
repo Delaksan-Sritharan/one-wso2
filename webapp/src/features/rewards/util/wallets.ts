@@ -31,7 +31,7 @@ export function shortAddress(address: string): string {
  * only zeros is dropped and any other digit stays as it was sent, so a balance is never rounded into one the
  * wallet does not hold. The whole part is grouped ("12,500"). A value that is not a decimal is shown as it came.
  */
-function balanceLabel(balance: string): string {
+export function balanceLabel(balance: string): string {
   const match = DECIMAL.exec(balance);
   if (!match) return coinsLabel(balance);
   const [, sign, whole, fraction = ""] = match;
