@@ -16,7 +16,8 @@
 
 
 import { describe, expect, it } from "vitest";
-import { flightColors, mix, over, parseColor, toHex } from "./palette";
+import { DEFAULT_THEME_KEY, resolveTheme, THEME_OPTIONS } from "@config/themeConfig";
+import { flightColors, mix, over, parseColor, toHex, type FlightColors } from "./palette";
 
 const CHOREO_LIGHT = { primary: { main: "#FF4600" }, info: { main: "#0B1633" }, background: { default: "#F4F6FA", paper: "#ffffffc5" }, text: { primary: "#0B1633", secondary: "#5A6072" }, divider: "#D7DBE4" };
 
@@ -97,5 +98,38 @@ describe("the Flight Deck colours", () => {
   it("draws the mark's lower dots in the text colour on other themes", () => {
     const c = flightColors({ primary: { main: "#646cff" }, background: { default: "#000000", paper: "#000000c5" }, text: { primary: "#efefef" } }, "dark");
     expect(c.mark).toBe(c.ink);
+  });
+});
+
+const luminance = (hex: string) => {
+  const rgb = parseColor(hex)!;
+  const [r, g, b] = rgb.slice(0, 3).map((c) => { const v = c / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const ratio = (a: string, b: string) => { const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
+
+type PaletteArg = Parameters<typeof flightColors>[0];
+
+describe("the real themes, in light and dark", () => {
+  // The design's own orange is set by hand and is the one known exception (white on it is 3.4:1).
+  const THE_DESIGN_ORANGE = "#ff4600";
+  const cases = THEME_OPTIONS.flatMap(({ key }) => (["light", "dark"] as const).map((scheme) => ({ key, scheme })));
+
+  it.each(cases)("reads well on $key / $scheme", ({ key, scheme }) => {
+    const theme = resolveTheme(key) as unknown as { colorSchemes?: Record<string, { palette?: PaletteArg } | undefined>; palette?: PaletteArg };
+    const c: FlightColors = flightColors(theme.colorSchemes?.[scheme]?.palette ?? theme.palette, scheme);
+    const designOrange = c.accent.toLowerCase() === THE_DESIGN_ORANGE;
+    expect(ratio(c.ink, c.panel), "text on a card").toBeGreaterThanOrEqual(4.5);
+    expect(ratio(c.ink, c.canvas), "text on the page").toBeGreaterThanOrEqual(4.5);
+    expect(ratio(c.muted, c.panel), "grey text on a card").toBeGreaterThanOrEqual(4.5);
+    expect(ratio(c.blueLabel, c.panel), "small labels on a card").toBeGreaterThanOrEqual(4.5);
+    if (!designOrange) {
+      expect(ratio(c.accentText, c.panel), "accent text on a card").toBeGreaterThanOrEqual(4.5);
+      expect(ratio(c.accentInk, c.accent), "text on the accent").toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("keeps the default theme on the design's own colours", () => {
+    expect(DEFAULT_THEME_KEY).toBe("choreoLabs");
   });
 });
