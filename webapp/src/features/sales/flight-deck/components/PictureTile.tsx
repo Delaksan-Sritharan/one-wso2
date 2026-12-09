@@ -17,6 +17,7 @@
 import { Link } from "react-router";
 import { Box } from "@wso2/oxygen-ui";
 import { FlightScene, type Scene } from "../flight/art";
+import FallbackImage from "./FallbackImage";
 import type { Picture } from "../util/contentPicture";
 
 const SHADOW = "var(--fd-shadow)";
@@ -33,7 +34,7 @@ export default function PictureTile({ label, picture, fallbackScene, pick, to, o
     <>
       <Box sx={{ position: "relative", height: 200, overflow: "hidden" }}>
         {picture.kind === "image" ? (
-          <Box component="img" src={picture.url} alt="" loading="lazy" referrerPolicy="no-referrer" sx={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />
+          <FallbackImage src={picture.url} fallback={<FlightScene scene={fallbackScene} pick={pick} />} />
         ) : (
           <FlightScene scene={picture.kind === "scene" ? picture.scene : fallbackScene} pick={pick} />
         )}

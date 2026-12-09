@@ -17,6 +17,7 @@ import { Link } from "react-router";
 import { Alert, Box, Button, CardActionArea, Skeleton, Typography } from "@wso2/oxygen-ui";
 import { FlightScene, type Accent, type Scene } from "../flight/art";
 import { riseIn } from "../flight/motion";
+import FallbackImage from "./FallbackImage";
 import { useOpenContent } from "../api/useContentActions";
 import { useProducts } from "../api/useFlightDeckPages";
 import { flightDeckPagePath } from "../flightDeckPaths";
@@ -61,7 +62,7 @@ export default function ProductsSection() {
               <>
                 <Box sx={{ position: "relative", height: 180, overflow: "hidden" }}>
                   {picture.kind === "image" ? (
-                    <Box component="img" src={picture.url} alt="" loading="lazy" referrerPolicy="no-referrer" sx={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />
+                    <FallbackImage src={picture.url} fallback={<FlightScene scene={look.scene} accent={look.accent} pick={p.key} />} />
                   ) : picture.kind === "scene" ? (
                     <FlightScene scene={picture.scene} pick={p.key} />
                   ) : (

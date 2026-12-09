@@ -19,6 +19,7 @@ import { Box } from "@wso2/oxygen-ui";
 import { LaunchOverlay, reducedMotion } from "../flight/bold";
 import { FlightScene, type Scene } from "../flight/art";
 import { FD } from "../flight/palette";
+import FallbackImage from "./FallbackImage";
 
 const BASE = `${import.meta.env.BASE_URL}flight-deck/wingman/`;
 const FONT = "'Sora Variable', Sora, Inter, Arial, sans-serif";
@@ -110,7 +111,7 @@ export function PageHero({ eyebrow = "Flight Deck", title, scene, image, childre
       titleSize={{ xs: 40, md: 56 }}
       compass={["030", "060", "E", "120", "150"]}
       bottomGap="24px"
-      background={image ? <Box component="img" src={image} alt="" referrerPolicy="no-referrer" sx={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} /> : <Box sx={{ position: "absolute", inset: 0 }}><FlightScene scene={scene} /></Box>}
+      background={<Box sx={{ position: "absolute", inset: 0 }}>{image ? <FallbackImage src={image} lazy={false} fallback={<FlightScene scene={scene} />} /> : <FlightScene scene={scene} />}</Box>}
     >
       {children}
     </HeroFrame>
