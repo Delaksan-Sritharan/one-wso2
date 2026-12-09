@@ -66,6 +66,9 @@ function Tile({ Icon, checked }: { readonly Icon: LucideIcon; readonly checked: 
         boxShadow: checked ? `0 0 0 1px ${theme.palette.primary.main}` : "none",
         bgcolor: checked ? alpha(theme.palette.primary.main, 0.1) : "transparent",
         color: checked ? "primary.main" : "text.secondary",
+        // Forced colours drop the tint and the shadow and recolour the border, which would leave the checked tile
+        // like the rest: its border thickens instead, inwards, so the tile stays 40px and the grid does not move.
+        ...(checked ? { "@media (forced-colors: active)": { borderWidth: 3, boxSizing: "border-box" } } : {}),
       })}
     >
       <Icon size={20} aria-hidden="true" focusable="false" />

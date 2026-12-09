@@ -197,6 +197,27 @@ describe("CatalogGroupFormDialog", () => {
       expect(getComputedStyle(iconGroup()).display).toBe("grid");
     });
 
+    it("marks the checked tile with a thicker border when forced colours wipe its tint and shadow", () => {
+      renderDialog({ kind: "CATEGORY", item: learning });
+      // jsdom cannot force colours, so the rules the tiles were given are read instead: the forced-colours block of
+      // each tile's own class, as the page's style sheets hold it.
+      const css = [...document.querySelectorAll("style")].map((style) => style.textContent).join("\n");
+      const forcedRuleOf = (radio: HTMLElement): string | undefined => {
+        const tile = radio.closest(".MuiRadio-root")?.querySelector(":scope > span:not(input)");
+        const classes = [...(tile?.classList ?? [])];
+        for (const name of classes) {
+          const at = css.indexOf(`@media (forced-colors: active){.${name}{`);
+          if (at >= 0) return css.slice(at, css.indexOf("}}", at) + 2);
+        }
+        return undefined;
+      };
+      const checked = forcedRuleOf(iconOption("Graduation cap"));
+      expect(checked).toMatch(/border-width:3px/);
+      // The outer size stays 40px, so the grid does not shift: the border grows inwards.
+      expect(checked).toMatch(/box-sizing:border-box/);
+      expect(forcedRuleOf(iconOption("Trophy"))).toBeUndefined();
+    });
+
     it("starts a new category on Default, the one option checked, and sends no icon", async () => {
       const { user, onClose } = renderDialog({ kind: "CATEGORY" });
       expect(iconOption("Default")).toBeChecked();
