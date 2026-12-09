@@ -38,6 +38,7 @@ import {
 import { discountsTableModel, type DiscountBlock, type DiscountColumn } from "./topLineDiscountsTable";
 import { discountsExportHeading, discountsWorkbook } from "./topLineDiscountsWorkbook";
 import { GLOBAL_REGION, plainOptions } from "./topLineRegionMenus";
+import { useQueryState } from "../util/useQueryState";
 
 // Discounts Provided: bookings, discount and net bookings per fiscal year and the
 // year in progress, by Opportunity Type, Recurring or not, Sales Channel and Region.
@@ -50,15 +51,20 @@ import { GLOBAL_REGION, plainOptions } from "./topLineRegionMenus";
 
 const TONE_COLOR = { up: "success.main", down: "error.main" } as const;
 
+const valuesOf = (options: readonly { value: string }[]) => options.map(({ value }) => value);
+const OPPORTUNITY_TYPE_VALUES = valuesOf(OPPORTUNITY_TYPE_OPTIONS);
+const RECURRING_VALUES = valuesOf(RECURRING_OPTIONS);
+const SALES_CHANNEL_VALUES = valuesOf(SALES_CHANNEL_OPTIONS);
+
 const allGroupsUnfolded = Object.fromEntries(SECTION_GROUPS.map(({ key }) => [key, true]));
 
 export default function TopLineDiscountsTab() {
   // Read once per mount: a value that moved mid-session would re-key the request at midnight Pacific.
   const periods = useMemo(() => discountPeriods(), []);
-  const [opportunityType, setOpportunityType] = useState("all");
-  const [recurring, setRecurring] = useState("all");
-  const [salesChannel, setSalesChannel] = useState("all");
-  const [region, setRegion] = useState(GLOBAL_REGION);
+  const [opportunityType, setOpportunityType] = useQueryState("discounts", "opportunityType", "all", OPPORTUNITY_TYPE_VALUES);
+  const [recurring, setRecurring] = useQueryState("discounts", "recurring", "all", RECURRING_VALUES);
+  const [salesChannel, setSalesChannel] = useQueryState("discounts", "salesChannel", "all", SALES_CHANNEL_VALUES);
+  const [region, setRegion] = useQueryState<string>("discounts", "region", GLOBAL_REGION);
   // Never reset: a group stays unfolded across filter changes, including through a filter where it cannot fold, as Finance asked.
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
 

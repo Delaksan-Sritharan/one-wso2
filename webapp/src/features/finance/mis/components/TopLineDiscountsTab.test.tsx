@@ -18,6 +18,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter, useLocation } from "react-router";
 import type { DiscountYearRow } from "./topLineDiscounts";
 
 // The Discounts Provided tab: what it asks for, the fold, and the failures. The
@@ -31,6 +32,7 @@ const state = {
   retry: vi.fn(),
   filters: [] as Record<string, string>[],
   workbook: undefined as (() => unknown) | undefined,
+  filename: undefined as (() => string) | undefined,
 };
 
 vi.mock("../api/useTopLineDiscounts", () => ({
@@ -48,8 +50,9 @@ vi.mock("../api/useMisAppConfigs", () => ({
   }),
 }));
 vi.mock("./MisExportMenu", () => ({
-  default: ({ workbook }: { workbook: () => unknown }) => {
+  default: ({ workbook, filename }: { workbook: () => unknown; filename: () => string }) => {
     state.workbook = workbook;
+    state.filename = filename;
     return <button type="button">Export</button>;
   },
 }));
@@ -72,9 +75,20 @@ beforeEach(() => {
   state.isError = false;
   state.filters = [];
   state.workbook = undefined;
+  state.filename = undefined;
+  window.sessionStorage.clear();
   state.retry.mockClear();
 });
 afterEach(() => vi.useRealTimers());
+
+const SearchProbe = () => <output data-testid="search">{useLocation().search}</output>;
+const renderTab = (entry = "/top-line/discounts") =>
+  render(
+    <MemoryRouter initialEntries={[entry]}>
+      <TopLineDiscountsTab />
+      <SearchProbe />
+    </MemoryRouter>,
+  );
 
 const table = () => screen.getByRole("table", { name: "Discounts provided by segment" });
 const choose = (control: RegExp, option: string) => {
@@ -84,14 +98,14 @@ const choose = (control: RegExp, option: string) => {
 
 describe("the Discounts Provided tab", () => {
   it("opens with every filter on All and Global", () => {
-    render(<TopLineDiscountsTab />);
+    renderTab();
     expect(state.filters.at(-1)).toEqual({ opportunityType: "all", recurring: "all", salesChannel: "all", region: "Global" });
     expect(screen.getByRole("combobox", { name: /opp type/i })).toHaveTextContent("All");
     expect(screen.getByRole("combobox", { name: /region/i })).toHaveTextContent("Global");
   });
 
   it("asks again with each filter the reader changes", () => {
-    render(<TopLineDiscountsTab />);
+    renderTab();
     choose(/opp type/i, "Expansion");
     choose(/rec vs non rec/i, "Recurring");
     choose(/sales channel/i, "Partner");
@@ -99,14 +113,44 @@ describe("the Discounts Provided tab", () => {
     expect(state.filters.at(-1)).toEqual({ opportunityType: "Expansion", recurring: "Recurring", salesChannel: "Partner", region: "NA" });
   });
 
+  it("applies the filters named in the address", () => {
+    renderTab("/top-line/discounts?opportunityType=Renewal&recurring=Recurring&salesChannel=Partner&region=NA");
+    expect(state.filters.at(-1)).toEqual({ opportunityType: "Renewal", recurring: "Recurring", salesChannel: "Partner", region: "NA" });
+    expect(screen.getByRole("combobox", { name: /opp type/i })).toHaveTextContent("Renewal");
+  });
+
+  it("ignores an opportunity type in the address that the menu does not offer", () => {
+    renderTab("/top-line/discounts?opportunityType=Mars");
+    expect(state.filters.at(-1)).toMatchObject({ opportunityType: "all" });
+  });
+
+  it("writes each chosen filter to the address and keeps the defaults out of it", () => {
+    renderTab();
+    expect(screen.getByTestId("search")).toHaveTextContent("");
+    choose(/opp type/i, "Expansion");
+    choose(/rec vs non rec/i, "Recurring");
+    choose(/sales channel/i, "Partner");
+    choose(/region/i, "NA");
+    const search = new URLSearchParams(screen.getByTestId("search").textContent ?? "");
+    expect(Object.fromEntries(search)).toEqual({ opportunityType: "Expansion", recurring: "Recurring", salesChannel: "Partner", region: "NA" });
+    choose(/region/i, "Global");
+    expect(search.has("region")).toBe(true);
+    expect(new URLSearchParams(screen.getByTestId("search").textContent ?? "").has("region")).toBe(false);
+  });
+
+  it("names the chosen filters in the export filename, since the CSV carries no caption", () => {
+    renderTab("/top-line/discounts?opportunityType=Renewal&salesChannel=Partner&region=NA");
+    expect(state.filename?.()).toMatch(/^top_line_discounts_provided_renewal_all_partner_na_\d{4}-\d{2}-\d{2}\.xlsx$/);
+  });
+
   it("heads the periods and, under YoY %, the pairs of closed years", () => {
-    render(<TopLineDiscountsTab />);
+    renderTab();
     const heads = within(table()).getAllByRole("columnheader").map((h) => h.textContent);
     expect(heads).toEqual(["Segment", "2023 FY", "2024 FY", "2025 FY", "2026 YTD", "YoY %", "23' vs 24'", "24' vs 25'"]);
   });
 
   it("shows Software + Cloud as one folded section with their sum, then PSO", () => {
-    render(<TopLineDiscountsTab />);
+    renderTab();
     expect(within(table()).getByRole("button", { name: "Software + Cloud" })).toHaveAttribute("aria-expanded", "false");
     expect(within(table()).getByText("PSO")).toBeInTheDocument();
     expect(within(table()).queryByText("Software")).not.toBeInTheDocument();
@@ -114,7 +158,7 @@ describe("the Discounts Provided tab", () => {
   });
 
   it("unfolds to the separate Software and Cloud sections, and folds back", () => {
-    render(<TopLineDiscountsTab />);
+    renderTab();
     const toggle = within(table()).getByRole("button", { name: "Software + Cloud" });
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "true");
@@ -126,7 +170,7 @@ describe("the Discounts Provided tab", () => {
 
   it("reaches the fold button by keyboard, outlines it on focus and unfolds it on Enter", async () => {
     const user = userEvent.setup();
-    render(<TopLineDiscountsTab />);
+    renderTab();
     const toggle = within(table()).getByRole("button", { name: "Software + Cloud" });
     for (let presses = 0; presses < 12 && document.activeElement !== toggle; presses += 1) await user.tab();
     expect(toggle).toHaveFocus();
@@ -138,7 +182,7 @@ describe("the Discounts Provided tab", () => {
   });
 
   it("keeps Software + Cloud unfolded when a filter changes", () => {
-    render(<TopLineDiscountsTab />);
+    renderTab();
     fireEvent.click(within(table()).getByRole("button", { name: "Software + Cloud" }));
     choose(/sales channel/i, "Direct");
     expect(within(table()).getByText("Software")).toBeInTheDocument();
@@ -146,28 +190,28 @@ describe("the Discounts Provided tab", () => {
 
   it("shows only Software + Cloud when the service sends no PSO", () => {
     state.rows = [{ year: 2025, software: segment(10, 1), cloud: segment(5, 1) }];
-    render(<TopLineDiscountsTab />);
+    renderTab();
     expect(within(table()).getByRole("button", { name: "Software + Cloud" })).toBeInTheDocument();
     expect(within(table()).queryByText("PSO")).not.toBeInTheDocument();
   });
 
   it("shows only PSO, with nothing to unfold, when that is all the service sends", () => {
     state.rows = [{ year: 2025, pso: segment(10, 1) }];
-    render(<TopLineDiscountsTab />);
+    renderTab();
     expect(within(table()).getByText("PSO")).toBeInTheDocument();
     expect(within(table()).queryByRole("button")).not.toBeInTheDocument();
   });
 
   it("says nothing matches when the service sends no section", () => {
     state.rows = [];
-    render(<TopLineDiscountsTab />);
+    renderTab();
     expect(screen.getByText("No closed-won bookings match these filters.")).toBeInTheDocument();
   });
 
   it("shows a failure with a retry and no table, never an empty one, when the request fails", () => {
     state.rows = undefined;
     state.isError = true;
-    render(<TopLineDiscountsTab />);
+    renderTab();
     expect(screen.getByText(/Couldn't load the discount summary\. Forbidden\./)).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
     expect(screen.queryByText("No closed-won bookings match these filters.")).not.toBeInTheDocument();
@@ -178,14 +222,14 @@ describe("the Discounts Provided tab", () => {
   it("shows no table and no empty message while the first answer is coming", () => {
     state.rows = undefined;
     state.isLoading = true;
-    render(<TopLineDiscountsTab />);
+    renderTab();
     expect(screen.getByRole("progressbar", { name: "Loading discount summary" })).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
     expect(screen.queryByText("No closed-won bookings match these filters.")).not.toBeInTheDocument();
   });
 
   it("hands the export every section in full while the screen has them folded", () => {
-    render(<TopLineDiscountsTab />);
+    renderTab();
     const workbook = state.workbook?.() as { sheets: { rows: { cells: { value: unknown }[] }[] }[] };
     const headings = workbook.sheets[0].rows.filter((r) => r.cells.length === 1).map((r) => r.cells[0].value);
     expect(headings).toContain("Software");
