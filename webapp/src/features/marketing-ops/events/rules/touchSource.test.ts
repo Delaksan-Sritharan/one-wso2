@@ -14,13 +14,13 @@
 // specific language governing permissions and limitations
 // under the License.
 
-// Lead Sub Channel Source and Most Recent Source, the lead's first and last touch, are
-// filled from the lead type's Salesforce source in Settings rather than read from the
-// file. The push sends Salesforce the same setting, so the grid and Salesforce agree.
+// Each lead type has a Salesforce source in Settings. The push sends it as a new lead's
+// Source and Most Recent Lead Source, and as an existing lead's Most Recent Lead Source.
+// The file's own source columns still map, for the Pardot import, and keep their values.
 
 import { describe, expect, it } from "vitest";
 import { derive } from "./validate";
-import { MAPPABLE_COMPUTED, labelOf, touchSource, type EventsConfig } from "./schema";
+import { MAPPABLE_COMPUTED, listTouches, touchSource, type EventsConfig } from "./schema";
 
 const config: EventsConfig = {
   statuses: [
@@ -44,28 +44,33 @@ describe("touchSource", () => {
   });
 });
 
-describe("derive", () => {
-  it("fills both touches from the lead type's source, whatever the file said", () => {
-    const row = derive(
-      { email: "a@b.co", lead_sub_channel_source: "Direct", most_recent_source: "" },
-      "Booth", { name: "Summit", date: "2026-08-13" }, config,
-    );
-    expect([row.lead_sub_channel_source, row.most_recent_source]).toEqual(["Events", "Events"]);
+describe("listTouches", () => {
+  it("names the source once when every lead type has the same one", () => {
+    expect(listTouches(config, ["Booth", "Workshop"])).toBe("Events");
   });
 
-  it("follows the setting of each lead type", () => {
-    const event = { name: "Summit", date: "2026-08-13" };
-    const cs = derive({ email: "a@b.co" }, "Content Syndication", event, config);
-    expect([cs.lead_sub_channel_source, cs.most_recent_source]).toEqual(["Lists", "Lists"]);
-    const partners = derive({ email: "a@b.co" }, "Partners", event, config);
-    expect(partners.most_recent_source).toBe("Partner Portal");
+  it("names each lead type's source when they differ", () => {
+    expect(listTouches(config, ["Booth", "Content Syndication"])).toBe(
+      "Booth: Events · Content Syndication: Lists",
+    );
+  });
+
+  it("is empty with no lead types", () => {
+    expect(listTouches(config, [])).toBe("");
   });
 });
 
-describe("the columns", () => {
-  it("can be mapped from a template heading and are labelled as the template names them", () => {
-    expect(MAPPABLE_COMPUTED).toEqual(expect.arrayContaining(["lead_sub_channel_source", "most_recent_source"]));
-    expect(labelOf(config, "Booth", "lead_sub_channel_source")).toBe("Lead Sub Channel Source");
-    expect(labelOf(config, "Booth", "most_recent_source")).toBe("Most Recent Source");
+describe("the file's source columns", () => {
+  it("keep the file's values", () => {
+    const row = derive(
+      { email: "a@b.co", lead_sub_channel_source: "Direct", most_recent_source: "Lists" },
+      "Booth", { name: "Summit", date: "2026-08-13" }, config,
+    );
+    expect([row.lead_sub_channel_source, row.most_recent_source]).toEqual(["Direct", "Lists"]);
+  });
+
+  it("are read from the file, not computed", () => {
+    expect(MAPPABLE_COMPUTED).not.toContain("lead_sub_channel_source");
+    expect(MAPPABLE_COMPUTED).not.toContain("most_recent_source");
   });
 });

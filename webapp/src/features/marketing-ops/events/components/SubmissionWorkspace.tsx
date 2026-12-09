@@ -101,6 +101,7 @@ import {
   keyOf,
   labelOf,
   listAreaOptions,
+  listTouches,
   liveStatuses,
   OPT_IN_STATUS_VALUES,
   picklistOf,
@@ -309,6 +310,11 @@ function Workspace({
   const areaTabs = Object.keys(model?.tabs ?? {}).filter((t) => model?.tabs[t]?.length).join("|");
   const areaOptions = useMemo(
     () => listAreaOptions(areaTabs ? areaTabs.split("|") : [], config),
+    [config, areaTabs],
+  );
+  /** What Salesforce gets as these leads' Source, from each lead type's setting. */
+  const touches = useMemo(
+    () => listTouches(config, areaTabs ? areaTabs.split("|") : []),
     [config, areaTabs],
   );
   /** The areas the list gives rows now. */
@@ -1304,6 +1310,20 @@ function Workspace({
             </>
           )}
         </Box>
+      )}
+
+      {/* What Salesforce will get as these leads' Source: each lead type's setting, not
+          the file's own source columns, which only go to the Pardot import. */}
+      {model && touches && (
+        <Typography sx={{ fontSize: 12, color: "text.secondary", mb: 1.5, mt: -0.75 }}>
+          Salesforce Source{" "}
+          <Box component="span" sx={{ color: "text.primary", fontWeight: 600 }}>
+            {touches}
+          </Box>
+          {" "}— new leads get it as their Source and Most Recent Lead Source, leads Salesforce already
+          has as their Most Recent Lead Source. The file’s own source columns go only to the Pardot
+          import.
+        </Typography>
       )}
 
       {status === "ChangesRequested" && comments.length > 0 && (

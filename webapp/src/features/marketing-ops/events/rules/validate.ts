@@ -32,7 +32,7 @@
 import {
   COMPUTED_FIELDS, EMPTIED_BY_PERSON, LIST_CLEARED, LIST_FILLED, LIST_FILLED_FIELDS, MULTI_SEPARATOR,
   OPT_IN_IMPORTABLE, OPT_IN_STATUS_VALUES, SPECIAL, fromListKey,
-  defsOf, labelOf, scoreOf, slug, splitMulti, touchSource,
+  defsOf, labelOf, scoreOf, slug, splitMulti,
   type EventsConfig, type Field, type Tab,
 } from './schema'
 import { baseColumns } from './columns'
@@ -220,10 +220,6 @@ export function tidyMulti(value: string, allowed: readonly string[]): string | u
 export function derive(row: Row, tab: Tab, event: EventContext, config: EventsConfig): Row {
   const next = { ...row }
   next.score = String(scoreOf(config, tab))
-  // First and last touch, from the lead type's Salesforce source. For a lead Salesforce
-  // already has, the push changes only the last touch.
-  next.lead_sub_channel_source = touchSource(config, tab)
-  next.most_recent_source = touchSource(config, tab)
   const method = optInMethod(event)
   if (method) next.opt_in_method = method
   if (event.date) next.opt_in_timestamp = event.date

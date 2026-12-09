@@ -60,7 +60,7 @@ import type { Status, SubmissionSummary, Tab } from "../eventsTypes";
 import AttendeeGrid from "./AttendeeGrid";
 import PushPanel from "./PushPanel";
 import { fromPayloadReadOnly } from "../rules/model";
-import type { EventsConfig } from "../rules/schema";
+import { listTouches, type EventsConfig } from "../rules/schema";
 import {
   ConfirmDialog,
   Empty,
@@ -289,6 +289,12 @@ export function ReviewDetail({ id, onBack }: { id: string; onBack: () => void })
     () => ({ statuses: statuses.data ?? [], fields: fields.data ?? {} }),
     [statuses.data, fields.data],
   );
+  // What Salesforce gets as these leads' Source, from each lead type's setting: not the
+  // file's own source columns, which only go to the Pardot import.
+  const touches = useMemo(
+    () => (model ? listTouches(config, Object.keys(model.tabs).filter((t) => model.tabs[t]?.length)) : ""),
+    [model, config],
+  );
 
   const busy =
     approve.isPending || sendBack.isPending || markImported.isPending;
@@ -437,6 +443,12 @@ export function ReviewDetail({ id, onBack }: { id: string; onBack: () => void })
           <Typography sx={{ fontSize: 13, color: "warning.main", fontWeight: 600 }}>
             Not provided
           </Typography>
+        )}
+        {touches && (
+          <>
+            <Typography sx={{ ...ownerCaption, ml: { sm: 2 } }}>Salesforce Source</Typography>
+            <Typography sx={{ fontSize: 13, fontWeight: 600 }}>{touches}</Typography>
+          </>
         )}
       </Panel>
 

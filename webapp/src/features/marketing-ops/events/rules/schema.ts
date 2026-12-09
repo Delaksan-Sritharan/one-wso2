@@ -206,31 +206,27 @@ export const DROPPED_HEADERS = [
 
 export const COMPUTED_FIELDS: Field[] = [
   'campaign_id', 'opt_in_method', 'opt_in_timestamp', 'score',
-  'lead_sub_channel_source', 'most_recent_source',
 ]
 
 /** The computed fields a sheet heading may map to. `campaign_id` comes from the
  *  submission's campaign URL rather than from any row, so it has no heading. Mirrors
  *  MAPPABLE_COMPUTED in the backend's field_defs.py. */
-export const MAPPABLE_COMPUTED: Field[] = [
-  'opt_in_method', 'opt_in_timestamp', 'score', 'lead_sub_channel_source', 'most_recent_source',
-]
+export const MAPPABLE_COMPUTED: Field[] = ['opt_in_method', 'opt_in_timestamp', 'score']
 
 export const COMPUTED_LABEL: Record<Field, string> = {
   campaign_id: 'Campaign ID',
   opt_in_method: 'Opt-in method',
   opt_in_timestamp: 'Opt-in Timestamp1',
   score: 'Add to Score',
-  lead_sub_channel_source: 'Lead Sub Channel Source',
-  most_recent_source: 'Most Recent Source',
 }
 
 // ---- first and last touch -----------------------------------------------------------------------
 //
-// Lead Sub Channel Source and Most Recent Source are the lead's first and last touch in
-// Salesforce, restricted pick lists of how a person reached WSO2. Each lead type has its
-// own, set in Settings → Events: "Events" to start with, "Lists" for Content Syndication,
-// whose leads come from a vendor's list. The push sends Salesforce the same setting.
+// A lead's first and last touch in Salesforce ("Source" and "Most Recent Lead Source") are
+// restricted pick lists of how a person reached WSO2. What the push sends is a setting of
+// each lead type in Settings → Events: "Events" to start with, "Lists" for Content
+// Syndication, whose leads come from a vendor's list. A file's own Lead Sub Channel Source
+// and Most Recent Source columns still map, for the Pardot import, but aren't sent.
 
 /** The values Salesforce allows for both touches. Mirrors TOUCH_SOURCES in the backend. */
 export const TOUCH_SOURCES = [
@@ -242,6 +238,16 @@ export const DEFAULT_TOUCH = 'Events'
 /** The touch a list of this lead type records: its Salesforce source in Settings. */
 export function touchSource(config: EventsConfig, tab: Tab): string {
   return config.statuses.find(s => s.name === tab)?.touch_source || DEFAULT_TOUCH
+}
+
+/** What a list sends Salesforce as its leads' Source, for the lead types it has rows on:
+ *  "Events" when they all agree, "Booth: Events · Content Syndication: Lists" when not.
+ *  Empty for a list without rows. */
+export function listTouches(config: EventsConfig, tabs: Tab[]): string {
+  const touches = tabs.map(tab => [tab, touchSource(config, tab)] as const)
+  if (!touches.length) return ''
+  if (touches.every(([, t]) => t === touches[0][1])) return touches[0][1]
+  return touches.map(([tab, t]) => `${tab}: ${t}`).join(' · ')
 }
 
 // ---- reading the configuration ----------------------------------------------------------------
