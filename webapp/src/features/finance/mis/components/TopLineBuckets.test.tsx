@@ -125,6 +125,12 @@ describe("the ARR Customer Buckets tab", () => {
     expect(screen.getByRole("combobox", { name: /sale type/i })).toHaveTextContent("Software + Cloud");
   });
 
+  it("labels the progress bar while the books load", () => {
+    state.isLoading = true;
+    show();
+    expect(screen.getByRole("progressbar", { name: "Loading ARR customer buckets" })).toBeInTheDocument();
+  });
+
   it("shows four years, labelled with the bare year, in Annual", () => {
     show();
     expect(headers()).toEqual(["ARR Band", "2022", "2023", "2024", "2025"]);
@@ -255,6 +261,12 @@ describe("the ARR Customer Buckets tab", () => {
     expect(screen.getByText(/2025: New, Acquired, Expansion, Reduction and Lost unavailable/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /retry|try again/i }));
     expect(state.retry).toHaveBeenCalled();
+  });
+
+  it("ties each figure row to its section title through a row-group header", () => {
+    show();
+    const titles = within(table()).getAllByRole("rowheader").filter((cell) => cell.getAttribute("scope") === "rowgroup");
+    expect(titles.map((cell) => cell.textContent)).toEqual(["ARR by contract size in $'000'", "ARR Customer count"]);
   });
 
   it("closes the page with the Net ARR Movement table", () => {

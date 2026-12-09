@@ -265,7 +265,12 @@ function SectionRows({ title, rows, columns }: { title: string; rows: readonly B
   return (
     <>
       <ListingTable.Row>
-        <ListingTable.Cell colSpan={columns + 1} sx={{ ...stickyFirstColumnSx, fontWeight: 700 }}>
+        <ListingTable.Cell
+          component="th"
+          scope="rowgroup"
+          colSpan={columns + 1}
+          sx={{ ...stickyFirstColumnSx, fontWeight: 700 }}
+        >
           {title}
         </ListingTable.Cell>
       </ListingTable.Row>
