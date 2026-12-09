@@ -41,6 +41,11 @@ const writeStored = (scope: string, key: string, value: string | null) => {
   }
 };
 
+// React Router does not queue functional search updates, so two filters set in the same
+// tick (a region and its sub region) would each start from the address as it was
+// and the second would drop the first. Updates made in one tick build on each other here.
+let pendingSearch: URLSearchParams | null = null;
+
 /**
  * `[value, setValue]` for one named filter of one tab. A value that is not in `allowed`
  * is ignored, so a hand-edited or stale link falls back to `fallback` and never
@@ -64,17 +69,15 @@ export function useQueryState<T extends string>(
   const setValue = useCallback(
     (next: T) => {
       writeStored(scope, key, next === fallback ? null : next);
-      setParams(
-        (current) => {
-          const updated = new URLSearchParams(current);
-          if (next === fallback) updated.delete(key);
-          else updated.set(key, next);
-          return updated;
-        },
-        { replace: true },
-      );
+      pendingSearch ??= new URLSearchParams(params);
+      if (next === fallback) pendingSearch.delete(key);
+      else pendingSearch.set(key, next);
+      setParams(new URLSearchParams(pendingSearch), { replace: true });
+      queueMicrotask(() => {
+        pendingSearch = null;
+      });
     },
-    [scope, key, fallback, setParams],
+    [scope, key, fallback, params, setParams],
   );
 
   return [value, setValue];
