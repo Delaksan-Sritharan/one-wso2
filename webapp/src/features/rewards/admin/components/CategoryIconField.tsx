@@ -89,8 +89,9 @@ export default function CategoryIconField({
   const labelId = useId();
   const helpId = useId();
   const checked = value ?? DEFAULT_VALUE;
+  // Full width: a shrink-wrapped field would leave the auto-fill grid below one tile wide.
   return (
-    <FormControl error={Boolean(error)} disabled={disabled}>
+    <FormControl fullWidth error={Boolean(error)} disabled={disabled}>
       <Box sx={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 2, mb: 1 }}>
         <FormLabel id={labelId}>Icon</FormLabel>
         {/* The checked option already says it to assistive tech. */}

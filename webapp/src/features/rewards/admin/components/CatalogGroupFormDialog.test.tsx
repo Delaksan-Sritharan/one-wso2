@@ -186,6 +186,15 @@ describe("CatalogGroupFormDialog", () => {
       expect(iconOption("Trophy").closest(".MuiRadio-root")?.querySelector("svg")).toHaveClass("lucide-trophy");
     });
 
+    it("lays the icons out as a grid across the dialog's width, not one column", () => {
+      renderDialog({ kind: "CATEGORY" });
+      // jsdom has no layout: the field must take the dialog's width (a shrink-wrapped field left the auto-fill grid
+      // one column wide in a browser), and the options form a grid that fills that width.
+      const field = iconGroup().closest(".MuiFormControl-root") as HTMLElement;
+      expect(getComputedStyle(field).width).toBe("100%");
+      expect(getComputedStyle(iconGroup()).display).toBe("grid");
+    });
+
     it("starts a new category on Default, the one option checked, and sends icon null", async () => {
       const { user, onClose } = renderDialog({ kind: "CATEGORY" });
       expect(iconOption("Default")).toBeChecked();
