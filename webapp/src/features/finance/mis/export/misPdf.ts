@@ -29,6 +29,8 @@ export interface MisPdfHeading {
   title: string;
   lines: readonly string[];
   scale: MisScale;
+  /** False for a table that holds no money, such as a count, so it is not captioned as USD. Defaults to true. */
+  unitCaption?: boolean;
   /** Identity columns repeated on every horizontal page. The row label is one. */
   repeatColumns?: number;
 }
@@ -93,7 +95,7 @@ export async function saveMisPdf(spec: MisWorkbookSpec, heading: MisPdfHeading, 
   doc.text(heading.title, 40, 36);
   doc.setFontSize(9);
   doc.setTextColor(80);
-  const lines = [amountUnitCaption(heading.scale), ...heading.lines];
+  const lines = heading.unitCaption === false ? heading.lines : [amountUnitCaption(heading.scale), ...heading.lines];
   lines.forEach((line, index) => doc.text(line, 40, 54 + index * 12));
 
   autoTable(doc, {
