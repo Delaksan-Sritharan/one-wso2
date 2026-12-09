@@ -50,7 +50,8 @@ function Logo({ t }: { t: FlightDeckTestimonial }) {
 }
 
 /** `reserveSubtitle`: some card in the row has a subtitle, so every card keeps its place, and the names and links line up across the row. */
-export function SpotlightCard({ t, index, reserveSubtitle = false }: { t: FlightDeckTestimonial; index: number; reserveSubtitle?: boolean }) {
+/** `copy` is the loop's second set: its link works with the pointer but is not a keyboard stop, so there are no duplicates to tab through. */
+export function SpotlightCard({ t, index, reserveSubtitle = false, copy = false }: { t: FlightDeckTestimonial; index: number; reserveSubtitle?: boolean; copy?: boolean }) {
   const href = siteOf(t);
   const label = t.linkLabel?.trim() || "Visit Website";
   const shareable = Boolean(t.isShareable);
@@ -67,7 +68,7 @@ export function SpotlightCard({ t, index, reserveSubtitle = false }: { t: Flight
         {href && (
           // The link sits at the bottom in a slot of two lines, so the first line of every link starts at the same height whether it takes one line or two.
           <Box sx={{ mt: "auto", pt: 0.5, minHeight: "2.9em", display: "flex", alignItems: "flex-start", justifyContent: "center" }}>
-            <Box component="a" href={href} target="_blank" rel="noopener noreferrer" aria-label={`${t.name}: ${label} (opens in a new tab)`} sx={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 0.5, color: "var(--fd-accent-text)", fontSize: "0.78rem", fontWeight: 600, lineHeight: 1.35, textDecoration: "none", overflowWrap: "anywhere", "&:hover": { textDecoration: "underline" } }}>
+            <Box component="a" href={href} target="_blank" rel="noopener noreferrer" tabIndex={copy ? -1 : undefined} aria-label={`${t.name}: ${label} (opens in a new tab)`} sx={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 0.5, color: "var(--fd-accent-text)", fontSize: "0.78rem", fontWeight: 600, lineHeight: 1.35, textDecoration: "none", overflowWrap: "anywhere", "&:hover": { textDecoration: "underline" } }}>
               {label}
               <ExternalLinkIcon size={13} aria-hidden />
             </Box>
@@ -182,10 +183,9 @@ export function SpotlightRow({ list, controlRef }: { list: readonly FlightDeckTe
       role={copy ? undefined : "list"}
       aria-label={copy ? undefined : "Customer Spotlight"}
       aria-hidden={copy ? true : undefined}
-      inert={copy ? true : undefined}
       sx={{ display: "flex", gap: `${SLIDE_GAP}px`, flex: "none", ...(copy ? {} : { scrollSnapType: "x mandatory", "& > *": { scrollSnapAlign: "start" } }), "& > *": { flexShrink: 0 } }}
     >
-      {list.map((t, i) => <Box key={t.id} role={copy ? undefined : "listitem"} sx={{ display: "flex" }}><SpotlightCard t={t} index={i} reserveSubtitle={reserveSubtitle} /></Box>)}
+      {list.map((t, i) => <Box key={t.id} role={copy ? undefined : "listitem"} sx={{ display: "flex" }}><SpotlightCard t={t} index={i} reserveSubtitle={reserveSubtitle} copy={copy} /></Box>)}
     </Box>
   );
 

@@ -32,7 +32,7 @@ const measure = (outer: number, set: number) => {
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(outer);
   vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(set);
 };
-const copies = (container: HTMLElement) => container.querySelectorAll('[aria-hidden="true"][inert]');
+const copies = (container: HTMLElement) => container.querySelectorAll('.spot-track > [aria-hidden="true"]');
 const track = (container: HTMLElement) => container.querySelector(".spot-track") as HTMLElement;
 const state = (container: HTMLElement) => getComputedStyle(track(container)).animationPlayState;
 
@@ -62,11 +62,13 @@ describe("when the customers slide", () => {
     expect(copies(container)).toHaveLength(0);
   });
 
-  it("keeps every customer's link reachable once, since the loop's copy cannot be tabbed to", () => {
+  it("keeps every customer's link a keyboard stop once, while the loop's copy still works with the pointer", () => {
     measure(600, 1200);
     const { container } = render(<SpotlightRow list={people(3)} />);
-    expect(container.querySelectorAll("a")).toHaveLength(6);
-    expect(container.querySelectorAll("[inert] a")).toHaveLength(3);
+    const links = [...container.querySelectorAll("a")];
+    expect(links).toHaveLength(6);
+    expect(links.filter((a) => a.getAttribute("tabindex") === "-1")).toHaveLength(3);
+    expect(container.querySelector("[inert]")).toBeNull();
     expect(screen.getAllByRole("link")).toHaveLength(3);
   });
 
