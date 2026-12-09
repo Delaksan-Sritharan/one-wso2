@@ -150,7 +150,7 @@ function Chosen({ chosen: c, to, onClick }: { chosen: Chosen; to?: string; onCli
           <FlightScene scene={c.scene} motion />
         </Box>
         <Box sx={{ flex: 1, p: "22px 28px", boxSizing: "border-box", display: "flex", flexDirection: "column", justifyContent: "center", gap: "10px", borderTop: "1px solid var(--fd-line)", minWidth: 0 }}>
-          <Box component="span" sx={{ alignSelf: "flex-start", p: "5px 10px", borderRadius: "6px", bgcolor: "var(--fd-accent)", color: "#FFFFFF", fontSize: 10, fontWeight: 600, letterSpacing: "1.5px", textTransform: "uppercase" }}>{c.eyebrow}</Box>
+          <Box component="span" sx={{ alignSelf: "flex-start", p: "5px 10px", borderRadius: "6px", bgcolor: "var(--fd-accent)", color: "var(--fd-accent-ink)", fontSize: 10, fontWeight: 600, letterSpacing: "1.5px", textTransform: "uppercase" }}>{c.eyebrow}</Box>
           <Typography component="h3" sx={{ fontSize: 26, fontWeight: 600, letterSpacing: "-0.5px", lineHeight: 1.15, overflowWrap: "anywhere" }}>{c.title}</Typography>
           {c.text && <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>{c.text}</Typography>}
           {to ? (
