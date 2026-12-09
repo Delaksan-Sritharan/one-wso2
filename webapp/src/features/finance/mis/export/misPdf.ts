@@ -60,12 +60,21 @@ export function misPdfTable(spec: MisWorkbookSpec, scale: MisScale): MisPdfTable
 const seenRow = (row: { cells: readonly MisWorkbookCell[] }, scale: MisScale): string[] =>
   row.cells.map((cell) => seenCell(cell, scale));
 
+const PERCENT_DECIMALS = new Map<string, number>([
+  [MIS_NUMBER_FORMATS.PERCENTAGE, 2],
+  [MIS_NUMBER_FORMATS.PERCENTAGE_ONE_DECIMAL, 1],
+  [MIS_NUMBER_FORMATS.PERCENTAGE_WHOLE, 0],
+]);
+
+const percentDecimals = (numFmt: string | undefined): number | null => (numFmt === undefined ? null : (PERCENT_DECIMALS.get(numFmt) ?? null));
+
 const seenCell = (cell: MisWorkbookCell, scale: MisScale): string => {
   const { value } = cell;
   if (value == null) return "";
   if (typeof value === "string") return value;
-  if (cell.numFmt === MIS_NUMBER_FORMATS.PERCENTAGE) {
-    return `${(value * 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`;
+  const decimals = percentDecimals(cell.numFmt);
+  if (decimals !== null) {
+    return `${(value * 100).toLocaleString("en-US", { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}%`;
   }
   if (cell.numFmt === MIS_NUMBER_FORMATS.COUNT) {
     return formatMisValue(value, MIS_VALUE_TYPES.COUNT);
