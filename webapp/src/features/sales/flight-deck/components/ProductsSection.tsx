@@ -48,7 +48,6 @@ export default function ProductsSection() {
     ? [...(pages ?? []), ...journeyList.map((j): Entry => ({ kind: "journey", key: `journey-${j.code}`, label: j.status === "DRAFT" ? `${j.name} (draft)` : j.name, code: j.code, scene: j.scene as Scene }))]
     : undefined;
   const journeysFailed = journeysOn && journeys.isError;
-  const isError = pagesError && journeyList.length === 0 && !journeysFailed;
   const { attach: rowRef, sx: rowSx } = useBalancedRow(products?.length ?? 5, 200, 340, 16);
   const openLink = useOpenContent("library");
   return (
@@ -63,14 +62,15 @@ export default function ProductsSection() {
       {journeysFailed && (
         <Alert severity="warning" sx={{ mb: 2 }} action={<Button color="inherit" size="small" onClick={() => void journeys.refetch()}>Retry</Button>}>Couldn&apos;t load the sales journeys.</Alert>
       )}
-      {isError ? (
-        <Alert severity="warning" action={<Button color="inherit" size="small" onClick={() => void refetch()}>Retry</Button>}>Couldn&apos;t load the products.</Alert>
-      ) : !products ? (
+      {pagesError && (
+        <Alert severity="warning" sx={{ mb: 2 }} action={<Button color="inherit" size="small" onClick={() => void refetch()}>Retry</Button>}>Couldn&apos;t load the products.</Alert>
+      )}
+      {!products ? (
         <Box ref={rowRef} aria-busy="true" aria-label="Loading products" sx={{ ...rowSx, justifyContent: "flex-start" }}>
           {[0, 1, 2, 3, 4].map((k) => <Skeleton key={k} variant="rectangular" height={250} sx={{ borderRadius: "18px" }} />)}
         </Box>
-      ) : products.length === 0 && !journeysFailed ? (
-        <Typography variant="body2" color="text.secondary">No products found under Flight Deck&apos;s Products page.</Typography>
+      ) : products.length === 0 ? (
+        pagesError || journeysFailed ? null : <Typography variant="body2" color="text.secondary">No products found under Flight Deck&apos;s Products page.</Typography>
       ) : (
         <Box ref={rowRef} role="list" aria-label="Products" sx={{ ...rowSx, justifyContent: "flex-start" }}>
           {products.map((p, n) => {

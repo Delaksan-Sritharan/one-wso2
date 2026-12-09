@@ -25,14 +25,14 @@ export interface SectionDraft { title: string; block: Block }
 export default function SectionDialog({ initial, saving, error, onSave, onClose }: { initial: SectionDraft; saving: boolean; error: string | null; onSave: (d: SectionDraft) => void; onClose: () => void }) {
   const [title, setTitle] = useState(initial.title);
   const [block, setBlock] = useState<Block>(initial.block);
-  const issue = !isBlock(block) ? "Fill in every field to save." : completenessIssue(block);
+  const issue = !isBlock(block) ? block.type === "quiz" ? "Fill in every field and mark the right answer for each question." : "Fill in every field to save." : completenessIssue(block);
   const ready = title.trim() !== "" && issue === null;
   return (
     <Dialog open onClose={saving ? undefined : onClose} fullWidth maxWidth="lg" aria-labelledby="section-dialog-title">
       <DialogTitle id="section-dialog-title">Section</DialogTitle>
       <DialogContent dividers>
         <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "minmax(0, 1fr) minmax(0, 1fr)" }, gap: 3 }}>
-          <Stack spacing={2}>
+          <Stack spacing={2} component="fieldset" disabled={saving} sx={{ border: 0, p: 0, m: 0, minWidth: 0 }}>
             <TextField fullWidth size="small" label="Section title" value={title} onChange={(e) => setTitle(e.target.value)} slotProps={{ htmlInput: { maxLength: 100 } }} />
             <BlockEditor block={block} onChange={setBlock} />
           </Stack>

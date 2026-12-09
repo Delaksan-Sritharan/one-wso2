@@ -56,7 +56,13 @@ type Dialogs =
 
 const Shell = ({ children }: { children: React.ReactNode }) => <Box sx={{ flex: "1 0 auto", m: -3, p: 3, minWidth: 0, ...NIGHT_CANVAS_SX }}>{children}</Box>;
 
+/** One journey page per product: switching product remounts it, so a dialog opened on one product never reaches another. */
 export default function JourneyPage() {
+  const { product = "" } = useParams();
+  return <JourneyPageBody key={product} />;
+}
+
+function JourneyPageBody() {
   const { product = "", stage } = useParams();
   const navigate = useNavigate();
   const [search] = useSearchParams();

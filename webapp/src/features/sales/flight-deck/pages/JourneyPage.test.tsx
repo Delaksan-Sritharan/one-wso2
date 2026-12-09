@@ -202,7 +202,7 @@ describe("building a journey on the page", () => {
     await userEvent.click(screen.getByRole("menuitem", { name: "Knowledge check" }));
     await userEvent.click(screen.getByRole("button", { name: "Add an answer" }));
     expect(screen.getByRole("button", { name: "Save section" })).toBeDisabled();
-    expect(screen.getByText("Every question and every answer needs text.")).toBeInTheDocument();
+    expect(screen.getByText("Every question needs text, every answer needs text, and so does the reason the right answer is right.")).toBeInTheDocument();
   });
 });
 

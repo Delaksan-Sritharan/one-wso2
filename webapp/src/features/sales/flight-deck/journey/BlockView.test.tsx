@@ -111,6 +111,15 @@ describe("pass mark and required content", () => {
     expect(isBlock({ type: "quiz", passMark: -1, questions: [q] })).toBe(false);
     expect(isBlock({ type: "quiz", passMark: 1, questions: [q] })).toBe(true);
   });
+  it("rejects a table row wider than its columns", () => {
+    expect(isBlock({ type: "table", columns: ["a"], rows: [["x", "y"]] })).toBe(false);
+    expect(isBlock({ type: "table", columns: ["a", "b"], rows: [["x"]] })).toBe(true);
+  });
+  it("asks for a reason when the options are filled in", () => {
+    const q = { q: "Q?", options: ["a", "b"], answer: 0, why: "  " };
+    expect(completenessIssue({ type: "quiz", passMark: 1, questions: [q] })).not.toBeNull();
+    expect(completenessIssue({ type: "quiz", passMark: 1, questions: [{ ...q, why: "Because." }] })).toBeNull();
+  });
   it("asks for the content a reader needs", () => {
     expect(completenessIssue({ type: "text", paragraphs: [""] })).not.toBeNull();
     expect(completenessIssue({ type: "cards", mode: "static", cards: [{ title: "A", body: "" }] })).not.toBeNull();

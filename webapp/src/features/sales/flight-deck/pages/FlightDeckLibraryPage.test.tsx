@@ -176,13 +176,27 @@ describe("products with a sales journey", () => {
     expect(screen.queryByRole("link", { name: /sales journey/ })).toBeNull();
     expect(screen.getByText(/No products found/)).toBeInTheDocument();
   });
-  it("keeps showing them when the page tree can't be loaded", () => {
+  it("keeps showing them, and says so, when the page tree can't be loaded", () => {
     journeyMocks.flag = true;
     journeyMocks.products = { ...journeyMocks.products, data: journeys };
     mocks.products = { products: undefined, isError: true, refetch: mocks.refetch };
     renderPage();
-    expect(screen.queryByText("Couldn't load the products.")).toBeNull();
+    expect(screen.getByText("Couldn't load the products.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Alpha, sales journey" })).toBeInTheDocument();
+  });
+  it("offers a separate retry for each source when both fail", async () => {
+    const user = userEvent.setup();
+    const retryJourneys = vi.fn();
+    journeyMocks.flag = true;
+    journeyMocks.products = { isPending: false, isError: true, refetch: retryJourneys, data: [] };
+    mocks.products = { products: undefined, isError: true, refetch: mocks.refetch };
+    renderPage();
+    const retries = screen.getAllByRole("button", { name: "Retry" });
+    expect(retries).toHaveLength(2);
+    await user.click(retries[0]);
+    await user.click(retries[1]);
+    expect(mocks.refetch).toHaveBeenCalledTimes(1);
+    expect(retryJourneys).toHaveBeenCalledTimes(1);
   });
   it("says when the journeys couldn't load and retries them, and does not claim there are no products", async () => {
     const user = userEvent.setup();

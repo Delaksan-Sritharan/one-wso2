@@ -18,7 +18,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import BlockEditor from "./BlockEditor";
-import type { Block } from "./blocks";
+import { isBlock, type Block } from "./blocks";
 
 function Harness({ start, onBlock }: { start: Block; onBlock: (b: Block) => void }) {
   const [block, setBlock] = useState(start);
@@ -40,6 +40,23 @@ describe("block editor", () => {
     await userEvent.click(screen.getByRole("radio", { name: "Answer 2 is right" }));
     await userEvent.click(screen.getByRole("button", { name: "Add an answer" }));
     expect(seen.block).toMatchObject({ questions: [{ answer: 1, options: ["a", "b", ""] }] });
+  });
+});
+
+describe("quiz answers", () => {
+  const quiz = (answer: number): Block => ({ type: "quiz", passMark: 1, questions: [{ q: "Q?", options: ["A", "B", "C"], answer, why: "w" }] });
+  it("clears the right answer when it is removed, so a new one must be chosen", async () => {
+    const seen = { block: quiz(1) };
+    render(<Harness start={seen.block} onBlock={(b) => { seen.block = b; }} />);
+    await userEvent.click(screen.getByRole("button", { name: "Remove answer 2" }));
+    expect(seen.block).toMatchObject({ questions: [{ options: ["A", "C"], answer: -1 }] });
+    expect(isBlock(seen.block)).toBe(false);
+  });
+  it("keeps the right answer pointing at the same option when an earlier one is removed", async () => {
+    const seen = { block: quiz(2) };
+    render(<Harness start={seen.block} onBlock={(b) => { seen.block = b; }} />);
+    await userEvent.click(screen.getByRole("button", { name: "Remove answer 1" }));
+    expect(seen.block).toMatchObject({ questions: [{ options: ["B", "C"], answer: 1 }] });
   });
 });
 

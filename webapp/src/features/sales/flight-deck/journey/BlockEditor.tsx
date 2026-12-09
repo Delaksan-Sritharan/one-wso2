@@ -167,7 +167,7 @@ export default function BlockEditor({ block, onChange }: { block: Block; onChang
                     <Radio size="small" checked={q.answer === i} onChange={() => set({ ...q, answer: i })} slotProps={{ input: { "aria-label": `Answer ${i + 1} is right` } }} />
                     <Field label={`Answer ${i + 1}`} value={o} onChange={(v) => set({ ...q, options: q.options.map((x, j) => (j === i ? v : x)) })} max={200} />
                     <Button size="small" color="error" disabled={q.options.length <= 2} aria-label={`Remove answer ${i + 1}`}
-                      onClick={() => set({ ...q, options: q.options.filter((_, j) => j !== i), answer: q.answer === i ? 0 : q.answer > i ? q.answer - 1 : q.answer })}><Trash2Icon size={14} /></Button>
+                      onClick={() => set({ ...q, options: q.options.filter((_, j) => j !== i), answer: q.answer === i ? -1 : q.answer > i ? q.answer - 1 : q.answer })}><Trash2Icon size={14} /></Button>
                   </Stack>
                 ))}
                 <Box><Button size="small" onClick={() => set({ ...q, options: [...q.options, ""] })}>Add an answer</Button></Box>

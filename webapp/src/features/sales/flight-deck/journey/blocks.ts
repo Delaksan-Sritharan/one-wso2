@@ -44,7 +44,7 @@ export function isBlock(v: unknown): v is Block {
     case "tabs": return list(b.tabs, (t) => isStr(t.label) && strs(t.paragraphs) && optStrs(t.bullets));
     case "steps": return (b.mode === "deck" || b.mode === "stepper") && list(b.steps, (s) => isStr(s.title) && typeof s.body === "string");
     case "accordion": return list(b.items, (i) => isStr(i.label) && typeof i.detail === "string");
-    case "table": return strs(b.columns) && (b.columns as string[]).length > 0 && Array.isArray(b.rows) && b.rows.every((r) => strs(r));
+    case "table": return strs(b.columns) && (b.columns as string[]).length > 0 && Array.isArray(b.rows) && b.rows.every((r) => strs(r) && (r as string[]).length <= (b.columns as string[]).length);
     case "callout": return (b.kind === "info" || b.kind === "internal" || b.kind === "gap") && isStr(b.text);
     case "quiz":
       return Number.isInteger(b.passMark) && (b.passMark as number) >= 0 && Array.isArray(b.questions) && (b.passMark as number) <= b.questions.length && list(b.questions, (q) => isStr(q.q) && strs(q.options) && (q.options as string[]).length >= 2 && Number.isInteger(q.answer) && (q.answer as number) >= 0 && (q.answer as number) < (q.options as string[]).length && typeof q.why === "string");
@@ -75,6 +75,6 @@ export function completenessIssue(block: Block): string | null {
     case "callout":
       return blank(block.text) ? "Write the note." : null;
     case "quiz":
-      return block.questions.some((q) => blank(q.q) || q.options.some(blank)) ? "Every question and every answer needs text." : null;
+      return block.questions.some((q) => blank(q.q) || q.options.some(blank) || blank(q.why)) ? "Every question needs text, every answer needs text, and so does the reason the right answer is right." : null;
   }
 }
