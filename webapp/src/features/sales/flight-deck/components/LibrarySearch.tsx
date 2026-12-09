@@ -18,6 +18,7 @@ import { Autocomplete, Box, Button, Chip, TextField } from "@wso2/oxygen-ui";
 import { SearchIcon, TagIcon } from "@wso2/oxygen-ui-icons-react";
 import { useTags, type LibraryQuery } from "../api/useLibrary";
 import type { FlightDeckTag } from "../api/flightDeckTypes";
+import { SORA } from "../flight/primitives";
 
 export const LIBRARY_SEARCH_MAX_LENGTH = 200;
 
@@ -89,7 +90,7 @@ export default function LibrarySearch({ onSearch, initial }: { onSearch: (query:
             variant="standard"
             placeholder="Search decks, videos, comparisons…"
             slotProps={{ htmlInput: { ...params.inputProps, "aria-label": "Search the Content Library", maxLength: LIBRARY_SEARCH_MAX_LENGTH } }}
-            sx={{ "& .MuiInput-underline:before, & .MuiInput-underline:after, & .MuiInput-underline:hover:not(.Mui-disabled):before": { display: "none" }, "& input": { color: "var(--fd-ink)", fontSize: 16, py: 0.75, fontFamily: "Sora, Inter, Arial, sans-serif" }, "& input::placeholder": { color: "var(--fd-muted)", opacity: 1 } }}
+            sx={{ "& .MuiInput-underline:before, & .MuiInput-underline:after, & .MuiInput-underline:hover:not(.Mui-disabled):before": { display: "none" }, "& input": { color: "var(--fd-ink)", fontSize: 16, py: 0.75, fontFamily: SORA }, "& input::placeholder": { color: "var(--fd-muted)", opacity: 1 } }}
           />
         )}
         onKeyDown={(e) => {
@@ -101,7 +102,7 @@ export default function LibrarySearch({ onSearch, initial }: { onSearch: (query:
           }
         }}
       />
-      <Button type="submit" variant="contained" disabled={!query} sx={{ "&&&": { flex: "none", minHeight: 50, px: 3, borderRadius: "999px", fontFamily: "Sora, Inter, Arial, sans-serif", fontSize: 15, fontWeight: 600, textTransform: "none", letterSpacing: "normal", whiteSpace: "nowrap", boxShadow: "none", background: "var(--fd-accent)", color: "var(--fd-accent-ink)", "&:hover": { background: "var(--fd-accent-hover)" }, "&.Mui-disabled": { background: "var(--fd-accent)", color: "var(--fd-accent-ink)", opacity: 1 } } }}>
+      <Button type="submit" variant="contained" disabled={!query} sx={{ "&&&": { flex: "none", minHeight: 50, px: 3, borderRadius: "999px", fontFamily: SORA, fontSize: 15, fontWeight: 600, textTransform: "none", letterSpacing: "normal", whiteSpace: "nowrap", boxShadow: "none", background: "var(--fd-accent)", color: "var(--fd-accent-ink)", "&:hover": { background: "var(--fd-accent-hover)" }, "&.Mui-disabled": { background: "var(--fd-accent)", color: "var(--fd-accent-ink)", opacity: 1 } } }}>
         Search
       </Button>
     </Box>

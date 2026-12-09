@@ -45,7 +45,7 @@ function Compass({ labels }: { labels: readonly string[] }) {
           return (
             <g key={i}>
               <line x1={x} y1={major ? 26 : 30} x2={x} y2={38} stroke="#FFFFFF" strokeOpacity={major ? 0.8 : 0.45} strokeWidth="1.2" />
-              {major && <text x={x} y="20" textAnchor="middle" fontFamily="Sora, Inter" fontSize="11" fontWeight="500" fill="#FFFFFF" fillOpacity="0.85">{labels[i / 6]}</text>}
+              {major && <text x={x} y="20" textAnchor="middle" fontFamily={FONT} fontSize="11" fontWeight="500" fill="#FFFFFF" fillOpacity="0.85">{labels[i / 6]}</text>}
             </g>
           );
         })}
