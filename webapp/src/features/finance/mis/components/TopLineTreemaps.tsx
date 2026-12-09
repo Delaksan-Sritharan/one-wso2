@@ -24,8 +24,8 @@ import TopLineRegionTreemap from "./TopLineRegionTreemap";
 import { summarizeRegions, type RegionSummary } from "./topLineRegions";
 
 // Treemaps: ARR by region beside the customer count by region, for the last
-// closed quarter and the last three closed years. Ported from the MIS app's
-// `Treemaps`. No filters and no export: it is a whole-book view.
+// closed quarter and the last three closed years. No filters and no export: it
+// is a whole-book view.
 
 const CLOSED_YEARS = 3;
 
@@ -56,7 +56,7 @@ export default function TopLineTreemaps() {
   // Read once per mount: a value that moved mid-session would re-key every
   // request at midnight Pacific.
   const periods = useMemo(() => topLinePeriods(CLOSED_YEARS), []);
-  const { snapshots, isLoading, retry } = useTopLineSnapshots(periods);
+  const { snapshots, isLoading, isError, errorMessage, retry } = useTopLineSnapshots(periods);
 
   const summaries = useMemo(
     () =>
@@ -65,19 +65,25 @@ export default function TopLineTreemaps() {
       ),
     [snapshots],
   );
+  // Every account counts as a customer, so no customers means no accounts at
+  // all; an empty ARR column alone is reported by its own panels.
   const nothingToShow =
     !isLoading &&
     summaries.every(
       (summary): summary is RegionSummary =>
-        summary !== undefined && summary.arr.total === 0,
+        summary !== undefined && summary.customers.total === 0,
     );
 
   return (
     <Stack spacing={2}>
-      {isLoading && <LinearProgress />}
+      {isLoading && <LinearProgress aria-label="Loading regional treemaps" />}
 
       <Card sx={(theme) => ({ ...analysisSurfaceSx(theme), p: 2 })}>
-        {nothingToShow ? (
+        {isError ? (
+          <ErrorNotice onRetry={retry}>
+            Couldn&apos;t load the regional treemaps. {errorMessage}
+          </ErrorNotice>
+        ) : nothingToShow ? (
           <Typography
             variant="body2"
             color="text.secondary"

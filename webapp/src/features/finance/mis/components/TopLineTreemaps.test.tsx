@@ -27,6 +27,8 @@ import type { TopLineSnapshot } from "../api/useTopLineSnapshots";
 const state = {
   snapshots: [] as TopLineSnapshot[],
   isLoading: false,
+  isError: false,
+  errorMessage: "",
   retry: vi.fn(),
   asked: [] as string[],
 };
@@ -34,7 +36,13 @@ const state = {
 vi.mock("../api/useTopLineSnapshots", () => ({
   useTopLineSnapshots: (periods: { label: string }[]) => {
     state.asked = periods.map((period) => period.label);
-    return { snapshots: state.snapshots, isLoading: state.isLoading, retry: state.retry };
+    return {
+      snapshots: state.snapshots,
+      isLoading: state.isLoading,
+      isError: state.isError,
+      errorMessage: state.errorMessage,
+      retry: state.retry,
+    };
   },
 }));
 vi.mock("./TopLineRegionTreemap", () => ({
@@ -60,6 +68,8 @@ beforeEach(() => {
   vi.setSystemTime(new Date("2026-10-13T20:00:00Z"));
   state.snapshots = LABELS.map((label) => book(label, accounts));
   state.isLoading = false;
+  state.isError = false;
+  state.errorMessage = "";
   state.retry.mockClear();
 });
 
@@ -109,5 +119,30 @@ describe("the Treemaps tab", () => {
     expect(screen.getByText("No regional ARR to break down.")).toBeInTheDocument();
     expect(screen.queryByTestId("treemap")).not.toBeInTheDocument();
     expect(screen.queryByText("Nothing to break down for this period.")).not.toBeInTheDocument();
+  });
+
+  it("keeps the customer-count treemaps when accounts exist but none has ARR", () => {
+    state.snapshots = LABELS.map((label) => book(label, [{ salesRegions: "EU", arrGrandTotal: 0 }]));
+    render(<TopLineTreemaps />);
+    expect(screen.queryByText("No regional ARR to break down.")).not.toBeInTheDocument();
+    expect(screen.getAllByTestId("treemap")).toHaveLength(8);
+  });
+
+  it("shows one notice with one Retry when every period failed", () => {
+    state.snapshots = LABELS.map((label) => ({ label, isError: true }));
+    state.isError = true;
+    state.errorMessage = "Please sign in again.";
+    render(<TopLineTreemaps />);
+    expect(screen.getByText(/Couldn't load the regional treemaps\. Please sign in again\./)).toBeInTheDocument();
+    expect(screen.queryByText(/Data unavailable for/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /retry/i }));
+    expect(state.retry).toHaveBeenCalledTimes(1);
+  });
+
+  it("names what the progress bar is loading", () => {
+    state.isLoading = true;
+    state.snapshots = LABELS.map((label) => ({ label, isError: false }));
+    render(<TopLineTreemaps />);
+    expect(screen.getByRole("progressbar", { name: "Loading regional treemaps" })).toBeInTheDocument();
   });
 });
