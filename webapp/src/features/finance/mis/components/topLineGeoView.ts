@@ -90,10 +90,14 @@ function regionMap(points: readonly (readonly [number, number])[]): MapView | nu
  * Compute it once and pass it to each map, so side-by-side maps share one zoom and a
  * bubble sits in the same place in both.
  */
-export function buildMapView(region: string, countryLists: readonly (readonly { country: string }[])[]): MapView {
+export function buildMapView(
+  region: string,
+  countryLists: readonly (readonly { country: string; arr: number }[])[],
+): MapView {
   if (!region || region === GLOBAL_REGION) return BASEMAP;
   const points = countryLists
     .flat()
+    .filter((entry) => entry.arr > 0)
     .map((entry) => resolveCountryPoint(entry.country))
     .filter((point): point is readonly [number, number] => point !== null);
   return regionMap(points) ?? BASEMAP;

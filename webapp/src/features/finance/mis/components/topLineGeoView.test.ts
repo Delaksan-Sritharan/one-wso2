@@ -28,8 +28,8 @@ const inBox = (point: [number, number] | null) =>
 describe("buildMapView", () => {
   it("is the same whole-world view for the global cut, whatever the countries", () => {
     const world = buildMapView("Global", []);
-    expect(buildMapView("Global", [[{ country: "Japan" }]])).toBe(world);
-    expect(buildMapView("", [[{ country: "Japan" }]])).toBe(world);
+    expect(buildMapView("Global", [[{ country: "Japan", arr: 1 }]])).toBe(world);
+    expect(buildMapView("", [[{ country: "Japan", arr: 1 }]])).toBe(world);
   });
 
   it("outlines countries, without Antarctica", () => {
@@ -46,7 +46,7 @@ describe("buildMapView", () => {
   });
 
   it("zooms to the countries a region has, so they fill more of the box than the world does", () => {
-    const countries = [{ country: "Japan" }, { country: "South Korea" }];
+    const countries = [{ country: "Japan", arr: 1 }, { country: "South Korea", arr: 1 }];
     const zoomed = buildMapView("APAC", [countries]);
     const world = buildMapView("Global", []);
     const span = (view: typeof zoomed) => view.projection([140, 36])![0] - view.projection([127, 36])![0];
@@ -55,13 +55,13 @@ describe("buildMapView", () => {
 
   it("leaves room for the largest bubble and its ring at the fitted edge", () => {
     expect(ZOOM_MARGIN).toBeGreaterThanOrEqual(MAX_RADIUS + BUBBLE_STROKE);
-    const { projection } = buildMapView("APAC", [[{ country: "Japan" }, { country: "India" }]]);
+    const { projection } = buildMapView("APAC", [[{ country: "Japan", arr: 1 }, { country: "India", arr: 1 }]]);
     const [x] = projection(resolveCountryPoint("Japan") as [number, number])!;
     expect(x + MAX_RADIUS + BUBBLE_STROKE).toBeLessThanOrEqual(VIEW_WIDTH + 1);
   });
 
   it("keeps the fitted countries inside the margin", () => {
-    const { projection } = buildMapView("APAC", [[{ country: "Japan" }, { country: "India" }]]);
+    const { projection } = buildMapView("APAC", [[{ country: "Japan", arr: 1 }, { country: "India", arr: 1 }]]);
     for (const name of ["Japan", "India"]) {
       const [x, y] = projection(resolveCountryPoint(name) as [number, number])!;
       expect(x).toBeGreaterThanOrEqual(ZOOM_MARGIN - 1);
@@ -73,7 +73,7 @@ describe("buildMapView", () => {
 
   it("keeps a country near the 180° line inside the box, zoomed in rather than fitted to the whole world", () => {
     const world = buildMapView("Global", []);
-    const { projection } = buildMapView("APAC", [[{ country: "New Zealand" }]]);
+    const { projection } = buildMapView("APAC", [[{ country: "New Zealand", arr: 1 }]]);
     expect(inBox(projection(resolveCountryPoint("New Zealand") as [number, number]))).toBe(true);
     expect(projection.scale()).toBeGreaterThan(world.projection.scale() * 2);
   });
@@ -81,18 +81,30 @@ describe("buildMapView", () => {
   it("zooms to Australia and Samoa as the short arc across the 180° line, with every bubble in the box", () => {
     const world = buildMapView("Global", []);
     const names = ["Australia", "Samoa", "Japan"];
-    const { projection } = buildMapView("APAC", [names.map((country) => ({ country }))]);
+    const { projection } = buildMapView("APAC", [names.map((country) => ({ country, arr: 1 }))]);
     for (const name of names) expect(inBox(projection(resolveCountryPoint(name) as [number, number]))).toBe(true);
     expect(projection.scale()).toBeGreaterThan(world.projection.scale());
   });
 
   it("falls back to the world when none of a region's countries can be placed", () => {
-    expect(buildMapView("APAC", [[{ country: "Atlantis" }]])).toBe(buildMapView("Global", []));
+    expect(buildMapView("APAC", [[{ country: "Atlantis", arr: 1 }]])).toBe(buildMapView("Global", []));
+  });
+
+  it("ignores countries with no ARR, so a far-off churned account does not zoom the map out", () => {
+    const earning = [{ country: "Japan", arr: 5 }, { country: "South Korea", arr: 3 }];
+    const withChurned = buildMapView("APAC", [[...earning, { country: "Brazil", arr: 0 }]]);
+    const without = buildMapView("APAC", [earning]);
+    expect(withChurned.projection.scale()).toBe(without.projection.scale());
+    expect(withChurned.projection([138, 36])).toEqual(without.projection([138, 36]));
+  });
+
+  it("falls back to the world when no country in the region earns ARR", () => {
+    expect(buildMapView("APAC", [[{ country: "Japan", arr: 0 }]])).toBe(buildMapView("Global", []));
   });
 
   it("shares one view across periods when given every period's countries", () => {
-    const view = buildMapView("APAC", [[{ country: "Japan" }], [{ country: "India" }]]);
-    const alone = buildMapView("APAC", [[{ country: "Japan" }]]);
+    const view = buildMapView("APAC", [[{ country: "Japan", arr: 1 }], [{ country: "India", arr: 1 }]]);
+    const alone = buildMapView("APAC", [[{ country: "Japan", arr: 1 }]]);
     expect(view.projection([138, 36])![0]).not.toBe(alone.projection([138, 36])![0]);
   });
 });
