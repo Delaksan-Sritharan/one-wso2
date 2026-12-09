@@ -23,6 +23,10 @@ import type { DiscountRow, DiscountsTableModel } from "./topLineDiscountsTable";
 // What Discounts Provided writes to CSV, Excel and PDF. Every section is written in
 // full, Software and Cloud included, whether or not the screen has them unfolded: a
 // file is not the place for a fold. Numbers stay numbers.
+//
+// The filters are written in the Excel caption row. The CSV and PDF writers drop that
+// row, so the PDF carries them in its heading and the CSV, which has no caption by
+// design, carries them in its filename.
 
 const numFmtFor = (row: DiscountRow, columnKind: "period" | "yoy"): string => {
   if (columnKind === "yoy") return MIS_NUMBER_FORMATS.PERCENTAGE_WHOLE;
