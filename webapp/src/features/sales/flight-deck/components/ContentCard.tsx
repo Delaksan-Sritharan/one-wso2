@@ -94,7 +94,9 @@ export default function ContentCard({
   const added = formatFlightDeckDate(item.createdOn);
   const richNote = isBlankNote(item.customContentTheme?.note?.htmlContent) ? null : (item.customContentTheme?.note?.htmlContent ?? null);
   const noteWords = richNote ? noteHtmlToPlain(richNote) : (item.note?.trim() ?? "");
-  const moreTags = (item.tags ?? []).map((t) => t.trim()).filter(Boolean).slice(1);
+  const allTags = (item.tags ?? []).map((t) => t.trim()).filter(Boolean);
+  // The first tag is on the cover of a plain card; a deck card has no tag there, so all of them are listed below.
+  const moreTags = deck ? allTags : allTags.slice(1);
   const rootSx = { ...(retired ? { opacity: 0.75, borderStyle: "dashed" } : {}), borderRadius: "20px", overflow: "hidden", height: "100%", display: "flex", flexDirection: "column", transition: "transform 200ms ease, box-shadow 200ms ease", "&:hover": { transform: "translateY(-4px)", boxShadow: "0 22px 40px -24px rgba(13,26,51,.55)" }, ...riseIn(index), [REDUCED]: { animation: "none", "&:hover": { transform: "none" } } };
   const deckSx = { ...rootSx, borderRadius: "18px", bgcolor: "var(--fd-panel)", border: "1px solid var(--fd-line)", color: "var(--fd-ink)", boxShadow: "var(--fd-shadow)", "&:hover": { transform: "translateY(-3px)" } };
   const inner = (
