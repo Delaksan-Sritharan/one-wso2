@@ -75,7 +75,8 @@ export default function TopLineGeoSpreadTab() {
   );
   const regionLabel = regionOptions.find((option) => option.value === region)?.label ?? region;
   const scope = region === GLOBAL_REGION ? GLOBAL_REGION : regionLabel;
-  const loadedPeriods = results.flatMap(({ period, summary }) => (summary ? [period] : []));
+  const resultsOldestFirst = useMemo(() => [...results].reverse(), [results]);
+  const loadedPeriods = resultsOldestFirst.flatMap(({ period, summary }) => (summary ? [period] : []));
   const hasSummary = loadedPeriods.length > 0;
   const failed = results.filter((result) => result.failed).map((result) => result.period.label);
   const everyPeriodsCountries = useMemo(() => results.map(({ summary }) => summary?.countries ?? []), [results]);
@@ -117,7 +118,7 @@ export default function TopLineGeoSpreadTab() {
                 heading={() => geoSpreadExportHeading({ periods: loadedPeriods, region: regionLabel })}
                 workbook={() =>
                   geoSpreadWorkbook({
-                    periods: results.map(({ period, summary }) => ({ label: period.label, summary })),
+                    periods: resultsOldestFirst.map(({ period, summary }) => ({ label: period.label, summary })),
                     region: regionLabel,
                     scope,
                   })
@@ -137,7 +138,7 @@ export default function TopLineGeoSpreadTab() {
           }}
         >
           {/* Oldest on the left and the newest closed period on the right, so it reads chronologically. */}
-          {[...results].reverse().map(({ period, summary, failed: didFail }) => (
+          {resultsOldestFirst.map(({ period, summary, failed: didFail }) => (
             <Stack key={period.key} spacing={1} sx={{ minWidth: 0 }}>
               <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
                 {period.label}

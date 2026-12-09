@@ -200,6 +200,13 @@ describe("the Customer Geo Spread tab", () => {
     expect(within(table).getAllByRole("row")).toHaveLength(3);
   });
 
+  it("exports the periods oldest first, as the screen shows them", () => {
+    render(<TopLineGeoSpreadTab />);
+    const workbook = state.workbook?.() as { sheets: { rows: { bold?: boolean; cells: { value: unknown }[] }[] }[] };
+    const totals = workbook.sheets[0].rows.filter((row) => row.bold && row.cells[1]?.value === "Global");
+    expect(totals.map((row) => row.cells[0].value)).toEqual(["2025 FY", "2026 Q3"]);
+  });
+
   it("hands the export one sheet that carries every period", () => {
     render(<TopLineGeoSpreadTab />);
     const workbook = state.workbook?.() as { sheets: { name: string }[] };

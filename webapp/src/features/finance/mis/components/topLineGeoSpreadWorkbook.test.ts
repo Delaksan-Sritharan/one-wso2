@@ -28,6 +28,7 @@ const summary = summarizeGeoSpread([
   { billingCountry: "Brazil", partnerType: "Channel", arrGrandTotal: 250 },
   { billingCountry: "Germany", partnerType: "Direct", arrGrandTotal: 300 },
   { billingCountry: "Germany", partnerType: "Channel", arrGrandTotal: 200 },
+  { billingCountry: "N/A", partnerType: "Direct", arrGrandTotal: 40 },
 ]);
 const workbook = geoSpreadWorkbook({
   periods: [{ label: "2026 Q3", summary }, { label: "2025 FY", summary: undefined }],
@@ -41,6 +42,9 @@ describe("geoSpreadWorkbook", () => {
   });
 
   const body = rowsAfterCaption(workbook.sheets[0].rows);
+  const countryHeader = body.findIndex((row) => row.cells[1]?.value === "Country");
+  const totals = body.slice(0, countryHeader - 1);
+  const countryRows = body.slice(countryHeader + 1);
 
   it("heads the columns and gives a row per sales model, in the sheet's order", () => {
     expect(body[0].cells.map((c) => c.value)).toEqual(["Period", "Sales model", "Countries", "ARR", "% of Global ARR"]);
@@ -50,7 +54,7 @@ describe("geoSpreadWorkbook", () => {
   });
 
   it("names the period on every row, and writes none for one that did not load", () => {
-    expect(new Set(body.slice(1).map((row) => row.cells[0].value))).toEqual(new Set(["2026 Q3"]));
+    expect(new Set([...totals.slice(1), ...countryRows].map((row) => row.cells[0].value))).toEqual(new Set(["2026 Q3"]));
   });
 
   it("keeps dollars and counts as numbers and shares as fractions", () => {
@@ -61,9 +65,38 @@ describe("geoSpreadWorkbook", () => {
     ]);
   });
 
-  it("ends each period with a bold Global row", () => {
-    expect(body.at(-1)?.bold).toBe(true);
-    expect(body.at(-1)?.cells.map((c) => c.value)).toEqual(["2026 Q3", "Global", 3, 1000, 1]);
+  it("follows a bold Global row with the ARR that has no billing country, which the total leaves out", () => {
+    expect(totals[4].bold).toBe(true);
+    expect(totals[4].cells.map((c) => c.value)).toEqual(["2026 Q3", "Global", 3, 1000, 1]);
+    expect(totals[5].cells.map((c) => c.value)).toEqual(["2026 Q3", "No billing country (not in the total)", null, 40, null]);
+  });
+
+  it("writes no row for missing country ARR when there is none", () => {
+    const clean = summarizeGeoSpread([{ billingCountry: "Japan", partnerType: "Direct", arrGrandTotal: 10 }]);
+    const rows = rowsAfterCaption(geoSpreadWorkbook({ periods: [{ label: "2026 Q3", summary: clean }], region: "All Regions", scope: "Global" }).sheets[0].rows);
+    expect(rows.some((row) => String(row.cells[1]?.value).startsWith("No billing country"))).toBe(false);
+  });
+
+  it("lists each country under the totals with its sales model, ARR and share, largest first", () => {
+    expect(body[countryHeader].bold).toBe(true);
+    expect(body[countryHeader].cells.map((c) => c.value)).toEqual(["Period", "Country", "Sales model", "ARR", "% of Global ARR"]);
+    expect(countryRows.map((row) => row.cells.map((c) => c.value))).toEqual([
+      ["2026 Q3", "Germany", "Direct Sales + Partner sales", 500, 0.5],
+      ["2026 Q3", "Japan", "100% Direct sales", 250, 0.25],
+      ["2026 Q3", "Brazil", "100% Partner sales", 250, 0.25],
+    ]);
+    expect(countryRows[0].cells[3]).toEqual({ value: 500, numFmt: MIS_NUMBER_FORMATS.CURRENCY });
+  });
+
+  it("writes periods in the order given, so the file reads as the screen does", () => {
+    const both = geoSpreadWorkbook({
+      periods: [{ label: "2025 FY", summary }, { label: "2026 Q3", summary }],
+      region: "All Regions",
+      scope: "Global",
+    });
+    const rows = rowsAfterCaption(both.sheets[0].rows);
+    const periodsDown = rows.filter((row) => row.bold && row.cells[1].value === "Global").map((row) => row.cells[0].value);
+    expect(periodsDown).toEqual(["2025 FY", "2026 Q3"]);
   });
 
   it("carries every period that loaded into the CSV and the PDF table, not only the first", () => {
@@ -96,6 +129,6 @@ describe("geoSpreadExportHeading", () => {
       geoSpreadWorkbook({ periods: [{ label: "2026 Q3", summary }], region: "APAC", scope: "APAC" }).sheets[0].rows,
     );
     expect(apac[0].cells.at(-1)?.value).toBe("% of APAC ARR");
-    expect(apac.at(-1)?.cells[1].value).toBe("APAC");
+    expect(apac.find((row) => row.bold && row.cells[0].value === "2026 Q3")?.cells[1].value).toBe("APAC");
   });
 });

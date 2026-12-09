@@ -18,13 +18,18 @@
 import { MIS_NUMBER_FORMATS, misSheetName, type MisWorkbookRow, type MisWorkbookSpec } from "../export/misWorkbook";
 import type { MisPdfHeading } from "../export/misPdf";
 import { MIS_SCALES } from "../util/misViewVocabulary";
-import { SALES_MODEL_COLUMNS, type GeoSpreadSummary } from "./topLineGeoSpread";
+import { SALES_MODEL_COLUMNS, type GeoSpreadSummary, type SalesModel } from "./topLineGeoSpread";
 
 // What Customer Geo Spread writes to CSV, Excel and PDF: one sheet, since CSV and PDF
-// carry only the first. A Period column names each block: a row per sales model and a
-// total row for every period that loaded. Numbers stay numbers.
+// carry only the first. A Period column names each block: a row per sales model, a
+// total row and, when some ARR has no billing country, a row for it, for every period
+// that loaded, in the order given. Under them, the countries of each period.
+// Numbers stay numbers.
+
+const modelLabel = Object.fromEntries(SALES_MODEL_COLUMNS.map(({ key, label }) => [key, label])) as Record<SalesModel, string>;
 
 export function geoSpreadWorkbook(input: {
+  /** In the order the screen shows them. */
   periods: readonly { label: string; summary: GeoSpreadSummary | undefined }[];
   region: string;
   /** What the totals cover: "Global", or the sales region the cut is narrowed to. */
@@ -53,13 +58,37 @@ export function geoSpreadWorkbook(input: {
         { value: summary.total.arr > 0 ? 1 : 0, numFmt: MIS_NUMBER_FORMATS.PERCENTAGE },
       ],
     },
+    ...(summary.noCountryArr > 0
+      ? [
+          {
+            cells: [
+              { value: label },
+              { value: "No billing country (not in the total)" },
+              { value: null },
+              { value: summary.noCountryArr, numFmt: MIS_NUMBER_FORMATS.CURRENCY },
+              { value: null },
+            ],
+          },
+        ]
+      : []),
   ];
+
+  const countryRows = ({ label, summary }: { label: string; summary: GeoSpreadSummary }): MisWorkbookRow[] =>
+    summary.countries.map((entry) => ({
+      cells: [
+        { value: label },
+        { value: entry.country },
+        { value: modelLabel[entry.model] },
+        { value: entry.arr, numFmt: MIS_NUMBER_FORMATS.CURRENCY },
+        { value: summary.total.arr > 0 ? entry.arr / summary.total.arr : 0, numFmt: MIS_NUMBER_FORMATS.PERCENTAGE },
+      ],
+    }));
 
   return {
     sheets: [
       {
         name: misSheetName("Customer Geo Spread"),
-        columns: [{ width: 12 }, { width: 32 }, { width: 12 }, { width: 16 }, { width: 18 }],
+        columns: [{ width: 12 }, { width: 36 }, { width: 28 }, { width: 16 }, { width: 18 }],
         rows: [
           { cells: [{ value: `${input.region}: countries by the sales channels they earn ARR through, in USD.` }] },
           { cells: [] },
@@ -68,6 +97,12 @@ export function geoSpreadWorkbook(input: {
             cells: ["Period", "Sales model", "Countries", "ARR", `% of ${input.scope} ARR`].map((value) => ({ value })),
           },
           ...loaded.flatMap(periodRows),
+          { cells: [] },
+          {
+            bold: true,
+            cells: ["Period", "Country", "Sales model", "ARR", `% of ${input.scope} ARR`].map((value) => ({ value })),
+          },
+          ...loaded.flatMap(countryRows),
         ],
       },
     ],
