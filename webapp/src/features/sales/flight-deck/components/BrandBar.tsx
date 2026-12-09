@@ -21,7 +21,7 @@ import FlightVars, { FD } from "../flight/palette";
 const BASE = `${import.meta.env.BASE_URL}flight-deck/wingman/`;
 const FONT = "'Sora Variable', Sora, Inter, Arial, sans-serif";
 const LOGO_ON_DARK = `${BASE}choreo-labs-logo.png`;
-const LOGO_ON_LIGHT = "https://choreolabs.com/themes/wso2theme/images/choreo/brand/choreo-labs-logo-navy-400px.png";
+const LOGO_ON_LIGHT = `${BASE}choreo-labs-logo-navy.png`;
 
 /** The top of every Flight Deck page: the Flight Deck mark and name, "by Choreo Labs", a divider and the Choreo Labs logo. */
 export default function BrandBar() {
