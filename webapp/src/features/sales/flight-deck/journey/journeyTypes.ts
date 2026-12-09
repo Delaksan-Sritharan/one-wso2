@@ -55,3 +55,17 @@ export interface JourneyProduct {
   scene: string;
   stageCount: number;
 }
+
+/** A Library item that belongs to a product, for its All content view. */
+export interface ProductItem {
+  contentId: number;
+  name: string;
+  contentType: string;
+  contentLink: string;
+  tags: string[];
+}
+
+export interface ProductContentPage {
+  items: ProductItem[];
+  total: number;
+}

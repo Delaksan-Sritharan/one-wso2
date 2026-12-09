@@ -14,14 +14,14 @@
 // specific language governing permissions and limitations
 
 import { useCallback } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { authedDelete, authedGet, authedPatch, authedPost, authedPut, HttpError } from "@api/http";
 import { httpRetry } from "@api/errors";
 import { useAccessToken } from "@hooks/useAccessToken";
 import { flightDeckServiceUrls } from "@config/apiConfig";
 import { ROOT } from "../api/flightDeckClient";
 import { useFlightDeckBasis } from "../api/useFlightDeckHome";
-import type { Journey, JourneyMaterial, JourneyProduct, JourneySection, JourneyStage } from "../journey/journeyTypes";
+import type { Journey, JourneyMaterial, JourneyProduct, JourneySection, JourneyStage, ProductContentPage, ProductItem } from "../journey/journeyTypes";
 
 const str = (v: unknown, fallback = ""): string => (typeof v === "string" ? v : fallback);
 const strOrNull = (v: unknown): string | null => (typeof v === "string" ? v : null);
@@ -80,6 +80,38 @@ export function useJourneyProducts(enabled = true) {
       return (Array.isArray(raw) ? raw : []).map(rec).filter((p) => typeof p.code === "string").map((p) => ({
         code: p.code as string, name: str(p.name, p.code as string), status: status(p.status), scene: str(p.scene, "formation"), stageCount: typeof p.stageCount === "number" ? p.stageCount : 0,
       }));
+    },
+    staleTime: 60 * 1000,
+    retry: httpRetry,
+  });
+}
+
+export const PRODUCT_CONTENT_PAGE = 24;
+
+/** What the backend sent for a page of a product's content, made safe to draw. */
+export function readProductContents(raw: unknown): ProductContentPage {
+  const page = rec(raw);
+  const items = (Array.isArray(page.items) ? page.items : []).map(rec).filter((c) => typeof c.contentId === "number").map((c): ProductItem => ({
+    contentId: c.contentId as number, name: str(c.name), contentType: str(c.contentType), contentLink: str(c.contentLink),
+    tags: (Array.isArray(c.tags) ? c.tags : []).filter((t): t is string => typeof t === "string"),
+  }));
+  return { items, total: typeof page.total === "number" ? page.total : items.length };
+}
+
+/** Everything in the Library that belongs to a product (its All content view), a page at a time. */
+export function useProductContents(code: string, enabled: boolean) {
+  const { getAccessToken, userSub, ready } = useFlightDeckBasis();
+  return useInfiniteQuery<ProductContentPage>({
+    queryKey: [ROOT, userSub, "journey-contents", code],
+    enabled: ready && enabled && code !== "",
+    initialPageParam: 0,
+    queryFn: async ({ pageParam }) => {
+      const token = await getAccessToken();
+      return readProductContents(await authedGet<unknown>(flightDeckServiceUrls.journeyProductContents(code, PRODUCT_CONTENT_PAGE, pageParam as number), token));
+    },
+    getNextPageParam: (last, all) => {
+      const loaded = all.reduce((n, p) => n + p.items.length, 0);
+      return loaded < last.total && last.items.length > 0 ? loaded : undefined;
     },
     staleTime: 60 * 1000,
     retry: httpRetry,

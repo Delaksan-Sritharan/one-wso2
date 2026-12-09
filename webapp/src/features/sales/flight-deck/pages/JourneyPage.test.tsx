@@ -22,6 +22,7 @@ import type { Journey } from "../journey/journeyTypes";
 // Stand-ins for the data hooks: they pull Asgardeo in, which does not resolve under vitest's ESM loader.
 const mocks = vi.hoisted(() => ({
   gate: { isAdmin: false, isError: false, retry: vi.fn() },
+  contents: { isPending: false, isError: false, hasNextPage: false, isFetchingNextPage: false, fetchNextPage: vi.fn(), refetch: vi.fn(), data: { pages: [{ items: [] as unknown[], total: 0 }] } },
   query: { isPending: false, isError: false, data: null as unknown, refetch: () => undefined },
   editor: {
     pending: false, error: null as Error | null, reset: () => undefined,
@@ -30,7 +31,7 @@ const mocks = vi.hoisted(() => ({
   },
 }));
 vi.mock("../admin/useFlightDeckAdminGate", () => ({ useFlightDeckAdminGate: () => mocks.gate }));
-vi.mock("../api/useJourney", () => ({ useJourney: () => mocks.query, useJourneyEditor: () => mocks.editor }));
+vi.mock("../api/useJourney", () => ({ useJourney: () => mocks.query, useJourneyEditor: () => mocks.editor, useProductContents: () => mocks.contents }));
 vi.mock("../admin/useAdminContent", () => ({ useAdminContentPicker: () => ({ isPending: false, isError: false, data: { pages: [{ items: [{ contentId: 7, description: "Sample deck", contentType: "slides" }] }] }, hasNextPage: false }) }));
 
 import JourneyPage from "./JourneyPage";
@@ -52,6 +53,7 @@ const at = (url: string) => render(
 beforeEach(() => {
   mocks.gate.isAdmin = false;
   mocks.gate.isError = false;
+  mocks.contents.data = { pages: [{ items: [], total: 0 }] };
   mocks.query = { isPending: false, isError: false, data: journey, refetch: () => undefined };
   mocks.editor.pending = false;
   mocks.editor.error = null;
@@ -201,6 +203,38 @@ describe("building a journey on the page", () => {
     await userEvent.click(screen.getByRole("button", { name: "Add an answer" }));
     expect(screen.getByRole("button", { name: "Save section" })).toBeDisabled();
     expect(screen.getByText("Every question and every answer needs text.")).toBeInTheDocument();
+  });
+});
+
+describe("the switch between the sales journey and all content", () => {
+  it("shows the journey first and switches to the product's Library items and back", async () => {
+    mocks.contents.data = { pages: [{ items: [{ contentId: 4, name: "Sample battlecard", contentType: "slides", contentLink: "https://x.test/b", tags: ["intro"] }], total: 1 }] };
+    at("/journey/sample/overview");
+    expect(screen.getByRole("link", { name: "Sales journey" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("heading", { level: 1, name: "Overview" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("link", { name: "All content" }));
+    expect(screen.getByRole("link", { name: "Sample battlecard (opens in a new tab)" })).toHaveAttribute("href", "https://x.test/b");
+    expect(screen.queryByRole("heading", { level: 1, name: "Overview" })).toBeNull();
+    await userEvent.click(screen.getByRole("link", { name: "Sales journey" }));
+    expect(screen.getByRole("heading", { level: 1, name: "Overview" })).toBeInTheDocument();
+  });
+  it("shows what the view holds in small chips, and a breadcrumb back to the Library", () => {
+    at("/journey/sample/overview");
+    expect(screen.getByText("2 stages")).toBeInTheDocument();
+    expect(screen.getByText("2 sections")).toBeInTheDocument();
+    expect(screen.getByText("1 material")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Content Library" })).toHaveAttribute("href", "/sales/flight-deck/library");
+  });
+  it("says when nothing is assigned to the product, and tells an admin how to add it", async () => {
+    mocks.gate.isAdmin = true;
+    at("/journey/sample/overview?view=content");
+    expect(screen.getByText(/Nothing in the Library is assigned to Sample product yet/)).toBeInTheDocument();
+    expect(screen.getByText(/Assign a product to an item/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Edit this journey" })).toBeNull();
+  });
+  it("keeps the all content view when the address has no stage", () => {
+    at("/journey/sample?view=content");
+    expect(screen.getByRole("link", { name: "All content" })).toHaveAttribute("aria-current", "page");
   });
 });
 

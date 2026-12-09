@@ -3088,6 +3088,7 @@ export const flightDeckServiceUrls = {
   journeyProducts: (): string => `${smartSearchBackendUrl}/products`,
   journeyProduct: (code: string): string => `${smartSearchBackendUrl}/products/${encodeURIComponent(code)}`,
   journey: (code: string): string => `${smartSearchBackendUrl}/products/${encodeURIComponent(code)}/journey`,
+  journeyProductContents: (code: string, limit: number, offset: number): string => `${smartSearchBackendUrl}/products/${encodeURIComponent(code)}/contents?limit=${limit}&offset=${offset}`,
   journeyStages: (code: string): string => `${smartSearchBackendUrl}/products/${encodeURIComponent(code)}/journey/stages`,
   journeyStage: (code: string, stageKey: string): string => `${smartSearchBackendUrl}/products/${encodeURIComponent(code)}/journey/stages/${encodeURIComponent(stageKey)}`,
   journeyStageItems: (code: string, stageKey: string): string => `${smartSearchBackendUrl}/products/${encodeURIComponent(code)}/journey/stages/${encodeURIComponent(stageKey)}/items`,

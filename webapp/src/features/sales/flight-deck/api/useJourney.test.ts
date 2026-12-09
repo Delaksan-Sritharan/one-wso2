@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 
 import { describe, expect, it } from "vitest";
-import { readJourney } from "./useJourney";
+import { readJourney, readProductContents } from "./useJourney";
 
 describe("readJourney", () => {
   it("reads a journey as the backend sends it", () => {
@@ -38,3 +38,16 @@ describe("readJourney", () => {
     expect(readJourney({ message: "Product not found" })).toBeNull();
   });
 });
+
+describe("readProductContents", () => {
+  it("reads a page of items and the total", () => {
+    const page = readProductContents({ items: [{ contentId: 1, name: "A", contentType: "slides", contentLink: "https://x.test", tags: ["t", 5] }], total: 9 });
+    expect(page.total).toBe(9);
+    expect(page.items[0]).toEqual({ contentId: 1, name: "A", contentType: "slides", contentLink: "https://x.test", tags: ["t"] });
+  });
+  it("skips entries it can't use and falls back to what it has for the total", () => {
+    expect(readProductContents({ items: [{ name: "no id" }] })).toEqual({ items: [], total: 0 });
+    expect(readProductContents(null)).toEqual({ items: [], total: 0 });
+  });
+});
+
