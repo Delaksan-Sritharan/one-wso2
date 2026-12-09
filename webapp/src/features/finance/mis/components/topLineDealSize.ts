@@ -160,6 +160,19 @@ const byId = (accounts: readonly DealSizeAccount[]) =>
 
 const arrOf = (account: DealSizeAccount | undefined, field: MeasureField): number => safeNumber(account?.[field]);
 
+const moesifTotalsByBook = new WeakMap<readonly DealSizeAccount[], Map<DealSizeAccount["id"], unknown>>();
+
+/** Each account's Moesif total in one book, indexed once per book so a lookup does not scan it. The first row for an id wins. */
+function moesifTotalsById(rows: readonly DealSizeAccount[]): Map<DealSizeAccount["id"], unknown> {
+  let totals = moesifTotalsByBook.get(rows);
+  if (!totals) {
+    totals = new Map();
+    for (const row of rows) if (!totals.has(row.id)) totals.set(row.id, row.moesifBuTotal);
+    moesifTotalsByBook.set(rows, totals);
+  }
+  return totals;
+}
+
 /** How much of an account's gain this period is the Moesif book rather than organic. */
 function acquiredArr(
   id: DealSizeAccount["id"],
@@ -174,7 +187,8 @@ function acquiredArr(
   const moesifAt = (date: string): number => {
     if (date === columnStart) return safeNumber(priorById.get(id)?.moesifBuTotal);
     if (date === columnEnd) return safeNumber(currentById.get(id)?.moesifBuTotal);
-    return safeNumber(moesifByDate[date]?.find((row) => row.id === id)?.moesifBuTotal);
+    const rows = moesifByDate[date];
+    return rows ? safeNumber(moesifTotalsById(rows).get(id)) : 0;
   };
 
   if (moesifAt(MOESIF_WINDOW_START_KEY) !== 0 || moesifAt(MOESIF_WINDOW_END_KEY) <= 0) return 0;
