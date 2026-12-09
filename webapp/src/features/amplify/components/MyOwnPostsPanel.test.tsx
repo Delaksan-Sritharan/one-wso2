@@ -68,6 +68,23 @@ describe("MyOwnPostsPanel", () => {
     expect(screen.getByRole("listitem").textContent).toContain("LinkedIn couldn't be reached. Write the post again later.");
   });
 
+  it("marks a post with a photo, and asks to post again when LinkedIn refused the photo", () => {
+    h.mine = {
+      ...h.mine,
+      isError: false,
+      data: {
+        items: [
+          post("p6", { status: "PUBLISHED", hasPhoto: true }),
+          post("p7", { status: "FAILED", failureReason: "PROVIDER_REJECTED", hasPhoto: true, photoRefused: true }),
+        ],
+      },
+    };
+    render(<MyOwnPostsPanel />);
+    const items = screen.getAllByRole("listitem");
+    expect(items[0].textContent).toContain("With photo");
+    expect(items[1].textContent).toContain("LinkedIn didn't take the photo (it may have expired). Post it again.");
+  });
+
   it("never links outside LinkedIn", () => {
     h.mine = {
       ...h.mine,

@@ -562,6 +562,10 @@ export interface OwnPost {
   failedAt?: string | null;
   /** The post on LinkedIn, once published. */
   linkedinUrl?: string | null;
+  /** It has a photo. */
+  hasPhoto?: boolean;
+  /** LinkedIn refused it with its photo (the photo may have expired): post it again. */
+  photoRefused?: boolean;
 }
 
 /** The rules a new own post must meet, with how much of the weekly limit the caller has used. */

@@ -15,13 +15,13 @@
 // under the License.
 
 import { Box, Link, Typography } from "@wso2/oxygen-ui";
-import { ExternalLinkIcon } from "@wso2/oxygen-ui-icons-react";
+import { ExternalLinkIcon, ImageIcon } from "@wso2/oxygen-ui-icons-react";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
 import type { OwnPost } from "../api/amplifyTypes";
 import { useMyOwnPosts } from "../api/useAmplifyData";
 import { shortDate } from "../util/dashboardFormat";
 import { isAllowedLink } from "../util/linkedinPost";
-import { WRITTEN_POST_FAILURES, WRITTEN_POST_STATUS_LABELS } from "../util/ownPosts";
+import { PHOTO_REFUSED_NOTE, WRITTEN_POST_FAILURES, WRITTEN_POST_STATUS_LABELS } from "../util/ownPosts";
 import { AMPLIFY_RADIUS } from "../util/radius";
 import { PlainStatus, SoftPill } from "./AmplifyTone";
 import { SectionLabel } from "./DashboardParts";
@@ -29,7 +29,12 @@ import { SectionLabel } from "./DashboardParts";
 /** One own post: when it was written, where it is, and the post on LinkedIn or why it wasn't posted. */
 function WrittenPost({ post }: { post: OwnPost }) {
   const url = post.linkedinUrl;
-  const failure = post.status === "FAILED" ? WRITTEN_POST_FAILURES[post.failureReason ?? "RETRIES_EXHAUSTED"] : null;
+  const failure =
+    post.status !== "FAILED"
+      ? null
+      : post.photoRefused
+        ? PHOTO_REFUSED_NOTE
+        : WRITTEN_POST_FAILURES[post.failureReason ?? "RETRIES_EXHAUSTED"];
   return (
     <Box
       component="li"
@@ -43,6 +48,16 @@ function WrittenPost({ post }: { post: OwnPost }) {
           <SoftPill>{WRITTEN_POST_STATUS_LABELS.QUEUED}</SoftPill>
         ) : (
           <PlainStatus muted={post.status === "FAILED"}>{WRITTEN_POST_STATUS_LABELS[post.status]}</PlainStatus>
+        )}
+        {post.hasPhoto && (
+          <Typography
+            component="span"
+            variant="caption"
+            color="text.secondary"
+            sx={{ display: "inline-flex", alignItems: "center", gap: 0.5, ml: 1 }}
+          >
+            <ImageIcon size={13} aria-hidden="true" /> With photo
+          </Typography>
         )}
         {failure && (
           <Typography variant="body2" color="text.secondary">

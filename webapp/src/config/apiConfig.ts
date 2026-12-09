@@ -2289,6 +2289,7 @@ export const amplifyServiceUrls = {
   // POST an employee's own post, written in Amplify and published on LinkedIn as them (every employee); GET the
   // caller's own posts with the rules a new one must meet.
   ownPosts: `${amplifyBackendUrl}/own-posts`,
+  ownPostPhotos: `${amplifyBackendUrl}/own-posts/photos`,
   myOwnPosts: `${amplifyBackendUrl}/me/own-posts`,
   // GET the caller's own posts sent for review before writing in Amplify replaced pasting a link.
   myExternalShares: `${amplifyBackendUrl}/me/external-shares`,

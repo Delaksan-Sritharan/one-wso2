@@ -351,6 +351,18 @@ export async function authedPostForm<T>(url: string, accessToken: string, form: 
   return readJsonOrNull<T>(res, url);
 }
 
+// Authed POST whose body is a file's raw bytes (an image), sent with that
+// file's own Content-Type. Same response and error semantics as authedPost.
+export async function authedPostBlob<T>(url: string, accessToken: string, body: Blob, contentType: string): Promise<T | null> {
+  const res = await fetchWithReauth(
+    url,
+    { method: "POST", headers: buildHeaders({ "Content-Type": contentType }), body },
+    accessToken,
+  );
+  if (!res.ok) await throwFromError(url, res, "authedPostBlob");
+  return readJsonOrNull<T>(res, url);
+}
+
 // Authed POST with a JSON body whose RESPONSE is plain text, not JSON —
 // currently the People Ops CSV report generator, which streams a whole
 // filtered dataset back as text/csv. Kept separate from authedPost rather

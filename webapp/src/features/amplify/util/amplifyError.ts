@@ -92,6 +92,8 @@ export const PAGE_DISCONNECT_UNAVAILABLE =
 /** What a refused own post means in Write a post, checked before the shared messages. */
 export const OWN_POST_MESSAGES: Readonly<Record<string, string>> = {
   DUPLICATE_ACTION: "This post is already on its way to LinkedIn.",
+  INVALID_PHOTO: "LinkedIn couldn't take that photo. Try a JPEG or PNG under 5 MB.",
+  PAYLOAD_TOO_LARGE: "That photo is larger than 5 MB.",
 };
 
 /** What a lost answer (no response, or a 5xx) to Write a post means: the post may have been queued anyway. */

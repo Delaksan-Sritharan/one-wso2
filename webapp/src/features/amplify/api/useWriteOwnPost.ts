@@ -15,7 +15,7 @@
 // under the License.
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { HttpError, authedPost } from "@api/http";
+import { HttpError, authedPost, authedPostBlob } from "@api/http";
 import { useAccessToken } from "@hooks/useAccessToken";
 import { useAsgardeoSub } from "@hooks/useAsgardeoSub";
 import { amplifyServiceUrls } from "@config/apiConfig";
@@ -40,6 +40,13 @@ export interface OwnPostRequest {
    * id, so a retry after a lost answer never posts twice.
    */
   requestId: string;
+  /** One photo, uploaded to LinkedIn first (POST /own-posts/photos), then sent with the post by its id. */
+  photo?: { file: File; altText?: string };
+}
+
+/** POST /own-posts/photos answer. */
+interface PhotoUploaded {
+  linkedinImageUrn: string;
 }
 
 // Refusals after which the caller's own posts are read again: the answer may have been lost after the post was
@@ -64,7 +71,23 @@ export function useWriteOwnPost() {
   const { showError, showSuccess } = useNotifications();
   const refresh = () => qc.invalidateQueries({ queryKey: amplifyKey(MY_OWN_POSTS, sub), refetchType: "all" });
   return useMutation<OwnPost | null, Error, OwnPostRequest>({
-    mutationFn: async (body) => authedPost<OwnPost>(amplifyServiceUrls.ownPosts, await getAccessToken(), body),
+    mutationFn: async ({ text, requestId, photo }) => {
+      const token = await getAccessToken();
+      let photoBody: { linkedinImageUrn: string; altText?: string } | undefined;
+      if (photo) {
+        // The photo goes to LinkedIn now; only its id travels with the post. A retry uploads it again, which only
+        // leaves an unused image at LinkedIn.
+        const uploaded = await authedPostBlob<PhotoUploaded>(amplifyServiceUrls.ownPostPhotos, token, photo.file, photo.file.type);
+        if (!uploaded?.linkedinImageUrn) throw new Error("LinkedIn didn't return the photo");
+        const alt = photo.altText?.trim();
+        photoBody = { linkedinImageUrn: uploaded.linkedinImageUrn, ...(alt ? { altText: alt } : {}) };
+      }
+      return authedPost<OwnPost>(amplifyServiceUrls.ownPosts, token, {
+        text,
+        requestId,
+        ...(photoBody ? { photo: photoBody } : {}),
+      });
+    },
     onSuccess: async () => {
       showSuccess(OWN_POST_QUEUED_MESSAGE);
       await refresh();

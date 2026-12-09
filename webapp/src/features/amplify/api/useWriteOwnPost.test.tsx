@@ -26,6 +26,7 @@ vi.mock("@api/http", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@api/http")>()),
   authedGet: vi.fn(),
   authedPost: vi.fn(),
+  authedPostBlob: vi.fn(),
 }));
 vi.mock("@asgardeo/react", () => ({ useAsgardeo: () => ({ isSignedIn: true }) }));
 vi.mock("@hooks/useAccessToken", () => ({ useAccessToken: () => async () => "token" }));
@@ -34,14 +35,14 @@ vi.mock("@hooks/useAsgardeoSub", () => ({
   foldIdentityError: (query: unknown) => query,
 }));
 vi.mock("@config/apiConfig", () => ({
-  amplifyServiceUrls: { ownPosts: "/own-posts", myOwnPosts: "/me/own-posts" },
+  amplifyServiceUrls: { ownPosts: "/own-posts", ownPostPhotos: "/own-posts/photos", myOwnPosts: "/me/own-posts" },
   isAmplifyBackendConfigured: () => true,
 }));
 vi.mock("@context/notifications/NotificationsContext", () => ({
   useNotifications: () => ({ showError, showSuccess }),
 }));
 
-import { HttpError, authedGet, authedPost } from "@api/http";
+import { HttpError, authedGet, authedPost, authedPostBlob } from "@api/http";
 import { MY_OWN_POSTS, QUEUED_SHARE_POLL_MS, amplifyKey, useMyOwnPosts } from "./useAmplifyData";
 import { OWN_POST_QUEUED_MESSAGE, useWriteOwnPost } from "./useWriteOwnPost";
 
@@ -66,6 +67,35 @@ async function withCachedOwnPosts(qc: QueryClient) {
 
 describe("useWriteOwnPost", () => {
   beforeEach(() => vi.clearAllMocks());
+
+  it("uploads the photo first, then sends only LinkedIn's image id and the alt text with the post", async () => {
+    const { wrapper } = setup();
+    vi.mocked(authedPostBlob).mockResolvedValue({ linkedinImageUrn: "urn:li:image:C4E10AQF_1" });
+    vi.mocked(authedPost).mockResolvedValue(post("p1", "QUEUED"));
+    const file = new File([new Uint8Array(10)], "team.png", { type: "image/png" });
+    const { result } = renderHook(() => useWriteOwnPost(), { wrapper });
+    await act(async () => {
+      await result.current.mutateAsync({ text: "Launch day #ChoreoLabs", requestId: "r-1", photo: { file, altText: " Team " } });
+    });
+    expect(vi.mocked(authedPostBlob).mock.calls[0]).toEqual(["/own-posts/photos", "token", file, "image/png"]);
+    expect(vi.mocked(authedPost).mock.calls[0]).toEqual([
+      "/own-posts",
+      "token",
+      { text: "Launch day #ChoreoLabs", requestId: "r-1", photo: { linkedinImageUrn: "urn:li:image:C4E10AQF_1", altText: "Team" } },
+    ]);
+  });
+
+  it("doesn't queue the post when the photo upload fails", async () => {
+    const { wrapper } = setup();
+    vi.mocked(authedPostBlob).mockRejectedValue(problem(422, "INVALID_PHOTO"));
+    const file = new File([new Uint8Array(10)], "team.png", { type: "image/png" });
+    const { result } = renderHook(() => useWriteOwnPost(), { wrapper });
+    await act(async () => {
+      await result.current.mutateAsync({ text: "x", requestId: "r-2", photo: { file } }).catch(() => {});
+    });
+    expect(authedPost).not.toHaveBeenCalled();
+    await waitFor(() => expect(showError).toHaveBeenCalledWith("LinkedIn couldn't take that photo. Try a JPEG or PNG under 5 MB."));
+  });
 
   it("sends the text and the draft's request id to POST /own-posts, thanks the caller and rereads their posts", async () => {
     const { qc, wrapper } = setup();
