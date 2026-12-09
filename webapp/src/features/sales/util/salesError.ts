@@ -45,12 +45,57 @@ export const ECHO_READ_TIMEOUT_MS = 15_000;
 export const echoRead = { timeoutMs: ECHO_READ_TIMEOUT_MS } as const;
 
 /**
+ * meet-app reads that answer from its own database: /user-info, /regions, one
+ * meeting, a playback URL. Its gateway logs put these under 0.7 s.
+ *
+ * Far shorter than ECHO_READ_TIMEOUT_MS because of how meet-app's gateway fails:
+ * about every other request is held without ever being handed to a pod, and the
+ * same request sent again is answered in well under a second. Waiting 15 s on one
+ * of those is what held the whole Sales perspective on "Opening Sales…", since
+ * /user-info decides what the rail shows. Giving up early and asking again is
+ * cheap — nothing was forwarded, and these are all GETs.
+ */
+export const MEET_APP_QUICK_READ_TIMEOUT_MS = 5_000;
+
+/**
+ * meet-app reads that do real work: a page of meetings, a transcript, smart
+ * notes. Its gateway logs put transcripts and smart notes at up to 3 s.
+ */
+export const MEET_APP_READ_TIMEOUT_MS = 10_000;
+
+export const meetAppQuickRead = { timeoutMs: MEET_APP_QUICK_READ_TIMEOUT_MS } as const;
+export const meetAppRead = { timeoutMs: MEET_APP_READ_TIMEOUT_MS } as const;
+
+/**
+ * How many times a timed-out meet-app read is sent again. Two, because with
+ * roughly half of all requests held at the gateway, one retry still left a
+ * quarter of page loads on an error.
+ */
+const TIMEOUT_RETRIES = 2;
+
+/**
  * For the queries that otherwise never retry — their failures (404 nothing
- * attached, 403 not yours) are final — one retry when the request timed out,
+ * attached, 403 not yours) are final — a retry when the request timed out,
  * which says nothing about the answer.
  */
 export function retryOnTimeout(failureCount: number, error: unknown): boolean {
-  return error instanceof RequestTimeoutError && failureCount < 1;
+  return error instanceof RequestTimeoutError && failureCount < TIMEOUT_RETRIES;
+}
+
+/** salesRetry, plus the extra timeout retries meet-app's gateway needs. */
+export function meetAppRetry(failureCount: number, error: unknown): boolean {
+  if (error instanceof RequestTimeoutError) return failureCount < TIMEOUT_RETRIES;
+  return salesRetry(failureCount, error);
+}
+
+/**
+ * Send a timed-out read again at once; back off on anything else, as React
+ * Query does by default. The timeout has already been the wait — another
+ * second on top of it is just a longer spinner.
+ */
+export function meetAppRetryDelay(failureCount: number, error: unknown): number {
+  if (error instanceof RequestTimeoutError) return 0;
+  return Math.min(1000 * 2 ** failureCount, 30_000);
 }
 
 /**
