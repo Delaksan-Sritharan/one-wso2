@@ -124,6 +124,8 @@ export function SpotlightRow({ list, controlRef }: { list: readonly FlightDeckTe
   const [tabShown, setTabShown] = useState(true);
   const [held, setHeld] = useState(false);
   const [skip, setSkip] = useState(0);
+  // The card the keyboard is on: while there is one the row stands still at its start, so the card can be scrolled into the frame.
+  const [keyFocus, setKeyFocus] = useState<HTMLElement | null>(null);
   const holdTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   useLayoutEffect(() => {
@@ -190,6 +192,10 @@ export function SpotlightRow({ list, controlRef }: { list: readonly FlightDeckTe
   );
 
   const stopped = held || !inView || !tabShown;
+
+  useLayoutEffect(() => {
+    keyFocus?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [keyFocus]);
   return (
     <Box
       ref={setOuter}
@@ -201,11 +207,21 @@ export function SpotlightRow({ list, controlRef }: { list: readonly FlightDeckTe
     >
       <Box
         className="spot-track"
-        // A card reached with the keyboard is brought into the frame, since the row is clipped while it slides.
-        onFocus={(e: React.FocusEvent<HTMLElement>) => e.target.scrollIntoView?.({ block: "nearest", inline: "nearest" })}
+        data-resting={keyFocus ? "true" : undefined}
+        // A card reached with the keyboard stops the slide, and is brought into the frame (a paused slide keeps its shift, which can hide the card).
+        onFocus={(e: React.FocusEvent<HTMLElement>) => {
+          let keyboard = true;
+          try { keyboard = e.target.matches(":focus-visible"); } catch { /* an old browser: treat it as the keyboard */ }
+          if (keyboard) setKeyFocus(e.target);
+        }}
+        onBlur={(e: React.FocusEvent<HTMLElement>) => {
+          if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+          setKeyFocus(null);
+          outer?.scrollTo?.({ left: 0 });
+        }}
         sx={{
           display: "flex", gap: `${SLIDE_GAP}px`, flex: "none",
-          ...(sliding ? { "--spot-w": `${period}px`, willChange: "transform", animation: `${slide} ${seconds}s linear infinite`, animationDelay: `${-delay}s`, animationPlayState: stopped ? "paused" : "running" } : {}),
+          ...(sliding ? { "--spot-w": `${period}px`, willChange: "transform", animation: keyFocus ? "none" : `${slide} ${seconds}s linear infinite`, animationDelay: `${-delay}s`, animationPlayState: stopped ? "paused" : "running" } : {}),
         }}
       >
         {setOf(false)}

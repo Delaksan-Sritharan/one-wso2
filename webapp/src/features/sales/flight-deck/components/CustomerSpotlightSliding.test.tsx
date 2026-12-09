@@ -123,6 +123,19 @@ describe("the arrows", () => {
     expect(after).toBe("-6.5s");
   });
 
+  it("stands the row still at its start while the keyboard is on a card, and lets it go on after", () => {
+    measure(600, 1200);
+    const { container } = render(<SpotlightRow list={people(3)} />);
+    expect(track(container)).not.toHaveAttribute("data-resting");
+    const link = screen.getAllByRole("link")[0];
+    // jsdom does not tell keyboard focus from the pointer's, so the keyboard is stated here.
+    vi.spyOn(HTMLElement.prototype, "matches").mockImplementation((selector: string) => selector === ":focus-visible");
+    act(() => link.focus());
+    expect(track(container)).toHaveAttribute("data-resting", "true");
+    act(() => link.blur());
+    expect(track(container)).not.toHaveAttribute("data-resting");
+  });
+
   it("let go of the row when it goes away", () => {
     vi.useFakeTimers();
     measure(600, 1200);
