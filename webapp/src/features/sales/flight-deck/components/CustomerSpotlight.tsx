@@ -199,6 +199,8 @@ export function SpotlightRow({ list, controlRef }: { list: readonly FlightDeckTe
     >
       <Box
         className="spot-track"
+        // A card reached with the keyboard is brought into the frame, since the row is clipped while it slides.
+        onFocus={(e: React.FocusEvent<HTMLElement>) => e.target.scrollIntoView?.({ block: "nearest", inline: "nearest" })}
         sx={{
           display: "flex", gap: `${SLIDE_GAP}px`, flex: "none",
           ...(sliding ? { "--spot-w": `${period}px`, willChange: "transform", animation: `${slide} ${seconds}s linear infinite`, animationDelay: `${-delay}s`, animationPlayState: stopped ? "paused" : "running" } : {}),
