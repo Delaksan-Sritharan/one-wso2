@@ -43,6 +43,7 @@ import {
 import ControlStatusChip from "@features/security/grc/modules/audit/components/ControlStatusChip";
 import { CONTROL_STATUS_LABELS } from "@features/security/grc/modules/audit/utils/controlStatus";
 import { formatTimestamp } from "@features/security/grc/modules/audit/utils/format";
+import { readDetails } from "@features/security/grc/modules/audit/utils/trailDetails";
 import type { ControlStatus, RequirementType } from "@features/security/grc/modules/audit/types/audit";
 
 // ─── Event model ──────────────────────────────────────────────────────────────
@@ -75,21 +76,6 @@ const TONE: Record<EventTone, { color: string; icon: JSX.Element }> = {
 };
 
 // ─── Detail helpers ───────────────────────────────────────────────────────────
-
-/** Normalizes the trail `details` field, which may arrive as an object or a
- *  JSON string depending on how the store round-trips the JSON column. */
-function readDetails(d: TrailDetails | null | undefined): TrailDetails {
-  if (!d) return {};
-  if (typeof d === "string") {
-    try {
-      const parsed = JSON.parse(d) as unknown;
-      return typeof parsed === "object" && parsed !== null ? (parsed as TrailDetails) : {};
-    } catch {
-      return {};
-    }
-  }
-  return d;
-}
 
 /** Returns the status only when it's a known control status (else undefined), so
  *  we never hand ControlStatusChip an unmapped key. */
