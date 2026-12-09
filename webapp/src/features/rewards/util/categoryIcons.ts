@@ -49,6 +49,7 @@ export interface CategoryIconOption {
   readonly name: string;
   /** What the picker calls it, and the History too. */
   readonly label: string;
+  /** The Lucide component that draws it, from `@wso2/oxygen-ui-icons-react`. */
   readonly Icon: LucideIcon;
 }
 
