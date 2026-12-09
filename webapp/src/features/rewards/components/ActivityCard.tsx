@@ -91,9 +91,9 @@ export default function ActivityCard({ activity, path }: ActivityCardProps): JSX
             </Typography>
           ) : null}
         </Box>
-        {/* The coins above the Claim this link on every card, both right-aligned (a narrow amount shares the link's
-            right edge), kept to the right also when the card is too narrow for one line and this moves below the
-            text. */}
+        {/* The coins, with the Claim this link below them on every claimable card (an automatic activity has no
+            link), both right-aligned (a narrow amount shares the link's right edge), kept to the right also when the
+            card is too narrow for one line and this moves below the text. */}
         <Box
           sx={{
             flex: "0 0 auto",
