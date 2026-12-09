@@ -37,8 +37,11 @@ export function coinRange(acts: readonly RewardsCatalogActivity[]): string {
   return min === max ? String(min) : `${min}–${max}`;
 }
 
-/** The yearly limit in words. `limitText`, when the backend sets one, replaces the wording. */
-export function limitLabel(a: RewardsCatalogActivity): string {
+/**
+ * The yearly limit in words. `limitText`, when the backend sets one, replaces the wording. It reads only those two
+ * fields, so the catalog manager's activities word their limit as the Activities list does.
+ */
+export function limitLabel(a: Pick<RewardsCatalogActivity, "limitText" | "maxPerYear">): string {
   if (a.limitText) return a.limitText;
   if (a.maxPerYear === null) return "No yearly limit";
   if (a.maxPerYear === 1) return "Once a year";
@@ -124,6 +127,11 @@ export function claimableCategories(catalog: RewardsCatalog): readonly RewardsCa
   });
 }
 
+/** Every activity in `categories`, in the catalog's order; the automatic ones are not left out. */
+export function activitiesIn(categories: readonly RewardsCatalogCategory[]): RewardsCatalogActivity[] {
+  return categories.flatMap((c) => c.subcategories.flatMap((s) => s.activities));
+}
+
 /** What the Activities page shows, as its address holds it: slugs, empty for "the first category" and "All". */
 export interface ActivitiesView {
   readonly category: string;
@@ -133,7 +141,15 @@ export interface ActivitiesView {
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const MAX_SLUG = 64;
 
-const slugOf = (value: string | null): string => (value && value.length <= MAX_SLUG && SLUG.test(value) ? value : "");
+/**
+ * Whether `value` is a catalog id (a slug of at most 64 characters), and so safe to put in a request, an address
+ * or a list of options. The one slug check in Rewards: anything that reads an id from an address uses it.
+ */
+export function isCatalogSlug(value: string | null | undefined): value is string {
+  return typeof value === "string" && value.length <= MAX_SLUG && SLUG.test(value);
+}
+
+const slugOf = (value: string | null): string => (isCatalogSlug(value) ? value : "");
 
 /**
  * The Activities address: `?category=learning&sub=hackathons`. Anything that is not a slug reads as no selection.
