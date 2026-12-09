@@ -136,7 +136,7 @@ export default function TopLineBuckets() {
 
   return (
     <Stack spacing={2}>
-      {isLoading && <LinearProgress />}
+      {isLoading && <LinearProgress aria-label="Loading ARR customer buckets" />}
       {unavailableColumns.length > 0 && <ErrorNotice onRetry={retry}>{unavailableNotice(unavailableColumns)}</ErrorNotice>}
       {configs.isError && (
         <ErrorNotice onRetry={configs.retry}>Couldn&apos;t load the region lists. {configs.errorMessage}</ErrorNotice>
