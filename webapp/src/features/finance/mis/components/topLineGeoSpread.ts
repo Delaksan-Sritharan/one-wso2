@@ -86,6 +86,17 @@ const compactUsd = new Intl.NumberFormat("en-US", {
 
 export const formatCompactUsd = (value: number): string => compactUsd.format(value);
 
+const shortCompactUsd = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  notation: "compact",
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 1,
+});
+
+/** `$900`, `$2M`, `$2.5M`: the digits are pinned, so the figure reads the same on every JS engine. */
+export const formatShortCompactUsd = (value: number): string => shortCompactUsd.format(value);
+
 /**
  * Rolls accounts up into countries, classifies each by the channels it earns
  * through, and totals the classes.

@@ -16,12 +16,15 @@
 
 
 import { Box, Stack, Typography, useTheme } from "@wso2/oxygen-ui";
-import { SUMMARY_PALETTE, type SummaryChart, type SummaryChartRow } from "./topLineSummary";
+import { summaryPalette } from "./misLookTokens";
+import type { SummaryChart, SummaryChartRow } from "./topLineSummary";
 
 // The two small charts on the Summary cards, ported from the MIS app's `BarList` and
 // `DonutChart`: plain DOM and SVG, so they need no chart library. Every row prints its
 // own figure and the chart names them all in its label, so colour carries nothing alone.
 
+/** A negative figure (a negative discount, an industry whose ARR sums below zero) is drawn as nothing; its row still prints the real figure. */
+const drawn = (value: number) => Math.max(0, value);
 const percent = (value: number, digits = 1) => `${value.toFixed(digits)}%`;
 const figureOf = (row: SummaryChartRow) => row.text ?? percent(row.value);
 const describe = (chart: SummaryChart) => `${chart.title}: ${chart.rows.map((row) => `${row.label} ${figureOf(row)}`).join(", ")}`;
@@ -36,7 +39,7 @@ function ChartTitle({ children }: { children: string }) {
 
 /** One row per entry, bar length relative to the largest value, the figure at the end. */
 function BarList({ chart, color }: { chart: SummaryChart; color: string }) {
-  const max = Math.max(...chart.rows.map((row) => row.value), 0);
+  const max = Math.max(...chart.rows.map((row) => drawn(row.value)), 0);
   if (chart.rows.length === 0 || max <= 0) return null;
   return (
     <Box role="img" aria-label={describe(chart)}>
@@ -48,7 +51,7 @@ function BarList({ chart, color }: { chart: SummaryChart; color: string }) {
               {row.label}
             </Typography>
             <Box sx={{ height: 8, borderRadius: 1, bgcolor: "action.hover", overflow: "hidden" }}>
-              <Box sx={{ height: "100%", width: `${(row.value / max) * 100}%`, bgcolor: color }} />
+              <Box sx={{ height: "100%", width: `${(drawn(row.value) / max) * 100}%`, bgcolor: color }} />
             </Box>
             <Typography variant="caption" sx={{ fontWeight: 700, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
               {figureOf(row)}
@@ -63,18 +66,19 @@ function BarList({ chart, color }: { chart: SummaryChart; color: string }) {
 /** Slices of a ring drawn as stacked SVG circle strokes, with a legend beside it. The "All other" slice is neutral. */
 function DonutChart({ chart }: { chart: SummaryChart }) {
   const theme = useTheme();
-  const total = chart.rows.reduce((sum, row) => sum + row.value, 0);
+  const palette = summaryPalette(theme.palette.mode === "dark" ? "dark" : "light");
+  const total = chart.rows.reduce((sum, row) => sum + drawn(row.value), 0);
   if (chart.rows.length === 0 || total <= 0) return null;
 
   const radius = 40;
   const circumference = 2 * Math.PI * radius;
-  const colorFor = (row: SummaryChartRow, index: number) => (row.muted ? theme.palette.grey[400] : SUMMARY_PALETTE[index % SUMMARY_PALETTE.length]);
+  const colorFor = (row: SummaryChartRow, index: number) => (row.muted ? theme.palette.grey[400] : palette[index % palette.length]);
 
   const slices = chart.rows.map((row, index) => ({
     row,
     index,
-    length: (row.value / total) * circumference,
-    offset: chart.rows.slice(0, index).reduce((sum, earlier) => sum + (earlier.value / total) * circumference, 0),
+    length: (drawn(row.value) / total) * circumference,
+    offset: chart.rows.slice(0, index).reduce((sum, earlier) => sum + (drawn(earlier.value) / total) * circumference, 0),
   }));
 
   return (

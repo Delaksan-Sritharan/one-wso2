@@ -340,5 +340,19 @@ export const totalRowSx = {
   backgroundImage: `linear-gradient(${primaryTint(0.08)}, ${primaryTint(0.08)})`,
 } as const;
 
+/**
+ * The hues a Summary card takes as its accent, and a donut's slices. The dark set is the
+ * light hues lifted until each clears 3:1 against the dark card surface.
+ */
+const SUMMARY_PALETTES = {
+  light: ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#4a3aa7", "#e34948"],
+  dark: ["#5ba3f0", "#f08a5d", "#3ccf98", "#f2b73a", "#f09bbc", "#3fbf3f", "#9a8cf0", "#f06b6a"],
+} as const;
+
+export const summaryPalette = (mode: "light" | "dark"): readonly string[] => SUMMARY_PALETTES[mode];
+
 /** A figure that fell: the one place a table says "worse" in colour. Never the only signal, since the sign prints too. */
-export const negativeFigureSx = (value: number | null) => (value !== null && value < 0 ? { color: "error.main" } : undefined);
+export const negativeFigureSx = (value: number | null, { fallIsGood = false }: { fallIsGood?: boolean } = {}) => {
+  if (value === null || value === 0) return undefined;
+  return (value < 0) !== fallIsGood ? { color: "error.main" } : undefined;
+};

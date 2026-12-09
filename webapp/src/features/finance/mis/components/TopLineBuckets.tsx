@@ -234,7 +234,7 @@ export default function TopLineBuckets() {
             </ListingTable.Head>
             <ListingTable.Body>
               {table.sections.map((section) => (
-                <SectionRows key={section.title} title={section.title} rows={section.rows} columns={periods.length} />
+                <SectionRows key={section.title} title={section.title} rows={section.rows} columns={periods.length} category={category} />
               ))}
             </ListingTable.Body>
           </TopLineTable>
@@ -254,7 +254,7 @@ export default function TopLineBuckets() {
             </ListingTable.Head>
             <ListingTable.Body>
               {movement.rows.map((row) => (
-                <FigureRow key={row.label} row={{ ...row, kind: row.kind === "total" ? "total" : "band" }} />
+                <FigureRow key={row.label} category={category} row={{ ...row, kind: row.kind === "total" ? "total" : "band" }} />
               ))}
             </ListingTable.Body>
           </TopLineTable>
@@ -264,7 +264,7 @@ export default function TopLineBuckets() {
   );
 }
 
-function SectionRows({ title, rows, columns }: { title: string; rows: readonly BucketRow[]; columns: number }) {
+function SectionRows({ title, rows, columns, category }: { title: string; rows: readonly BucketRow[]; columns: number; category: string }) {
   return (
     <>
       <ListingTable.Row>
@@ -278,13 +278,16 @@ function SectionRows({ title, rows, columns }: { title: string; rows: readonly B
         </ListingTable.Cell>
       </ListingTable.Row>
       {rows.map((row) => (
-        <FigureRow key={row.label} row={row} />
+        <FigureRow key={row.label} category={category} row={row} />
       ))}
     </>
   );
 }
 
-function FigureRow({ row }: { row: BucketRow }) {
+/** Under Lost and Reduction a smaller figure is the better outcome, so a fall is not painted as a warning. */
+const FALL_IS_GOOD_CATEGORIES: ReadonlySet<string> = new Set(["Lost", "Reduction"]);
+
+function FigureRow({ row, category }: { row: BucketRow; category: string }) {
   const bold = row.kind === "total";
   return (
     <ListingTable.Row>
@@ -298,7 +301,7 @@ function FigureRow({ row }: { row: BucketRow }) {
           sx={{
             ...(bold ? totalRowSx : undefined),
             color: row.kind === "yoy" ? "text.secondary" : undefined,
-            ...(row.kind === "yoy" || bold ? negativeFigureSx(cell.value) : undefined),
+            ...(row.kind === "yoy" || bold ? negativeFigureSx(cell.value, { fallIsGood: row.kind === "yoy" && FALL_IS_GOOD_CATEGORIES.has(category) }) : undefined),
           }}
         >
           {cell.text}

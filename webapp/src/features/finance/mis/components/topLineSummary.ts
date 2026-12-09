@@ -18,12 +18,12 @@
 import { pacificCivilDate, type MisCivilDate } from "../util/misPacificTime";
 import { formatCount } from "../util/misTopLineFigures";
 import { topLinePeriods } from "../util/misTopLinePeriods";
+import { summarizeBucketPeriods } from "./topLineBucketsTable";
 import { bucketPeriods, snapshotDatesFor, type BucketSnapshotDate, type BucketView } from "./topLineBucketPeriods";
 import {
   ARR_BANDS,
   EMPLOYEE_BUCKETS,
   MEASURE_FIELD,
-  MOESIF_BOOK,
   civilDateKey,
   summarizeDealSize,
   type DealSizeAccount,
@@ -41,6 +41,7 @@ import {
   type GeoAccount,
   type SalesModel,
 } from "./topLineGeoSpread";
+import { formatShortCompactUsd } from "./topLineGeoSpread";
 import { UNSPECIFIED_INDUSTRY, summarizeByIndustry, type IndustryAccount } from "./topLineIndustryTable";
 import { summarizeRegions, type TopLineRegionAccount } from "./topLineRegions";
 
@@ -48,9 +49,6 @@ import { summarizeRegions, type TopLineRegionAccount } from "./topLineRegions";
 // figure is one the card's own tab computes, read off the book of the most recently
 // closed period (in Q1, the year just closed): no AI, and each traces back to a query
 // the same way the other tabs' numbers do.
-
-/** Eight hues that stay apart from one another; a card takes the one at its position as its accent. */
-export const SUMMARY_PALETTE = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#4a3aa7", "#e34948"] as const;
 
 export type SummaryAccount = DealSizeAccount & GeoAccount & IndustryAccount & TopLineRegionAccount;
 
@@ -106,7 +104,14 @@ const shareOf = (part: number, whole: number): number => (whole > 0 ? (part / wh
 const percentOrNull = (part: number, whole: number): number | null => (whole > 0 ? (part / whole) * 100 : null);
 const averageOrNull = (arr: number, customers: number): number | null => (customers > 0 ? arr / customers : null);
 
-const BAND_SHORT_LABELS: Record<string, string> = {
+type ArrBandKey = (typeof ARR_BANDS)[number]["key"];
+type EmployeeBucketKey = (typeof EMPLOYEE_BUCKETS)[number]["key"];
+
+const LARGE_ACCOUNT_ARR = 100_000;
+const LARGE_ACCOUNT_BANDS: readonly ArrBandKey[] = ARR_BANDS.filter((band) => band.min >= LARGE_ACCOUNT_ARR).map((band) => band.key);
+const LARGE_EMPLOYEE_BUCKETS: readonly EmployeeBucketKey[] = ["5001-10000", "10001+"];
+
+const BAND_SHORT_LABELS: Record<ArrBandKey, string> = {
   lt50k: "<$50K",
   "50to100k": "$50K–$100K",
   "100to300k": "$100K–$300K",
@@ -122,8 +127,6 @@ const SALES_MODEL_SHORT_LABELS: Record<SalesModel, string> = {
 
 const measureField = MEASURE_FIELD.ALL_BU;
 
-const compactUsd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", notation: "compact", maximumFractionDigits: 1 });
-
 export function bucketsCard(
   current: readonly SummaryAccount[],
   prior: readonly SummaryAccount[],
@@ -132,27 +135,25 @@ export function bucketsCard(
 ) {
   const exitCurrent = summarizeDealSize(current, [], { category: "Exit", measureField });
   const exitPrior = summarizeDealSize(prior, [], { category: "Exit", measureField });
-  const added = summarizeDealSize(current, prior, {
-    category: "New",
+  // The Buckets tab's own routine, so a window book still loading leaves New unavailable
+  // (a dash) here as it does there, rather than counting an acquisition as organic growth.
+  const [summaries] = summarizeBucketPeriods({
+    periods: [{ key: period.label, label: period.label, asOf: period.asOf, comparedTo: period.comparedTo }],
+    books: { ...moesifBooks, [civilDateKey(period.asOf)]: current, [civilDateKey(period.comparedTo)]: prior },
     measureField,
-    columnStart: civilDateKey(period.comparedTo),
-    columnEnd: civilDateKey(period.asOf),
-    moesifByDate: {
-      [civilDateKey(MOESIF_BOOK.windowStart)]: moesifBooks[civilDateKey(MOESIF_BOOK.windowStart)] ?? [],
-      [civilDateKey(MOESIF_BOOK.windowEnd)]: moesifBooks[civilDateKey(MOESIF_BOOK.windowEnd)] ?? [],
-    },
   });
-  const lost = summarizeDealSize(current, prior, { category: "Lost", measureField });
+  const added = summaries.New;
+  const lost = summaries.Lost;
 
-  const ge100kArr = ["100to300k", "300kto1m", "gt1m"].reduce((sum, band) => sum + exitCurrent.bandTotals[band].arr, 0);
+  const ge100kArr = LARGE_ACCOUNT_BANDS.reduce((sum, band) => sum + exitCurrent.bandTotals[band].arr, 0);
 
   return {
     ge100kShare: percentOrNull(ge100kArr, exitCurrent.total.arr),
     acvCurrent: averageOrNull(exitCurrent.total.arr, exitCurrent.total.customers),
     acvPrior: averageOrNull(exitPrior.total.arr, exitPrior.total.customers),
-    newLogos: added.total.customers,
-    newAcv: averageOrNull(added.total.arr, added.total.customers),
-    churn: percentOrNull(lost.total.customers, exitPrior.total.customers),
+    newLogos: added ? added.total.customers : null,
+    newAcv: added ? averageOrNull(added.total.arr, added.total.customers) : null,
+    churn: lost ? percentOrNull(lost.total.customers, exitPrior.total.customers) : null,
     chart: {
       type: "bar",
       title: "Share of ARR by account size",
@@ -166,9 +167,8 @@ export function bucketsCard(
 
 export function dealSizeCard(accounts: readonly SummaryAccount[]) {
   const summary = summarizeDealSize(accounts, [], { category: "Exit", measureField });
-  const bigBuckets = ["5001-10000", "10001+"];
-  const bigArr = bigBuckets.reduce((sum, key) => sum + summary.bucketTotals[key].arr, 0);
-  const bigCustomers = bigBuckets.reduce((sum, key) => sum + summary.bucketTotals[key].customers, 0);
+  const bigArr = LARGE_EMPLOYEE_BUCKETS.reduce((sum, key) => sum + summary.bucketTotals[key].arr, 0);
+  const bigCustomers = LARGE_EMPLOYEE_BUCKETS.reduce((sum, key) => sum + summary.bucketTotals[key].customers, 0);
 
   return {
     bigShare: percentOrNull(bigArr, summary.total.arr),
@@ -282,7 +282,7 @@ export function discountsCard(
         { label: "Discounts given", amount: discount },
       ].map(({ label, amount }) => {
         const value = shareOf(amount, totalBookings);
-        return { label, value, text: `${value.toFixed(1)}% · ${compactUsd.format(amount)}` };
+        return { label, value, text: `${value.toFixed(1)}% · ${formatShortCompactUsd(amount)}` };
       }),
     } satisfies SummaryChart,
   };

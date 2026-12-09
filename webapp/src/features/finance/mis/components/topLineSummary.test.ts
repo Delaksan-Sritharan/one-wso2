@@ -60,6 +60,18 @@ describe("summaryPeriod", () => {
   });
 });
 
+describe("summaryPeriod at the edges of a period, in Pacific time", () => {
+  const cases: [string, { year: number; month: number; day: number }, string, string][] = [
+    ["31 March is still the first quarter, so the year just closed", { year: 2026, month: 3, day: 31 }, "2025 FY", "annual"],
+    ["1 April is the second quarter, so the quarter just closed", { year: 2026, month: 4, day: 1 }, "2026 Q1", "quarterly"],
+    ["31 December is still the fourth quarter", { year: 2026, month: 12, day: 31 }, "2026 Q3", "quarterly"],
+    ["1 January is the first quarter of the new year", { year: 2027, month: 1, day: 1 }, "2026 FY", "annual"],
+  ];
+  it.each(cases)("%s", (_name, today, label, view) => {
+    expect(summaryPeriod(today)).toMatchObject({ label, view });
+  });
+});
+
 describe("summaryDates", () => {
   it("is the period's day and the one it compares to, with no Moesif books outside their window", () => {
     expect(summaryDates(summaryPeriod(q4)).map((d) => d.key)).toEqual(["2026-06-30", "2026-09-30"]);
@@ -83,6 +95,14 @@ describe("bucketsCard", () => {
     const card = bucketsCard([account({ id: "a" }), account({ id: "b", arrGrandTotal: 300_000 })], [account({ id: "a" })], period, {});
     expect(card.newLogos).toBe(1);
     expect(card.newAcv).toBe(300_000);
+  });
+
+  it("leaves the new-account figures unavailable when the period spans the Moesif window and its books have not loaded", () => {
+    const spanning = summaryPeriod({ year: 2025, month: 7, day: 15 });
+    const card = bucketsCard([account({ id: "a" }), account({ id: "b" })], [account({ id: "a" })], spanning, {});
+    expect(card.newLogos).toBeNull();
+    expect(card.newAcv).toBeNull();
+    expect(card.churn).toBe(0);
   });
 
   it("reads churn as accounts lost over accounts a period ago", () => {
@@ -116,6 +136,11 @@ describe("dealSizeCard", () => {
     expect(card.bigShare).toBe(40);
     expect(card.bigCustomers).toBe(2);
     expect(card.customerShare).toBeCloseTo((2 / 3) * 100);
+  });
+
+  it("counts the 5000+ buckets, whatever the bucket list holds around them", () => {
+    const card = dealSizeCard([account({ id: "a", employeeCount: "1001-5000" }), account({ id: "b", employeeCount: "5001-10000" })]);
+    expect(card.bigCustomers).toBe(1);
   });
 
   it("has no share when there is no ARR", () => {

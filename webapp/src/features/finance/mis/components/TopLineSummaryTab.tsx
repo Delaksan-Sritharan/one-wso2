@@ -17,13 +17,14 @@
 
 import { useMemo, type ReactNode } from "react";
 import { NavLink } from "react-router";
-import { Box, Card, LinearProgress, Stack, Typography } from "@wso2/oxygen-ui";
+import { Box, Card, LinearProgress, Stack, Typography, useTheme } from "@wso2/oxygen-ui";
 import { misPaths } from "@constants/misApps";
 import { useMisGate } from "../api/useMisGate";
 import { useTopLineDiscounts } from "../api/useTopLineDiscounts";
 import { useTopLineSnapshots, type TopLineAccount } from "../api/useTopLineSnapshots";
 import { formatCount } from "../util/misTopLineFigures";
-import { analysisSurfaceSx } from "./misLookTokens";
+import { analysisSurfaceSx, summaryPalette } from "./misLookTokens";
+import { formatShortCompactUsd } from "./topLineGeoSpread";
 import TopLineSummaryChart from "./TopLineSummaryChart";
 import { discountPeriods } from "./topLineDiscounts";
 import { civilDateKey } from "./topLineDealSize";
@@ -35,7 +36,6 @@ import {
   geoCard,
   industryCard,
   summaryDates,
-  SUMMARY_PALETTE,
   summaryPeriod,
   treemapsCard,
   type SummaryChart,
@@ -49,7 +49,6 @@ import {
 const DISCOUNTS_GATE_ID = "mis-top-line-discounts";
 
 const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
-const usdCompact = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", notation: "compact", maximumFractionDigits: 1 });
 const pct = (value: number, digits = 0) => `${value.toFixed(digits)}%`;
 
 const tabPath = (slug: string) => `${misPaths.topLineAnalysis}/${slug}`;
@@ -76,6 +75,7 @@ interface CardView {
 
 export default function TopLineSummaryTab() {
   // Read once per mount: one reading for every card and link, so a load that straddles midnight at a quarter end cannot show two periods.
+  const palette = summaryPalette(useTheme().palette.mode === "dark" ? "dark" : "light");
   const period = useMemo(() => summaryPeriod(), []);
   const dates = useMemo(() => summaryDates(period), [period]);
   const snapshotPeriods = useMemo(() => dates.map(({ key, date }) => ({ label: key, asOf: date })), [dates]);
@@ -150,15 +150,17 @@ export default function TopLineSummaryTab() {
               .
             </Typography>
           )}
-          <Typography variant="body2">
-            <Bold>{formatCount(card.newLogos)}</Bold> new accounts were added in the {period.noun}
-            {card.newAcv !== null && (
-              <>
-                , at an average value of <Bold>{usd.format(card.newAcv)}</Bold>
-              </>
-            )}
-            .
-          </Typography>
+          {card.newLogos !== null && (
+            <Typography variant="body2">
+              <Bold>{formatCount(card.newLogos)}</Bold> new accounts were added in the {period.noun}
+              {card.newAcv !== null && (
+                <>
+                  , at an average value of <Bold>{usd.format(card.newAcv)}</Bold>
+                </>
+              )}
+              .
+            </Typography>
+          )}
           {card.churn !== null && (
             <Typography variant="body2">
               Customer churn for the {period.noun} stood at <Bold>{pct(card.churn, 1)}</Bold>.
@@ -266,7 +268,7 @@ export default function TopLineSummaryTab() {
       body: card && (
         <>
           <Typography variant="body2">
-            Achieved <Bold>{usdCompact.format(card.netBookings)}</Bold> in net bookings
+            Achieved <Bold>{formatShortCompactUsd(card.netBookings)}</Bold> in net bookings
             {card.avgDiscountRate !== null && (
               <>
                 {" "}
@@ -310,7 +312,7 @@ export default function TopLineSummaryTab() {
 
         <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", md: "repeat(2, minmax(0, 1fr))", xl: "repeat(3, minmax(0, 1fr))" } }}>
           {cards.map((card, index) => (
-            <SummaryCard key={card.key} card={card} accent={SUMMARY_PALETTE[index % SUMMARY_PALETTE.length]} />
+            <SummaryCard key={card.key} card={card} accent={palette[index % palette.length]} />
           ))}
         </Box>
       </Card>

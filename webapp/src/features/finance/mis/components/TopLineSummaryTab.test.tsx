@@ -150,7 +150,22 @@ describe("the Summary tab", () => {
     state.allow.add("mis-top-line-discounts");
     state.discountRows = [{ year: 2025, software: { totalBookings: 1000, discount: 100, bookingsAfterDiscount: 900 } }];
     show();
-    expect(paragraph("Achieved $900.0 in net bookings with an average discount rate of 10.0%.")).toBeInTheDocument();
+    expect(paragraph("Achieved $900 in net bookings with an average discount rate of 10.0%.")).toBeInTheDocument();
+  });
+
+  it("writes a compact total with one decimal only when it has one, the same on every JS engine", () => {
+    setNow("2026-10-13T20:00:00Z");
+    state.allow.add("mis-top-line-discounts");
+    state.discountRows = [{ year: 2025, software: { totalBookings: 2_100_000, discount: 100_000, bookingsAfterDiscount: 2_000_000 } }];
+    show();
+    expect(paragraph("Achieved $2M in net bookings with an average discount rate of 4.8%.")).toBeInTheDocument();
+  });
+
+  it("reads the closed period in Pacific time: just after midnight UTC on 1 April it is still 31 March, so the year", () => {
+    setNow("2026-04-01T05:00:00Z");
+    show();
+    expect(screen.getAllByText("As of 2025 FY").length).toBeGreaterThan(0);
+    expect(screen.getByRole("link", { name: "ARR Customer Buckets" })).toHaveAttribute("href", `${TOP}/arr-customer-buckets?view=annual`);
   });
 
   it("shows a dash on a card whose book failed, and names it, while the others render", () => {
