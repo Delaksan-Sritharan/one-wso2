@@ -33,6 +33,7 @@ import ScrollToTop from "../components/ScrollToTop";
 import BrandBar from "../components/BrandBar";
 import PageSkeleton, { SectionSkeleton } from "../components/PageSkeleton";
 import { HudBoot, NIGHT_CANVAS_SX } from "../flight/bold";
+import FallbackImage from "../components/FallbackImage";
 import PictureTile from "../components/PictureTile";
 import { useBalancedRow } from "../util/useBalancedRow";
 import { HeroFrame } from "../components/WingmanHero";
@@ -220,7 +221,9 @@ function PageScreen() {
           bottomGap="24px"
           background={
             heroPicture.kind === "image" ? (
-              <Box component="img" src={heroPicture.url} alt="" referrerPolicy="no-referrer" sx={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />
+              <Box sx={{ position: "absolute", inset: 0 }}>
+                <FallbackImage src={heroPicture.url} lazy={false} fallback={<FlightScene scene={sceneFor(path)} />} />
+              </Box>
             ) : (
               <Box sx={{ position: "absolute", inset: 0 }}><FlightScene scene={heroPicture.kind === "scene" ? heroPicture.scene : sceneFor(path)} /></Box>
             )
