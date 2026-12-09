@@ -50,7 +50,8 @@ export default function CategoryPicker({ categories, selectedId, onSelect }: Cat
                 display: "grid",
                 gridTemplateColumns: "auto 1fr",
                 alignItems: "center",
-                alignContent: "start",
+                // Centred in the card's height, as before the icon (a card with no caption is shorter than its box).
+                alignContent: "center",
                 columnGap: 0.75,
                 rowGap: 0.25,
                 minWidth: 150,

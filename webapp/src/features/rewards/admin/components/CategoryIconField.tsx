@@ -115,8 +115,7 @@ export default function CategoryIconField({
             disableRipple
             icon={<Tile Icon={Icon} checked={false} />}
             checkedIcon={<Tile Icon={Icon} checked />}
-            inputRef={name === checked ? inputRef : undefined}
-            slotProps={{ input: { "aria-label": label } }}
+            slotProps={{ input: { "aria-label": label, ref: name === checked ? inputRef : undefined } }}
             sx={{
               p: 0,
               borderRadius: 1.5,
