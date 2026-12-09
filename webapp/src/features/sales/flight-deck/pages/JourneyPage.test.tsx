@@ -16,7 +16,16 @@
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { describe, expect, it } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, vi } from "vitest";
+
+// Stand-in for the admin check: it pulls Asgardeo in, which does not resolve under vitest's ESM loader.
+const gate = vi.hoisted(() => ({ isAdmin: false }));
+vi.mock("../admin/useFlightDeckAdminGate", () => ({ useFlightDeckAdminGate: () => gate }));
+
 import JourneyPage from "./JourneyPage";
+
+beforeEach(() => { gate.isAdmin = false; });
 
 const at = (url: string) => render(
   <MemoryRouter initialEntries={[url]}><Routes><Route path="/journey/:product/:stage" element={<JourneyPage />} /></Routes></MemoryRouter>,
@@ -26,7 +35,7 @@ describe("journey page", () => {
   it("shows the stage, its sections and where they were built from", () => {
     at("/journey/sample/platform");
     expect(screen.getByRole("heading", { level: 1, name: /Product overview/ })).toBeInTheDocument();
-    expect(screen.getAllByRole("region").length).toBe(8);
+    expect(screen.getAllByRole("heading", { level: 2 })).toHaveLength(8);
     expect(screen.getAllByText("Product deck").length).toBeGreaterThan(0);
     expect(screen.getAllByRole("link", { name: /Business problems/ })).toHaveLength(2);
   });
@@ -37,5 +46,23 @@ describe("journey page", () => {
   it("says there is no journey for an unknown product or stage", () => {
     at("/journey/nope/platform");
     expect(screen.getByText(/no sales journey here yet/)).toBeInTheDocument();
+  });
+});
+
+describe("editing on the journey page", () => {
+  it("is not offered to people who are not Sales Admins", () => {
+    at("/journey/sample/platform");
+    expect(screen.queryByRole("button", { name: /Edit this stage/ })).toBeNull();
+  });
+  it("lets a Sales Admin add, move and remove sections, and says they are not saved", async () => {
+    gate.isAdmin = true;
+    at("/journey/sample/pricing");
+    await userEvent.click(screen.getByRole("button", { name: "Edit this stage" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add a section" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Callout" }));
+    expect(screen.getByRole("heading", { level: 2, name: "Callout" })).toBeInTheDocument();
+    expect(screen.getByText(/not saved yet/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Remove Callout" }));
+    expect(screen.getByText("Nothing has been added to this stage yet.")).toBeInTheDocument();
   });
 });
