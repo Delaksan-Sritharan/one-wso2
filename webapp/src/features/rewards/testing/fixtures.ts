@@ -590,6 +590,11 @@ export function adminCatalog(overrides: Partial<RewardsAdminCatalog> = {}): Rewa
   };
 }
 
+/** A category as a backend older than icons sends it: with no `icon` field at all, not even null. */
+export function withoutIcon<T extends { readonly icon?: string | null }>(category: T): Omit<T, "icon"> {
+  return Object.fromEntries(Object.entries(category).filter(([key]) => key !== "icon")) as Omit<T, "icon">;
+}
+
 /** The change that raised Fire marshal from five coins to seven, as the history lists it. */
 export function auditEntry(overrides: Partial<RewardsAuditEntry> = {}): RewardsAuditEntry {
   const fields = { name: "Fire marshal", hint: null, limitText: null, maxPerYear: 1, approver: "PEOPLE_OPS" };

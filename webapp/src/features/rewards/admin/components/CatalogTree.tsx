@@ -17,6 +17,7 @@
 import { useId, useImperativeHandle, useRef, type JSX, type Ref } from "react";
 import { Box, Button, Card, CardContent, Chip, Typography } from "@wso2/oxygen-ui";
 import { PlusIcon } from "@wso2/oxygen-ui-icons-react";
+import CategoryIcon from "@features/rewards/components/CategoryIcon";
 import CoinBadge from "@features/rewards/components/CoinBadge";
 import type { RewardsCatalogKind } from "@features/rewards/api/rewardsTypes";
 import { limitLabel } from "@features/rewards/util/catalogView";
@@ -226,11 +227,11 @@ function SubcategoryBlock({
 }
 
 /**
- * The catalog as a tree of outlined cards: a card per category, with its sub-categories and their activities
- * inside. Every row has its menu; a retired row is greyed and chipped "Retired". Under a retired category or
- * sub-category "Add …" is disabled and says why. While `busy` (a move is under way) every menu and every "Add …" is
- * held, so no edit, retire, delete or add is begun on a version the move is about to change, and the tree is
- * `aria-busy`.
+ * The catalog as a tree of outlined cards: a card per category, its icon (decoration only) beside its name, with its
+ * sub-categories and their activities inside. Every row has its menu; a retired row is greyed and chipped "Retired".
+ * Under a retired category or sub-category "Add …" is disabled and says why. While `busy` (a move is under way)
+ * every menu and every "Add …" is held, so no edit, retire, delete or add is begun on a version the move is about to
+ * change, and the tree is `aria-busy`.
  *
  * The tree keeps each menu's button by its item's kind and id and hands the page a {@link CatalogTreeHandle} to
  * focus one: a row that moved, or whose neighbour's removal took its place, loses the focus its button had.
@@ -257,7 +258,17 @@ export default function CatalogTree({ rows, onForm, onAction, busy, ref }: Catal
       {rows.map(({ node, place, category, subcategories }) => (
         <Card key={node.id} variant="outlined" sx={{ borderRadius: 1.5 }}>
           <CardContent sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
-            <Box sx={{ display: "flex", alignItems: "flex-start", gap: 1, color: retiredColor(node) }}>
+            <Box
+              sx={{
+                display: "flex",
+                alignItems: "flex-start",
+                gap: 1,
+                color: retiredColor(node),
+                // The icon leads the row, level with the name's first line, so a long name wraps beside it.
+                "& > svg": { color: "text.secondary", mt: 0.75 },
+              }}
+            >
+              <CategoryIcon name={category.icon} />
               <Box sx={{ flex: 1, minWidth: 0 }}>
                 <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1 }}>
                   <Typography component="h2" variant="h6" color="inherit" sx={{ m: 0 }}>
