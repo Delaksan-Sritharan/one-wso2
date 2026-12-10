@@ -272,9 +272,11 @@ function PickupCard({ order }: { order: SwagStoreOrderDetail }): JSX.Element {
         {office.address}
       </Typography>
       <Typography variant="body2">Collect from {office.collectionPoint}</Typography>
-      <Typography variant="body2" color="text.secondary">
-        {office.hours}
-      </Typography>
+      {office.hours.trim() && (
+        <Typography variant="body2" color="text.secondary">
+          {office.hours}
+        </Typography>
+      )}
       <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
         Something wrong with this order? Contact the store team and mention {order.orderNo}.
       </Typography>

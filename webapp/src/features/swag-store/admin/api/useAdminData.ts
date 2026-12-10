@@ -109,7 +109,10 @@ export function useAdminOffices(): UseQueryResult<readonly SwagStoreAdminOffice[
   });
 }
 
-/** HR's office list, each with the pickup office picked from it. Read only while `enabled` (the picker is open). */
+/**
+ * HR's office list, each with the pickup office picked from it. Read only while `enabled` (the picker is open), and
+ * read again when the picker opens on a list older than 30 s, so an office just added in the People app shows up.
+ */
 export function useAdminHROffices(enabled = true): UseQueryResult<readonly SwagStoreHROffice[], Error> {
   const { getToken, ready, key } = useSwagStoreBasis();
   return useQuery<readonly SwagStoreHROffice[], Error>({
@@ -118,6 +121,8 @@ export function useAdminHROffices(enabled = true): UseQueryResult<readonly SwagS
       (await authedGet<{ items: SwagStoreHROffice[] }>(swagStoreServiceUrls.admin.hrOffices, await getToken())).items,
     enabled: ready && enabled,
     staleTime: ADMIN_STALE_MS,
+    // The app turns mount refetches off; this list is only read while the picker is open, so opening it is the cue.
+    refetchOnMount: true,
     retry: swagStoreRetry,
   });
 }

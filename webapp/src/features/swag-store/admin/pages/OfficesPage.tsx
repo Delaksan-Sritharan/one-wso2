@@ -20,6 +20,10 @@ import {
   Box,
   Button,
   Card,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
   Skeleton,
   Table,
   TableBody,
@@ -42,14 +46,26 @@ import OfficeFormDialog from "../components/OfficeFormDialog";
 
 /**
  * `/people-ops/swag-store/locations`: where orders can be collected, for fulfilment ops. Offices are picked from
- * HR's office list; here only the collection point changes, and an office opens or closes for pickup.
+ * HR's office list; here the store's own details change (collection point, hours, lead time, sort), and an office
+ * opens or closes for pickup. Closing asks first; reopening doesn't.
  */
 export default function OfficesPage(): JSX.Element {
   useDocumentTitle("Pickup offices · Swag Store");
   const offices = useAdminOffices();
   const toggle = usePatchOffice();
   const [editing, setEditing] = useState<SwagStoreAdminOffice | undefined>(undefined);
+  const [closing, setClosing] = useState<SwagStoreAdminOffice | undefined>(undefined);
   const [picking, setPicking] = useState(false);
+
+  // Closing takes the office off every shopper's list, so it asks first.
+  const closeOrReopen = (office: SwagStoreAdminOffice) => {
+    if (office.active) setClosing(office);
+    else toggle.mutate({ id: office.id, patch: { active: true } });
+  };
+  const close = (office: SwagStoreAdminOffice) => {
+    setClosing(undefined);
+    toggle.mutate({ id: office.id, patch: { active: false } });
+  };
 
   let body: JSX.Element;
   if (offices.isPending) {
@@ -85,7 +101,15 @@ export default function OfficesPage(): JSX.Element {
           <TableBody>
             {offices.data.map((o) => (
               <TableRow key={o.id}>
-                <TableCell sx={{ fontWeight: 600 }}>{o.name}</TableCell>
+                <TableCell>
+                  <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
+                    <Box component="span" sx={{ fontWeight: 600 }}>
+                      {o.name}
+                    </Box>
+                    {/* Typed in before offices came from HR. Adding the HR office with its name links it. */}
+                    {o.hrOfficeId === null && <TintedChip label="Added by hand" />}
+                  </Box>
+                </TableCell>
                 <TableCell>{o.country || "—"}</TableCell>
                 <TableCell>{o.collectionPoint || "—"}</TableCell>
                 <TableCell>{o.leadTimeDays === 1 ? "1 day" : `${o.leadTimeDays} days`}</TableCell>
@@ -99,7 +123,7 @@ export default function OfficesPage(): JSX.Element {
                   <Button
                     size="small"
                     disabled={toggle.isPending}
-                    onClick={() => toggle.mutate({ id: o.id, patch: { active: !o.active } })}
+                    onClick={() => closeOrReopen(o)}
                     aria-label={`${o.active ? "Close" : "Reopen"} ${o.name}`}
                   >
                     {o.active ? "Close" : "Reopen"}
@@ -137,6 +161,26 @@ export default function OfficesPage(): JSX.Element {
         <OfficeFormDialog key={editing.id} office={editing} onClose={() => setEditing(undefined)} />
       )}
       {picking && <HROfficePickerDialog onClose={() => setPicking(false)} />}
+      {closing && (
+        <Dialog
+          open
+          onClose={() => setClosing(undefined)}
+          maxWidth="xs"
+          fullWidth
+          aria-labelledby="swag-store-close-office"
+        >
+          <DialogTitle id="swag-store-close-office">Close {closing.name} for pickup?</DialogTitle>
+          <DialogContent>
+            <Typography variant="body2">Shoppers won&apos;t be able to choose it.</Typography>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => setClosing(undefined)}>Cancel</Button>
+            <Button variant="contained" color="error" onClick={() => close(closing)}>
+              Close
+            </Button>
+          </DialogActions>
+        </Dialog>
+      )}
     </Box>
   );
 }

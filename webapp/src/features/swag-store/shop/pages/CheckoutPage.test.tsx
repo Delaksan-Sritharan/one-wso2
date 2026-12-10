@@ -119,6 +119,19 @@ describe("the checkout page", () => {
     );
   });
 
+  it("leaves out an office's hours, separator and all, when it has none", async () => {
+    backend();
+    const answer = http.authedGet.getMockImplementation();
+    http.authedGet.mockImplementation(async (url: string) =>
+      url === "/pickup-offices" ? { items: [office({ hours: " " }), KANDY], defaultOfficeId: "office-colombo" } : answer?.(url),
+    );
+    renderPage();
+    expect(await screen.findByRole("radio", { name: /Colombo/ })).toBeChecked();
+    expect(screen.getByText("Collect from Reception, level 2")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Show all 2 offices" }));
+    expect(screen.getByText("Collect from Reception, level 2 · Mon–Fri, 9:00–17:00")).toBeInTheDocument();
+  });
+
   it("re-prices when the shopper picks another office, and keeps it in the address", async () => {
     backend();
     renderPage();

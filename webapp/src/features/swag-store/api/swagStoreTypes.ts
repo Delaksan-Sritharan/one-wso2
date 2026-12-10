@@ -419,7 +419,10 @@ export interface SwagStoreOrderPatch {
   readonly note?: string;
 }
 
-/** A pickup office as the store team manages it. Name, address and country come from HR's office list. */
+/**
+ * A pickup office as the store team manages it. Name, address and country come from HR's office list (or were typed
+ * in, for an office added by hand); the rest is the store's own.
+ */
 export interface SwagStoreAdminOffice {
   readonly id: string;
   /** The HR office it was picked from; null for an office added by hand before offices came from HR. */
@@ -434,10 +437,19 @@ export interface SwagStoreAdminOffice {
   readonly sort: number;
 }
 
-/** PATCH /admin/pickup-offices/{id} body: only these change here; the rest comes from HR. */
+/**
+ * PATCH /admin/pickup-offices/{id} body: any of the store's own fields, which HR doesn't supply. Name, address and
+ * country come from HR. Text is trimmed.
+ */
 export interface SwagStoreOfficePatch {
-  /** Empty becomes Reception. */
+  /** At most 200 characters. Empty becomes Reception. */
   readonly collectionPoint?: string;
+  /** Opening hours as the store team writes them: at most 200 characters, and may be empty. */
+  readonly hours?: string;
+  /** Working days from payment to ready for pickup, 0 to 60. */
+  readonly leadTimeDays?: number;
+  /** Lower lists first, then by name. */
+  readonly sort?: number;
   readonly active?: boolean;
 }
 

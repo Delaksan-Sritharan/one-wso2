@@ -19,29 +19,40 @@ import { Box, ButtonBase, Dialog, IconButton, Typography } from "@wso2/oxygen-ui
 import { ArrowLeftIcon, ArrowRightIcon, XIcon } from "@wso2/oxygen-ui-icons-react";
 import type { SwagStoreProductImage } from "../../api/swagStoreTypes";
 import ProductImage from "../../components/ProductImage";
-import { photoAlt, photoLabel } from "../../util/photos";
+import { loadablePhoto, photoAlt, photoLabel } from "../../util/photos";
 
 /**
  * The product's photos, in view order: one large, with thumbnails to switch between them when there are several.
- * Clicking the large photo opens it in a viewer.
+ * Clicking the large photo opens it in a viewer. A photo that can't be shown (not https, or it failed to load, such
+ * as an expired signed URL) is the plain placeholder, with nothing to enlarge.
  */
 export default function ProductGallery({ images, name }: { images: readonly SwagStoreProductImage[]; name: string }): JSX.Element {
   const [shown, setShown] = useState(0);
   const [viewing, setViewing] = useState(false);
+  // The large photos that failed to load, so going back to one doesn't offer it again.
+  const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set());
   const index = Math.max(0, Math.min(shown, images.length - 1));
   const current = images.at(index);
+  const url = current?.url ?? null;
+  const zoomable = url !== null && loadablePhoto(url) && !failed.has(url);
   const height = { xs: 260, md: 380 };
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
-      {current ? (
+      {current && zoomable ? (
         <ButtonBase
           onClick={() => setViewing(true)}
           aria-label={`Enlarge photo: ${photoLabel(current.view)}`}
           sx={{ display: "block", width: "100%", borderRadius: 1, cursor: "zoom-in" }}
         >
-          <ProductImage src={current.url} alt={photoAlt(current, name)} height={height} />
+          <ProductImage
+            src={current.url}
+            alt={photoAlt(current, name)}
+            height={height}
+            onFail={(bad) => setFailed((before) => new Set(before).add(bad))}
+          />
         </ButtonBase>
       ) : (
+        // No photo, or one that can't be shown: the placeholder. A photo that failed isn't tried again.
         <ProductImage src={null} alt={name} height={height} />
       )}
       {images.length > 1 && (
@@ -65,7 +76,8 @@ export default function ProductGallery({ images, name }: { images: readonly Swag
           ))}
         </Box>
       )}
-      {current && (
+      {/* Kept while open, so stepping onto a photo that fails doesn't shut the viewer. */}
+      {current && (zoomable || viewing) && (
         <PhotoViewer
           open={viewing}
           images={images}

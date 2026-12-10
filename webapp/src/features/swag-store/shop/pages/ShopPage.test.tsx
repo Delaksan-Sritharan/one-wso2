@@ -91,6 +91,7 @@ describe("the Shop page", () => {
     renderPage();
     expect(screen.getByRole("heading", { level: 1, name: "Swag Store" })).toBeInTheDocument();
     expect(document.title).toMatch(/^Swag Store/);
+    expect(screen.getByText("Spend your O2C coins on Choreo Labs swag, and pick your order up at your office.")).toBeInTheDocument();
   });
 
   it("shows the default wallet's balance with the backend's decimals", async () => {
@@ -218,6 +219,19 @@ describe("the Shop grid", () => {
     await userEvent.click(screen.getByRole("button", { name: "All" }));
     await waitFor(() => expect(productCalls()).toContain("/products?sort=popular&limit=24&offset=0"));
     expect(box).toHaveValue("");
+  });
+
+  it("keeps the search when the shopper taps the category that is already chosen", async () => {
+    backend({ categories: [{ id: "c1", slug: "apparel", name: "Apparel" }] });
+    renderPage("/store?q=tee&category=apparel");
+    const box = await screen.findByRole("searchbox", { name: "Search the store" });
+    await screen.findByRole("link", { name: /WSO2 Hoodie/ });
+    const reads = productCalls().length;
+    await userEvent.click(await screen.findByRole("button", { name: "Apparel", pressed: true }));
+    expect(box).toHaveValue("tee");
+    expect(screen.getByRole("button", { name: "Apparel", pressed: true })).toBeInTheDocument();
+    expect(productCalls()).toHaveLength(reads);
+    expect(productCalls().at(-1)).toBe("/products?q=tee&category=apparel&sort=popular&limit=24&offset=0");
   });
 
   it("searches within the chosen category", async () => {
