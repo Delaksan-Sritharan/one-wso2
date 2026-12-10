@@ -15,11 +15,18 @@
 // under the License.
 
 /**
- * Hand the viewer a CSV file. The text is typed as `text/csv` and opened only
- * as a download, never in a tab, so it can't run as a page of this app.
+ * The UTF-8 byte-order mark. Without it, Excel reads a CSV in the system code page, so "Black · M" shows as
+ * "Black Â· M".
+ */
+const BOM = "\uFEFF";
+
+/**
+ * Hand the viewer a CSV file, starting with a byte-order mark unless the text already has one. The text is typed as
+ * `text/csv` and opened only as a download, never in a tab, so it can't run as a page of this app.
  */
 export function saveCsv(fileName: string, csv: string): void {
-  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  const text = csv.startsWith(BOM) ? csv : BOM + csv;
+  const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
   const link = document.createElement("a");
   link.href = url;
   link.download = fileName;

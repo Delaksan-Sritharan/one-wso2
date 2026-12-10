@@ -41,6 +41,14 @@ describe("ProductImage", () => {
     expect(screen.queryByRole("img", { name: "Front" })).toBeNull();
   });
 
+  it("tells the caller which photo failed to load", () => {
+    const onFail = vi.fn();
+    render(<ProductImage src={FRONT} alt="Front" onFail={onFail} />);
+    expect(onFail).not.toHaveBeenCalled();
+    fireEvent.error(screen.getByRole("img", { name: "Front" }));
+    expect(onFail).toHaveBeenCalledWith(FRONT);
+  });
+
   it("shows the next photo after an earlier one failed", () => {
     const { rerender } = render(<ProductImage src={FRONT} alt="Front" />);
     fireEvent.error(screen.getByRole("img", { name: "Front" }));

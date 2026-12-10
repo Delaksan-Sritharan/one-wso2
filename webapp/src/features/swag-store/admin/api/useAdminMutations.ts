@@ -21,7 +21,7 @@ import { useSwagStoreBasis } from "../../api/swagStoreBasis";
 import type {
   SwagStoreAdminOffice,
   SwagStoreAdminProduct,
-  SwagStoreOfficeInput,
+  SwagStoreOfficePatch,
   SwagStoreOptionsInput,
   SwagStoreOrderPatch,
   SwagStorePhotoUpload,
@@ -92,23 +92,49 @@ export function useExportOrders(): UseMutationResult<void, Error, AdminOrdersVie
   });
 }
 
-/** Add an office (POST) or replace one (PATCH with the whole office). */
-export function useSaveOffice(): UseMutationResult<void, Error, { id?: string; office: SwagStoreOfficeInput }> {
+/**
+ * Office changes move the admin list, HR's list (which marks the picked ones) and shoppers' list. Only the store's
+ * own lists are waited for: HR's is read from HR, which can be slow or down, and nothing should wait on that.
+ */
+function useRefreshOffices(): () => Promise<void> {
+  const { key } = useSwagStoreBasis();
+  const queryClient = useQueryClient();
+  return async () => {
+    void queryClient.invalidateQueries({ queryKey: key(ADMIN_KEY, "hr-offices") });
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: key(ADMIN_KEY, "offices") }),
+      queryClient.invalidateQueries({ queryKey: key("offices") }),
+    ]);
+  };
+}
+
+/**
+ * Make an HR office a pickup office (POST { hrOfficeId }). The first pick adds it, collected at Reception; picking
+ * one again opens it if it was closed and refreshes its name, address and country from HR. A failed pick reads HR's
+ * list again, since it may be what changed.
+ */
+export function usePickHROffice(): UseMutationResult<void, Error, number> {
   const { getToken, key } = useSwagStoreBasis();
   const queryClient = useQueryClient();
-  return useMutation<void, Error, { id?: string; office: SwagStoreOfficeInput }>({
-    mutationFn: async ({ id, office }) => {
-      const token = await getToken();
-      if (id) await authedPatch<SwagStoreAdminOffice>(swagStoreServiceUrls.admin.pickupOffice(id), token, office);
-      else await authedPost<SwagStoreAdminOffice>(swagStoreServiceUrls.admin.pickupOffices, token, office);
+  const refresh = useRefreshOffices();
+  return useMutation<void, Error, number>({
+    mutationFn: async (hrOfficeId) => {
+      await authedPost<SwagStoreAdminOffice>(swagStoreServiceUrls.admin.pickupOffices, await getToken(), { hrOfficeId });
     },
-    onSuccess: async () => {
-      // Shoppers' office list reads the same rows.
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: key(ADMIN_KEY, "offices") }),
-        queryClient.invalidateQueries({ queryKey: key("offices") }),
-      ]);
+    onSuccess: refresh,
+    onError: () => void queryClient.invalidateQueries({ queryKey: key(ADMIN_KEY, "hr-offices") }),
+  });
+}
+
+/** Change an office's collection point, hours, lead time or sort order, or open or close it. */
+export function usePatchOffice(): UseMutationResult<void, Error, { id: string; patch: SwagStoreOfficePatch }> {
+  const { getToken } = useSwagStoreBasis();
+  const refresh = useRefreshOffices();
+  return useMutation<void, Error, { id: string; patch: SwagStoreOfficePatch }>({
+    mutationFn: async ({ id, patch }) => {
+      await authedPatch<SwagStoreAdminOffice>(swagStoreServiceUrls.admin.pickupOffice(id), await getToken(), patch);
     },
+    onSuccess: refresh,
   });
 }
 

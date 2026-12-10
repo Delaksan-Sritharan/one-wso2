@@ -330,8 +330,8 @@ export function adminOrderDetail(overrides: Partial<SwagStoreAdminOrderDetail> =
 export function adminOffice(overrides: Partial<SwagStoreAdminOffice> = {}): SwagStoreAdminOffice {
   return {
     ...office(),
+    hrOfficeId: 7,
     country: "Sri Lanka",
-    hrLocations: ["Colombo"],
     active: true,
     sort: 1,
     ...overrides,

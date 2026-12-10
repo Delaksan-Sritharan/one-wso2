@@ -104,8 +104,8 @@ export const swagStoreAdminRoutes = (
         />
       ))}
       <Route
-        path="settings/offices"
-        element={<SwagStoreAdminRequires screen="settings">{deferred(<OfficesPage />)}</SwagStoreAdminRequires>}
+        path="locations"
+        element={<SwagStoreAdminRequires screen="locations">{deferred(<OfficesPage />)}</SwagStoreAdminRequires>}
       />
     </Route>
   </Route>

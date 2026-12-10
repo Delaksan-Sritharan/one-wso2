@@ -15,7 +15,7 @@
 // under the License.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
@@ -55,6 +55,7 @@ vi.mock("../../util/photoResize", async (importOriginal) => ({
 }));
 
 import { HttpError } from "@api/http";
+import { FLASH_LONG_MS, FLASH_MS } from "../../components/FlashAlert";
 import ProductEditorPage from "./ProductEditorPage";
 
 const originalConfig = window.config;
@@ -322,6 +323,35 @@ describe("an existing product", () => {
     expect(await screen.findByText(/Options saved/)).toBeInTheDocument();
   });
 
+  it("gives each options save its notice's full time, even when nothing changed in between", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      backend();
+      http.authedPut.mockResolvedValue(adminProduct());
+      renderPage();
+      const options = await screen.findByRole("region", { name: "Options" });
+      const notice = /Options saved/;
+      await userEvent.click(within(options).getByRole("button", { name: "Save options" }));
+      expect(await screen.findByText(notice)).toBeInTheDocument();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(FLASH_MS - 500);
+      });
+      await userEvent.click(within(options).getByRole("button", { name: "Save options" }));
+      await waitFor(() => expect(http.authedPut).toHaveBeenCalledTimes(2));
+      // Past the first save's end, the second save's notice is still up.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1000);
+      });
+      expect(screen.getByText(notice)).toBeInTheDocument();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(FLASH_MS);
+      });
+      expect(screen.queryByText(notice)).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("says what saving options does to the variants already there", async () => {
     backend();
     renderPage();
@@ -392,6 +422,43 @@ describe("an existing product", () => {
       note: "Delivery 12",
     });
     expect(await screen.findByText("Stock saved. 3 people waiting for it were emailed.")).toBeInTheDocument();
+  });
+
+  it("gives each stock save its notice's full time, even when the message is the same", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      backend();
+      http.authedPost.mockResolvedValue({ onHand: 5, reserved: 0, free: 5, notified: 3 });
+      renderPage();
+      const receive = async () => {
+        const row = await screen.findByRole("row", { name: /HOODIE-M/ });
+        await userEvent.click(within(row).getByRole("button", { name: "Stock for HOODIE-M" }));
+        const dialog = screen.getByRole("dialog", { name: "Stock for HOODIE-M" });
+        await userEvent.type(within(dialog).getByRole("spinbutton", { name: "Quantity" }), "5");
+        await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      };
+      const notice = "Stock saved. 3 people waiting for it were emailed.";
+      await receive();
+      expect(await screen.findByText(notice)).toBeInTheDocument();
+      // The long time, not the 2 s default: there is more to read.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(FLASH_LONG_MS - 500);
+      });
+      expect(screen.getByText(notice)).toBeInTheDocument();
+      await receive();
+      // Past the first save's end, the second save's notice is still up.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1000);
+      });
+      expect(screen.getByText(notice)).toBeInTheDocument();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(FLASH_LONG_MS);
+      });
+      expect(screen.queryByText(notice)).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("edits a variant's SKU, price change and restock date", async () => {
