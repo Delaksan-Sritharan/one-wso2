@@ -15,7 +15,7 @@
 // under the License.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
@@ -150,6 +150,26 @@ describe("the product page", () => {
 
   it("has nothing to enlarge when the product has no photos", async () => {
     backend({ product: hoodie({ images: [] }) });
+    renderPage();
+    await screen.findByRole("heading", { level: 1, name: "WSO2 Hoodie" });
+    expect(screen.queryByRole("button", { name: /Enlarge photo/ })).toBeNull();
+  });
+
+  it("offers no zoom on a photo that fails to load, and remembers it when the shopper comes back to it", async () => {
+    backend({ product: hoodie({ images: [photo("front"), photo("back")] }) });
+    renderPage();
+    expect(await screen.findByRole("button", { name: "Enlarge photo: Front" })).toBeInTheDocument();
+    fireEvent.error(screen.getByRole("img", { name: "WSO2 Hoodie, Front" }));
+    expect(screen.queryByRole("button", { name: /Enlarge photo/ })).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Show Back" }));
+    expect(screen.getByRole("button", { name: "Enlarge photo: Back" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Show Front" }));
+    expect(screen.queryByRole("button", { name: /Enlarge photo/ })).toBeNull();
+  });
+
+  it("offers no zoom on a photo it won't load at all", async () => {
+    backend({ product: hoodie({ images: [photo("front", { url: "http://wso2.cachefly.net/swag/hoodie.png" })] }) });
     renderPage();
     await screen.findByRole("heading", { level: 1, name: "WSO2 Hoodie" });
     expect(screen.queryByRole("button", { name: /Enlarge photo/ })).toBeNull();
