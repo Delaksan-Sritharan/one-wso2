@@ -19,6 +19,7 @@ import type {
   DashboardGlance,
   DashboardOperations,
   DashboardParticipation,
+  DashboardCampaignMember,
   DashboardCampaigns,
   DashboardScorecard,
   GroupBoard,
@@ -313,11 +314,13 @@ describe("PostPerformanceBoard", () => {
     expect(within(dialog).getByText("75%")).toBeTruthy();
     expect(within(dialog).getByText("Novera: Sent")).toBeTruthy();
     expect(within(dialog).getByRole("img", { name: /Reposts per day/ })).toBeTruthy();
-    const reposts = within(dialog).getByRole("region", { name: "Reposts" });
-    expect(within(reposts).getByText("Ada Lovelace")).toBeTruthy();
-    expect(within(reposts).getByText("Unknown employee")).toBeTruthy();
-    expect(within(reposts).queryByText("Grace Hopper")).toBeNull();
-    expect(within(within(dialog).getByRole("region", { name: "With comments" })).getByText("Grace Hopper")).toBeTruthy();
+    // An older API sends only the two name lists: the table still lists them, with no numbers.
+    const table = within(dialog).getByRole("table", { name: "People on this post" });
+    expect(within(table).getByText("Ada Lovelace")).toBeTruthy();
+    expect(within(table).getByText("Unknown employee")).toBeTruthy();
+    const grace = within(table).getByText("Grace Hopper").closest("tr") as HTMLElement;
+    expect(within(grace).getByLabelText("With comments")).toBeTruthy();
+    expect(within(dialog).getByText("3 reposted, 1 with comments")).toBeTruthy();
     for (const c of within(dialog).getAllByRole("button", { name: "Close" })) fireEvent.click(c);
     expect(onClose).toHaveBeenCalledTimes(2);
   });
@@ -353,7 +356,106 @@ describe("PostPerformanceBoard", () => {
 
   it("says nobody yet when no one reposted", () => {
     render(<PostPerformanceBoard data={{ ...campaigns, selected: { ...campaigns.selected!, people: { reposts: [], withComments: [] } } }} onSelect={() => undefined} detailOpen />);
-    expect(screen.getAllByText("Nobody yet.")).toHaveLength(2);
+    expect(screen.getAllByText("Nobody yet.")).toHaveLength(1);
+    expect(screen.queryByRole("table", { name: "People on this post" })).toBeNull();
+  });
+
+  const member = (i: number, over: Partial<DashboardCampaignMember> = {}): DashboardCampaignMember => ({
+    employeeId: `m${i}`,
+    displayName: `Member ${String(i).padStart(2, "0")}`,
+    email: `member${i}@example.com`,
+    action: "REPOST",
+    withComments: false,
+    reacted: false,
+    commented: false,
+    linkedinUrl: null,
+    ...over,
+  });
+
+  it("shows each person's comment, reaction and comment on the post, by name, with no per-person reach", () => {
+    const members = [
+      member(1, { reacted: true, linkedinUrl: "https://www.linkedin.com/feed/update/urn:li:share:9" }),
+      member(2, { action: "REPOST_COMMENTARY", withComments: true, commented: true }),
+      member(3),
+      member(4, { action: null, reacted: true, commented: true }),
+    ];
+    render(<PostPerformanceBoard data={{ ...withPeople, selected: { ...withPeople.selected!, members } }} onSelect={() => undefined} detailOpen />);
+    const table = screen.getByRole("table", { name: "People on this post" });
+    const rows = within(table).getAllByRole("row").slice(1);
+    expect(rows.map((r) => within(r).getAllByRole("cell")[0].textContent)).toEqual(["Member 01", "Member 02", "Member 03", "Member 04Did not repost"]);
+    expect(within(rows[0]).getAllByRole("cell")).toHaveLength(4);
+    expect(within(table).queryByRole("button", { name: /Reach/ })).toBeNull();
+    expect(within(rows[0]).getByLabelText("Reacted")).toBeTruthy();
+    expect(within(rows[0]).getByLabelText("Not commented")).toBeTruthy();
+    expect((within(rows[0]).getByRole("link", { name: "Member 01's repost on LinkedIn" }) as HTMLAnchorElement).href).toBe("https://www.linkedin.com/feed/update/urn:li:share:9");
+    expect(within(rows[1]).getByLabelText("With comments")).toBeTruthy();
+    expect(within(rows[1]).getByLabelText("Commented")).toBeTruthy();
+    expect(screen.getByText("3 reposted, 1 with comments")).toBeTruthy();
+    expect(screen.getByText(/Reach isn.t shown per person/)).toBeTruthy();
+    expect(screen.queryByText(/Showing the first 2,000 people/)).toBeNull();
+
+    fireEvent.click(within(table).getByRole("button", { name: "Name" }));
+    expect(within(within(table).getAllByRole("row")[1]).getByText("Member 04")).toBeTruthy();
+    fireEvent.click(within(table).getByRole("button", { name: "Reacted" }));
+    expect(within(table).getAllByRole("row").slice(1).map((r) => within(r).getAllByRole("cell")[0].textContent?.slice(0, 9))).toEqual(["Member 01", "Member 04", "Member 02", "Member 03"]);
+  });
+
+  it("pages ten at a time and searches by name or email", () => {
+    const members = Array.from({ length: 23 }, (_, i) => member(i + 1));
+    render(<PostPerformanceBoard data={{ ...withPeople, selected: { ...withPeople.selected!, members } }} onSelect={() => undefined} detailOpen />);
+    const table = screen.getByRole("table", { name: "People on this post" });
+    expect(within(table).getAllByRole("row")).toHaveLength(11);
+    expect(screen.getByText("1–10 of 23")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /next page/i }));
+    expect(within(table).getByText("Member 11")).toBeTruthy();
+    fireEvent.change(screen.getByRole("textbox", { name: "Search people on this post" }), { target: { value: "member22@" } });
+    expect(within(table).getAllByRole("row")).toHaveLength(2);
+    expect(within(table).getByText("Member 22")).toBeTruthy();
+    fireEvent.change(screen.getByRole("textbox", { name: "Search people on this post" }), { target: { value: "nobody" } });
+    expect(within(table).getByText(/No one matches/)).toBeTruthy();
+  });
+
+  it("sorts names by locale, so accented names sit with their letter", () => {
+    const members = [member(1, { displayName: "Zoe Park" }), member(2, { displayName: "Émile Durand" }), member(3, { displayName: "Adam Cole" })];
+    render(<PostPerformanceBoard data={{ ...withPeople, selected: { ...withPeople.selected!, members } }} onSelect={() => undefined} detailOpen />);
+    const table = screen.getByRole("table", { name: "People on this post" });
+    const names = () => within(table).getAllByRole("row").slice(1).map((r) => within(r).getAllByRole("cell")[0].textContent);
+    expect(names()).toEqual(["Adam Cole", "Émile Durand", "Zoe Park"]);
+  });
+
+  it("links only to LinkedIn repost URLs", () => {
+    const members = [
+      member(1, { linkedinUrl: "javascript:alert(1)" }),
+      member(2, { linkedinUrl: "https://evil.example.com/x" }),
+      member(3, { linkedinUrl: "https://www.linkedin.com/feed/update/urn:li:share:3" }),
+    ];
+    render(<PostPerformanceBoard data={{ ...withPeople, selected: { ...withPeople.selected!, members } }} onSelect={() => undefined} detailOpen />);
+    expect(screen.queryByRole("link", { name: "Member 01's repost on LinkedIn" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Member 02's repost on LinkedIn" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Member 03's repost on LinkedIn" })).toBeTruthy();
+  });
+
+  it("lists a person once when an older API puts them in both repost lists, as a repost with comments", () => {
+    const ada = { employeeId: "e1", displayName: "Ada Lovelace", email: "ada@example.com" };
+    render(
+      <PostPerformanceBoard
+        data={{ ...withPeople, selected: { ...withPeople.selected!, members: undefined, people: { reposts: [ada], withComments: [ada] } } }}
+        onSelect={() => undefined}
+        detailOpen
+      />,
+    );
+    const table = screen.getByRole("table", { name: "People on this post" });
+    const rows = within(table).getAllByRole("row").slice(1);
+    expect(rows).toHaveLength(1);
+    expect(within(rows[0]).getByLabelText("With comments")).toBeTruthy();
+    expect(screen.getByText("1 reposted, 1 with comments")).toBeTruthy();
+  });
+
+  it("says when the API cut the list at 2,000 people", () => {
+    render(
+      <PostPerformanceBoard data={{ ...withPeople, selected: { ...withPeople.selected!, members: [member(1)], membersTruncated: true } }} onSelect={() => undefined} detailOpen />,
+    );
+    expect(screen.getByText(/Showing the first 2,000 people/)).toBeTruthy();
   });
 
   it("gives each category a Reposts and a With comments column", () => {
@@ -491,9 +593,9 @@ describe("GlanceBoard", () => {
       <GlanceBoard
         data={glance}
         people={[
-          { employeeId: "a", displayName: "A", email: "a@wso2.com", points: 30, rank: 1 },
-          { employeeId: "b", displayName: "B", email: "b@wso2.com", points: 20, rank: 2 },
-          { employeeId: "c", displayName: "C", email: "c@wso2.com", points: 10, rank: 3 },
+          { employeeId: "a", displayName: "A", email: "a@example.com", points: 30, rank: 1 },
+          { employeeId: "b", displayName: "B", email: "b@example.com", points: 20, rank: 2 },
+          { employeeId: "c", displayName: "C", email: "c@example.com", points: 10, rank: 3 },
         ]}
         teams={[{ rank: 4, key: "k", name: "Fourth", points: 1, participants: 1, headcount: 2, participationRate: 0.5 }]}
       />,

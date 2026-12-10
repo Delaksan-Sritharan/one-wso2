@@ -13,7 +13,7 @@
 // KIND, either express or implied.  See the License for the
 // specific language governing permissions and limitations
 
-import type { DashboardAnnouncement, GroupSort, ScorecardMeasure, SortDir } from "../api/amplifyTypes";
+import type { DashboardAnnouncement, DashboardCampaignDetail, DashboardCampaignMember, GroupSort, ScorecardMeasure, SortDir } from "../api/amplifyTypes";
 
 /** A whole number with thousands separators. */
 export function num(n: number | null | undefined): string {
@@ -278,4 +278,17 @@ export function exportRangeProblem(from: string, to: string): string | null {
   if (b < a) return "The end date is before the start date.";
   if ((b - a) / 86_400_000 + 1 > EXPORT_MAX_DAYS) return `Pick at most ${EXPORT_MAX_DAYS} days.`;
   return null;
+}
+
+/**
+ * The table's rows: `members` from the API, or, from an older API, the two name lists. An older API lists a person
+ * with both a plain and a commented repost in both lists, so rows are merged by employee id and the commented one wins.
+ */
+export function membersOf(sel: DashboardCampaignDetail): DashboardCampaignMember[] {
+  if (sel.members) return sel.members;
+  const bare = { reacted: false, commented: false, linkedinUrl: null };
+  const byId = new Map<string, DashboardCampaignMember>();
+  for (const p of sel.people?.reposts ?? []) byId.set(p.employeeId, { ...p, ...bare, action: "REPOST", withComments: false });
+  for (const p of sel.people?.withComments ?? []) byId.set(p.employeeId, { ...p, ...bare, action: "REPOST_COMMENTARY", withComments: true });
+  return [...byId.values()];
 }
