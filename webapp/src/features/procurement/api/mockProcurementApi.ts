@@ -565,9 +565,7 @@ function buildMockProcurementApi(user: Person): ProcurementApi {
     },
     resubmitRequest: async (requestId, input) => {
       const existing = find(requestId);
-      if (existing.status !== "rejected" && existing.status !== "draft") {
-        throw new Error("Only a draft or a rejected request can be edited and submitted.");
-      }
+      if (existing.status !== "rejected") throw new Error("Only a rejected request can be edited and resubmitted.");
       if (!input.declarationAccepted) throw new Error("Confirm the declaration before submitting.");
       assertApprovers(input);
       Object.assign(existing, {
