@@ -314,11 +314,20 @@ describe("the pickup offices page", () => {
     expect(await within(dialog).findByText("collectionPoint is too long.")).toBeInTheDocument();
   });
 
-  it("closes an open office and reopens a closed one", async () => {
+  it("asks before closing an open office, and reopens a closed one in one click", async () => {
     http.authedPatch.mockResolvedValue(adminOffice());
     renderPage();
     await userEvent.click(await screen.findByRole("button", { name: "Close Colombo" }));
+    let confirm = screen.getByRole("dialog", { name: "Close Colombo for pickup?" });
+    expect(confirm).toHaveTextContent("Shoppers won't be able to choose it.");
+    await userEvent.click(within(confirm).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(http.authedPatch).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Close Colombo" }));
+    confirm = screen.getByRole("dialog", { name: "Close Colombo for pickup?" });
+    await userEvent.click(within(confirm).getByRole("button", { name: "Close" }));
     expect(http.authedPatch).toHaveBeenCalledWith("/admin/pickup-offices/office-colombo", "token", { active: false });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     // Every toggle is disabled while one is saving, so wait for the first to settle.
     const reopen = screen.getByRole("button", { name: "Reopen Kandy" });
     await waitFor(() => expect(reopen).toBeEnabled());
