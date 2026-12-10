@@ -336,8 +336,8 @@ export interface DashboardPerson {
 }
 
 /**
- * One person's part in a post on Post detail: their repost, whether they reacted to or commented on the post, and
- * the reach of their repost (approximate: measured only for people with a Reach connection, `null` otherwise).
+ * One person's part in a post on Post detail: their repost and whether they reacted to or commented on the post. No
+ * per-person reach: people allow Reach to be counted in team totals only, so reach stays in the post's figures.
  */
 export interface DashboardCampaignMember extends DashboardPerson {
   /** REPOST, REPOST_COMMENTARY, SHARE or SHARE_COMMENTARY; `null` when the person only reacted or commented. */
@@ -348,8 +348,6 @@ export interface DashboardCampaignMember extends DashboardPerson {
   reacted: boolean;
   /** Commented on the campaign post. */
   commented: boolean;
-  impressions: number | null;
-  membersReached: number | null;
   /** The person's repost on LinkedIn. */
   linkedinUrl: string | null;
 }
@@ -400,8 +398,10 @@ export interface DashboardCampaignDetail {
   resourceUrn?: string;
   /** Who reposted it, by name: plain reposts and reposts with the person's own comment. */
   people?: { reposts: DashboardPerson[]; withComments: DashboardPerson[] };
-  /** Everyone who reposted, reacted to or commented on it, most members reached first. Absent from an older API. */
+  /** Everyone who reposted, reacted to or commented on it: reposters first, by name. Absent from an older API. */
   members?: DashboardCampaignMember[];
+  /** More than 2,000 people engaged, so `members` was cut (reposters are kept first). */
+  membersTruncated?: boolean;
   repostsWithCommentary?: number;
 }
 

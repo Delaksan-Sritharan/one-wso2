@@ -280,12 +280,15 @@ export function exportRangeProblem(from: string, to: string): string | null {
   return null;
 }
 
-/** The table's rows: `members` from the API, or, from an older API, the two name lists with no numbers. */
+/**
+ * The table's rows: `members` from the API, or, from an older API, the two name lists. An older API lists a person
+ * with both a plain and a commented repost in both lists, so rows are merged by employee id and the commented one wins.
+ */
 export function membersOf(sel: DashboardCampaignDetail): DashboardCampaignMember[] {
   if (sel.members) return sel.members;
-  const bare = { reacted: false, commented: false, impressions: null, membersReached: null, linkedinUrl: null };
-  return [
-    ...(sel.people?.reposts ?? []).map((p) => ({ ...p, ...bare, action: "REPOST" as const, withComments: false })),
-    ...(sel.people?.withComments ?? []).map((p) => ({ ...p, ...bare, action: "REPOST_COMMENTARY" as const, withComments: true })),
-  ];
+  const bare = { reacted: false, commented: false, linkedinUrl: null };
+  const byId = new Map<string, DashboardCampaignMember>();
+  for (const p of sel.people?.reposts ?? []) byId.set(p.employeeId, { ...p, ...bare, action: "REPOST", withComments: false });
+  for (const p of sel.people?.withComments ?? []) byId.set(p.employeeId, { ...p, ...bare, action: "REPOST_COMMENTARY", withComments: true });
+  return [...byId.values()];
 }

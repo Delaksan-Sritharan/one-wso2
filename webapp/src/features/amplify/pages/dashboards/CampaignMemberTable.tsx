@@ -38,37 +38,41 @@ import { num } from "../../util/dashboardFormat";
 
 const MEMBERS_PAGE_SIZE = 10;
 
-type SortKey = "name" | "withComments" | "reacted" | "commented" | "membersReached";
+type SortKey = "name" | "withComments" | "reacted" | "commented";
 
 function Tick({ on, label }: { on: boolean; label: string }) {
   return on ? <CheckIcon size={16} aria-label={label} /> : <span aria-label={`Not ${label.toLowerCase()}`}>-</span>;
 }
 
 /**
- * Everyone on a post (Post detail): name, whether the repost has their own comment, whether they reacted to and
- * commented on the post, and the members their repost reached. Sortable by any column (most reached first), a
- * search by name or email, ten rows a page. A name hands off to the person popup.
+ * Everyone on a post (Post detail): name, whether the repost has their own comment and whether they reacted to and
+ * commented on the post. Sortable by any column (by name to start), a search by name or email, ten rows a page. A
+ * name hands off to the person popup. No per-person reach (Reach consent is for team totals).
  */
-export default function CampaignMemberTable({ members, onPerson }: { members: DashboardCampaignMember[]; onPerson: (p: PersonRef) => void }) {
+export default function CampaignMemberTable({
+  members,
+  truncated = false,
+  onPerson,
+}: {
+  members: DashboardCampaignMember[];
+  /** The API cut the list at 2,000 people. */
+  truncated?: boolean;
+  onPerson: (p: PersonRef) => void;
+}) {
   const lookup = usePersonLookup();
   const [query, setQuery] = useState("");
-  const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: "membersReached", desc: true });
+  const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: "name", desc: false });
   const [page, setPage] = useState(0);
 
   const rows = useMemo(() => {
     const named = members.map((m) => ({ m, name: lookup(m).name }));
     const q = query.trim().toLowerCase();
     const hits = q ? named.filter(({ m, name }) => name.toLowerCase().includes(q) || (m.email ?? "").toLowerCase().includes(q)) : named;
-    const value = (r: (typeof named)[number]): number | string => {
-      if (sort.key === "name") return r.name.toLowerCase();
-      if (sort.key === "membersReached") return r.m.membersReached ?? -1;
-      return r.m[sort.key] ? 1 : 0;
-    };
+    // Names by locale (so "Émile" sorts with the Es), yes/no columns as 1/0; ties fall back to the name.
+    const byName = (a: (typeof named)[number], b: (typeof named)[number]) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
     return [...hits].sort((a, b) => {
-      const x = value(a);
-      const y = value(b);
-      const c = x < y ? -1 : x > y ? 1 : 0;
-      return (sort.desc ? -c : c) || a.name.localeCompare(b.name);
+      const c = sort.key === "name" ? byName(a, b) : Number(a.m[sort.key]) - Number(b.m[sort.key]);
+      return (sort.desc ? -c : c) || byName(a, b);
     });
   }, [members, lookup, query, sort]);
 
@@ -130,13 +134,12 @@ export default function CampaignMemberTable({ members, onPerson }: { members: Da
                   {header("withComments", "With comments", "center")}
                   {header("reacted", "Reacted", "center")}
                   {header("commented", "Commented", "center")}
-                  {header("membersReached", "Reach (approx.)", "right")}
                 </TableRow>
               </TableHead>
               <TableBody>
                 {shown.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={5}>
+                    <TableCell colSpan={4}>
                       <Typography variant="body2" color="text.secondary">
                         No one matches “{query.trim()}”.
                       </Typography>
@@ -169,9 +172,6 @@ export default function CampaignMemberTable({ members, onPerson }: { members: Da
                       <TableCell align="center">
                         <Tick on={m.commented} label="Commented" />
                       </TableCell>
-                      <TableCell align="right" title={m.membersReached == null ? "Not measured: no Reach connection" : `${num(m.impressions)} impressions`}>
-                        {m.membersReached == null ? "-" : num(m.membersReached)}
-                      </TableCell>
                     </TableRow>
                   ))
                 )}
@@ -189,7 +189,8 @@ export default function CampaignMemberTable({ members, onPerson }: { members: Da
             />
           )}
           <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1 }}>
-            Reacted and Commented are on this post. Reach is the members each repost reached; it is approximate and measured only for people who allowed it in My points &amp; Coins.
+            Reacted and Commented are on this post. Reach isn&apos;t shown per person: people allow it to be counted in team totals only.
+            {truncated && " Showing the first 2,000 people; everyone who reposted is listed first."}
           </Typography>
         </>
       )}
