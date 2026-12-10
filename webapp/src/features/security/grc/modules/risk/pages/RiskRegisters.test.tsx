@@ -350,6 +350,39 @@ describe("Risk Registers — Report Download", () => {
     expect(await screen.findByRole("button", { name: "Report Download" })).toBeEnabled();
   });
 
+  // The report is limited to the registers an assigner holds RISK_CREATE in, so
+  // only a caller without RISK_VIEW_ALL_RISKS is told so.
+  const SCOPE_TOOLTIP = "Includes only risks raised in the registers you assign for";
+
+  it("explains the report scope to a risk assigner on hover", async () => {
+    const user = userEvent.setup();
+    privileges = ["RISK_VIEW_RISKS", "RISK_CREATE", "RISK_UPDATE"];
+    renderAt("");
+    await screen.findByText("2026-ASG-Q2-0001");
+
+    await user.hover(await screen.findByRole("button", { name: "Report Download" }));
+
+    expect(await screen.findByText(SCOPE_TOOLTIP)).toBeInTheDocument();
+  });
+
+  it.each([
+    ["Compliance", ["RISK_VIEW_RISKS", "RISK_VIEW_ALL_RISKS"]],
+    ["someone who is both Compliance and an assigner", ["RISK_VIEW_RISKS", "RISK_VIEW_ALL_RISKS", "RISK_CREATE"]],
+  ])("does not show the assigner scope tooltip to %s", async (_who, granted) => {
+    const user = userEvent.setup();
+    privileges = granted;
+    renderAt("");
+    await screen.findByText("2026-ASG-Q2-0001");
+
+    await user.hover(await screen.findByRole("button", { name: "Report Download" }));
+    // Let any tooltip open (MUI delays it) before asserting it is absent.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 700));
+    });
+
+    expect(screen.queryByText(SCOPE_TOOLTIP)).not.toBeInTheDocument();
+  });
+
   it("shows Report Download to Compliance", async () => {
     renderAt("");
     await screen.findByText("2026-ASG-Q2-0001");
