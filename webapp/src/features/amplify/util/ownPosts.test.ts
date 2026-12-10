@@ -26,6 +26,7 @@ import {
   ownPostAwards,
   ownPostProblem,
   ownPostRuleHints,
+  photoProblem,
   postLength,
   postsLeftThisWeek,
 } from "./ownPosts";
@@ -133,5 +134,18 @@ describe("own post length and rule wording", () => {
       "A #tag becomes a LinkedIn hashtag.",
     ]);
     expect(ownPostRuleHints(DEFAULT_OWN_POST_RULES)).toEqual(["A #tag becomes a LinkedIn hashtag."]);
+  });
+});
+
+describe("photoProblem", () => {
+  const file = (type: string, size: number) => new File([new Uint8Array(size)], "x", { type });
+  it("takes a JPEG or PNG up to 5 MB", () => {
+    expect(photoProblem(file("image/jpeg", 10))).toBeNull();
+    expect(photoProblem(file("image/png", 5 * 1024 * 1024))).toBeNull();
+  });
+  it("refuses anything else", () => {
+    expect(photoProblem(file("image/gif", 10))).toBe("Choose a JPEG or PNG photo.");
+    expect(photoProblem(file("image/png", 5 * 1024 * 1024 + 1))).toBe("That photo is larger than 5 MB.");
+    expect(photoProblem(file("image/png", 0))).toBe("That photo is empty.");
   });
 });

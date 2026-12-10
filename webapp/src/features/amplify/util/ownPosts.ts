@@ -43,6 +43,9 @@ export const WRITTEN_POST_STATUS_LABELS: Readonly<Record<OwnPostStatus, string>>
   FAILED: "Not posted",
 };
 
+/** Why a post with a photo wasn't posted, when LinkedIn refused it with its photo. */
+export const PHOTO_REFUSED_NOTE = "LinkedIn didn't take the photo (it may have expired). Post it again.";
+
 /** Why an own post wasn't posted, in words the employee can act on. */
 export const WRITTEN_POST_FAILURES: Readonly<Record<OwnPostFailureReason, string>> = {
   NEEDS_RECONNECT: "Your LinkedIn link expired. Link it again, then write the post again.",
@@ -154,3 +157,18 @@ export const REVIEW_TABS: readonly ReviewTabDef[] = [
   { segment: "featured", label: "Featured", status: "AMPLIFIED" },
   { segment: "declined", label: "Declined", status: "REJECTED" },
 ];
+
+/** Largest photo an own post takes, bytes (amplify-api: 5 MB). */
+export const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
+/** Longest alt text, characters. */
+export const PHOTO_ALT_MAX_LENGTH = 300;
+/** The photo types an own post takes. */
+export const PHOTO_TYPES: readonly string[] = ["image/jpeg", "image/png"];
+
+/** Why a chosen file can't be an own post's photo, or null when it can (amplify-api checks the bytes again). */
+export function photoProblem(file: File): string | null {
+  if (!PHOTO_TYPES.includes(file.type)) return "Choose a JPEG or PNG photo.";
+  if (file.size > PHOTO_MAX_BYTES) return "That photo is larger than 5 MB.";
+  if (file.size === 0) return "That photo is empty.";
+  return null;
+}

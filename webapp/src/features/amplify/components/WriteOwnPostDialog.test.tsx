@@ -26,9 +26,11 @@ vi.mock("../api/useWriteOwnPost", () => ({ useWriteOwnPost: () => ({ mutate, isP
 vi.mock("../api/useAmplifyData", () => ({
   usePointValues: () => ({ data: undefined }),
   useMyOwnPosts: () => ({ data: h.rules ? { items: [], rules: h.rules } : undefined }),
+  useAmplifyMe: () => ({ data: { employee: { employeeId: "e1", email: "Ana@example.com", displayName: "Ana Perera" } } }),
 }));
+vi.mock("../api/useAmplifyPeople", () => ({ useAmplifyPeople: () => new Map() }));
 
-import WriteOwnPostDialog, { POSTS_AS_YOU_NOTE } from "./WriteOwnPostDialog";
+import WriteOwnPostDialog, { HASHTAG_HINT, POSTS_AS_YOU_NOTE } from "./WriteOwnPostDialog";
 
 const render = (ui: ReactElement) => rtlRender(<MemoryRouter>{ui}</MemoryRouter>);
 
@@ -36,7 +38,10 @@ const RULES: OwnPostRules = { weeklyLimit: 3, usedThisWeek: 1, minLength: 20, ma
 const GOOD = "We shipped the new low-code designer #ChoreoLabs";
 
 const box = () => screen.getByLabelText(/Your post/) as HTMLTextAreaElement;
-const postButton = () => screen.getByRole("button", { name: /Post on LinkedIn|Posting/ }) as HTMLButtonElement;
+const postButton = () => screen.getByRole("button", { name: /^(Post|Posting…)$/ }) as HTMLButtonElement;
+const photoInput = () => screen.getByTestId("own-post-photo-input") as HTMLInputElement;
+const pick = (file: File) => fireEvent.change(photoInput(), { target: { files: [file] } });
+const png = (bytes = 1000) => new File([new Uint8Array(bytes)], "team.png", { type: "image/png" });
 const sentRequestId = (call: number) => (mutate.mock.calls[call][0] as { requestId: string }).requestId;
 
 describe("WriteOwnPostDialog", () => {
@@ -46,16 +51,60 @@ describe("WriteOwnPostDialog", () => {
     mutate.mockReset();
   });
 
-  it("says it posts as the employee, the points, the rules and what happens next", () => {
+  it("looks like LinkedIn's composer: who posts, the box, the rules as chips and the points", () => {
     render(<WriteOwnPostDialog open onClose={() => {}} />);
     expect(screen.getByText("Write a post")).toBeTruthy();
-    expect(screen.getByText(/Amplify posts it on your LinkedIn and adds/).textContent).toContain("+10 once it's posted.");
-    expect(screen.getByText("At least 20 characters. Include #ChoreoLabs. A #tag becomes a LinkedIn hashtag.")).toBeTruthy();
+    expect(screen.getByText("Ana Perera")).toBeTruthy();
+    expect(screen.getByText(/Post to LinkedIn/).textContent).toContain("Anyone");
+    expect(box().getAttribute("placeholder")).toBe("What do you want to talk about?");
+    expect(screen.getByText(HASHTAG_HINT)).toBeTruthy();
+    const chips = screen.getByRole("list", { name: "Post rules" }).textContent;
+    expect(chips).toContain("At least 20 characters");
+    expect(chips).toContain("Include #ChoreoLabs");
+    expect(chips).toContain("2 of 3 posts left this week");
     const note = screen.getByText(new RegExp(POSTS_AS_YOU_NOTE));
-    expect(note.textContent).toContain("1 of 3 posts used in the last 7 days.");
-    const next = screen.getByRole("region", { name: "What happens next" });
-    expect(next.textContent).toContain("Amplify posts it on your LinkedIn within a few minutes.");
+    expect(note.textContent).toContain("+10");
     expect(screen.getByRole("link", { name: "My points & Coins" }).getAttribute("href")).toBe("/amplify/my-points");
+  });
+
+  it("attaches one photo with alt text, previews it, and sends it with the post", () => {
+    const onClose = vi.fn();
+    mutate.mockImplementation((_body, opts) => opts.onSuccess());
+    render(<WriteOwnPostDialog open onClose={onClose} />);
+    const file = png();
+    pick(file);
+    expect(screen.getByRole("button", { name: "Remove photo" })).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Add a photo" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Add alt text"), { target: { value: "  The team on stage " } });
+    fireEvent.change(box(), { target: { value: GOOD } });
+    fireEvent.click(postButton());
+    expect(mutate.mock.calls[0][0]).toEqual({
+      text: GOOD,
+      requestId: expect.any(String),
+      photo: { file, altText: "The team on stage" },
+    });
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("refuses a photo that isn't a JPEG or PNG, or is larger than 5 MB", () => {
+    render(<WriteOwnPostDialog open onClose={() => {}} />);
+    pick(new File(["gif"], "a.gif", { type: "image/gif" }));
+    expect(screen.getByRole("alert").textContent).toBe("Choose a JPEG or PNG photo.");
+    expect(screen.queryByRole("button", { name: "Remove photo" })).toBeNull();
+    pick(png(5 * 1024 * 1024 + 1));
+    expect(screen.getByRole("alert").textContent).toBe("That photo is larger than 5 MB.");
+    pick(png());
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("removes the photo, and then posts the text alone", () => {
+    render(<WriteOwnPostDialog open onClose={() => {}} />);
+    pick(png());
+    fireEvent.click(screen.getByRole("button", { name: "Remove photo" }));
+    expect(screen.queryByLabelText("Add alt text")).toBeNull();
+    fireEvent.change(box(), { target: { value: GOOD } });
+    fireEvent.click(postButton());
+    expect(mutate.mock.calls[0][0]).toEqual({ text: GOOD, requestId: expect.any(String) });
   });
 
   it("counts the characters as the API does: code points of the trimmed text", () => {
@@ -142,6 +191,6 @@ describe("WriteOwnPostDialog", () => {
     if (backdrop) fireEvent.click(backdrop);
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.queryByRole("link", { name: "My points & Coins" })).toBeNull();
-    expect(screen.getByRole("region", { name: "What happens next" }).textContent).toContain("My points & Coins");
+    expect(screen.getByText(new RegExp(POSTS_AS_YOU_NOTE)).textContent).toContain("My points & Coins");
   });
 });
