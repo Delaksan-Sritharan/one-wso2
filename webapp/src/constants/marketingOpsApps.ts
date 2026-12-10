@@ -278,19 +278,14 @@ export const MARKETING_OPS_APPS: readonly MenuApp[] = [
       // operation's router is gated on `events`. See access_map.yaml.
       // First, because it is the first step: a raw lead file is mapped onto the
       // template columns here, and the RMM uploads the result to My Submissions. Same
-      // `events` capability as My Submissions. Hidden until the
-      // `eventsLeadImport` preview flag is on.
-      ...(isPreviewEnabled("eventsLeadImport")
-        ? [
-            {
-              id: "mops-events-lead-import",
-              label: "Lead Import",
-              desc: "Map a raw event lead file — any layout, any language — onto the List Import Template columns.",
-              requires: ["admin" as const],
-              path: "/marketing-ops/events/lead-import",
-            },
-          ]
-        : []),
+      // `events` capability as My Submissions.
+      {
+        id: "mops-events-lead-import",
+        label: "Lead Import",
+        desc: "Map a raw event lead file — any layout, any language — onto the List Import Template columns.",
+        requires: ["admin"],
+        path: "/marketing-ops/events/lead-import",
+      },
       {
         id: "mops-events-mine",
         label: "My Submissions",

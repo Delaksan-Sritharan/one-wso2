@@ -86,14 +86,6 @@ export type PreviewFeature =
    */
   | "marketingCalendar"
   /**
-   * Marketing Ops → Events → Lead Import, which converts a raw event lead file
-   * into the filled List Import Template: its rail entry and the
-   * `/marketing-ops/events/lead-import` route. Held back until the MOP
-   * lead-import backend is live in production. My Submissions and Review
-   * Queue, the rest of Events, are unaffected.
-   */
-  | "eventsLeadImport"
-  /**
    * Marketing Ops → ISAC, the intent signal and lead enrichment app, hosted here
    * instead of linked to: its rail group, every route under
    * `/marketing-ops/isac`, and its backend calls. Held back while its screens

@@ -1178,10 +1178,8 @@ export default function App() {
             {isPreviewEnabled("isac") && <Route path="isac-data" element={<IsacDataManagementPage />} />}
             {isPreviewEnabled("isac") && <Route path="isac-activity" element={<IsacActivityLogPage />} />}
           </Route>
-          {/* Events → Lead Import. Held back by the `eventsLeadImport` preview flag. */}
-          {isPreviewEnabled("eventsLeadImport") && (
-            <Route path="marketing-ops/events/lead-import" element={<EventsLeadImportPage />} />
-          )}
+          {/* Events → Lead Import. */}
+          <Route path="marketing-ops/events/lead-import" element={<EventsLeadImportPage />} />
           <Route path="marketing-ops/events/mine" element={<EventsMinePage />} />
           <Route path="marketing-ops/events/review" element={<EventsReviewPage />} />
           {/* ISAC, hosted here rather than linked to. Leads is the first screen
