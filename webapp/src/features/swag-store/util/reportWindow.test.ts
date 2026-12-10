@@ -15,6 +15,7 @@
 // under the License.
 
 import { describe, expect, it } from "vitest";
+import { inZone } from "@/test/timeZone";
 import { monthStart, reportWindow } from "./reportWindow";
 
 describe("reportWindow", () => {
@@ -28,6 +29,14 @@ describe("reportWindow", () => {
     const { from, to } = reportWindow("2026-12-31", "2026-12-31");
     expect(new Date(from)).toEqual(new Date(2026, 11, 31));
     expect(new Date(to)).toEqual(new Date(2027, 0, 1));
+  });
+
+  it("starts each day at local midnight east of UTC too, which is the evening before in UTC", () => {
+    // Colombo is UTC+05:30, so its midnight is 18:30Z the day before.
+    expect(inZone("Asia/Colombo", () => reportWindow("2026-11-01", "2026-11-30"))).toEqual({
+      from: "2026-10-31T18:30:00.000Z",
+      to: "2026-11-30T18:30:00.000Z",
+    });
   });
 });
 

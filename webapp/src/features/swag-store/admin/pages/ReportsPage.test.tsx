@@ -64,7 +64,8 @@ const span = (from: [number, number, number], afterTo: [number, number, number])
 });
 
 beforeEach(() => {
-  // Today is 10 Dec 2026 (midday UTC: the same day in every timezone the tests run in).
+  // Today is 10 Dec 2026. Midday UTC is 10 Dec from UTC-12 to UTC+11, which takes in the suite's America/Los_Angeles
+  // (src/test/setup.ts). From UTC+12 on (Auckland in December) it is already 11 Dec.
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-10T12:00:00Z"));
   window.config = { ...(originalConfig ?? {}), ONE_WSO2_PREVIEW_FEATURES: { swagStore: true } } as Window["config"];
@@ -116,9 +117,9 @@ describe("the reports page", () => {
     expect(within(form).getByText("Enter one email address.")).toBeInTheDocument();
     expect(button).toBeDisabled();
     await userEvent.clear(within(form).getByRole("textbox", { name: /Work email/ }));
-    await userEvent.type(within(form).getByRole("textbox", { name: /Work email/ }), " Jane@wso2.com ");
+    await userEvent.type(within(form).getByRole("textbox", { name: /Work email/ }), " Jane@example.com ");
     await userEvent.click(button);
-    expect(http.authedPostText).toHaveBeenCalledWith("/admin/reports/user-purchases", "token", { email: "Jane@wso2.com" }, {
+    expect(http.authedPostText).toHaveBeenCalledWith("/admin/reports/user-purchases", "token", { email: "Jane@example.com" }, {
       Accept: "text/csv",
     });
     await waitFor(() => expect(saved.saveCsv).toHaveBeenCalledWith("swag-store-purchases.csv", CSV));
