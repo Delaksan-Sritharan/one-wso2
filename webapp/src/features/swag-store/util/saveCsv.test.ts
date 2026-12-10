@@ -30,12 +30,12 @@ describe("saveCsv", () => {
     saveCsv("demand.csv", "product,option\r\nWSO2 Hoodie,Black · M\r\n");
     expect(saved.filenames).toEqual(["demand.csv"]);
     expect(saved.blobs[0].type).toBe("text/csv;charset=utf-8");
-    expect(await text(saved.blobs[0])).toBe("﻿product,option\r\nWSO2 Hoodie,Black · M\r\n");
+    expect(await text(saved.blobs[0])).toBe("\uFEFFproduct,option\r\nWSO2 Hoodie,Black · M\r\n");
   });
 
   it("doesn't add a second mark to text that already has one", async () => {
     const saved = captureDownloads();
-    saveCsv("report.csv", "﻿a,b\r\n");
-    expect(await text(saved.blobs[0])).toBe("﻿a,b\r\n");
+    saveCsv("report.csv", "\uFEFFa,b\r\n");
+    expect(await text(saved.blobs[0])).toBe("\uFEFFa,b\r\n");
   });
 });
