@@ -82,6 +82,7 @@ import {
   XCircleIcon,
 } from "@wso2/oxygen-ui-icons-react";
 import QuoteActionsMenu from "@features/sales/cado2/quotes/components/detail/QuoteActionsMenu";
+import { multiYearSyncHeld } from "@features/sales/cado2/quotes/salesforce/multiYearSync";
 import PrimaryStar from "@features/sales/cado2/components/primary-star/PrimaryStar";
 import { cado2Access, useCado2Me } from "@features/sales/cado2/api/useCado2Me";
 import { cado2Paths, type Cado2QuoteTab } from "@features/sales/cado2/cado2Paths";
@@ -801,7 +802,7 @@ export default function QuoteDetailPage(): JSX.Element {
           opportunityId={q.sfOpportunityId}
           isPrimary={q.isPrimary}
           status={q.status}
-          multiYearHeld={Boolean(q.multiYearSyncOff) && !viewingOlder && (v.yearCount ?? 1) > 1}
+          multiYearHeld={!viewingOlder && multiYearSyncHeld(q, v.yearCount, v.subscriptionStartDate)}
           onClose={() => setDialog(null)}
         />
       ) : null}

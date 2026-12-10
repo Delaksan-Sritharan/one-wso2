@@ -824,6 +824,11 @@ export interface QuoteView {
    * with more than one year isn't written, and Deal Desk and RevOps are emailed instead (D194).
    */
   readonly multiYearSyncOff?: boolean;
+  /**
+   * D198: with multiYearSyncOff, a multi-year quote whose contract starts on or after this
+   * day (YYYY-MM-DD) is synced all the same; absent, every multi-year quote is held.
+   */
+  readonly multiYearSyncFrom?: string;
   /** An Admin switched the Salesforce sync on (D84): shown greyed on a non-primary draft (D137). */
   readonly syncSwitchOn?: boolean;
   /** The last sync to Salesforce (D77); null until the first. */

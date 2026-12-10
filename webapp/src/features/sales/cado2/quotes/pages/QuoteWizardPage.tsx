@@ -57,6 +57,7 @@ import { isConflict, problemOf, salesforceChangesOf } from "@features/sales/cado
 import type { DraftResponse, Issue, QuoteView, SalesforceChange, SalesforceChanges } from "@features/sales/cado2/quotes/api/quoteTypes";
 import SalesforceChangesDialog from "@features/sales/cado2/quotes/components/SalesforceChangesDialog";
 import { changeLine } from "@features/sales/cado2/quotes/salesforce/salesforceChanges";
+import { multiYearSyncHeld } from "@features/sales/cado2/quotes/salesforce/multiYearSync";
 import {
   discountedLines,
   formatDateTime,
@@ -467,8 +468,8 @@ export default function QuoteWizardPage(): JSX.Element {
       setConfirmingSubmit(true);
     }
   };
-  // D189 (temporary): a multi-year quote isn't synced to Salesforce for now.
-  const syncHeld = Boolean(saved?.quote.multiYearSyncOff) && values.yearCount > 1;
+  // D189, D198 (temporary): a multi-year quote starting before the cutoff isn't synced.
+  const syncHeld = multiYearSyncHeld(saved?.quote, values.yearCount, values.startDate);
   const syncPreview = useSyncPreview(
     saved?.quote.id ?? null,
     saved?.version.versionNumber ?? null,
