@@ -16,13 +16,27 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bytesOf, captureDownloads } from "@/test/downloads";
-import { saveCsv } from "./saveCsv";
+import { REVOKE_AFTER_MS, saveCsv } from "./saveCsv";
 
 const text = async (blob: Blob) => new TextDecoder("utf-8", { ignoreBOM: true }).decode(await bytesOf(blob));
 
 describe("saveCsv", () => {
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
+  });
+
+  it("saves the text under the file name and keeps the URL until the browser has read it", () => {
+    vi.useFakeTimers();
+    const saved = captureDownloads();
+    saveCsv("report.csv", "a,b\r\n");
+    expect(saved.filenames).toEqual(["report.csv"]);
+    expect(saved.blobs[0].type).toBe("text/csv;charset=utf-8");
+    // The text, after the byte-order mark's 3 bytes.
+    expect(saved.blobs[0].size).toBe(3 + "a,b\r\n".length);
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(REVOKE_AFTER_MS);
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:mis-test");
   });
 
   it("starts the file with a UTF-8 byte-order mark, so Excel reads the text as UTF-8", async () => {

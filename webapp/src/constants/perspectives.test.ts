@@ -658,6 +658,7 @@ describe("the Swag Store perspective", () => {
       ["swag-store-admin-products", "Products", "/people-ops/swag-store/products"],
       ["swag-store-admin-demand", "Demand", "/people-ops/swag-store/demand"],
       ["swag-store-admin-locations", "Locations", "/people-ops/swag-store/locations"],
+      ["swag-store-admin-reports", "Reports", "/people-ops/swag-store/reports"],
     ]);
     expect(on.findPerspectiveByPath("/people-ops/swag-store/dashboard")?.key).toBe("people");
   });

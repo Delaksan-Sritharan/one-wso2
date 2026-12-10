@@ -387,6 +387,28 @@ export async function authedPostText(
   return res.text();
 }
 
+// authedPostText, with the response's headers too, for a text answer that
+// says something about itself in a header (the Swag Store marks a report it
+// cut short). Kept as its own function so authedPostText's callers are
+// untouched. Cross-origin, a browser shows only the headers that the server
+// and any gateway in front of it expose through CORS; the rest read as absent
+// (`headers.get` gives null), so a caller must treat a missing header as
+// "not said", never as a "no".
+export async function authedPostTextWithHeaders(
+  url: string,
+  accessToken: string,
+  body: unknown,
+  extraHeaders?: Record<string, string>,
+): Promise<{ readonly text: string; readonly headers: Headers }> {
+  const res = await fetchWithReauth(
+    url,
+    { method: "POST", headers: buildHeaders(extraHeaders, true), body: JSON.stringify(body) },
+    accessToken,
+  );
+  if (!res.ok) await throwFromError(url, res, "authedPostTextWithHeaders");
+  return { text: await res.text(), headers: res.headers };
+}
+
 // Authed PATCH whose RESPONSE is plain text, not JSON. Same reason
 // authedPostText exists: some Ballerina services declare their success as
 // `record {| *http:Ok; string body; |}`, where `body` IS the payload — so a
