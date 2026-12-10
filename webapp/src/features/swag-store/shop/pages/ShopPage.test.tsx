@@ -91,6 +91,7 @@ describe("the Shop page", () => {
     renderPage();
     expect(screen.getByRole("heading", { level: 1, name: "Swag Store" })).toBeInTheDocument();
     expect(document.title).toMatch(/^Swag Store/);
+    expect(screen.getByText("Spend your O2C coins on Choreo Labs swag, and pick your order up at your office.")).toBeInTheDocument();
   });
 
   it("shows the default wallet's balance with the backend's decimals", async () => {
