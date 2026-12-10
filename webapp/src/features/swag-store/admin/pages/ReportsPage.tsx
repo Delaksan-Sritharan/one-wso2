@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useId, useState, type FormEvent, type JSX, type ReactNode } from "react";
+import { useEffect, useId, useState, type FormEvent, type JSX, type ReactNode } from "react";
 import { Alert, Box, Button, Card, CircularProgress, TextField, Typography } from "@wso2/oxygen-ui";
 import { DownloadIcon } from "@wso2/oxygen-ui-icons-react";
 import { useDocumentTitle } from "@hooks/useDocumentTitle";
@@ -64,10 +64,18 @@ interface ReportCardProps {
   readonly children: ReactNode;
 }
 
-/** One report: its fields and a Download CSV button, with its own progress, refusal and notes. */
+/**
+ * One report: its fields and a Download CSV button, with its own progress, refusal and notes. A change to the fields
+ * clears what the last download said, so an old refusal doesn't stay next to fields that no longer cause it.
+ */
 function ReportCard({ title, description, request, emptyNote, truncatedNote, children }: ReportCardProps): JSX.Element {
   const download = useDownloadReport();
   const titleId = useId();
+  const { reset } = download;
+  const inputs = JSON.stringify(request ?? null);
+  useEffect(() => {
+    reset();
+  }, [inputs, reset]);
   const result = download.isSuccess ? download.data : undefined;
   const submit = (e: FormEvent) => {
     e.preventDefault();

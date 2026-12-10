@@ -142,6 +142,9 @@ describe("the reports page", () => {
     await userEvent.click(within(form).getByRole("button", { name: "Download CSV" }));
     expect(await within(form).findByText("No paid orders for this address.")).toBeInTheDocument();
     expect(saved.saveCsv).not.toHaveBeenCalled();
+    // A new address clears the note.
+    await userEvent.type(within(form).getByRole("textbox", { name: /Work email/ }), "x");
+    expect(within(form).queryByText("No paid orders for this address.")).toBeNull();
   });
 
   it("saves a cut purchases report and says older orders were left out", async () => {
@@ -184,4 +187,17 @@ describe("the reports page", () => {
     expect(saved.saveCsv).not.toHaveBeenCalled();
   });
 
+  it("clears an old refusal once the fields change", async () => {
+    http.authedPostTextWithHeaders.mockRejectedValue(
+      new HttpError("/admin/reports/product-sales", 400, JSON.stringify({ message: "The window can be at most 366 days." })),
+    );
+    renderPage();
+    const form = card("Product sales");
+    await userEvent.click(within(form).getByRole("button", { name: "Download CSV" }));
+    expect(await within(form).findByText("The window can be at most 366 days.")).toBeInTheDocument();
+    const from = within(form).getByLabelText(/From/);
+    await userEvent.clear(from);
+    await userEvent.type(from, "2026-12-02");
+    expect(within(form).queryByText("The window can be at most 366 days.")).toBeNull();
+  });
 });
