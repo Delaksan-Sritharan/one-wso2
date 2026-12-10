@@ -138,8 +138,8 @@ describe("the demand board", () => {
       [
         "product,option,sku,waiting,firstAskedAt,restockDate,free",
         "WSO2 Hoodie,M,HOODIE-M,3,2026-11-10T05:00:00Z,,0",
-        `WSO2 Hoodie,L,HOODIE-L,2,2026-11-08T05:00:00Z,2026-12-12,${ROWS[1].free}`,
-        `WSO2 Bluetooth Speaker,,SPEAKER,1,2026-11-12T05:00:00Z,,${ROWS[2].free}`,
+        "WSO2 Hoodie,L,HOODIE-L,2,2026-11-08T05:00:00Z,2026-12-12,0",
+        "WSO2 Bluetooth Speaker,,SPEAKER,1,2026-11-12T05:00:00Z,,0",
         "",
       ].join("\r\n"),
     );

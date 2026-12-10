@@ -30,6 +30,9 @@ describe("csvCell", () => {
     expect(csvCell("+1")).toBe("'+1");
     expect(csvCell("-1")).toBe("'-1");
     expect(csvCell("@sum")).toBe("'@sum");
+    expect(csvCell("\t=1")).toBe("'\t=1");
+    // A leading carriage return is guarded too, and quoted as a line break.
+    expect(csvCell("\r=1")).toBe(`"'\r=1"`);
     expect(csvCell(-1)).toBe("-1");
   });
 });
