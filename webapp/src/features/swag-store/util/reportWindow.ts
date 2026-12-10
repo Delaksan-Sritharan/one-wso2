@@ -14,20 +14,27 @@
 // specific language governing permissions and limitations
 // under the License.
 
-/** The instant a civil date ("2026-11-30") begins in this browser's time zone. */
-function dayStart(civil: string): Date {
+/**
+ * The instant a civil date ("2026-11-30") begins in this browser's time zone, `dayOffset` days on. It is built with
+ * `setFullYear`, because `new Date(y, m, d)` reads a year below 100 as 19xx. Where the clocks go forward at midnight,
+ * that day begins at 01:00, which `setHours` gives.
+ */
+function dayStart(civil: string, dayOffset = 0): Date {
   const [year, month, day] = civil.split("-").map(Number);
-  return new Date(year, month - 1, day);
+  const start = new Date(0);
+  start.setFullYear(year, month - 1, day + dayOffset);
+  start.setHours(0, 0, 0, 0);
+  return start;
 }
 
 /**
  * A report's window as instants, from the start of the first day to the end of the last, both in the admin's own time
- * zone, so a day means the day they see. The backend keeps orders placed at or after `from` and before `to`.
+ * zone, so a day means the day they see. The end is the next day's own start, not the last day's start plus 24 hours,
+ * which is off by an hour on a day the clocks change at midnight. The backend keeps orders placed at or after `from`
+ * and before `to`.
  */
 export function reportWindow(from: string, to: string): { readonly from: string; readonly to: string } {
-  const end = dayStart(to);
-  end.setDate(end.getDate() + 1);
-  return { from: dayStart(from).toISOString(), to: end.toISOString() };
+  return { from: dayStart(from).toISOString(), to: dayStart(to, 1).toISOString() };
 }
 
 /** The first day of the month a civil date is in. */

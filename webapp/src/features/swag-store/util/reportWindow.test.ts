@@ -38,6 +38,21 @@ describe("reportWindow", () => {
       to: "2026-11-30T18:30:00.000Z",
     });
   });
+
+  it("ends at the next day's own midnight where the clocks go forward at midnight", () => {
+    // Santiago skips 6 Sep 2026 00:00 (UTC-4 to UTC-3): that day starts at 01:00, but 7 Sep starts at its midnight.
+    expect(inZone("America/Santiago", () => reportWindow("2026-09-06", "2026-09-06"))).toEqual({
+      from: "2026-09-06T04:00:00.000Z",
+      to: "2026-09-07T03:00:00.000Z",
+    });
+  });
+
+  it("keeps a year below 100 as typed, not as 19xx", () => {
+    const { from, to } = reportWindow("0026-12-01", "0026-12-01");
+    expect(new Date(from).getFullYear()).toBe(26);
+    expect(new Date(to).getFullYear()).toBe(26);
+    expect(new Date(to).getDate()).toBe(2);
+  });
 });
 
 describe("monthStart", () => {

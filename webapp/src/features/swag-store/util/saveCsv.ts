@@ -15,6 +15,14 @@
 // under the License.
 
 /**
+ * How long the file's object URL is kept after the click. Safari may still be
+ * reading the blob when `click()` returns, and fails the download
+ * ("WebKitBlobResource error 1") if the URL is revoked then. FileSaver.js waits
+ * the same 40 s.
+ */
+export const REVOKE_AFTER_MS = 40_000;
+
+/**
  * Hand the viewer a CSV file. The text is typed as `text/csv` and opened only
  * as a download, never in a tab, so it can't run as a page of this app.
  */
@@ -27,5 +35,5 @@ export function saveCsv(fileName: string, csv: string): void {
   document.body.appendChild(link);
   link.click();
   link.remove();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), REVOKE_AFTER_MS);
 }
