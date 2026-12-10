@@ -15,7 +15,16 @@
 // under the License.
 
 import { hashKey, useMutation, useQueryClient, type UseMutationResult } from "@tanstack/react-query";
-import { authedDelete, authedPatch, authedPost, authedPostText, authedPut, fetchWithReauth, HttpError } from "@api/http";
+import {
+  authedDelete,
+  authedPatch,
+  authedPost,
+  authedPostText,
+  authedPostTextWithHeaders,
+  authedPut,
+  fetchWithReauth,
+  HttpError,
+} from "@api/http";
 import { swagStoreServiceUrls } from "@config/apiConfig";
 import { useSwagStoreBasis } from "../../api/swagStoreBasis";
 import type {
@@ -99,17 +108,45 @@ export interface SwagStoreReportRequest {
   readonly report: SwagStoreReport;
   readonly body: Readonly<Record<string, unknown>>;
   readonly fileName: string;
+  /** Save no file when the report holds only its header row; the result says so. */
+  readonly skipEmpty?: boolean;
 }
 
+/** What a report download did. */
+export interface SwagStoreReportResult {
+  /** False when the report held only its header row and `skipEmpty` was asked for. */
+  readonly saved: boolean;
+  /**
+   * True when the backend says it left rows out (the user-purchases report keeps its newest 5,000 lines). False
+   * also when the header can't be read: the gateway must expose it through CORS too.
+   */
+  readonly truncated: boolean;
+}
+
+/** The backend's mark on a report it cut short. */
+const REPORT_TRUNCATED_HEADER = "X-Report-Truncated";
+
+/** True when the CSV has a row after its header row. */
+const hasRows = (csv: string) => {
+  const firstBreak = csv.indexOf("\n");
+  return firstBreak !== -1 && csv.slice(firstBreak + 1).trim() !== "";
+};
+
 /** Download a report: a POST asked for as `text/csv`, saved as a file. */
-export function useDownloadReport(): UseMutationResult<void, Error, SwagStoreReportRequest> {
+export function useDownloadReport(): UseMutationResult<SwagStoreReportResult, Error, SwagStoreReportRequest> {
   const { getToken } = useSwagStoreBasis();
-  return useMutation<void, Error, SwagStoreReportRequest>({
-    mutationFn: async ({ report, body, fileName }) => {
-      const csv = await authedPostText(swagStoreServiceUrls.admin.report(report), await getToken(), body, {
-        Accept: "text/csv",
-      });
-      saveCsv(fileName, csv);
+  return useMutation<SwagStoreReportResult, Error, SwagStoreReportRequest>({
+    mutationFn: async ({ report, body, fileName, skipEmpty }) => {
+      const { text, headers } = await authedPostTextWithHeaders(
+        swagStoreServiceUrls.admin.report(report),
+        await getToken(),
+        body,
+        { Accept: "text/csv" },
+      );
+      const truncated = headers.get(REPORT_TRUNCATED_HEADER) === "true";
+      if (skipEmpty && !hasRows(text)) return { saved: false, truncated };
+      saveCsv(fileName, text);
+      return { saved: true, truncated };
     },
   });
 }

@@ -20,7 +20,7 @@ import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
 
-const http = vi.hoisted(() => ({ authedPostText: vi.fn() }));
+const http = vi.hoisted(() => ({ authedPostTextWithHeaders: vi.fn() }));
 const saved = vi.hoisted(() => ({ saveCsv: vi.fn() }));
 
 vi.mock("@asgardeo/react", () => ({ useAsgardeo: () => ({ isSignedIn: true }) }));
@@ -35,7 +35,7 @@ vi.mock("@config/apiConfig", async (importOriginal) => ({
 }));
 vi.mock("@api/http", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@api/http")>()),
-  authedPostText: http.authedPostText,
+  authedPostTextWithHeaders: http.authedPostTextWithHeaders,
 }));
 vi.mock("../../util/saveCsv", () => saved);
 
@@ -43,7 +43,12 @@ import { HttpError } from "@api/http";
 import ReportsPage from "./ReportsPage";
 
 const originalConfig = window.config;
-const CSV = "product,unitsSold,orders,coins\r\nHoodie,3,2,270\r\n";
+const CSV = "product,slug,unitsSold,orders,coins\r\nWSO2 Hoodie,wso2-hoodie,3,2,270\r\n";
+const PURCHASES_HEADER = "orderNo,placedAt,status,office,product,option,sku,quantity,unitPrice,lineTotal\r\n";
+const PURCHASES = `${PURCHASES_HEADER}SS-10482,2026-12-01T04:30:00Z,COLLECTED,Colombo,WSO2 Hoodie,Black · M,HOODIE-BLK-M,1,90,90\r\n`;
+
+/** The backend's answer: CSV text, with the headers the browser lets the page read. */
+const answer = (text: string, headers: Record<string, string> = {}) => ({ text, headers: new Headers(headers) });
 
 function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -69,7 +74,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-10T12:00:00Z"));
   window.config = { ...(originalConfig ?? {}), ONE_WSO2_PREVIEW_FEATURES: { swagStore: true } } as Window["config"];
-  http.authedPostText.mockReset().mockResolvedValue(CSV);
+  http.authedPostTextWithHeaders.mockReset().mockResolvedValue(answer(CSV));
   saved.saveCsv.mockReset();
 });
 
@@ -92,7 +97,7 @@ describe("the reports page", () => {
     renderPage();
     const form = card("Product sales");
     await userEvent.click(within(form).getByRole("button", { name: "Download CSV" }));
-    expect(http.authedPostText).toHaveBeenCalledWith("/admin/reports/product-sales", "token", span([2026, 11, 1], [2026, 11, 11]), {
+    expect(http.authedPostTextWithHeaders).toHaveBeenCalledWith("/admin/reports/product-sales", "token", span([2026, 11, 1], [2026, 11, 11]), {
       Accept: "text/csv",
     });
     await waitFor(() => expect(saved.saveCsv).toHaveBeenCalledWith("swag-store-product-sales-2026-12-01-to-2026-12-10.csv", CSV));
@@ -109,8 +114,10 @@ describe("the reports page", () => {
   });
 
   it("downloads one person's purchases by email, sent in the body, never the URL", async () => {
+    http.authedPostTextWithHeaders.mockResolvedValue(answer(PURCHASES));
     renderPage();
     const form = card("A person's purchases");
+    expect(form).toHaveTextContent("up to 5,000 order lines, newest first, and whole orders only");
     const button = within(form).getByRole("button", { name: "Download CSV" });
     expect(button).toBeDisabled();
     await userEvent.type(within(form).getByRole("textbox", { name: /Work email/ }), "not an address");
@@ -119,10 +126,32 @@ describe("the reports page", () => {
     await userEvent.clear(within(form).getByRole("textbox", { name: /Work email/ }));
     await userEvent.type(within(form).getByRole("textbox", { name: /Work email/ }), " Jane@example.com ");
     await userEvent.click(button);
-    expect(http.authedPostText).toHaveBeenCalledWith("/admin/reports/user-purchases", "token", { email: "Jane@example.com" }, {
+    expect(http.authedPostTextWithHeaders).toHaveBeenCalledWith("/admin/reports/user-purchases", "token", { email: "Jane@example.com" }, {
       Accept: "text/csv",
     });
-    await waitFor(() => expect(saved.saveCsv).toHaveBeenCalledWith("swag-store-purchases.csv", CSV));
+    await waitFor(() => expect(saved.saveCsv).toHaveBeenCalledWith("swag-store-purchases.csv", PURCHASES));
+    // No X-Report-Truncated, or one the gateway hides: no note.
+    expect(within(form).queryByText(/newest orders only/)).toBeNull();
+  });
+
+  it("says so, and saves nothing, when the address has no paid orders", async () => {
+    http.authedPostTextWithHeaders.mockResolvedValue(answer(PURCHASES_HEADER));
+    renderPage();
+    const form = card("A person's purchases");
+    await userEvent.type(within(form).getByRole("textbox", { name: /Work email/ }), "nobody@example.com");
+    await userEvent.click(within(form).getByRole("button", { name: "Download CSV" }));
+    expect(await within(form).findByText("No paid orders for this address.")).toBeInTheDocument();
+    expect(saved.saveCsv).not.toHaveBeenCalled();
+  });
+
+  it("saves a cut purchases report and says older orders were left out", async () => {
+    http.authedPostTextWithHeaders.mockResolvedValue(answer(PURCHASES, { "X-Report-Truncated": "true" }));
+    renderPage();
+    const form = card("A person's purchases");
+    await userEvent.type(within(form).getByRole("textbox", { name: /Work email/ }), "jane@example.com");
+    await userEvent.click(within(form).getByRole("button", { name: "Download CSV" }));
+    expect(await within(form).findByText(/This file holds the newest orders only\. Older ones were left out/)).toBeInTheDocument();
+    expect(saved.saveCsv).toHaveBeenCalledWith("swag-store-purchases.csv", PURCHASES);
   });
 
   it("downloads the top spenders, as many as asked for", async () => {
@@ -135,7 +164,7 @@ describe("the reports page", () => {
     await userEvent.clear(count);
     await userEvent.type(count, "50");
     await userEvent.click(within(form).getByRole("button", { name: "Download CSV" }));
-    expect(http.authedPostText).toHaveBeenCalledWith(
+    expect(http.authedPostTextWithHeaders).toHaveBeenCalledWith(
       "/admin/reports/top-spenders",
       "token",
       { ...span([2026, 11, 1], [2026, 11, 11]), limit: 50 },
@@ -145,7 +174,7 @@ describe("the reports page", () => {
   });
 
   it("shows a refusal on its own report and saves nothing", async () => {
-    http.authedPostText.mockRejectedValue(
+    http.authedPostTextWithHeaders.mockRejectedValue(
       new HttpError("/admin/reports/product-sales", 400, JSON.stringify({ message: "from must be before to." })),
     );
     renderPage();
@@ -154,4 +183,5 @@ describe("the reports page", () => {
     expect(within(card("Top spenders")).queryByRole("alert")).toBeNull();
     expect(saved.saveCsv).not.toHaveBeenCalled();
   });
+
 });

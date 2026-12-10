@@ -57,13 +57,18 @@ interface ReportCardProps {
   readonly description: string;
   /** The request to send, or undefined while the fields can't make one. */
   readonly request: SwagStoreReportRequest | undefined;
+  /** Shown instead of a file when the report held only its header row (a request with `skipEmpty`). */
+  readonly emptyNote?: string;
+  /** Shown with the file when the backend says it left rows out. */
+  readonly truncatedNote?: string;
   readonly children: ReactNode;
 }
 
-/** One report: its fields and a Download CSV button, with its own progress and refusal. */
-function ReportCard({ title, description, request, children }: ReportCardProps): JSX.Element {
+/** One report: its fields and a Download CSV button, with its own progress, refusal and notes. */
+function ReportCard({ title, description, request, emptyNote, truncatedNote, children }: ReportCardProps): JSX.Element {
   const download = useDownloadReport();
   const titleId = useId();
+  const result = download.isSuccess ? download.data : undefined;
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (request && !download.isPending) download.mutate(request);
@@ -85,6 +90,8 @@ function ReportCard({ title, description, request, children }: ReportCardProps):
         </Typography>
         {children}
         {download.isError && <Alert severity="error">{messageFor(download.error)}</Alert>}
+        {result && !result.saved && emptyNote && <Alert severity="info">{emptyNote}</Alert>}
+        {result?.saved && result.truncated && truncatedNote && <Alert severity="info">{truncatedNote}</Alert>}
         <Box sx={{ mt: "auto" }}>
           <Button
             type="submit"
@@ -164,13 +171,18 @@ function UserPurchasesReport(): JSX.Element {
   const trimmed = email.trim();
   const ok = looksLikeEmail(trimmed);
   const request: SwagStoreReportRequest | undefined = ok
-    ? { report: "user-purchases", body: { email: trimmed }, fileName: "swag-store-purchases.csv" }
+    ? { report: "user-purchases", body: { email: trimmed }, fileName: "swag-store-purchases.csv", skipEmpty: true }
     : undefined;
   return (
     <ReportCard
       title="A person's purchases"
-      description="Everything one person has bought, newest first, with the names and prices they paid."
+      description={
+        "What one person has bought, with the names and prices they paid: up to 5,000 order lines, newest first, " +
+        "and whole orders only."
+      }
       request={request}
+      emptyNote="No paid orders for this address."
+      truncatedNote="This file holds the newest orders only. Older ones were left out to stay within 5,000 lines."
     >
       <TextField
         size="small"
