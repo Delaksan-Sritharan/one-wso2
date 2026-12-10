@@ -585,6 +585,8 @@ export interface OwnPost {
   linkedinUrl?: string | null;
   /** It has a photo. */
   hasPhoto?: boolean;
+  /** How many photos it has. */
+  photoCount?: number;
   /** LinkedIn refused it with its photo (the photo may have expired): post it again. */
   photoRefused?: boolean;
 }
@@ -601,6 +603,14 @@ export interface OwnPostRules {
   maxLength: number;
   /** Text every post must contain, compared without case; null = none. */
   requiredText?: string | null;
+  /** Most photos one post may carry (`own_post.max_photos`); 0 = photos are off. */
+  maxPhotos?: number;
+  /** Largest photo, bytes. */
+  photoMaxBytes?: number;
+  /** Photo types accepted. */
+  photoTypes?: string[];
+  /** Longest alt text per photo, characters. */
+  altTextMaxLength?: number;
 }
 
 /** GET /me/own-posts. */

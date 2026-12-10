@@ -44,7 +44,12 @@ vi.mock("@context/notifications/NotificationsContext", () => ({
 
 import { HttpError, authedGet, authedPost, authedPostBlob } from "@api/http";
 import { MY_OWN_POSTS, QUEUED_SHARE_POLL_MS, amplifyKey, useMyOwnPosts } from "./useAmplifyData";
-import { OWN_POST_QUEUED_MESSAGE, PHOTO_UPLOAD_FAILED_MESSAGE, useWriteOwnPost } from "./useWriteOwnPost";
+import {
+  OWN_POST_QUEUED_MESSAGE,
+  PHOTO_UPLOAD_FAILED_MESSAGE,
+  PHOTO_UPLOAD_RATE_LIMITED_MESSAGE,
+  useWriteOwnPost,
+} from "./useWriteOwnPost";
 
 const RULES = { weeklyLimit: 3, usedThisWeek: 0, minLength: 0, maxLength: 3000, requiredText: null };
 const post = (id: string, status: OwnPost["status"]): OwnPost => ({ id, status, requestedAt: "2026-12-08T10:00:00Z" });
@@ -75,14 +80,38 @@ describe("useWriteOwnPost", () => {
     const file = new File([new Uint8Array(10)], "team.png", { type: "image/png" });
     const { result } = renderHook(() => useWriteOwnPost(), { wrapper });
     await act(async () => {
-      await result.current.mutateAsync({ text: "Launch day #ChoreoLabs", requestId: "r-1", photo: { file, altText: " Team " } });
+      await result.current.mutateAsync({ text: "Launch day #ChoreoLabs", requestId: "r-1", photos: [{ file, altText: " Team " }] });
     });
     expect(vi.mocked(authedPostBlob).mock.calls[0]).toEqual(["/own-posts/photos", "token", file, "image/png"]);
     expect(vi.mocked(authedPost).mock.calls[0]).toEqual([
       "/own-posts",
       "token",
-      { text: "Launch day #ChoreoLabs", requestId: "r-1", photo: { linkedinImageUrn: "urn:li:image:C4E10AQF_1", altText: "Team" } },
+      { text: "Launch day #ChoreoLabs", requestId: "r-1", photos: [{ linkedinImageUrn: "urn:li:image:C4E10AQF_1", altText: "Team" }] },
     ]);
+  });
+
+  it("uploads several photos one at a time in order and sends their ids in that order", async () => {
+    const { wrapper } = setup();
+    vi.mocked(authedPostBlob)
+      .mockResolvedValueOnce({ linkedinImageUrn: "urn:li:image:A" })
+      .mockResolvedValueOnce({ linkedinImageUrn: "urn:li:image:B" })
+      .mockResolvedValueOnce({ linkedinImageUrn: "urn:li:image:C" });
+    vi.mocked(authedPost).mockResolvedValue(post("p1", "QUEUED"));
+    const files = ["a.png", "b.jpg", "c.png"].map((n) => new File([new Uint8Array(10)], n, { type: n.endsWith("jpg") ? "image/jpeg" : "image/png" }));
+    const { result } = renderHook(() => useWriteOwnPost(), { wrapper });
+    await act(async () => {
+      await result.current.mutateAsync({
+        text: "Launch day",
+        requestId: "r-4",
+        photos: [{ file: files[0], altText: "Stage" }, { file: files[1] }, { file: files[2], altText: "  " }],
+      });
+    });
+    expect(vi.mocked(authedPostBlob).mock.calls.map((c) => c[2])).toEqual(files);
+    expect(vi.mocked(authedPost).mock.calls[0][2]).toEqual({
+      text: "Launch day",
+      requestId: "r-4",
+      photos: [{ linkedinImageUrn: "urn:li:image:A", altText: "Stage" }, { linkedinImageUrn: "urn:li:image:B" }, { linkedinImageUrn: "urn:li:image:C" }],
+    });
   });
 
   it("doesn't queue the post when the photo upload fails", async () => {
@@ -91,10 +120,69 @@ describe("useWriteOwnPost", () => {
     const file = new File([new Uint8Array(10)], "team.png", { type: "image/png" });
     const { result } = renderHook(() => useWriteOwnPost(), { wrapper });
     await act(async () => {
-      await result.current.mutateAsync({ text: "x", requestId: "r-2", photo: { file } }).catch(() => {});
+      await result.current.mutateAsync({ text: "x", requestId: "r-2", photos: [{ file }] }).catch(() => {});
     });
     expect(authedPost).not.toHaveBeenCalled();
-    await waitFor(() => expect(showError).toHaveBeenCalledWith("LinkedIn couldn't take that photo. Try a JPEG or PNG under 5 MB."));
+    await waitFor(() =>
+      expect(showError).toHaveBeenCalledWith(
+        "That photo couldn't be added. Use a JPEG or PNG up to 5 MB, or post without photos (photos may be off right now).",
+      ),
+    );
+  });
+
+  it("stops at the first photo that fails: the rest aren't uploaded, the post isn't sent, and the toast names the photo", async () => {
+    const { wrapper } = setup();
+    vi.mocked(authedPostBlob)
+      .mockResolvedValueOnce({ linkedinImageUrn: "urn:li:image:A" })
+      .mockRejectedValueOnce(problem(413, "PAYLOAD_TOO_LARGE"));
+    const files = ["a.png", "b.png", "c.png"].map((n) => new File([new Uint8Array(10)], n, { type: "image/png" }));
+    const { result } = renderHook(() => useWriteOwnPost(), { wrapper });
+    await act(async () => {
+      await result.current
+        .mutateAsync({
+          text: "x",
+          requestId: "r-5",
+          photos: files.map((file) => ({ file })),
+          photoRules: { types: ["image/jpeg", "image/png", "image/gif"], maxBytes: 8 * 1024 * 1024 },
+        })
+        .catch(() => {});
+    });
+    expect(authedPostBlob).toHaveBeenCalledTimes(2);
+    expect(authedPost).not.toHaveBeenCalled();
+    await waitFor(() => expect(showError).toHaveBeenCalledWith("Photo 2 is too large. Use a JPEG, PNG or GIF up to 8 MB."));
+  });
+
+  it("treats an upload that answers without LinkedIn's image id as a failed upload", async () => {
+    const { wrapper } = setup();
+    vi.mocked(authedPostBlob).mockResolvedValueOnce({ linkedinImageUrn: "urn:li:image:A" }).mockResolvedValueOnce({});
+    const files = ["a.png", "b.png"].map((n) => new File([new Uint8Array(10)], n, { type: "image/png" }));
+    const { result } = renderHook(() => useWriteOwnPost(), { wrapper });
+    await act(async () => {
+      await result.current.mutateAsync({ text: "x", requestId: "r-6", photos: files.map((file) => ({ file })) }).catch(() => {});
+    });
+    expect(authedPost).not.toHaveBeenCalled();
+    await waitFor(() => expect(showError).toHaveBeenCalledWith(PHOTO_UPLOAD_FAILED_MESSAGE));
+  });
+
+  it("says to try later when photo uploads are refused for being too many (429)", async () => {
+    const { wrapper } = setup();
+    vi.mocked(authedPostBlob).mockRejectedValue(problem(429, "RATE_LIMITED"));
+    const file = new File([new Uint8Array(10)], "team.png", { type: "image/png" });
+    const { result } = renderHook(() => useWriteOwnPost(), { wrapper });
+    await act(async () => {
+      await result.current.mutateAsync({ text: "x", requestId: "r-7", photos: [{ file }] }).catch(() => {});
+    });
+    await waitFor(() => expect(showError).toHaveBeenCalledWith(PHOTO_UPLOAD_RATE_LIMITED_MESSAGE));
+  });
+
+  it("words a 413 from POST /own-posts as the post being too large, not a photo", async () => {
+    const { wrapper } = setup();
+    vi.mocked(authedPost).mockRejectedValue(problem(413, "PAYLOAD_TOO_LARGE"));
+    const { result } = renderHook(() => useWriteOwnPost(), { wrapper });
+    await act(async () => {
+      await result.current.mutateAsync({ text: "x", requestId: "r-8" }).catch(() => {});
+    });
+    await waitFor(() => expect(showError).toHaveBeenCalledWith("Your post is too large to send. Shorten it and try again."));
   });
 
   it.each([
@@ -107,7 +195,7 @@ describe("useWriteOwnPost", () => {
     const file = new File([new Uint8Array(10)], "team.png", { type: "image/png" });
     const { result } = renderHook(() => useWriteOwnPost(), { wrapper });
     await act(async () => {
-      await result.current.mutateAsync({ text: "x", requestId: "r-3", photo: { file } }).catch(() => {});
+      await result.current.mutateAsync({ text: "x", requestId: "r-3", photos: [{ file }] }).catch(() => {});
     });
     expect(authedPost).not.toHaveBeenCalled();
     expect(showError).toHaveBeenCalledWith(PHOTO_UPLOAD_FAILED_MESSAGE);

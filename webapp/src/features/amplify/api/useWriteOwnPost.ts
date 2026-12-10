@@ -26,6 +26,7 @@ import {
   amplifyProblemCode,
   describeAmplifyError,
 } from "../util/amplifyError";
+import { PHOTO_MAX_BYTES, PHOTO_TYPES, photoRuleText, type PhotoLimits } from "../util/ownPosts";
 import type { OwnPost } from "./amplifyTypes";
 import { MY_OWN_POSTS, amplifyKey } from "./useAmplifyData";
 
@@ -40,8 +41,13 @@ export interface OwnPostRequest {
    * id, so a retry after a lost answer never posts twice.
    */
   requestId: string;
-  /** One photo, uploaded to LinkedIn first (POST /own-posts/photos), then sent with the post by its id. */
-  photo?: { file: File; altText?: string };
+  /**
+   * The photos in the order shown, each uploaded to LinkedIn first (POST /own-posts/photos, one call per photo), then
+   * sent with the post by their ids.
+   */
+  photos?: { file: File; altText?: string }[];
+  /** amplify-api's photo limits, so a refused upload names them as they are now (defaults when absent). */
+  photoRules?: Pick<PhotoLimits, "types" | "maxBytes">;
 }
 
 /** POST /own-posts/photos answer. */
@@ -51,19 +57,31 @@ interface PhotoUploaded {
 
 // Refusals after which the caller's own posts are read again: the answer may have been lost after the post was
 // queued (network, 5xx), or the cached weekly count is out of date (WEEKLY_LIMIT_REACHED, DUPLICATE_ACTION).
+/** The photo limits when the request doesn't carry amplify-api's own. */
+const DEFAULT_PHOTO_RULES: Pick<PhotoLimits, "types" | "maxBytes"> = { types: PHOTO_TYPES, maxBytes: PHOTO_MAX_BYTES };
+
 const REFRESH_CODES: ReadonlySet<string> = new Set(["WEEKLY_LIMIT_REACHED", "DUPLICATE_ACTION"]);
 
 /** The photo upload failed, so the post was never sent: whatever went wrong, nothing is on its way. */
 export class PhotoUploadError extends Error {
   /** What the upload failed with. */
   readonly failure: unknown;
+  /** Which photo failed, from 1, in the order shown. */
+  readonly index: number;
+  /** How many photos the post had. */
+  readonly total: number;
 
-  constructor(failure: unknown) {
+  constructor(failure: unknown, index = 1, total = 1) {
     super("The photo upload failed");
     this.name = "PhotoUploadError";
     this.failure = failure;
+    this.index = index;
+    this.total = total;
   }
 }
+
+/** When photo uploads are refused for being too many in a short time (429). */
+export const PHOTO_UPLOAD_RATE_LIMITED_MESSAGE = "You've added a lot of photos recently. Try again later.";
 
 /** When the photo upload fails without a refusal Amplify explains (no answer, a 5xx): the post wasn't sent. */
 export const PHOTO_UPLOAD_FAILED_MESSAGE = "Your photo couldn't be uploaded, so the post wasn't sent. Try again.";
@@ -74,14 +92,32 @@ export function outcomeUnknown(err: unknown): boolean {
   return !(err instanceof HttpError) || err.status >= 500;
 }
 
-/** What the employee is told when posting failed. */
-function failureMessage(err: unknown): string {
-  if (err instanceof PhotoUploadError) {
-    const failure = err.failure;
-    return failure instanceof HttpError && failure.status < 500
-      ? describeAmplifyError(failure, OWN_POST_MESSAGES)
-      : PHOTO_UPLOAD_FAILED_MESSAGE;
+/**
+ * Why a photo upload was refused, naming the photo when the post has several and the limits as amplify-api has them.
+ *
+ * @param err - the failed upload
+ * @param rules - amplify-api's photo limits (types and size)
+ */
+export function photoUploadMessage(err: PhotoUploadError, rules: Pick<PhotoLimits, "types" | "maxBytes">): string {
+  const failure = err.failure;
+  if (!(failure instanceof HttpError) || failure.status >= 500) return PHOTO_UPLOAD_FAILED_MESSAGE;
+  const which = err.total > 1 ? `Photo ${err.index}` : "That photo";
+  const code = amplifyProblemCode(failure);
+  if (failure.status === 429 || code === "RATE_LIMITED" || code === "PHOTO_UPLOAD_LIMIT_REACHED") {
+    return PHOTO_UPLOAD_RATE_LIMITED_MESSAGE;
   }
+  if (failure.status === 413 || code === "PAYLOAD_TOO_LARGE") {
+    return `${which} is too large. Use ${photoRuleText(rules)}.`;
+  }
+  if (code === "INVALID_PHOTO") {
+    return `${which} couldn't be added. Use ${photoRuleText(rules)}, or post without photos (photos may be off right now).`;
+  }
+  return describeAmplifyError(failure, OWN_POST_MESSAGES);
+}
+
+/** What the employee is told when posting failed. */
+function failureMessage(err: unknown, rules: Pick<PhotoLimits, "types" | "maxBytes">): string {
+  if (err instanceof PhotoUploadError) return photoUploadMessage(err, rules);
   return outcomeUnknown(err) ? OWN_POST_UNSURE_MESSAGE : describeAmplifyError(err, OWN_POST_MESSAGES);
 }
 
@@ -98,34 +134,36 @@ export function useWriteOwnPost() {
   const { showError, showSuccess } = useNotifications();
   const refresh = () => qc.invalidateQueries({ queryKey: amplifyKey(MY_OWN_POSTS, sub), refetchType: "all" });
   return useMutation<OwnPost | null, Error, OwnPostRequest>({
-    mutationFn: async ({ text, requestId, photo }) => {
+    mutationFn: async ({ text, requestId, photos = [] }) => {
       const token = await getAccessToken();
-      let photoBody: { linkedinImageUrn: string; altText?: string } | undefined;
-      if (photo) {
-        // The photo goes to LinkedIn now; only its id travels with the post. A retry uploads it again, which only
-        // leaves an unused image at LinkedIn.
+      // Each photo goes to LinkedIn now, one at a time in order; only the ids travel with the post. A retry uploads them
+      // again, which only leaves unused images at LinkedIn.
+      const sent: { linkedinImageUrn: string; altText?: string }[] = [];
+      for (const [i, photo] of photos.entries()) {
         let uploaded: PhotoUploaded | null;
         try {
           uploaded = await authedPostBlob<PhotoUploaded>(amplifyServiceUrls.ownPostPhotos, token, photo.file, photo.file.type);
         } catch (err) {
-          throw new PhotoUploadError(err);
+          throw new PhotoUploadError(err, i + 1, photos.length);
         }
-        if (!uploaded?.linkedinImageUrn) throw new PhotoUploadError(new Error("LinkedIn didn't return the photo"));
+        if (!uploaded?.linkedinImageUrn) {
+          throw new PhotoUploadError(new Error("LinkedIn didn't return the photo"), i + 1, photos.length);
+        }
         const alt = photo.altText?.trim();
-        photoBody = { linkedinImageUrn: uploaded.linkedinImageUrn, ...(alt ? { altText: alt } : {}) };
+        sent.push({ linkedinImageUrn: uploaded.linkedinImageUrn, ...(alt ? { altText: alt } : {}) });
       }
       return authedPost<OwnPost>(amplifyServiceUrls.ownPosts, token, {
         text,
         requestId,
-        ...(photoBody ? { photo: photoBody } : {}),
+        ...(sent.length ? { photos: sent } : {}),
       });
     },
     onSuccess: async () => {
       showSuccess(OWN_POST_QUEUED_MESSAGE);
       await refresh();
     },
-    onError: async (err) => {
-      showError(failureMessage(err));
+    onError: async (err, request) => {
+      showError(failureMessage(err, request.photoRules ?? DEFAULT_PHOTO_RULES));
       if (outcomeUnknown(err) || REFRESH_CODES.has(amplifyProblemCode(err) ?? "")) await refresh();
     },
   });

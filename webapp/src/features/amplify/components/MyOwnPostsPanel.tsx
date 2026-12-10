@@ -21,7 +21,7 @@ import type { OwnPost } from "../api/amplifyTypes";
 import { useMyOwnPosts } from "../api/useAmplifyData";
 import { shortDate } from "../util/dashboardFormat";
 import { isAllowedLink } from "../util/linkedinPost";
-import { PHOTO_REFUSED_NOTE, WRITTEN_POST_FAILURES, WRITTEN_POST_STATUS_LABELS } from "../util/ownPosts";
+import { WRITTEN_POST_FAILURES, WRITTEN_POST_STATUS_LABELS, photoRefusedNote } from "../util/ownPosts";
 import { AMPLIFY_RADIUS } from "../util/radius";
 import { PlainStatus, SoftPill } from "./AmplifyTone";
 import { SectionLabel } from "./DashboardParts";
@@ -33,7 +33,7 @@ function WrittenPost({ post }: { post: OwnPost }) {
     post.status !== "FAILED"
       ? null
       : post.photoRefused
-        ? PHOTO_REFUSED_NOTE
+        ? photoRefusedNote(post.photoCount)
         : WRITTEN_POST_FAILURES[post.failureReason ?? "RETRIES_EXHAUSTED"];
   return (
     <Box
@@ -56,7 +56,8 @@ function WrittenPost({ post }: { post: OwnPost }) {
             color="text.secondary"
             sx={{ display: "inline-flex", alignItems: "center", gap: 0.5, ml: 1 }}
           >
-            <ImageIcon size={13} aria-hidden="true" /> With photo
+            <ImageIcon size={13} aria-hidden="true" />{" "}
+            {(post.photoCount ?? 1) > 1 ? `With ${post.photoCount} photos` : "With photo"}
           </Typography>
         )}
         {failure && (

@@ -46,6 +46,13 @@ export const WRITTEN_POST_STATUS_LABELS: Readonly<Record<OwnPostStatus, string>>
 /** Why a post with a photo wasn't posted, when LinkedIn refused it with its photo. */
 export const PHOTO_REFUSED_NOTE = "LinkedIn didn't take the photo (it may have expired). Post it again.";
 
+/** The refused note for a post with `photoCount` photos: "the photo" for one, "the photos" for several. */
+export function photoRefusedNote(photoCount: number | undefined): string {
+  return (photoCount ?? 1) > 1
+    ? "LinkedIn didn't take the photos (they may have expired). Post it again."
+    : PHOTO_REFUSED_NOTE;
+}
+
 /** Why an own post wasn't posted, in words the employee can act on. */
 export const WRITTEN_POST_FAILURES: Readonly<Record<OwnPostFailureReason, string>> = {
   NEEDS_RECONNECT: "Your LinkedIn link expired. Link it again, then write the post again.",
@@ -164,11 +171,92 @@ export const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
 export const PHOTO_ALT_MAX_LENGTH = 300;
 /** The photo types an own post takes. */
 export const PHOTO_TYPES: readonly string[] = ["image/jpeg", "image/png"];
+/** Most photos on one post while GET /me/own-posts loads, or from an amplify-api that doesn't say. */
+export const DEFAULT_MAX_PHOTOS = 5;
+
+/** The photo limits a post must meet: amplify-api's numbers when it sends them, else the defaults above. */
+export interface PhotoLimits {
+  /** Most photos; 0 = photos are off. */
+  max: number;
+  /** Largest photo, bytes. */
+  maxBytes: number;
+  /** Types accepted. */
+  types: readonly string[];
+  /** Longest alt text, characters. */
+  altMax: number;
+}
+
+export function photoLimits(rules: OwnPostRules): PhotoLimits {
+  return {
+    max: rules.maxPhotos ?? DEFAULT_MAX_PHOTOS,
+    maxBytes: rules.photoMaxBytes ?? PHOTO_MAX_BYTES,
+    types: rules.photoTypes?.length ? rules.photoTypes : PHOTO_TYPES,
+    altMax: rules.altTextMaxLength ?? PHOTO_ALT_MAX_LENGTH,
+  };
+}
+
+/** A size in MB as the employee reads it: 5242880 → "5 MB". */
+export function megabytes(bytes: number): string {
+  const mb = bytes / (1024 * 1024);
+  return `${Number.isInteger(mb) ? mb : mb.toFixed(1)} MB`;
+}
+
+/** The accepted types as words: ["image/jpeg", "image/png"] → "JPEG or PNG". */
+export function typeNames(types: readonly string[]): string {
+  const names = types.map((t) => (t.split("/")[1] ?? t).toUpperCase());
+  return names.length > 1 ? `${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}` : (names[0] ?? "");
+}
+
+/** "a JPEG or PNG up to 5 MB", from amplify-api's own limits. */
+export function photoRuleText(limits: Pick<PhotoLimits, "types" | "maxBytes">): string {
+  return `a ${typeNames(limits.types)} up to ${megabytes(limits.maxBytes)}`;
+}
+
+/**
+ * Why the attached photos block posting once the rules say fewer are allowed (the rules can arrive after photos
+ * were added, or the PO team can lower the limit), or null when they fit.
+ */
+export function tooManyPhotosMessage(attached: number, max: number): string | null {
+  if (attached <= Math.max(0, max)) return null;
+  if (max <= 0) return "Photos are off right now. Remove the photos to post.";
+  const extra = attached - max;
+  return `You can add up to ${max === 1 ? "1 photo" : `${max} photos`}. Remove ${extra === 1 ? "1 photo" : `${extra} photos`} to post.`;
+}
 
 /** Why a chosen file can't be an own post's photo, or null when it can (amplify-api checks the bytes again). */
-export function photoProblem(file: File): string | null {
-  if (!PHOTO_TYPES.includes(file.type)) return "Choose a JPEG or PNG photo.";
-  if (file.size > PHOTO_MAX_BYTES) return "That photo is larger than 5 MB.";
+export function photoProblem(file: File, limits: PhotoLimits = photoLimits(DEFAULT_OWN_POST_RULES)): string | null {
+  if (!limits.types.includes(file.type)) return `Choose a ${typeNames(limits.types)} photo.`;
+  if (file.size > limits.maxBytes) return `That photo is larger than ${megabytes(limits.maxBytes)}.`;
   if (file.size === 0) return "That photo is empty.";
   return null;
+}
+
+/**
+ * "What you can post": what Write a post supports today and what it doesn't yet, from amplify-api's own numbers, so
+ * the note never promises more than the backend takes.
+ */
+export function whatYouCanPost(rules: OwnPostRules): { supported: string[]; notYet: string[] } {
+  const photos = photoLimits(rules);
+  const supported = [
+    `Text up to ${rules.maxLength.toLocaleString("en-US")} characters, with line breaks, emoji and links`,
+    "#hashtags, which become LinkedIn hashtags",
+  ];
+  if (photos.max > 0) {
+    supported.push(
+      `${photos.max === 1 ? "1 photo" : `Up to ${photos.max} photos`} (${typeNames(photos.types)}, up to ${megabytes(photos.maxBytes)} each), with alt text`,
+    );
+  }
+  if (rules.minLength > 0) supported.push(`At least ${rules.minLength} characters per post`);
+  const required = rules.requiredText?.trim();
+  if (required) supported.push(`Every post includes ${required}`);
+  if (rules.weeklyLimit > 0) supported.push(`Up to ${rules.weeklyLimit} posts in any 7 days`);
+  const notYet = [
+    ...(photos.max > 0 ? [] : ["Photos"]),
+    "Video, documents and polls",
+    "GIFs",
+    "@-mentions of people or pages (an @name is posted as plain text)",
+    "Saving drafts or scheduling a post",
+    "Editing a post after it's posted",
+  ];
+  return { supported, notYet };
 }
