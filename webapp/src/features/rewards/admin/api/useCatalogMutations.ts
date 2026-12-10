@@ -113,9 +113,9 @@ export type SaveCategory =
   | { readonly id: string; readonly version: number; readonly input: RewardsCategoryInput };
 
 /**
- * Add a category at the end of the shelf (POST /admin/categories), or replace the name and caption of one (PUT
- * /admin/categories/{id}, which names the version the manager read: another write since is 409
- * `version_conflict`). The answer is the category, with no children; the tree is read again.
+ * Add a category at the end of the shelf (POST /admin/categories), or replace the name and caption of one, and its
+ * icon when the input has one (PUT /admin/categories/{id}, which names the version the manager read: another write
+ * since is 409 `version_conflict`). The answer is the category, with no children; the tree is read again.
  */
 export function useSaveCategory(): UseMutationResult<RewardsAdminCategory | null, Error, SaveCategory> {
   return useCatalogWrite<RewardsAdminCategory | null, SaveCategory>((vars, token) =>

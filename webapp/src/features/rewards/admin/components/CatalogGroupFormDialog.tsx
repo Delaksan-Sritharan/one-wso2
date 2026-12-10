@@ -18,13 +18,15 @@ import { useId, useState, type FormEvent, type JSX, type ReactNode } from "react
 import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, TextField } from "@wso2/oxygen-ui";
 import type { RewardsAdminCategory, RewardsAdminSubcategory } from "@features/rewards/api/rewardsTypes";
 import FieldHelp from "@features/rewards/components/FieldHelp";
+import { knownCategoryIcon } from "@features/rewards/util/categoryIcons";
 import { useSaveCategory, useSaveSubcategory } from "../api/useCatalogMutations";
 import { checkGroupForm, toCategoryInput, toSubcategoryInput, type GroupFormValues } from "../util/catalogForm";
 import { FORM_PAPER, useCatalogFormDialog } from "../util/useCatalogFormDialog";
 import CatalogSaveAlert from "./CatalogSaveAlert";
+import CategoryIconField from "./CategoryIconField";
 
 /** The form's fields that can be wrong, top to bottom: the first of them is where focus goes. */
-const FIELD_ORDER = ["name", "caption"] as const;
+const FIELD_ORDER = ["name", "caption", "icon"] as const;
 
 /**
  * What the dialog is for: a category (new, or the one to edit), a new sub-category (in the category it goes
@@ -44,15 +46,21 @@ const TITLES = {
   SUBCATEGORY: { new: "New Sub-category", edit: "Edit Sub-category" },
 } as const;
 
-/** The form's starting values: empty for a new item, else the item's own. Only a category has a caption. */
+/**
+ * The form's starting values: empty for a new item, on Default, else the item's own. Only a category has a caption
+ * and an icon; an icon the set does not have (or none, or an older backend's missing one) starts on Default.
+ */
 function valuesOf(item: RewardsAdminCategory | RewardsAdminSubcategory | undefined): GroupFormValues {
-  if (!item) return { name: "", caption: "" };
-  return { name: item.name, caption: "caption" in item ? item.caption : "" };
+  if (!item) return { name: "", caption: "", icon: null };
+  if (!("caption" in item)) return { name: item.name, caption: "", icon: null };
+  return { name: item.name, caption: item.caption, icon: knownCategoryIcon(item.icon) };
 }
 
 /**
- * Add a category or a sub-category, or edit one: a Name, and for a category a Caption. It is mounted only while
- * it is open, so each opening starts from the item as it was read then. It behaves as {@link ActivityFormDialog}
+ * Add a category or a sub-category, or edit one: a Name, and for a category a Caption and an Icon (Default, or one of
+ * the set). The icon is sent only when it was moved off the one the dialog opened on, so an edit that leaves it keeps
+ * the stored one, even a name the set lacks. It is mounted only while it is open, so each opening starts from the item
+ * as it was read then. It behaves as {@link ActivityFormDialog}
  * does: checked after the first Save and then as it is typed, a refused field shown on the field, every field
  * held and nothing able to close it while the request is in flight, a stale version answered with the server's
  * message and a Reload that reads the tree again, closes and drops the edit, a deleted item (404) answered with
@@ -68,14 +76,16 @@ export default function CatalogGroupFormDialog(props: CatalogGroupFormDialogProp
   // What was opened. An edit's id and version are read once, here, so a later render handing over the tree as it
   // was read again cannot make the save overwrite another person's change unseen.
   const [opened] = useState(props);
-  const [values, setValues] = useState(() => valuesOf(opened.item));
+  // The values it opened on: the icon is sent only when it has moved off this one.
+  const [initial] = useState(() => valuesOf(opened.item));
+  const [values, setValues] = useState(initial);
   const form = useCatalogFormDialog({ save, kind, fieldOrder: FIELD_ORDER, onClose });
   const { pending, blocked, refusal, attempted, refOf, close } = form;
   const problems = attempted ? checkGroupForm(kind, values) : {};
   const problemOf = (field: keyof GroupFormValues): string | undefined =>
     problems[field] ?? (refusal?.field === field ? refusal.message : undefined);
 
-  const set = (field: keyof GroupFormValues, value: string) => {
+  const set = <K extends keyof GroupFormValues>(field: K, value: GroupFormValues[K]) => {
     setValues((v) => ({ ...v, [field]: value }));
     form.edited(field);
   };
@@ -86,7 +96,7 @@ export default function CatalogGroupFormDialog(props: CatalogGroupFormDialogProp
       () => checkGroupForm(kind, values),
       (done) => {
         if (opened.kind === "CATEGORY") {
-          const input = toCategoryInput(values);
+          const input = toCategoryInput(values, initial.icon);
           saveCategory.mutate(
             opened.item ? { id: opened.item.id, version: opened.item.version, input } : { input },
             done,
@@ -145,6 +155,15 @@ export default function CatalogGroupFormDialog(props: CatalogGroupFormDialogProp
               error={Boolean(problemOf("caption"))}
               helperText={helperOf("caption")}
               inputRef={refOf("caption")}
+            />
+          ) : null}
+          {kind === "CATEGORY" ? (
+            <CategoryIconField
+              value={values.icon}
+              onChange={(icon) => set("icon", icon)}
+              disabled={pending}
+              error={problemOf("icon")}
+              inputRef={refOf("icon")}
             />
           ) : null}
         </Box>

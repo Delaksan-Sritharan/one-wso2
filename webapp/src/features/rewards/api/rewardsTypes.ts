@@ -111,6 +111,11 @@ export interface RewardsCatalogCategory {
   readonly id: string;
   readonly name: string;
   readonly caption: string;
+  /**
+   * The Lucide name of the icon its catalog manager chose, such as "graduation-cap"; null for none. An older backend
+   * leaves it out, which reads as none. None, or a name the webapp does not offer, shows the default icon.
+   */
+  readonly icon?: string | null;
   readonly subcategories: readonly RewardsCatalogSubcategory[];
 }
 
@@ -484,6 +489,8 @@ export interface RewardsAdminCategory {
   readonly id: string;
   readonly name: string;
   readonly caption: string;
+  /** Its icon's Lucide name, or null for none (the default); left out by an older backend, which reads as none. */
+  readonly icon?: string | null;
   readonly active: boolean;
   readonly version: number;
   readonly subcategories: readonly RewardsAdminSubcategory[];
@@ -500,6 +507,11 @@ export interface RewardsCategoryInput {
   readonly name: string;
   /** At most 200 characters after trimming; may be empty. */
   readonly caption: string;
+  /**
+   * The icon: a Lucide name sets it and null clears it (back to the default). Left out, a create makes none and an
+   * edit keeps the one stored, whatever it is. A name not in kebab-case is refused with 400 `icon_invalid`.
+   */
+  readonly icon?: string | null;
 }
 
 /** The fields of a sub-category a create or an edit sends. */

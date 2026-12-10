@@ -126,6 +126,7 @@ describe("auditFieldLabel", () => {
   it.each([
     ["name", "Name"],
     ["caption", "Caption"],
+    ["icon", "Icon"],
     ["hint", "Hint"],
     ["coins", "Coins"],
     ["maxPerYear", "Yearly limit"],
@@ -206,6 +207,17 @@ describe("valueText", () => {
   it("writes anything else as JSON", () => {
     expect(valueText({ a: 1 })).toBe('{"a":1}');
     expect(valueText([1, 2])).toBe("[1,2]");
+  });
+
+  it("words an icon as the picker does: its label, Default for none, and a name outside the set as it is", () => {
+    expect(valueText("trophy", "icon")).toBe("Trophy");
+    expect(valueText("graduation-cap", "icon")).toBe("Graduation cap");
+    expect(valueText(null, "icon")).toBe("Default");
+    expect(valueText(undefined, "icon")).toBe("Default");
+    expect(valueText("", "icon")).toBe("Default");
+    expect(valueText("sparkle-cloud", "icon")).toBe("sparkle-cloud");
+    expect(valueText("none", "icon")).toBe("none");
+    expect(valueText("trophy", "name")).toBe("trophy");
   });
 });
 
@@ -306,6 +318,31 @@ describe("auditChanges", () => {
       after: { name: "Fire marshal", active: true, sortOrder: 1 },
     });
     expect(auditChanges(moved)).toEqual([{ field: "Place", before: "2", after: "1" }]);
+  });
+
+  it("words an icon change in the picker's labels", () => {
+    const icon = (was: unknown, now: unknown) =>
+      auditChanges(
+        auditEntry({
+          entityType: "CATEGORY",
+          before: { name: "Learning", caption: "", icon: was },
+          after: { name: "Learning", caption: "", icon: now },
+        }),
+      );
+    expect(icon("trophy", "leaf")).toEqual([{ field: "Icon", before: "Trophy", after: "Leaf" }]);
+    expect(icon(null, "trophy")).toEqual([{ field: "Icon", before: "Default", after: "Trophy" }]);
+    expect(icon("trophy", null)).toEqual([{ field: "Icon", before: "Trophy", after: "Default" }]);
+    expect(icon("sparkle-cloud", "leaf")).toEqual([{ field: "Icon", before: "sparkle-cloud", after: "Leaf" }]);
+    expect(icon("leaf", "leaf")).toEqual([]);
+  });
+
+  it("lists no icon change when a row from before icons holds none and the next holds null", () => {
+    const entry = auditEntry({
+      entityType: "CATEGORY",
+      before: { name: "Learning", caption: "" },
+      after: { name: "Learning", caption: "Courses", icon: null },
+    });
+    expect(auditChanges(entry)).toEqual([{ field: "Caption", before: "none", after: "Courses" }]);
   });
 
   it("lists a key that only one side holds", () => {

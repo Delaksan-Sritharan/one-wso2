@@ -85,6 +85,7 @@ export const CATALOG_COPY = {
   coins_out_of_range: "Coins must be a whole number from 1 to 10,000.",
   max_per_year_out_of_range: "The yearly limit must be a whole number from 1 to 127, or blank for no limit.",
   approver_not_allowed: "Pick who approves claims for this activity.",
+  icon_invalid: "Pick an icon from the list, or Default.",
   in_use: "Claims use this activity, so it can't be deleted. Retire it instead.",
   has_children: "Remove everything inside it first. Retired items count too.",
   has_active_children: "Retire everything inside it first.",
@@ -128,15 +129,17 @@ function wholeNumber(text: string): number | undefined {
 export interface GroupFormValues {
   readonly name: string;
   readonly caption: string;
+  /** The icon picked: a name of the set, or null for Default. */
+  readonly icon: string | null;
 }
 
 /**
  * What is wrong with a category's or a sub-category's form, field by field; empty when it passes. A sub-category
- * has no caption, so none is checked for one.
+ * has no caption, so none is checked for one. The icon is not checked: the picker offers only the set and Default.
  */
 export function checkGroupForm(
   kind: "CATEGORY" | "SUBCATEGORY",
-  v: GroupFormValues,
+  v: Pick<GroupFormValues, "name" | "caption">,
 ): Partial<Record<keyof GroupFormValues, string>> {
   const problems: Partial<Record<keyof GroupFormValues, string>> = {};
   const name = nameProblem(v.name, kind);
@@ -145,9 +148,19 @@ export function checkGroupForm(
   return problems;
 }
 
-/** What a create or an edit of a category sends: the trimmed name and caption, the caption empty when blank. */
-export function toCategoryInput(v: GroupFormValues): RewardsCategoryInput {
-  return { name: trimBlanks(v.name), caption: trimBlanks(v.caption) };
+/**
+ * What a create or an edit of a category sends: the trimmed name and caption, the caption empty when blank, and the
+ * icon only when the picker has moved off the one the form opened on (null for a new category). A name sets it and
+ * Default sends null, which clears it. Left where it opened, the icon is left out: a create makes none, and an edit
+ * keeps the stored one, even a name the set lacks (which the picker shows as Default).
+ *
+ * @param v - The form's values
+ * @param openedIcon - The icon the form opened on: the edited category's as the picker shows it (`knownCategoryIcon`),
+ *   or null for a new category
+ */
+export function toCategoryInput(v: GroupFormValues, openedIcon: string | null): RewardsCategoryInput {
+  const fields = { name: trimBlanks(v.name), caption: trimBlanks(v.caption) };
+  return v.icon === openedIcon ? fields : { ...fields, icon: v.icon };
 }
 
 /** What a create or an edit of a sub-category sends: the trimmed name. */
@@ -243,7 +256,7 @@ export function toActivityInput(v: ActivityFormValues): RewardsActivityInput {
 
 /** The field a refused value sits on, and the words for it. */
 export interface CatalogFieldRefusal {
-  readonly field: keyof ActivityFormValues | "caption";
+  readonly field: keyof ActivityFormValues | "caption" | "icon";
   readonly message: string;
 }
 
@@ -257,6 +270,7 @@ const FIELD_CODES = {
   coins_out_of_range: { field: "coins", kinds: ["ACTIVITY"] },
   max_per_year_out_of_range: { field: "maxPerYear", kinds: ["ACTIVITY"] },
   approver_not_allowed: { field: "approver", kinds: ["ACTIVITY"] },
+  icon_invalid: { field: "icon", kinds: ["CATEGORY"] },
 } as const satisfies Readonly<
   Record<string, { readonly field: CatalogFieldRefusal["field"]; readonly kinds: readonly RewardsCatalogKind[] }>
 >;

@@ -19,7 +19,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { RewardsAdminCategory, RewardsAdminSubcategory } from "@features/rewards/api/rewardsTypes";
-import { adminCatalog } from "@features/rewards/testing/fixtures";
+import { adminCatalog, withoutIcon } from "@features/rewards/testing/fixtures";
+import { CATEGORY_ICONS } from "@features/rewards/util/categoryIcons";
 
 const http = vi.hoisted(() => ({ authedPost: vi.fn(), authedPut: vi.fn() }));
 
@@ -92,6 +93,13 @@ function renderDialog(shown: Shown) {
 const dialog = () => screen.getByRole("dialog", { name: /^(New|Edit) (Category|Sub-category)$/ });
 const nameField = () => within(dialog()).getByRole("textbox", { name: /^Name/ });
 const captionField = () => within(dialog()).getByRole("textbox", { name: /^Caption/ });
+const iconGroup = () => within(dialog()).getByRole("radiogroup", { name: "Icon" });
+const iconOption = (label: string) => within(iconGroup()).getByRole("radio", { name: label });
+const checkedIcons = () => within(iconGroup()).getAllByRole("radio").filter((r) => (r as HTMLInputElement).checked);
+/** The body of the nth request of a write mock, to look at its keys: a key left out is not a key of undefined. */
+const bodyOf = (mock: typeof http.authedPost, n = 0): Record<string, unknown> => mock.mock.calls[n][2];
+/** The label of the icon checked, shown beside the field's own for the eye. */
+const shownChoice = (label: string) => within(dialog()).getByText(label, { selector: "p" });
 const saveButton = () => within(dialog()).getByRole("button", { name: /^Sav/ });
 const cancelButton = () => within(dialog()).getByRole("button", { name: "Cancel" });
 const outsideOfDialog = (): Element => {
@@ -154,6 +162,191 @@ describe("CatalogGroupFormDialog", () => {
     });
   });
 
+  describe("the icon", () => {
+    it("is a radio group of Default and every icon of the set, by their labels, for a category alone", () => {
+      renderDialog({ kind: "CATEGORY" });
+      const labels = within(iconGroup())
+        .getAllByRole("radio")
+        .map((radio) => radio.getAttribute("aria-label"));
+      expect(labels).toEqual(["Default", ...CATEGORY_ICONS.map((icon) => icon.label)]);
+      for (const radio of within(iconGroup()).getAllByRole("radio")) {
+        expect(radio).toHaveAccessibleName(radio.getAttribute("aria-label") ?? "");
+      }
+    });
+
+    it("is not offered for a sub-category", () => {
+      renderDialog({ kind: "SUBCATEGORY", categoryId: "workplace" });
+      expect(within(dialog()).queryByRole("radiogroup")).not.toBeInTheDocument();
+    });
+
+    it("draws each option's icon for the eye only", () => {
+      renderDialog({ kind: "CATEGORY" });
+      const drawings = iconGroup().querySelectorAll("svg");
+      expect(drawings).toHaveLength(CATEGORY_ICONS.length + 1);
+      for (const svg of drawings) expect(svg).toHaveAttribute("aria-hidden", "true");
+      expect(iconOption("Default").closest(".MuiRadio-root")?.querySelector("svg")).toHaveClass("lucide-award");
+      expect(iconOption("Trophy").closest(".MuiRadio-root")?.querySelector("svg")).toHaveClass("lucide-trophy");
+    });
+
+    it("lays the icons out as a grid across the dialog's width, not one column", () => {
+      renderDialog({ kind: "CATEGORY" });
+      // jsdom has no layout: the field must take the dialog's width (a shrink-wrapped field left the auto-fill grid
+      // one column wide in a browser), and the options form a grid that fills that width.
+      const field = iconGroup().closest(".MuiFormControl-root") as HTMLElement;
+      expect(getComputedStyle(field).width).toBe("100%");
+      expect(getComputedStyle(iconGroup()).display).toBe("grid");
+    });
+
+    it("marks the checked tile with a thicker border when forced colours wipe its tint and shadow", () => {
+      renderDialog({ kind: "CATEGORY", item: learning });
+      // jsdom cannot force colours, so the rules the tiles were given are read instead: the forced-colours block of
+      // each tile's own class, as the page's style sheets hold it.
+      const css = [...document.querySelectorAll("style")].map((style) => style.textContent).join("\n");
+      const forcedRuleOf = (radio: HTMLElement): string | undefined => {
+        const tile = radio.closest(".MuiRadio-root")?.querySelector(":scope > span:not(input)");
+        const classes = [...(tile?.classList ?? [])];
+        for (const name of classes) {
+          const at = css.indexOf(`@media (forced-colors: active){.${name}{`);
+          if (at >= 0) return css.slice(at, css.indexOf("}}", at) + 2);
+        }
+        return undefined;
+      };
+      const checked = forcedRuleOf(iconOption("Graduation cap"));
+      expect(checked).toMatch(/border-width:3px/);
+      // The outer size stays 40px, so the grid does not shift: the border grows inwards.
+      expect(checked).toMatch(/box-sizing:border-box/);
+      expect(forcedRuleOf(iconOption("Trophy"))).toBeUndefined();
+    });
+
+    it("starts a new category on Default, the one option checked, and sends no icon", async () => {
+      const { user, onClose } = renderDialog({ kind: "CATEGORY" });
+      expect(iconOption("Default")).toBeChecked();
+      expect(checkedIcons()).toEqual([iconOption("Default")]);
+      expect(shownChoice("Default")).toHaveAttribute("aria-hidden", "true");
+      await user.type(nameField(), "Wellbeing");
+      await user.click(saveButton());
+
+      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+      expect(bodyOf(http.authedPost)).toStrictEqual({ name: "Wellbeing", caption: "" });
+      expect("icon" in bodyOf(http.authedPost)).toBe(false);
+    });
+
+    it("sends the name of the icon chosen, and says which one it is", async () => {
+      const { user, onClose } = renderDialog({ kind: "CATEGORY" });
+      await user.type(nameField(), "Wellbeing");
+      await user.click(iconOption("Leaf"));
+      expect(iconOption("Leaf")).toBeChecked();
+      expect(iconOption("Default")).not.toBeChecked();
+      expect(checkedIcons()).toEqual([iconOption("Leaf")]);
+      expect(shownChoice("Leaf")).toBeInTheDocument();
+      await user.click(saveButton());
+
+      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+      expect(bodyOf(http.authedPost)).toStrictEqual({ name: "Wellbeing", caption: "", icon: "leaf" });
+    });
+
+    it("starts an edit on the category's icon, and Default sends null to clear it", async () => {
+      const { user, onClose } = renderDialog({ kind: "CATEGORY", item: { ...learning, version: 3 } });
+      expect(iconOption("Graduation cap")).toBeChecked();
+      await user.click(iconOption("Default"));
+      await user.click(saveButton());
+
+      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+      expect(bodyOf(http.authedPut)).toStrictEqual({
+        version: 3,
+        name: learning.name,
+        caption: learning.caption,
+        icon: null,
+      });
+    });
+
+    it("sends the name of another icon an edit switches to", async () => {
+      const { user, onClose } = renderDialog({ kind: "CATEGORY", item: { ...learning, version: 3 } });
+      await user.click(iconOption("Trophy"));
+      await user.click(saveButton());
+
+      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+      expect(bodyOf(http.authedPut)).toStrictEqual({
+        version: 3,
+        name: learning.name,
+        caption: learning.caption,
+        icon: "trophy",
+      });
+    });
+
+    it("sends no icon for an edit that leaves it, so the backend keeps the one stored", async () => {
+      const { user, onClose } = renderDialog({ kind: "CATEGORY", item: learning });
+      await user.type(captionField(), " and talks");
+      await user.click(saveButton());
+
+      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+      expect("icon" in bodyOf(http.authedPut)).toBe(false);
+    });
+
+    it("sends no icon for an edit that picks another and comes back to the one it opened on", async () => {
+      const { user, onClose } = renderDialog({ kind: "CATEGORY", item: learning });
+      await user.click(iconOption("Trophy"));
+      await user.click(iconOption("Graduation cap"));
+      await user.click(saveButton());
+
+      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+      expect("icon" in bodyOf(http.authedPut)).toBe(false);
+    });
+
+    it.each([
+      ["no icon", { ...learning, icon: null }],
+      ["no icon field (an older backend)", withoutIcon(learning)],
+      ["a name outside the set", { ...learning, icon: "not-in-the-set" }],
+    ])("starts an edit of a category with %s on Default, and sends no icon if it is left there", async (_, item) => {
+      const { user, onClose } = renderDialog({ kind: "CATEGORY", item });
+      expect(iconOption("Default")).toBeChecked();
+      await user.click(saveButton());
+      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+      // Not null: that would clear a name the set lacks, which the backend keeps when the key is left out.
+      expect("icon" in bodyOf(http.authedPut)).toBe(false);
+    });
+
+    it("sends a picked icon for a category whose stored one the set lacks", async () => {
+      const { user, onClose } = renderDialog({ kind: "CATEGORY", item: { ...learning, icon: "not-in-the-set" } });
+      await user.click(iconOption("Leaf"));
+      await user.click(saveButton());
+      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+      expect(bodyOf(http.authedPut)).toHaveProperty("icon", "leaf");
+    });
+
+    it("is reached by Tab on the checked option, and the arrow keys choose", async () => {
+      const { user, onClose } = renderDialog({ kind: "CATEGORY", item: { ...learning, icon: "trophy" } });
+      await user.tab();
+      expect(captionField()).toHaveFocus();
+      await user.tab();
+      expect(iconOption("Trophy")).toHaveFocus();
+      await user.keyboard("{ArrowRight}");
+      expect(iconOption("Medal")).toHaveFocus();
+      expect(iconOption("Medal")).toBeChecked();
+      await user.keyboard("{ArrowLeft}{ArrowLeft}");
+      expect(iconOption("Pen")).toBeChecked();
+      expect(checkedIcons()).toEqual([iconOption("Pen")]);
+      await user.tab();
+      expect(iconGroup()).not.toContainElement(document.activeElement as HTMLElement);
+
+      await user.click(saveButton());
+      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+      expect(bodyOf(http.authedPut)).toHaveProperty("icon", "pen-tool");
+    });
+
+    it("is held while the request is in flight", async () => {
+      const release = holdNext(http.authedPost);
+      const { user, onClose } = renderDialog({ kind: "CATEGORY" });
+      await user.type(nameField(), "Wellbeing");
+      await user.click(saveButton());
+      await within(dialog()).findByRole("button", { name: "Saving…" });
+      for (const radio of within(iconGroup()).getAllByRole("radio")) expect(radio).toBeDisabled();
+
+      release();
+      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    });
+  });
+
   describe("adding", () => {
     it("sends a category's trimmed name and caption by POST, then closes", async () => {
       const { user, onClose } = renderDialog({ kind: "CATEGORY" });
@@ -167,16 +360,17 @@ describe("CatalogGroupFormDialog", () => {
         name: "Wellbeing",
         caption: "Steps and sleep",
       });
+      expect(bodyOf(http.authedPost)).toStrictEqual({ name: "Wellbeing", caption: "Steps and sleep" });
       expect(http.authedPut).not.toHaveBeenCalled();
     });
 
-    it("sends an empty caption when a category has none: every field is always sent", async () => {
+    it("sends an empty caption when a category has none: the name and caption are always sent", async () => {
       const { user, onClose } = renderDialog({ kind: "CATEGORY" });
       await user.type(nameField(), "Wellbeing");
       await user.click(saveButton());
 
       await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-      expect(http.authedPost.mock.calls[0][2]).toEqual({ name: "Wellbeing", caption: "" });
+      expect(bodyOf(http.authedPost)).toStrictEqual({ name: "Wellbeing", caption: "" });
     });
 
     it("sends a new sub-category's name with the category it goes under", async () => {
@@ -194,10 +388,11 @@ describe("CatalogGroupFormDialog", () => {
   });
 
   describe("editing", () => {
-    it("fills a category's name and caption, and sends them back with the version it read", async () => {
+    it("fills a category's name, caption and icon, and sends the version it read, but not the icon kept", async () => {
       const { user, onClose } = renderDialog({ kind: "CATEGORY", item: { ...learning, version: 3 } });
       expect(nameField()).toHaveValue(learning.name);
       expect(captionField()).toHaveValue(learning.caption);
+      expect(iconOption("Graduation cap")).toBeChecked();
       await user.clear(nameField());
       await user.type(nameField(), "Learn");
       await user.click(saveButton());
@@ -209,6 +404,7 @@ describe("CatalogGroupFormDialog", () => {
         "token",
         { version: 3, name: "Learn", caption: learning.caption },
       );
+      expect(bodyOf(http.authedPut)).toStrictEqual({ version: 3, name: "Learn", caption: learning.caption });
       expect(http.authedPost).not.toHaveBeenCalled();
     });
 
@@ -340,6 +536,26 @@ describe("CatalogGroupFormDialog", () => {
 
       await user.type(captionField(), "x");
       expect(captionField()).toBeValid();
+    });
+
+    it("shows icon_invalid on Icon, focus on the checked option, and clears it once another is chosen", async () => {
+      http.authedPost
+        .mockReset()
+        .mockRejectedValue(failure(400, "Choose an icon from the list, or none.", "icon_invalid"));
+      const { user } = renderDialog({ kind: "CATEGORY" });
+      await user.type(nameField(), "Wellbeing");
+      await user.click(iconOption("Rocket"));
+      await user.click(saveButton());
+
+      await waitFor(() => expect(iconGroup()).toHaveAccessibleDescription(CATALOG_COPY.icon_invalid));
+      expect(iconGroup()).toHaveAttribute("aria-invalid", "true");
+      await waitFor(() => expect(iconOption("Rocket")).toHaveFocus());
+      expect(dialogAlert()).toBeNull();
+      expect(iconOption("Rocket")).toBeChecked();
+
+      await user.click(iconOption("Default"));
+      expect(iconGroup()).not.toHaveAccessibleDescription(CATALOG_COPY.icon_invalid);
+      expect(iconGroup()).not.toHaveAttribute("aria-invalid", "true");
     });
 
     it("shows a caption refusal on a sub-category, which has no Caption, in the dialog's alert", async () => {

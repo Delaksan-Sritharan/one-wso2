@@ -217,6 +217,32 @@ describe("the Catalog History page", () => {
       expect(lines.map((l) => l.textContent)).toEqual(['Caption: none → "none"']);
     });
 
+    it("words a category's icon change in the picker's labels", () => {
+      history([
+        change({
+          entityType: "CATEGORY",
+          entityId: "learning",
+          before: { name: "Learning", caption: "", icon: "trophy", active: true, sortOrder: 1 },
+          after: { name: "Learning", caption: "", icon: "leaf", active: true, sortOrder: 1 },
+        }),
+        change({
+          id: 40,
+          at: EARLIER,
+          entityType: "CATEGORY",
+          entityId: "learning",
+          before: { name: "Learning", caption: "", icon: null, active: true, sortOrder: 1 },
+          after: { name: "Learning", caption: "", icon: "trophy", active: true, sortOrder: 1 },
+        }),
+      ]);
+      renderPage();
+      const linesAt = (when: string) =>
+        within(within(rowAt(when)).getAllByRole("cell")[4])
+          .getAllByRole("listitem")
+          .map((l) => l.textContent);
+      expect(linesAt("5 Dec 2026, 10:15")).toEqual(["Icon: Trophy → Leaf"]);
+      expect(linesAt("4 Dec 2026, 09:05")).toEqual(["Icon: Default → Trophy"]);
+    });
+
     it("has no details for a create or a delete, which change no field", () => {
       history([created]);
       renderPage();
