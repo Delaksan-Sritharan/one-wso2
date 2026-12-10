@@ -1199,6 +1199,7 @@ export const marketingOpsServiceUrls = {
   // Pick list columns copied from Salesforce (Industry): status (open) and Sync (admin).
   eventsPicklists: `${marketingOpsBackendUrl}/api/events/picklists`,
   eventsPicklistsSync: `${marketingOpsBackendUrl}/api/events/picklists/sync`,
+  eventsTouchSources: `${marketingOpsBackendUrl}/api/events/touch-sources`,
   // Job titles taken as not English, and marking one as English (both admin).
   eventsFlaggedTitles: (q: string) =>
     `${marketingOpsBackendUrl}/api/events/titles/flagged${q ? `?q=${encodeURIComponent(q)}` : ""}`,
