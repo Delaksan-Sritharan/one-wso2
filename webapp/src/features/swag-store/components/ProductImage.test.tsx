@@ -61,7 +61,7 @@ describe("ProductImage", () => {
 
   it("never loads plain http from another host", () => {
     vi.stubEnv("DEV", true);
-    render(<ProductImage src="http://wso2.cachefly.net/swag/hoodie.png" alt="Plain" />);
+    render(<ProductImage src="http://storage.example.com/swag/hoodie.png" alt="Plain" />);
     expect(screen.queryByRole("img")).toBeNull();
   });
 });

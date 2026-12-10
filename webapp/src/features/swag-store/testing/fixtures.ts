@@ -53,7 +53,7 @@ export function photo(view: SwagStorePhotoView, overrides: Partial<SwagStoreProd
 
 export function me(overrides: Partial<SwagStoreMe> = {}): SwagStoreMe {
   return {
-    email: "shopper@wso2.com",
+    email: "shopper@example.com",
     firstName: "Sam",
     lastName: "Shopper",
     roles: [],
@@ -291,7 +291,7 @@ export function dashboard(overrides: Partial<SwagStoreDashboard> = {}): SwagStor
       needsAttention: [
         {
           ...orderSummary({ orderNo: "SS-10490", status: "FAILED", failureCode: "payment_mismatch" }),
-          userEmail: "sam@wso2.com",
+          userEmail: "sam@example.com",
           userName: "Sam Shopper",
           attentionReason: "payment_mismatch",
         },
@@ -305,7 +305,7 @@ export function dashboard(overrides: Partial<SwagStoreDashboard> = {}): SwagStor
 export function adminOrder(overrides: Partial<SwagStoreAdminOrder> = {}): SwagStoreAdminOrder {
   return {
     ...orderSummary(),
-    userEmail: "sam@wso2.com",
+    userEmail: "sam@example.com",
     userName: "Sam Shopper",
     attentionReason: null,
     ...overrides,
@@ -316,7 +316,7 @@ export function adminOrder(overrides: Partial<SwagStoreAdminOrder> = {}): SwagSt
 export function adminOrderDetail(overrides: Partial<SwagStoreAdminOrderDetail> = {}): SwagStoreAdminOrderDetail {
   return {
     ...orderDetail(),
-    userEmail: "sam@wso2.com",
+    userEmail: "sam@example.com",
     userName: "Sam Shopper",
     attentionReason: null,
     paymentReference: "swag:ord:order-1",
