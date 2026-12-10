@@ -298,6 +298,9 @@ export function ReviewDetail({ id, onBack }: { id: string; onBack: () => void })
         : "",
     [model, config, statuses.data],
   );
+  // Until the lead types load the source isn't known; say so rather than guess.
+  const touchLabel =
+    touches || (!model ? "" : statuses.isError ? "Unavailable" : !statuses.data ? "Loading…" : "");
 
   const busy =
     approve.isPending || sendBack.isPending || markImported.isPending;
@@ -447,10 +450,10 @@ export function ReviewDetail({ id, onBack }: { id: string; onBack: () => void })
             Not provided
           </Typography>
         )}
-        {touches && (
+        {touchLabel && (
           <>
             <Typography sx={{ ...ownerCaption, ml: { sm: 2 } }}>Salesforce Source</Typography>
-            <Typography sx={{ fontSize: 13, fontWeight: 600 }}>{touches}</Typography>
+            <Typography sx={{ fontSize: 13, fontWeight: 600 }}>{touchLabel}</Typography>
           </>
         )}
       </Panel>
