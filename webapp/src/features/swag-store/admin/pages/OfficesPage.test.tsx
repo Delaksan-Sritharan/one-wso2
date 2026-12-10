@@ -171,7 +171,10 @@ describe("the pickup offices page", () => {
     renderPage();
     await userEvent.click(await screen.findByRole("button", { name: "Close Colombo" }));
     expect(http.authedPatch).toHaveBeenCalledWith("/admin/pickup-offices/office-colombo", "token", { active: false });
-    await userEvent.click(screen.getByRole("button", { name: "Reopen Kandy" }));
+    // Every toggle is disabled while one is saving, so wait for the first to settle.
+    const reopen = screen.getByRole("button", { name: "Reopen Kandy" });
+    await waitFor(() => expect(reopen).toBeEnabled());
+    await userEvent.click(reopen);
     expect(http.authedPatch).toHaveBeenCalledWith("/admin/pickup-offices/office-kandy", "token", { active: true });
   });
 
