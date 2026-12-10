@@ -42,7 +42,8 @@ import OfficeFormDialog from "../components/OfficeFormDialog";
 
 /**
  * `/people-ops/swag-store/locations`: where orders can be collected, for fulfilment ops. Offices are picked from
- * HR's office list; here only the collection point changes, and an office opens or closes for pickup.
+ * HR's office list; here the store's own details change (collection point, hours, lead time, sort), and an office
+ * opens or closes for pickup.
  */
 export default function OfficesPage(): JSX.Element {
   useDocumentTitle("Pickup offices · Swag Store");
@@ -85,7 +86,15 @@ export default function OfficesPage(): JSX.Element {
           <TableBody>
             {offices.data.map((o) => (
               <TableRow key={o.id}>
-                <TableCell sx={{ fontWeight: 600 }}>{o.name}</TableCell>
+                <TableCell>
+                  <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
+                    <Box component="span" sx={{ fontWeight: 600 }}>
+                      {o.name}
+                    </Box>
+                    {/* Typed in before offices came from HR. Adding the HR office with its name links it. */}
+                    {o.hrOfficeId === null && <TintedChip label="Added by hand" />}
+                  </Box>
+                </TableCell>
                 <TableCell>{o.country || "—"}</TableCell>
                 <TableCell>{o.collectionPoint || "—"}</TableCell>
                 <TableCell>{o.leadTimeDays === 1 ? "1 day" : `${o.leadTimeDays} days`}</TableCell>

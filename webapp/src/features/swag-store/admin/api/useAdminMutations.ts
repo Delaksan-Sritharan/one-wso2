@@ -126,7 +126,7 @@ export function usePickHROffice(): UseMutationResult<void, Error, number> {
   });
 }
 
-/** Change an office's collection point, or open or close it. */
+/** Change an office's collection point, hours, lead time or sort order, or open or close it. */
 export function usePatchOffice(): UseMutationResult<void, Error, { id: string; patch: SwagStoreOfficePatch }> {
   const { getToken } = useSwagStoreBasis();
   const refresh = useRefreshOffices();
