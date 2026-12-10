@@ -55,7 +55,7 @@ vi.mock("../../util/photoResize", async (importOriginal) => ({
 }));
 
 import { HttpError } from "@api/http";
-import { FLASH_LONG_MS } from "../../components/FlashAlert";
+import { FLASH_LONG_MS, FLASH_MS } from "../../components/FlashAlert";
 import ProductEditorPage from "./ProductEditorPage";
 
 const originalConfig = window.config;
@@ -321,6 +321,35 @@ describe("an existing product", () => {
       options: [{ name: "Size", values: [{ value: "S" }, { value: "M" }, { value: "L" }] }],
     });
     expect(await screen.findByText(/Options saved/)).toBeInTheDocument();
+  });
+
+  it("gives each options save its notice's full time, even when nothing changed in between", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      backend();
+      http.authedPut.mockResolvedValue(adminProduct());
+      renderPage();
+      const options = await screen.findByRole("region", { name: "Options" });
+      const notice = /Options saved/;
+      await userEvent.click(within(options).getByRole("button", { name: "Save options" }));
+      expect(await screen.findByText(notice)).toBeInTheDocument();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(FLASH_MS - 500);
+      });
+      await userEvent.click(within(options).getByRole("button", { name: "Save options" }));
+      await waitFor(() => expect(http.authedPut).toHaveBeenCalledTimes(2));
+      // Past the first save's end, the second save's notice is still up.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1000);
+      });
+      expect(screen.getByText(notice)).toBeInTheDocument();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(FLASH_MS);
+      });
+      expect(screen.queryByText(notice)).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("says what saving options does to the variants already there", async () => {

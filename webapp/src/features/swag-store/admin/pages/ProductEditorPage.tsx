@@ -105,8 +105,9 @@ function Editor({ product }: { product: SwagStoreAdminProduct | undefined }): JS
   // Numbered per save: the notice is keyed by it, so each save gets its own full time, even with the same message.
   const [stockSaved, setStockSaved] = useState<{ readonly message: string; readonly id: number }>();
   const onStockSaved = (message: string) => setStockSaved((last) => ({ message, id: (last?.id ?? 0) + 1 }));
-  // Here, not in OptionsEditor: new options remount it, and the notice must outlive that.
-  const [optionsSaved, setOptionsSaved] = useState(false);
+  // Here, not in OptionsEditor: new options remount it, and the notice must outlive that. Numbered per save, like
+  // the stock notice, so each save gets its own full time.
+  const [optionsSaved, setOptionsSaved] = useState<number>();
   // Here, not in BasicsForm, so the header can tell when the basics differ from the saved product.
   const [form, setForm] = useState<ProductForm>(() => (product ? productFormOf(product) : EMPTY_PRODUCT_FORM));
   const basicsUnsaved =
@@ -122,11 +123,13 @@ function Editor({ product }: { product: SwagStoreAdminProduct | undefined }): JS
           <OptionsEditor
             key={JSON.stringify(product.options)}
             product={product}
-            onSaved={() => setOptionsSaved(true)}
-            onEdit={() => setOptionsSaved(false)}
+            onSaved={() => setOptionsSaved((last) => (last ?? 0) + 1)}
+            onEdit={() => setOptionsSaved(undefined)}
           />
-          {optionsSaved && (
-            <FlashAlert onDismiss={() => setOptionsSaved(false)}>Options saved. The variants below match them.</FlashAlert>
+          {optionsSaved !== undefined && (
+            <FlashAlert key={optionsSaved} onDismiss={() => setOptionsSaved(undefined)}>
+              Options saved. The variants below match them.
+            </FlashAlert>
           )}
           <Divider />
           {stockSaved && (
