@@ -59,6 +59,7 @@ import {
   SatelliteDishIcon,
   ScaleIcon,
   ShieldIcon,
+  SparklesIcon,
   TicketIcon,
   UsersIcon,
   UsersRoundIcon,
@@ -1117,6 +1118,20 @@ export const PERSPECTIVES: readonly PerspectiveDef[] = [
         : []),
       ...appsToSections(DUE_DILIGENCE_APPS),
     ],
+  },
+  // Novera, the digital assistant, as an app like Legal or People Ops. Only New
+  // chat is listed here: while Novera is open, the rail shows New chat and this
+  // account's saved chats grouped by day instead, built at runtime by
+  // useNoveraRail (features/novera/useNoveraRail.ts). Behind the same preview
+  // flag as the /novera route.
+  {
+    key: "novera",
+    label: "Novera",
+    icon: SparklesIcon,
+    access: isPreviewEnabled("novera"),
+    path: "/novera",
+    forwardsToFirstItem: true,
+    sections: [{ id: "novera-new-chat", label: "New chat", icon: CirclePlusIcon, path: "/novera" }],
   },
   // Customer Success — the CSM portal and the CS team's own sites, all of which
   // live outside One WSO2 (the CSM portal used to be a launcher tile of its own).

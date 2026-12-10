@@ -29,12 +29,16 @@ its answers; it knows nothing about the domains behind it.
 
 ## 2. The page (`/novera`)
 
-- **Full screen**, over the rest of One WSO2. The close button (✕, or Esc) goes back to the page the
-  user came from, or to the home page when Novera was opened directly. When the page opens, the close
-  button's tooltip ("Close Novera — Go back to One WSO2 (Esc)") shows for 4 seconds.
-- **History** on the left, the **conversation** in the middle, the **composer** at the bottom. On small
-  screens (below `md`) history starts closed, opens over the conversation at full width, and closes
-  when a chat is picked or a new one started; New chat and Show history are in the header.
+- **An app like any other** (Legal, People Ops…): it is in the app switcher, behind the `novera`
+  preview flag, and keeps One WSO2's top bar and side rail. The **conversation** fills the content
+  area edge to edge (no padding; the area itself does not scroll, the messages do), with the
+  **composer** at the bottom. You leave it like any other app, from the rail or the app switcher:
+  there is no close button, and Esc does not leave it.
+- **The side rail is the history:** **New chat**, then the saved chats grouped by day (Today,
+  Yesterday, Previous 7 days, Older), newest first; the groups start open. Choosing a chat opens
+  `/novera?chat=<id>`, and the open chat's row is selected. The chat's header has New chat and
+  **Delete chat** (for the open chat). The conversation is part of the page, not a dialog, so the top
+  bar and the rail stay usable with a screen reader and the keyboard.
 - **An empty chat** shows a greeting and four starter questions.
 - **Composer:** Enter sends, Shift+Enter adds a line (on a touch screen, Enter adds a line and Send
   sends); an Enter that accepts an IME conversion never sends. At most 2,000 characters, with a counter
@@ -156,6 +160,11 @@ In development, Vite proxies `/novera-api` to an orchestrator on `localhost:8000
 - `features/novera/RichAnswer.test.tsx`: blocks, bold, no HTML, in-app links and cited Drive documents
   (`open?id=`) only.
 - `features/novera/NoveraChatWindow*.test.tsx`, `components/*.test.tsx`: the chat, history at every
-  width, StrictMode.
-- `features/novera/pages/NoveraPage.test.tsx`: router state only, asked once, close.
+  width, StrictMode; `NoveraChatWindow.inApp.test.tsx`: as an app, no history panel, no close, Esc
+  stays, no backdrop, Delete chat.
+- `features/novera/useNoveraRail.test.ts`, `components/side-rail/SideRail.novera.test.tsx`: the rail's
+  New chat and chats by day, the selected chat, opening a chat from the rail.
+- `layouts/fullPageRoutes.test.ts`: `/novera` fills the content area edge to edge.
+- `features/novera/pages/NoveraPage.test.tsx`: router state only, asked once, shown as an app with
+  nothing to close it.
 - `components/ask-novera/AskNoveraPalette.test.tsx`: the search entry points, with the flag on and off.

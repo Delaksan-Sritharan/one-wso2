@@ -24,6 +24,7 @@ import { screenBadgePillSx, VISUALLY_HIDDEN_SX } from "@components/screen-badge/
 import { useActivePerspective } from "@context/perspective/PerspectiveContext";
 import type { PerspectiveSection } from "@constants/perspectives";
 import { useUserGuideUrl } from "@features/security/api/useUserGuideUrl";
+import { NOVERA_PERSPECTIVE_KEY, useNoveraRail, type NoveraRail } from "@features/novera/useNoveraRail";
 import {
   activeGroupIds as activeGroupIdsFor,
   activeItemId as activeItemIdFor,
@@ -147,8 +148,28 @@ const GROUP_ATTENTION_TEXT = "Needs attention.";
 /** A row label with a badge after it, kept clear of the badge when it truncates. */
 const BADGED_LABEL_SX = { ...ELLIPSIS_SX, mr: 1 } as const;
 
-/** The left rail of the active perspective: its overview, its sections with their badges, and Settings. */
+/**
+ * The left rail of the active perspective. Novera's rows are its saved chats,
+ * known only at runtime, so its rail is built by useNoveraRail; every other
+ * app's comes from the registry.
+ */
 export default function SideRail({ collapsed }: SideRailProps): JSX.Element {
+  const active = useActivePerspective();
+  return active.key === NOVERA_PERSPECTIVE_KEY ? (
+    <NoveraSideRail collapsed={collapsed} />
+  ) : (
+    <PerspectiveRail collapsed={collapsed} />
+  );
+}
+
+/** Novera's rail: New chat, then the saved chats grouped by day. */
+function NoveraSideRail({ collapsed }: SideRailProps): JSX.Element {
+  const rail = useNoveraRail();
+  return <PerspectiveRail collapsed={collapsed} novera={rail} />;
+}
+
+/** The left rail of the active perspective: its overview, its sections with their badges, and Settings. */
+function PerspectiveRail({ collapsed, novera }: SideRailProps & { novera?: NoveraRail }): JSX.Element {
   const active = useActivePerspective();
   const navigate = useNavigate();
   const location = useLocation();
@@ -164,7 +185,7 @@ export default function SideRail({ collapsed }: SideRailProps): JSX.Element {
 
   // Memoised because `?? []` would otherwise hand a fresh array to the
   // dependency lists below on every render, defeating both useMemos.
-  const sections = useMemo(() => active.sections ?? [], [active.sections]);
+  const sections = useMemo(() => novera?.sections ?? active.sections ?? [], [novera?.sections, active.sections]);
 
   // The GRC user guide link, served by the GRC backend rather than carried in
   // this perspective's own registry data — see useUserGuideUrl. Fetched only
@@ -195,10 +216,12 @@ export default function SideRail({ collapsed }: SideRailProps): JSX.Element {
   // Oxygen wants a Record, not a Set.
   const expandedMenus = useMemo(() => {
     const map: Record<string, boolean> = {};
+    // Novera's day groups (Today, Yesterday…) start open, like a chat history.
+    for (const id of novera?.groupIds ?? []) map[id] = true;
     for (const id of activeGroupIds) map[id] = true;
     for (const [id, isOpen] of overrides) map[id] = isOpen;
     return map;
-  }, [activeGroupIds, overrides]);
+  }, [activeGroupIds, overrides, novera?.groupIds]);
 
   const onToggleExpand = (id: string) => {
     setOverrides((prev) => new Map(prev).set(id, !expandedMenus[id]));
@@ -211,13 +234,15 @@ export default function SideRail({ collapsed }: SideRailProps): JSX.Element {
   const activeItem = useMemo(() => {
     // Settings sits outside the registry, so it is matched before the sections.
     if (matchPath(SETTINGS_PATH, location.pathname)) return SETTINGS_ID;
+    // Novera's rows differ only in ?chat=, which the path match can't see.
+    if (novera) return novera.activeItem;
     return activeItemIdFor({
       sections,
       pathname: location.pathname,
       overviewPath: active.path,
       overviewId: OVERVIEW_ID,
     });
-  }, [sections, active.path, location.pathname]);
+  }, [sections, active.path, location.pathname, novera]);
 
   // Scroll a canvas anchor into view. If we're on a sub-route of the
   // perspective (e.g. a Leave screen) rather than its overview page, jump to

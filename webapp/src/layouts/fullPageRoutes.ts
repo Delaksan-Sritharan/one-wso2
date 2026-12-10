@@ -49,3 +49,16 @@ export function isFullPageLocation(location: { pathname: string; search: string 
 export function isRaillessLocation(location: { pathname: string }): boolean {
   return matchPath("/search", location.pathname) !== null;
 }
+
+/**
+ * Locations whose page fills the content area edge to edge: no padding and no
+ * scrolling of the area itself, which becomes the box the page is laid out in
+ * (position: relative). The page scrolls its own parts.
+ *
+ * Today that is only Novera (`/novera`), an app like any other: the top bar and
+ * its side rail (New chat and the saved chats) stay, and the conversation fills
+ * the rest, with its own scrolling message list and the composer at the bottom.
+ */
+export function isEdgeToEdgeLocation(location: { pathname: string }): boolean {
+  return matchPath("/novera", location.pathname) !== null;
+}
