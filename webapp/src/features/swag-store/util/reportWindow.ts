@@ -37,6 +37,18 @@ export function reportWindow(from: string, to: string): { readonly from: string;
   return { from: dayStart(from).toISOString(), to: dayStart(to, 1).toISOString() };
 }
 
+/** The most days a report covers. The backend takes a window of at most 366 days of 24 hours: a whole leap year. */
+export const MAX_REPORT_DAYS = 366;
+
+/**
+ * Whether the window reportWindow makes of these days is one the backend takes. It measures the instants the page
+ * sends, as the backend does, so the two agree even on a window that crosses a clock change.
+ */
+export function withinReportLimit(from: string, to: string): boolean {
+  const window = reportWindow(from, to);
+  return Date.parse(window.to) - Date.parse(window.from) <= MAX_REPORT_DAYS * 24 * 60 * 60 * 1000;
+}
+
 /** The first day of the month a civil date is in. */
 export function monthStart(civil: string): string {
   return `${civil.slice(0, 8)}01`;

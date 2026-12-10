@@ -103,6 +103,39 @@ describe("the reports page", () => {
     await waitFor(() => expect(saved.saveCsv).toHaveBeenCalledWith("swag-store-product-sales-2026-12-01-to-2026-12-10.csv", CSV));
   });
 
+  it("says which date field isn't a whole date, and won't download", async () => {
+    renderPage();
+    const form = card("Product sales");
+    const button = within(form).getByRole("button", { name: "Download CSV" });
+    const from = within(form).getByLabelText(/From/);
+    const to = within(form).getByLabelText(/To/);
+    await userEvent.clear(from);
+    expect(from).toHaveAccessibleDescription("Enter a date.");
+    expect(to).not.toHaveAccessibleDescription("Enter a date.");
+    expect(button).toBeDisabled();
+    await userEvent.type(from, "2026-12-01");
+    expect(button).toBeEnabled();
+    await userEvent.clear(to);
+    expect(to).toHaveAccessibleDescription("Enter a date.");
+    expect(from).not.toHaveAccessibleDescription("Enter a date.");
+    expect(button).toBeDisabled();
+  });
+
+  it("won't download more than 366 days", async () => {
+    renderPage();
+    const form = card("Top spenders");
+    const from = within(form).getByLabelText(/From/);
+    await userEvent.clear(from);
+    await userEvent.type(from, "2025-12-09");
+    expect(within(form).getByText("Pick at most 366 days.")).toBeInTheDocument();
+    expect(within(form).getByRole("button", { name: "Download CSV" })).toBeDisabled();
+    // 10 Dec 2025 to 10 Dec 2026 is 366 days.
+    await userEvent.clear(from);
+    await userEvent.type(from, "2025-12-10");
+    expect(within(form).queryByText("Pick at most 366 days.")).toBeNull();
+    expect(within(form).getByRole("button", { name: "Download CSV" })).toBeEnabled();
+  });
+
   it("won't download until the dates are in order", async () => {
     renderPage();
     const form = card("Product sales");

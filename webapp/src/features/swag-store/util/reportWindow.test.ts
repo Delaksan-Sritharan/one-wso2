@@ -16,7 +16,7 @@
 
 import { describe, expect, it } from "vitest";
 import { inZone } from "@/test/timeZone";
-import { monthStart, reportWindow } from "./reportWindow";
+import { monthStart, reportWindow, withinReportLimit } from "./reportWindow";
 
 describe("reportWindow", () => {
   it("runs from the first day's local midnight to the midnight after the last day", () => {
@@ -52,6 +52,23 @@ describe("reportWindow", () => {
     expect(new Date(from).getFullYear()).toBe(26);
     expect(new Date(to).getFullYear()).toBe(26);
     expect(new Date(to).getDate()).toBe(2);
+  });
+});
+
+describe("withinReportLimit", () => {
+  it("takes a whole leap year, 366 days, and no more", () => {
+    expect(withinReportLimit("2028-01-01", "2028-12-31")).toBe(true);
+    expect(withinReportLimit("2027-01-01", "2028-01-01")).toBe(true);
+    expect(withinReportLimit("2027-01-01", "2028-01-02")).toBe(false);
+  });
+
+  it("measures the instants sent, as the backend does, across a clock change", () => {
+    // In Los Angeles, 7 Nov 2027 begins in summer time (UTC-7) and 7 Nov 2028 in winter time (UTC-8), so the 366 days
+    // from the one to the other last 366 days and an hour, which the backend refuses. A day later, both ends are in
+    // winter time.
+    expect(inZone("America/Los_Angeles", () => withinReportLimit("2027-11-07", "2028-11-06"))).toBe(false);
+    expect(inZone("America/Los_Angeles", () => withinReportLimit("2027-11-08", "2028-11-07"))).toBe(true);
+    expect(inZone("America/Los_Angeles", () => withinReportLimit("2027-11-07", "2028-11-05"))).toBe(true);
   });
 });
 

@@ -19,7 +19,7 @@ import { Alert, Box, Button, Card, CircularProgress, TextField, Typography } fro
 import { DownloadIcon } from "@wso2/oxygen-ui-icons-react";
 import { useDocumentTitle } from "@hooks/useDocumentTitle";
 import { civilToday, isCivilDate } from "../../util/civilDate";
-import { monthStart, reportWindow } from "../../util/reportWindow";
+import { MAX_REPORT_DAYS, monthStart, reportWindow, withinReportLimit } from "../../util/reportWindow";
 import { messageFor } from "../../util/swagStoreError";
 import { useDownloadReport, type SwagStoreReportRequest } from "../api/useAdminMutations";
 
@@ -115,13 +115,25 @@ function ReportCard({ title, description, request, emptyNote, truncatedNote, chi
   );
 }
 
-/** From and To date fields, this month so far to begin with. `valid` is false until both are dates, in order. */
+/** What is wrong with the To date, if anything: the first of these that applies. */
+function toDateProblem(from: string, to: string): string | undefined {
+  if (!isCivilDate(to)) return "Enter a date.";
+  if (!isCivilDate(from)) return undefined;
+  if (from > to) return "Pick a date on or after From.";
+  if (!withinReportLimit(from, to)) return `Pick at most ${MAX_REPORT_DAYS} days.`;
+  return undefined;
+}
+
+/**
+ * From and To date fields, this month so far to begin with. `valid` is false until both are whole dates, in order,
+ * at most 366 days apart. A field that isn't a whole date (cleared, or half typed) says so.
+ */
 function useDateRange(): { from: string; to: string; valid: boolean; fields: JSX.Element } {
   const today = civilToday();
   const [from, setFrom] = useState(() => monthStart(today));
   const [to, setTo] = useState(today);
-  const datesOk = isCivilDate(from) && isCivilDate(to);
-  const ordered = !datesOk || from <= to;
+  const fromOk = isCivilDate(from);
+  const toProblem = toDateProblem(from, to);
   const fields = (
     <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
       <TextField
@@ -131,6 +143,8 @@ function useDateRange(): { from: string; to: string; valid: boolean; fields: JSX
         required
         value={from}
         onChange={(e) => setFrom(e.target.value)}
+        error={!fromOk}
+        helperText={fromOk ? undefined : "Enter a date."}
         slotProps={{ inputLabel: { shrink: true } }}
         sx={{ flex: "1 1 140px" }}
       />
@@ -141,14 +155,14 @@ function useDateRange(): { from: string; to: string; valid: boolean; fields: JSX
         required
         value={to}
         onChange={(e) => setTo(e.target.value)}
-        error={!ordered}
-        helperText={ordered ? undefined : "Pick a date on or after From."}
-        slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: isCivilDate(from) ? from : undefined } }}
+        error={toProblem !== undefined}
+        helperText={toProblem}
+        slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: fromOk ? from : undefined } }}
         sx={{ flex: "1 1 140px" }}
       />
     </Box>
   );
-  return { from, to, valid: datesOk && ordered, fields };
+  return { from, to, valid: fromOk && toProblem === undefined, fields };
 }
 
 function ProductSalesReport(): JSX.Element {
