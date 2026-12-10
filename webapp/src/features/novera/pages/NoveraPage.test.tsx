@@ -22,27 +22,18 @@ import NoveraPage from "./NoveraPage";
 
 vi.mock("../NoveraChatWindow", () => ({
   default: ({
-    open,
     initial,
-    onClose,
     chatId,
     onChatChange,
-    inApp,
+    newChatRequest,
   }: {
-    open: boolean;
     initial?: { question: string };
-    onClose?: () => void;
     chatId?: string | null;
     onChatChange?: (id: string | null) => void;
-    inApp?: boolean;
+    newChatRequest?: number;
   }) => (
-    <div data-testid="chat" data-open={String(open)} data-chat={chatId ?? ""} data-in-app={String(Boolean(inApp))}>
+    <div data-testid="chat" data-chat={chatId ?? ""} data-new-chat={String(newChatRequest ?? "")}>
       {initial?.question ?? ""}
-      {onClose ? (
-        <button type="button" onClick={onClose}>
-          close
-        </button>
-      ) : null}
       <button type="button" onClick={() => onChatChange?.("chat-2")}>
         open chat 2
       </button>
@@ -58,13 +49,19 @@ function Where() {
   return <span data-testid="where">{location.search + JSON.stringify(location.state ?? null)}</span>;
 }
 
-// The browser's Back button.
+// The browser's Back button, and the side rail's New chat (which navigates to
+// /novera with the rail's state).
 function Back() {
   const navigate = useNavigate();
   return (
-    <button type="button" onClick={() => navigate(-1)}>
-      back
-    </button>
+    <>
+      <button type="button" onClick={() => navigate(-1)}>
+        back
+      </button>
+      <button type="button" onClick={() => navigate("/novera", { replace: true, state: { fromPerspective: "novera" } })}>
+        rail new chat
+      </button>
+    </>
   );
 }
 
@@ -86,15 +83,27 @@ function renderAt(url: Entry | Entry[]) {
 }
 
 describe("NoveraPage", () => {
-  it("shows the chat, open, as an app with nothing to close it", () => {
+  it("shows the chat, with nothing asked", () => {
     renderAt("/novera");
-    expect(screen.getByTestId("chat")).toHaveAttribute("data-open", "true");
-    // As an app: the side rail holds the history, and there is no ✕ or Esc to
-    // leave it; you leave it like any other app.
-    expect(screen.getByTestId("chat")).toHaveAttribute("data-in-app", "true");
-    expect(screen.queryByRole("button", { name: "close" })).toBeNull();
-    // No question asked.
     expect(screen.getByTestId("chat")).toHaveTextContent(/^open chat 2new chat$/);
+  });
+
+  it("starts a new chat each time the side rail's New chat is chosen, even when already there", async () => {
+    renderAt("/novera?chat=chat-1");
+    const user = userEvent.setup();
+    const request = () => Number(screen.getByTestId("chat").getAttribute("data-new-chat"));
+    const before = request();
+    await user.click(screen.getByRole("button", { name: "rail new chat" }));
+    expect(request()).toBe(before + 1);
+    await user.click(screen.getByRole("button", { name: "rail new chat" }));
+    expect(request()).toBe(before + 2);
+  });
+
+  it("does not start a new chat for its own navigations (dropping the search's question)", () => {
+    renderAt(fromSearch("hello"));
+    // The question was dropped from the entry with a navigation of its own.
+    expect(screen.getByTestId("where")).toHaveTextContent("null");
+    expect(screen.getByTestId("chat")).toHaveAttribute("data-new-chat", "0");
   });
 
   it("asks the question the search hands over, then drops it from the history entry", () => {

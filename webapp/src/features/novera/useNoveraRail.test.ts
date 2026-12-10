@@ -16,31 +16,31 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement, type ReactNode } from "react";
-import { renderHook } from "@testing-library/react";
+import { act, renderHook } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import type { Chat } from "./noveraHistory";
 
 const chats: Chat[] = [];
-vi.mock("./noveraHistory", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./noveraHistory")>()),
-  useNoveraHistory: () => ({ chats }),
-}));
+// The rail reads the chats shared with the window (NoveraHistoryProvider).
+vi.mock("./noveraHistoryContext", () => ({ useSharedNoveraHistory: () => ({ chats }) }));
 
 import { NOVERA_NEW_CHAT_ID, noveraChatPath, noveraChatRowId, useNoveraRail } from "./useNoveraRail";
 
 const chat = (id: string, title: string, updatedAt: string): Chat => ({ id, title, messages: [], updatedAt });
 
-function railAt(url: string) {
+function renderRail(url: string) {
   const wrapper = ({ children }: { children: ReactNode }) => createElement(MemoryRouter, { initialEntries: [url] }, children);
-  return renderHook(() => useNoveraRail(), { wrapper }).result.current;
+  return renderHook(() => useNoveraRail(), { wrapper });
 }
+const railAt = (url: string) => renderRail(url).result.current;
 
 describe("useNoveraRail", () => {
   beforeEach(() => {
-    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
     vi.setSystemTime(new Date(2026, 11, 10, 12, 0));
     chats.splice(0, chats.length,
       chat("old", "Older chat", new Date(2026, 10, 1).toISOString()),
+      chat("w1", "Earlier this week", new Date(2026, 11, 6, 9).toISOString()),
       chat("y1", "Yesterday chat", new Date(2026, 11, 9, 9).toISOString()),
       chat("t1", "Earlier today", new Date(2026, 11, 10, 8).toISOString()),
       chat("t2", "Latest today", new Date(2026, 11, 10, 11).toISOString()),
@@ -51,7 +51,9 @@ describe("useNoveraRail", () => {
   it("lists New chat, then the chats grouped by day, newest first", () => {
     const rail = railAt("/novera");
     expect(rail.sections[0]).toMatchObject({ id: NOVERA_NEW_CHAT_ID, label: "New chat", path: "/novera" });
-    expect(rail.sections.slice(1).map((s) => s.label)).toEqual(["Today", "Yesterday", "Older"]);
+    expect(rail.sections.slice(1).map((s) => s.label)).toEqual(["Today", "Yesterday", "Previous 7 days", "Older"]);
+    // A label with spaces makes a valid id.
+    expect(rail.sections[3].id).toBe("novera-day-previous-7-days");
     expect(rail.sections[1].children?.map((c) => c.label)).toEqual(["Latest today", "Earlier today"]);
     expect(rail.sections[1].children?.[0]).toMatchObject({ id: noveraChatRowId("t2"), path: noveraChatPath("t2") });
     // The day groups start open.
@@ -74,5 +76,16 @@ describe("useNoveraRail", () => {
 
   it("puts the chat id in the address safely", () => {
     expect(noveraChatPath("a b&c")).toBe("/novera?chat=a%20b%26c");
+  });
+
+  it("moves the chats on at midnight while the page stays open", () => {
+    const { result } = renderRail("/novera");
+    expect(result.current.sections[1].children?.map((c) => c.label)).toEqual(["Latest today", "Earlier today"]);
+    // Past midnight: today's chats are now yesterday's, without a new message.
+    act(() => {
+      vi.setSystemTime(new Date(2026, 11, 11, 0, 0, 30));
+      vi.advanceTimersByTime(12 * 60 * 60 * 1000 + 60 * 1000);
+    });
+    expect(result.current.sections.slice(1).map((s) => s.label)).toEqual(["Yesterday", "Previous 7 days", "Older"]);
   });
 });

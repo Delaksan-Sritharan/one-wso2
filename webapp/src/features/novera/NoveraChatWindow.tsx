@@ -15,19 +15,16 @@
 // under the License.
 
 import { useEffect, useRef, useState, type JSX } from "react";
-import { Box, Dialog, IconButton, Tooltip, Typography, useMediaQuery, useTheme } from "@wso2/oxygen-ui";
-import { PanelLeftIcon, PlusIcon, Trash2Icon, XIcon } from "@wso2/oxygen-ui-icons-react";
+import { Box, Button, IconButton, Snackbar, Tooltip, Typography } from "@wso2/oxygen-ui";
+import { PlusIcon, Trash2Icon } from "@wso2/oxygen-ui-icons-react";
 import { useNavigate } from "react-router";
 import { isNoveraAvailable, noveraErrorText, useNoveraChat } from "./api/useNovera";
-import ChatHistory from "./components/ChatHistory";
 import ChatMessages from "./components/ChatMessages";
 import Composer, { MAX_QUESTION_LENGTH } from "./components/Composer";
-import { newId, titleFrom, useNoveraHistory, type Chat, type ChatMessage } from "./noveraHistory";
+import { newId, titleFrom, type Chat, type ChatMessage } from "./noveraHistory";
+import { useSharedNoveraHistory } from "./noveraHistoryContext";
 
 interface NoveraChatWindowProps {
-  open: boolean;
-  /** Closes the window (✕ or Esc). Not used in the app layout (`inApp`), which has neither. */
-  onClose?: () => void;
   /**
    * A question from the search, asked in a new chat as the window opens. Paired
    * with a nonce so asking the same question twice still starts a new chat.
@@ -41,17 +38,11 @@ interface NoveraChatWindowProps {
   chatId?: string | null;
   onChatChange?: (id: string | null) => void;
   /**
-   * Novera as an app (the /novera page): the window fills its parent (which must
-   * be position: relative), and One WSO2's top bar and side rail stay visible and
-   * usable. The side rail lists New chat and the saved chats (useNoveraRail), so
-   * the window has no history panel of its own, and no close button: you leave
-   * Novera like any other app, from the rail or the app switcher, and Esc doesn't
-   * leave it. Its header offers Delete chat instead.
-   *
-   * Without it, the window covers the whole screen with its own history panel,
-   * and ✕ or Esc closes it.
+   * Starts a new chat each time it changes, exactly as the header's New chat
+   * does (the draft is cleared too): for the side rail's New chat, which only
+   * navigates while this window stays mounted.
    */
-  inApp?: boolean;
+  newChatRequest?: number;
 }
 
 // Read by screen readers, not shown.
@@ -64,16 +55,15 @@ const VISUALLY_HIDDEN = {
   whiteSpace: "nowrap",
 } as const;
 
-// How long the chat points out its close button when it opens.
-const CLOSE_HINT_MS = 4000;
-
 /**
- * Novera's chat: the conversation and the composer at the bottom. On the
- * /novera page (NoveraPage) it is an app (`inApp`): it fills the content area,
- * and One WSO2's side rail lists New chat and the saved chats. On its own it
- * covers the whole screen with the history of chats on the left, and closing it
- * (✕ or Esc) is up to the caller. Chats are kept in this browser
- * (noveraHistory.ts).
+ * Novera's chat, on the /novera page (NoveraPage): the conversation with the
+ * composer at the bottom, filling its parent (which must be position: relative).
+ * Novera is an app like any other: One WSO2's top bar and side rail stay, and the
+ * rail lists New chat and the saved chats (useNoveraRail). It is part of the
+ * page, not a dialog, so the top bar and rail stay usable with a screen reader
+ * and the keyboard. You leave it like any other app; there is no close button.
+ * Chats are kept in this browser (noveraHistory.ts), shared with the rail
+ * (NoveraHistoryProvider).
  *
  * Questions go straight to the Novera agent (the agent orchestrator) with the
  * user's token, on One WSO2's channel (useNovera.ts). The agent routes each
@@ -82,17 +72,15 @@ const CLOSE_HINT_MS = 4000;
  * is disabled.
  */
 export default function NoveraChatWindow({
-  open,
-  onClose,
   initial,
   chatId,
   onChatChange,
-  inApp = false,
+  newChatRequest,
 }: NoveraChatWindowProps): JSX.Element {
   const navigate = useNavigate();
   const available = isNoveraAvailable();
   const ask = useNoveraChat();
-  const { chats, addChat, updateChat, removeChat } = useNoveraHistory();
+  const { chats, addChat, updateChat, removeChat } = useSharedNoveraHistory();
 
   // The open chat: the page's (from the URL) when it keeps it, else our own.
   // An id that isn't in this account's history simply opens New chat.
@@ -101,35 +89,8 @@ export default function NoveraChatWindow({
   const setCurrentId = onChatChange ?? setOwnChatId;
   const [pendingChatId, setPendingChatId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
-  // Chat history. Wide screens (md and up) show it beside the chat, open to begin
-  // with; the header's New chat and Show history buttons appear when it is
-  // hidden. Small screens have no room beside the chat: there history starts
-  // closed, opens over the chat at full width, and closes again once a chat is
-  // picked or a new one started.
-  // Full screen hides the rest of One WSO2, so the close button points itself
-  // out: its tooltip (with an arrow) shows on its own for a few seconds when
-  // the chat opens, then on hover as usual.
-  const [closeHint, setCloseHint] = useState(open && !inApp);
-  const theme = useTheme();
-  const wide = useMediaQuery(theme.breakpoints.up("md"));
-  const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [historyOpenNarrow, setHistoryOpenNarrow] = useState(false);
-  const historyShown = !inApp && (wide ? sidebarOpen : historyOpenNarrow);
-  // Where keyboard focus goes once history has been shown or hidden: the button
-  // that was pressed is gone with it (see the effect below).
-  const focusAfterHistory = useRef<"history" | "header" | null>(null);
-  const showHistory = () => {
-    focusAfterHistory.current = "history";
-    // The close hint points at the header, which history covers on small screens.
-    setCloseHint(false);
-    if (wide) setSidebarOpen(true);
-    else setHistoryOpenNarrow(true);
-  };
-  const hideHistory = () => {
-    focusAfterHistory.current = "header";
-    if (wide) setSidebarOpen(false);
-    else setHistoryOpenNarrow(false);
-  };
+  // The chat deleted last, offered back by "Undo" for a few seconds.
+  const [deleted, setDeleted] = useState<Chat | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const handledNonce = useRef<number | null>(null);
@@ -143,24 +104,6 @@ export default function NoveraChatWindow({
     const el = listRef.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [currentId, current?.messages.length, pendingChatId]);
-
-  // Keyboard focus after history is shown or hidden: into history (the open
-  // chat, else the first chat, else New chat), or back to the header's Show
-  // history button (else the composer).
-  useEffect(() => {
-    const target = focusAfterHistory.current;
-    focusAfterHistory.current = null;
-    if (target === "history") {
-      const nav = document.querySelector<HTMLElement>('nav[aria-label="Chat history"]');
-      (
-        nav?.querySelector<HTMLElement>('[data-chat-id][aria-current="true"]') ??
-        nav?.querySelector<HTMLElement>("[data-chat-id]") ??
-        nav?.querySelector<HTMLElement>(".MuiButton-root")
-      )?.focus();
-    } else if (target === "header") {
-      (document.querySelector<HTMLElement>('[aria-label="Show chat history"]') ?? inputRef.current)?.focus();
-    }
-  }, [historyShown]);
 
   // Screen readers hear a new answer (or error) as it arrives in the open chat,
   // not the whole conversation each time another chat is opened.
@@ -232,7 +175,7 @@ export default function NoveraChatWindow({
   // A question from the search starts a new chat as the window opens. When
   // Novera isn't configured, it waits in the composer.
   useEffect(() => {
-    if (!open || !initial || handledNonce.current === initial.nonce) return;
+    if (!initial || handledNonce.current === initial.nonce) return;
     handledNonce.current = initial.nonce;
     setCurrentId(null);
     // A question over the limit waits in the composer, where its counter says why.
@@ -242,188 +185,130 @@ export default function NoveraChatWindow({
       setDraft(initial.question);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs per new question
-  }, [open, initial, available]);
+  }, [initial, available]);
 
   useEffect(() => {
-    if (open) requestAnimationFrame(() => inputRef.current?.focus());
-  }, [open, currentId]);
+    requestAnimationFrame(() => inputRef.current?.focus());
+  }, [currentId]);
 
   const newChat = () => {
-    setHistoryOpenNarrow(false);
     setCurrentId(null);
     setDraft("");
     inputRef.current?.focus();
   };
 
+  // The side rail's New chat (see newChatRequest): the same as the header's.
+  const handledNewChat = useRef(newChatRequest);
   useEffect(() => {
-    if (!open || inApp) return;
-    const timer = window.setTimeout(() => setCloseHint(false), CLOSE_HINT_MS);
-    return () => window.clearTimeout(timer);
-  }, [open, inApp]);
+    if (newChatRequest === undefined || handledNewChat.current === newChatRequest) return;
+    handledNewChat.current = newChatRequest;
+    newChat();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs per request
+  }, [newChatRequest]);
 
-  // The window's contents: its name for screen readers, the history (on its own),
-  // and the conversation.
-  const contents = (
-    <>
-      <Box component="span" id="novera-dialog-label" sx={VISUALLY_HIDDEN}>
+  const deleteChat = (chat: Chat) => {
+    setDeleted(chat);
+    removeChat(chat.id);
+    setCurrentId(null);
+    inputRef.current?.focus();
+  };
+
+  return (
+    <Box
+      component="section"
+      // Always named "Novera" (the hidden label below); the open chat's title describes it.
+      aria-labelledby="novera-label"
+      aria-describedby="novera-chat-title"
+      sx={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", overflow: "hidden", bgcolor: "background.paper" }}
+    >
+      <Box component="span" id="novera-label" sx={VISUALLY_HIDDEN}>
         Novera
       </Box>
-      {historyShown && (
-        <ChatHistory
-          chats={chats}
-          currentId={currentId}
-          pendingChatId={pendingChatId}
-          onSelect={(id) => {
-            setCurrentId(id);
-            setHistoryOpenNarrow(false);
-          }}
-          onNewChat={newChat}
-          onDelete={(id) => {
-            removeChat(id);
-            if (id === currentId) setCurrentId(null);
-          }}
-          onRestore={addChat}
-          onHide={hideHistory}
-        />
-      )}
-
-      {/* The conversation. On a small screen, open history covers it. */}
-      <Box
-        sx={{
-          flex: 1,
-          minWidth: 0,
-          display: !wide && historyShown ? "none" : "flex",
-          flexDirection: "column",
-          bgcolor: "background.paper",
-        }}
-      >
-        <Box sx={{ display: "flex", alignItems: "center", gap: 1, px: 2, py: 1.25, borderBottom: 1, borderColor: "divider" }}>
-          {!historyShown && !inApp && (
-            <Tooltip title="Show history">
-              <IconButton size="small" aria-label="Show chat history" onClick={showHistory}>
-                <PanelLeftIcon size={17} />
-              </IconButton>
-            </Tooltip>
-          )}
-          <Box sx={{ flex: 1, minWidth: 0 }}>
-            <Typography id="novera-chat-title" noWrap sx={{ fontWeight: 600, fontSize: 15 }}>
-              {current?.title ?? "New chat"}
-            </Typography>
-            <Typography variant="caption" color="text.secondary" noWrap sx={{ display: "block" }}>
-              Novera — WSO2&apos;s digital assistant
-            </Typography>
-          </Box>
-          {!historyShown && (
-            <Tooltip title="New chat">
-              <IconButton size="small" aria-label="New chat" onClick={newChat}>
-                <PlusIcon size={17} />
-              </IconButton>
-            </Tooltip>
-          )}
-          {inApp && current && (
-            <Tooltip title="Delete chat">
+      <Box sx={{ display: "flex", alignItems: "center", gap: 1, px: 2, py: 1.25, borderBottom: 1, borderColor: "divider" }}>
+        <Box sx={{ flex: 1, minWidth: 0 }}>
+          <Typography id="novera-chat-title" noWrap sx={{ fontWeight: 600, fontSize: 15 }}>
+            {current?.title ?? "New chat"}
+          </Typography>
+          <Typography variant="caption" color="text.secondary" noWrap sx={{ display: "block" }}>
+            Novera — WSO2&apos;s digital assistant
+          </Typography>
+        </Box>
+        <Tooltip title="New chat">
+          <IconButton size="small" aria-label="New chat" onClick={newChat}>
+            <PlusIcon size={17} />
+          </IconButton>
+        </Tooltip>
+        {current && (
+          <Tooltip title="Delete chat">
+            {/* A span, so the tooltip still has an element to anchor to while
+                the button is disabled. */}
+            <span>
               <IconButton
                 size="small"
                 aria-label="Delete this chat"
+                // Not while its answer is on its way: the answer would have no chat to go to.
                 disabled={pendingChatId === current.id}
-                onClick={() => {
-                  removeChat(current.id);
-                  setCurrentId(null);
-                }}
+                onClick={() => deleteChat(current)}
               >
                 <Trash2Icon size={17} />
               </IconButton>
-            </Tooltip>
-          )}
-          {!inApp && (
-            <Tooltip
-              arrow
-              open={closeHint}
-              onOpen={() => setCloseHint(true)}
-              onClose={() => setCloseHint(false)}
-              placement="bottom-end"
-              title={
-                <Box sx={{ py: 0.25 }}>
-                  <Box component="span" sx={{ display: "block", fontWeight: 700 }}>
-                    Close Novera
-                  </Box>
-                  <Box component="span" sx={{ display: "block", opacity: 0.85 }}>
-                    Go back to One WSO2 (Esc)
-                  </Box>
-                </Box>
-              }
-            >
-              <IconButton size="small" aria-label="Close Novera and go back to One WSO2" onClick={onClose}>
-                <XIcon size={18} />
-              </IconButton>
-            </Tooltip>
-          )}
-        </Box>
+            </span>
+          </Tooltip>
+        )}
+      </Box>
 
-        <Box ref={listRef} data-testid="novera-messages" sx={{ flex: 1, overflowY: "auto" }}>
-          <ChatMessages
-            messages={current?.messages ?? []}
-            available={available}
-            busy={busy}
-            pending={busy && pendingChatId === current?.id}
-            onAsk={(text) => send(text, null)}
-            // A link in an answer ("Open the Leave app") opens that One WSO2 page,
-            // which replaces the chat; the chat keeps its place for next time.
-            onOpenLink={(path) => navigate(path)}
-          />
-        </Box>
-
-        <Box role="status" sx={VISUALLY_HIDDEN}>
-          {announced.text}
-        </Box>
-
-        <Composer
-          inputRef={inputRef}
-          draft={draft}
-          onDraftChange={setDraft}
-          onSend={() => send(draft)}
+      <Box ref={listRef} data-testid="novera-messages" sx={{ flex: 1, overflowY: "auto" }}>
+        <ChatMessages
+          messages={current?.messages ?? []}
           available={available}
           busy={busy}
-          newChat={!current || current.messages.length === 0}
+          pending={busy && pendingChatId === current?.id}
+          onAsk={(text) => send(text, null)}
+          // A link in an answer ("Open the Leave app") opens that One WSO2 page,
+          // which replaces the chat; the chat keeps its place for next time.
+          onOpenLink={(path) => navigate(path)}
         />
       </Box>
-    </>
-  );
 
-  // As an app it is the page's own content, not a dialog: a dialog would mark the
-  // rest of the page (the top bar and side rail) hidden from screen readers, and
-  // trap focus away from them.
-  if (inApp) {
-    return (
-      <Box
-        component="section"
-        aria-labelledby="novera-dialog-label"
-        aria-describedby="novera-chat-title"
-        sx={{ position: "absolute", inset: 0, display: "flex", flexDirection: "row", overflow: "hidden", bgcolor: "background.paper" }}
-      >
-        {contents}
+      <Box role="status" sx={VISUALLY_HIDDEN}>
+        {announced.text}
       </Box>
-    );
-  }
 
-  return (
-    <Dialog
-      open={open}
-      onClose={(_event, reason) => {
-        // On a small screen, Esc first closes the history over the chat.
-        if (reason === "escapeKeyDown" && !wide && historyOpenNarrow) hideHistory();
-        else onClose?.();
-      }}
-      // Always named "Novera" (the hidden label below); the open chat's title describes it.
-      aria-labelledby="novera-dialog-label"
-      aria-describedby="novera-chat-title"
-      maxWidth={false}
-      fullScreen
-      slotProps={{
-        paper: { sx: { m: 0, borderRadius: 0, overflow: "hidden", display: "flex", flexDirection: "row" } },
-      }}
-    >
-      {contents}
-    </Dialog>
+      <Composer
+        inputRef={inputRef}
+        draft={draft}
+        onDraftChange={setDraft}
+        onSend={() => send(draft)}
+        available={available}
+        busy={busy}
+        newChat={!current || current.messages.length === 0}
+      />
+
+      <Snackbar
+        // A new key per deleted chat restarts the timer: a second delete gets its
+        // own 6 seconds of Undo, not what was left of the first one's.
+        key={deleted?.id}
+        open={deleted !== null}
+        autoHideDuration={6000}
+        onClose={(_event, reason) => {
+          if (reason !== "clickaway") setDeleted(null);
+        }}
+        message="Chat deleted"
+        action={
+          <Button
+            size="small"
+            onClick={() => {
+              if (deleted) {
+                addChat(deleted);
+                setCurrentId(deleted.id);
+              }
+              setDeleted(null);
+            }}
+          >
+            Undo
+          </Button>
+        }
+      />
+    </Box>
   );
 }

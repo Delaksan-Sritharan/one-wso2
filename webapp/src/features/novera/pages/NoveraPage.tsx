@@ -19,6 +19,7 @@ import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { Box } from "@wso2/oxygen-ui";
 import { useDocumentTitle } from "@hooks/useDocumentTitle";
 import NoveraChatWindow from "../NoveraChatWindow";
+import { NOVERA_PERSPECTIVE_KEY } from "../noveraApp";
 
 /** The URL query parameter holding the open chat: /novera?chat=<id>. */
 const CHAT_PARAM = "chat";
@@ -62,6 +63,18 @@ export default function NoveraPage(): JSX.Element {
     setInitial((prev) => ({ question: q, nonce: (prev?.nonce ?? 0) + 1 }));
   }
 
+  // The side rail's New chat navigates here (to /novera, with the rail's
+  // fromPerspective state). Each click is a new navigation, even when already
+  // here, and starts a new chat exactly as the header's New chat does, clearing
+  // an unsent draft. This page's own navigations carry no state, so they don't.
+  const [newChatRequest, setNewChatRequest] = useState(0);
+  const [railKey, setRailKey] = useState<string | null>(null);
+  const fromRail = (location.state as { fromPerspective?: unknown } | null)?.fromPerspective === NOVERA_PERSPECTIVE_KEY;
+  if (fromRail && !params.get(CHAT_PARAM) && railKey !== location.key) {
+    setRailKey(location.key);
+    setNewChatRequest((n) => n + 1);
+  }
+
   // The open chat is in the URL (?chat=<id>), so Back from a page an answer
   // linked to, a reload, or a bookmark returns to it. Changing chats replaces
   // the entry rather than adding one. The ref holds the chat last asked for, so
@@ -89,7 +102,7 @@ export default function NoveraPage(): JSX.Element {
   // is laid out in (see isEdgeToEdgeLocation).
   return (
     <Box sx={{ position: "absolute", inset: 0 }}>
-      <NoveraChatWindow open inApp initial={initial} chatId={urlChat} onChatChange={changeChat} />
+      <NoveraChatWindow initial={initial} chatId={urlChat} onChatChange={changeChat} newChatRequest={newChatRequest} />
     </Box>
   );
 }

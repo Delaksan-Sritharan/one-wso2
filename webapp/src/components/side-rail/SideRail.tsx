@@ -342,7 +342,9 @@ function PerspectiveRail({ collapsed, novera }: SideRailProps & { novera?: Nover
       // and can't live under either one's own path prefix. Without this,
       // landing there would fall back to the Me rail instead of keeping
       // whichever of the two the caller actually came from.
-      navigate(path, { state: { fromPerspective: active.key } });
+      // Novera's rows (its chats and New chat) replace the entry, as switching
+      // chats always has: Back leaves Novera instead of stepping through chats.
+      navigate(path, { replace: Boolean(novera), state: { fromPerspective: active.key } });
       return;
     }
     scrollToSection(id);
@@ -393,6 +395,7 @@ function PerspectiveRail({ collapsed, novera }: SideRailProps & { novera?: Nover
               resolveBadge={resolveBadge}
               containsActiveRoute={activeGroupIds.has(s.id)}
               fromPerspective={active.key}
+              replace={Boolean(novera)}
             />
           ))}
 
@@ -449,11 +452,12 @@ function PerspectiveRail({ collapsed, novera }: SideRailProps & { novera?: Nover
  * reachable from both Finance and Legal and can't live under either one's
  * own prefix.
  */
-function routeLink(to: string, fromPerspective?: string) {
+function routeLink(to: string, fromPerspective?: string, replace?: boolean) {
   return (
     <Link
       component={RouterLink}
       to={to}
+      replace={replace}
       state={fromPerspective ? { fromPerspective } : undefined}
       color="inherit"
       underline="none"
@@ -475,6 +479,7 @@ function SectionNode({
   resolveBadge,
   containsActiveRoute,
   fromPerspective,
+  replace,
 }: {
   section: PerspectiveSection;
   resolveVisible: (section: PerspectiveSection) => boolean;
@@ -491,6 +496,8 @@ function SectionNode({
   containsActiveRoute: boolean;
   /** The perspective this section is rendered under — see routeLink. */
   fromPerspective: string;
+  /** Its links replace the history entry instead of adding one (Novera's chats). */
+  replace?: boolean;
 }): JSX.Element | null {
   const { collapsed, expandedMenus } = useSidebar();
 
@@ -505,6 +512,7 @@ function SectionNode({
         icon={section.icon}
         to={section.path}
         fromPerspective={fromPerspective}
+        replace={replace}
         // The row's own badge only, not its tabs'.
         badge={resolveBadge(section.id)}
       />
@@ -530,6 +538,7 @@ function SectionNode({
           icon={section.icon}
           to={only.path}
           fromPerspective={fromPerspective}
+          replace={replace}
           // The row stands for the child, so the child's badge comes before the group's own.
           badge={resolveBadge(only.id) ?? resolveBadge(section.id)}
         />
@@ -632,6 +641,7 @@ function SectionNode({
       to={section.path}
       href={section.externalUrl}
       fromPerspective={fromPerspective}
+      replace={replace}
       badge={resolveBadge(section.id)}
     />
   );
@@ -749,6 +759,7 @@ function LeafItem({
   to,
   href,
   fromPerspective,
+  replace,
   badge,
 }: {
   id: string;
@@ -761,6 +772,8 @@ function LeafItem({
   href?: string;
   /** The perspective this leaf is rendered under — see routeLink. */
   fromPerspective?: string;
+  /** The link replaces the history entry instead of adding one. */
+  replace?: boolean;
   /** The pill saying this row's screen has something for the person. */
   badge?: RailBadge;
 }): JSX.Element {
@@ -769,7 +782,7 @@ function LeafItem({
   const link = href ? (
     <Link href={href} target="_blank" rel="noopener noreferrer" color="inherit" underline="none" />
   ) : to ? (
-    routeLink(to, fromPerspective)
+    routeLink(to, fromPerspective, replace)
   ) : undefined;
   return (
     <Sidebar.Item id={id} link={link}>

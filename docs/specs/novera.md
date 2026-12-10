@@ -30,15 +30,19 @@ its answers; it knows nothing about the domains behind it.
 ## 2. The page (`/novera`)
 
 - **An app like any other** (Legal, People Ops…): it is in the app switcher, behind the `novera`
-  preview flag, and keeps One WSO2's top bar and side rail. The **conversation** fills the content
+  preview flag (without the flag it is not there at all, and `/novera` is the not-found page), and
+  keeps One WSO2's top bar and side rail. The **conversation** fills the content
   area edge to edge (no padding; the area itself does not scroll, the messages do), with the
   **composer** at the bottom. You leave it like any other app, from the rail or the app switcher:
   there is no close button, and Esc does not leave it.
 - **The side rail is the history:** **New chat**, then the saved chats grouped by day (Today,
-  Yesterday, Previous 7 days, Older), newest first; the groups start open. Choosing a chat opens
-  `/novera?chat=<id>`, and the open chat's row is selected. The chat's header has New chat and
-  **Delete chat** (for the open chat). The conversation is part of the page, not a dialog, so the top
-  bar and the rail stay usable with a screen reader and the keyboard.
+  Yesterday, Previous 7 days, Older), newest first; the groups start open and move on at midnight
+  while the page stays open. Choosing a chat opens `/novera?chat=<id>` and replaces the history entry
+  (Back leaves Novera), and the open chat's row is selected. The rail's New chat starts a new chat
+  exactly like the header's, clearing an unsent draft. The chat's header has New chat and **Delete
+  chat** (for the open chat). The rail and the chat share one copy of the chats, so the rail lists a
+  new chat even when the browser can't store them. The conversation is part of the page, not a
+  dialog, so the top bar and the rail stay usable with a screen reader and the keyboard.
 - **An empty chat** shows a greeting and four starter questions.
 - **Composer:** Enter sends, Shift+Enter adds a line (on a touch screen, Enter adds a line and Send
   sends); an Enter that accepts an IME conversion never sends. At most 2,000 characters, with a counter
@@ -111,11 +115,11 @@ asked once, then removed from the history entry, so a reload or Back does not as
   site). If the browser still refuses, the oldest chats are dropped until it accepts, or the key is
   removed, so a deleted chat never comes back. Chats untouched for 30 days are dropped from every
   account's history when Novera loads.
-- Grouped in the sidebar by Today, Yesterday, Previous 7 days and Older, newest first within each day;
-  each day is a list labelled by its caption, and a chat without a title shows as "Untitled chat".
-- A chat can be deleted, except while it waits for an answer ("Waiting for the answer…"). Delete shows
-  on hover or focus, and always on touch screens. Deleting offers **Undo** for a few seconds, and moves
-  focus to the next chat, else the previous one, else New chat.
+- Grouped in the side rail by Today, Yesterday, Previous 7 days and Older, newest first within each
+  day (see section 2).
+- The open chat can be deleted from its header (**Delete chat**), except while it waits for an
+  answer. Deleting opens New chat, moves focus to the composer, and offers **Undo** for a few seconds,
+  which brings the chat back and reopens it.
 
 ## 5. Auth
 
@@ -159,12 +163,13 @@ In development, Vite proxies `/novera-api` to an orchestrator on `localhost:8000
 - `features/novera/noveraHistory.test.ts`: per account, sign-out, validation, the age and size limits.
 - `features/novera/RichAnswer.test.tsx`: blocks, bold, no HTML, in-app links and cited Drive documents
   (`open?id=`) only.
-- `features/novera/NoveraChatWindow*.test.tsx`, `components/*.test.tsx`: the chat, history at every
-  width, StrictMode; `NoveraChatWindow.inApp.test.tsx`: as an app, no history panel, no close, Esc
-  stays, no backdrop, Delete chat.
-- `features/novera/useNoveraRail.test.ts`, `components/side-rail/SideRail.novera.test.tsx`: the rail's
-  New chat and chats by day, the selected chat, opening a chat from the rail.
-- `layouts/fullPageRoutes.test.ts`: `/novera` fills the content area edge to edge.
-- `features/novera/pages/NoveraPage.test.tsx`: router state only, asked once, shown as an app with
-  nothing to close it.
+- `features/novera/NoveraChatWindow*.test.tsx`, `components/*.test.tsx`: the chat, New chat, Delete
+  chat and Undo, the page's open chat, part of the page and not a dialog, StrictMode.
+- `features/novera/useNoveraRail.test.ts`, `components/side-rail/SideRail.novera*.test.tsx`: the rail's
+  New chat and chats by day (moving on at midnight), the selected chat, opening a chat from the rail
+  (replacing the entry), and `/novera` resolving to Novera's rail.
+- `features/novera/noveraApp.test.ts`, `layouts/fullPageRoutes.test.ts`: Novera in the registry and
+  edge to edge only with its flag on.
+- `features/novera/pages/NoveraPage.test.tsx`: router state only, asked once, the rail's New chat
+  starts a new chat.
 - `components/ask-novera/AskNoveraPalette.test.tsx`: the search entry points, with the flag on and off.

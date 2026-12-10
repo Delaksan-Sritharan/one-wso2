@@ -17,7 +17,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, useLocation } from "react-router";
+import { MemoryRouter, useLocation, useNavigate } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { CirclePlusIcon, MessagesSquareIcon, SparklesIcon } from "@wso2/oxygen-ui-icons-react";
 
@@ -67,17 +67,31 @@ function Where() {
   return <span data-testid="where">{location.pathname + location.search}</span>;
 }
 
+// The browser's Back button.
+function Back() {
+  const navigate = useNavigate();
+  return (
+    <button type="button" onClick={() => navigate(-1)}>
+      back
+    </button>
+  );
+}
+
 function renderRail() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={["/novera?chat=c1"]}>
+      <MemoryRouter initialEntries={["/legal/nda", "/novera?chat=c1"]} initialIndex={1}>
         <SideRail collapsed={false} />
         <Where />
+        <Back />
       </MemoryRouter>
     </QueryClientProvider>,
   );
 }
+
+// The row's button carries Mui-selected when it is the active item.
+const rowButton = (label: string) => screen.getByText(label).closest(".MuiListItemButton-root");
 
 describe("SideRail for Novera", () => {
   it("shows New chat and the saved chats, not the registry's rows", () => {
@@ -90,9 +104,18 @@ describe("SideRail for Novera", () => {
     expect(screen.queryByText("Registry row")).toBeNull();
   });
 
-  it("opens a chat from the rail", async () => {
+  it("selects the open chat's row", () => {
     renderRail();
-    await userEvent.setup().click(screen.getByText("How do I generate an NDA?"));
+    expect(rowButton("What is GDPR?")).toHaveClass("Mui-selected");
+    expect(rowButton("How do I generate an NDA?")).not.toHaveClass("Mui-selected");
+  });
+
+  it("opens a chat from the rail, replacing the entry so Back leaves Novera", async () => {
+    renderRail();
+    const user = userEvent.setup();
+    await user.click(screen.getByText("How do I generate an NDA?"));
     expect(screen.getByTestId("where")).toHaveTextContent("/novera?chat=c2");
+    await user.click(screen.getByRole("button", { name: "back" }));
+    expect(screen.getByTestId("where")).toHaveTextContent("/legal/nda");
   });
 });

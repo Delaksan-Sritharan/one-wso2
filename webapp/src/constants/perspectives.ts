@@ -94,6 +94,7 @@ import { ME_APPS } from "@constants/meApps";
 import { ME_PAR_APPS } from "@constants/parApps";
 import { ME_PROMOTION_APPS } from "@constants/promotionApps";
 import { INFRA_APPS } from "@constants/infraApps";
+import { NOVERA_NEW_CHAT_SECTION, NOVERA_PATH, NOVERA_PERSPECTIVE_KEY } from "@features/novera/noveraApp";
 import { UMT_PATH, umtPaths } from "@features/umt/lib/umtPaths";
 import { UMT_DOCUMENTATION_ITEM_ID, openUmtDocumentation } from "@features/umt/lib/umtDocumentation";
 import { SMART_SEARCH_LIBRARY_PATH } from "@features/sales/smartSearch/smartSearchPaths";
@@ -1123,16 +1124,21 @@ export const PERSPECTIVES: readonly PerspectiveDef[] = [
   // chat is listed here: while Novera is open, the rail shows New chat and this
   // account's saved chats grouped by day instead, built at runtime by
   // useNoveraRail (features/novera/useNoveraRail.ts). Behind the same preview
-  // flag as the /novera route.
-  {
-    key: "novera",
-    label: "Novera",
-    icon: SparklesIcon,
-    access: isPreviewEnabled("novera"),
-    path: "/novera",
-    forwardsToFirstItem: true,
-    sections: [{ id: "novera-new-chat", label: "New chat", icon: CirclePlusIcon, path: "/novera" }],
-  },
+  // flag as the /novera route, and left out entirely without it (not a locked
+  // tile), so neither the switcher nor the rail shows it.
+  ...(isPreviewEnabled("novera")
+    ? [
+        {
+          key: NOVERA_PERSPECTIVE_KEY,
+          label: "Novera",
+          icon: SparklesIcon,
+          access: true,
+          path: NOVERA_PATH,
+          forwardsToFirstItem: true,
+          sections: [NOVERA_NEW_CHAT_SECTION],
+        },
+      ]
+    : []),
   // Customer Success — the CSM portal and the CS team's own sites, all of which
   // live outside One WSO2 (the CSM portal used to be a launcher tile of its own).
   // Every row is a link that opens in a new tab, so the landing lists them
