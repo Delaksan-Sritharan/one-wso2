@@ -75,9 +75,9 @@ describe("the Procurement sample data", () => {
     await expect(createMockProcurementApi(user).submitRequest(input([], false))).rejects.toThrow(/declaration/);
   });
 
-  it("edits and resubmits only a rejected request", async () => {
+  it("edits and submits only a draft or a rejected request", async () => {
     const api = createMockProcurementApi(user);
-    await expect(api.resubmitRequest("seed-1", input())).rejects.toThrow(/Only a rejected request/);
+    await expect(api.resubmitRequest("seed-1", input())).rejects.toThrow(/Only a draft or a rejected request/);
     await api.resubmitRequest("seed-2", input());
     const resubmitted = await api.getRequest("seed-2");
     expect(resubmitted.status).toBe("submitted");
