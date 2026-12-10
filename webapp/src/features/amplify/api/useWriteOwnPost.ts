@@ -103,7 +103,7 @@ export function photoUploadMessage(err: PhotoUploadError, rules: Pick<PhotoLimit
   if (!(failure instanceof HttpError) || failure.status >= 500) return PHOTO_UPLOAD_FAILED_MESSAGE;
   const which = err.total > 1 ? `Photo ${err.index}` : "That photo";
   const code = amplifyProblemCode(failure);
-  if (failure.status === 429 || code === "RATE_LIMITED" || code === "PHOTO_UPLOAD_LIMIT") {
+  if (failure.status === 429 || code === "RATE_LIMITED" || code === "PHOTO_UPLOAD_LIMIT_REACHED") {
     return PHOTO_UPLOAD_RATE_LIMITED_MESSAGE;
   }
   if (failure.status === 413 || code === "PAYLOAD_TOO_LARGE") {
