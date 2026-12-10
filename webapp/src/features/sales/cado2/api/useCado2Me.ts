@@ -70,7 +70,7 @@ export interface Cado2Access {
   canViewInsights: boolean;
   /**
    * Insights links to quotes' own pages (D199): SALES, Deal Desk, or a senior approver who sees
-   * Insights by role (D105), as before D199. Everyone else who sees Insights has it from the
+   * Insights by role (D105). Everyone else who sees Insights has it from the
    * INSIGHTS role (alone, or with Admin or a role like Legal that opens only quotes with its own
    * step), so Insights shows them the quote number and summary without a link that would fail.
    */
