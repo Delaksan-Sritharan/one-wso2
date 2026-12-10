@@ -220,6 +220,19 @@ describe("the Shop grid", () => {
     expect(box).toHaveValue("");
   });
 
+  it("keeps the search when the shopper taps the category that is already chosen", async () => {
+    backend({ categories: [{ id: "c1", slug: "apparel", name: "Apparel" }] });
+    renderPage("/store?q=tee&category=apparel");
+    const box = await screen.findByRole("searchbox", { name: "Search the store" });
+    await screen.findByRole("link", { name: /WSO2 Hoodie/ });
+    const reads = productCalls().length;
+    await userEvent.click(await screen.findByRole("button", { name: "Apparel", pressed: true }));
+    expect(box).toHaveValue("tee");
+    expect(screen.getByRole("button", { name: "Apparel", pressed: true })).toBeInTheDocument();
+    expect(productCalls()).toHaveLength(reads);
+    expect(productCalls().at(-1)).toBe("/products?q=tee&category=apparel&sort=popular&limit=24&offset=0");
+  });
+
   it("searches within the chosen category", async () => {
     backend({ categories: [{ id: "c1", slug: "apparel", name: "Apparel" }] });
     renderPage("/store?category=apparel");

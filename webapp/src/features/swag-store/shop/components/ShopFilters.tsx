@@ -41,7 +41,8 @@ interface ShopFiltersProps {
 
 /**
  * Search, sort, "In stock only" and category chips. Every change goes back to page 1.
- * Picking a category clears the search; a search keeps the chosen category.
+ * Picking a category clears the search; a search keeps the chosen category. Tapping
+ * the chosen category again changes nothing.
  */
 export default function ShopFilters({ view, onChange }: ShopFiltersProps): JSX.Element {
   const apply = (patch: Partial<ShopView>) => onChange({ ...view, ...patch, page: 1 });
@@ -60,6 +61,7 @@ export default function ShopFilters({ view, onChange }: ShopFiltersProps): JSX.E
     if (text === "" && view.q) apply({ q: "" });
   };
   const pickCategory = (category: string) => {
+    if (category === view.category) return;
     setDraft("");
     apply({ category, q: "" });
   };
