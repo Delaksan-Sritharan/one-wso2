@@ -38,6 +38,9 @@ export function formatArrThousands(value: number): string {
 
 export const formatCount = (value: number): string => wholeNumber.format(value);
 
+/** `account` or `accounts`: the singular for exactly one. */
+export const nounFor = (count: number, singular: string, plural = `${singular}s`): string => (count === 1 ? singular : plural);
+
 export const formatPercent = (value: number): string => `${Math.round(value)}%`;
 
 /** Blank, not an infinite or misleading percentage, when the prior period had nothing to grow from. */

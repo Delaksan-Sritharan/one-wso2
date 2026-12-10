@@ -15,8 +15,8 @@
 // under the License.
 
 
-import { describe, expect, it } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import TopLineGeoMap from "./TopLineGeoMap";
 import { summarizeGeoSpread } from "./topLineGeoSpread";
 
@@ -40,6 +40,58 @@ const show = (region = "Global") =>
       everyPeriodsCountries={[summary.countries]}
     />,
   );
+
+/** A `matchMedia` whose reduced-motion answer the test sets, and can change after the render. */
+function stubReducedMotion(initial: boolean) {
+  let reduced = initial;
+  const listeners = new Set<() => void>();
+  // One live object per query, as a browser keeps: the hook reads `matches` off the list it first asked for.
+  window.matchMedia = ((query: string) => ({
+    get matches() {
+      return query.includes("prefers-reduced-motion") && reduced;
+    },
+    media: query,
+    addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+    removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+    addListener: (listener: () => void) => listeners.add(listener),
+    removeListener: (listener: () => void) => listeners.delete(listener),
+  })) as unknown as typeof window.matchMedia;
+  return (next: boolean) => {
+    reduced = next;
+    act(() => listeners.forEach((listener) => listener()));
+  };
+}
+
+const bubbleTransition = (container: HTMLElement) => container.querySelector("circle")!.style.transition;
+
+describe("TopLineGeoMap bubble motion", () => {
+  const original = window.matchMedia;
+  afterEach(() => {
+    window.matchMedia = original;
+  });
+
+  it("fades a bubble's opacity when the reader accepts motion", () => {
+    stubReducedMotion(false);
+    const { container } = show();
+    expect(bubbleTransition(container)).toContain("fill-opacity");
+  });
+
+  it("turns the transition off for a reader who asks for reduced motion", () => {
+    stubReducedMotion(true);
+    const { container } = show();
+    expect(bubbleTransition(container)).toBe("none");
+  });
+
+  it("follows a change of that preference after the map is drawn", () => {
+    const setReduced = stubReducedMotion(false);
+    const { container } = show();
+    expect(bubbleTransition(container)).toContain("fill-opacity");
+    setReduced(true);
+    expect(bubbleTransition(container)).toBe("none");
+    setReduced(false);
+    expect(bubbleTransition(container)).toContain("fill-opacity");
+  });
+});
 
 describe("TopLineGeoMap", () => {
   it("is named for its period and points at the Countries table under it", () => {

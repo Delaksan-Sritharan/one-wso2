@@ -41,7 +41,12 @@ export interface TopLineDiscountsState {
   retry: () => void;
 }
 
-export function useTopLineDiscounts(periods: readonly DiscountPeriod[], filters: DiscountFilters): TopLineDiscountsState {
+/** `enabled` is false for a reader who may not see Discounts Provided, so its endpoint is never asked. */
+export function useTopLineDiscounts(
+  periods: readonly DiscountPeriod[],
+  filters: DiscountFilters,
+  enabled = true,
+): TopLineDiscountsState {
   const { opportunityType, recurring, salesChannel, region } = filters;
   const bodies = useMemo(
     () => [buildDiscountSummaryPayload(periods, { opportunityType, recurring, salesChannel, region })],
@@ -53,6 +58,7 @@ export function useTopLineDiscounts(periods: readonly DiscountPeriod[], filters:
     url: misArrServiceUrls.discountSummary,
     bodies,
     parse: arrayIn<DiscountYearRow>,
+    enabled,
   });
 
   return {

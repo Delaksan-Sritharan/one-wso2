@@ -32,7 +32,7 @@ import MisExportMenu from "./MisExportMenu";
 import { ALL_SUB_REGIONS, GLOBAL_REGION, plainOptions as plain, useRegionMenus } from "./topLineRegionMenus";
 import TopLineSelectFilter from "./TopLineSelectFilter";
 import MisSegmentedControl from "./MisSegmentedControl";
-import { analysisSurfaceSx } from "./misLookTokens";
+import { analysisSurfaceSx, negativeFigureSx, totalRowSx } from "./misLookTokens";
 import TopLineTable, { stickyFirstColumnSx, tableMinWidth } from "./TopLineTable";
 import { BUCKET_VIEWS, bucketPeriods, snapshotDatesFor, type BucketView } from "./topLineBucketPeriods";
 import {
@@ -184,8 +184,8 @@ export default function TopLineBuckets() {
           </Stack>
 
           <Stack direction="row" spacing={1.5} sx={{ alignItems: "center", flexWrap: "wrap" }}>
-            <MisSegmentedControl label="View" value={view} options={BUCKET_VIEWS} onChange={setView} />
-            <MisSegmentedControl label="Value" value={valueMode} options={BUCKET_VALUE_MODES} onChange={setValueMode} />
+            <MisSegmentedControl flush label="View" value={view} options={BUCKET_VIEWS} onChange={setView} />
+            <MisSegmentedControl flush label="Value" value={valueMode} options={BUCKET_VALUE_MODES} onChange={setValueMode} />
             {hasFigures && (
               <MisExportMenu
                 scale="thousands"
@@ -234,7 +234,7 @@ export default function TopLineBuckets() {
             </ListingTable.Head>
             <ListingTable.Body>
               {table.sections.map((section) => (
-                <SectionRows key={section.title} title={section.title} rows={section.rows} columns={periods.length} />
+                <SectionRows key={section.title} title={section.title} rows={section.rows} columns={periods.length} category={category} />
               ))}
             </ListingTable.Body>
           </TopLineTable>
@@ -254,7 +254,7 @@ export default function TopLineBuckets() {
             </ListingTable.Head>
             <ListingTable.Body>
               {movement.rows.map((row) => (
-                <FigureRow key={row.label} row={{ ...row, kind: row.kind === "total" ? "total" : "band" }} />
+                <FigureRow key={row.label} category={category} row={{ ...row, kind: row.kind === "total" ? "total" : "band" }} />
               ))}
             </ListingTable.Body>
           </TopLineTable>
@@ -264,7 +264,7 @@ export default function TopLineBuckets() {
   );
 }
 
-function SectionRows({ title, rows, columns }: { title: string; rows: readonly BucketRow[]; columns: number }) {
+function SectionRows({ title, rows, columns, category }: { title: string; rows: readonly BucketRow[]; columns: number; category: string }) {
   return (
     <>
       <ListingTable.Row>
@@ -278,24 +278,31 @@ function SectionRows({ title, rows, columns }: { title: string; rows: readonly B
         </ListingTable.Cell>
       </ListingTable.Row>
       {rows.map((row) => (
-        <FigureRow key={row.label} row={row} />
+        <FigureRow key={row.label} category={category} row={row} />
       ))}
     </>
   );
 }
 
-function FigureRow({ row }: { row: BucketRow }) {
+/** Under Lost and Reduction a smaller figure is the better outcome, so a fall is not painted as a warning. */
+const FALL_IS_GOOD_CATEGORIES: ReadonlySet<string> = new Set(["Lost", "Reduction"]);
+
+function FigureRow({ row, category }: { row: BucketRow; category: string }) {
   const bold = row.kind === "total";
   return (
     <ListingTable.Row>
-      <ListingTable.Cell scope="row" sx={{ ...stickyFirstColumnSx, fontWeight: bold ? 700 : undefined }}>
+      <ListingTable.Cell scope="row" sx={{ ...stickyFirstColumnSx, ...(bold ? totalRowSx : undefined) }}>
         {row.label}
       </ListingTable.Cell>
       {row.cells.map((cell, index) => (
         <ListingTable.Cell
           key={index}
           align="right"
-          sx={{ fontWeight: bold ? 700 : undefined, color: row.kind === "yoy" ? "text.secondary" : undefined }}
+          sx={{
+            ...(bold ? totalRowSx : undefined),
+            color: row.kind === "yoy" ? "text.secondary" : undefined,
+            ...(row.kind === "yoy" || bold ? negativeFigureSx(cell.value, { fallIsGood: row.kind === "yoy" && FALL_IS_GOOD_CATEGORIES.has(category) }) : undefined),
+          }}
         >
           {cell.text}
         </ListingTable.Cell>
