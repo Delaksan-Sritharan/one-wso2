@@ -35,6 +35,7 @@ export default function ProductGallery({ images, name }: { images: readonly Swag
   const current = images.at(index);
   const url = current?.url ?? null;
   const zoomable = url !== null && loadablePhoto(url) && !failed.has(url);
+  const onFail = (bad: string) => setFailed((before) => new Set(before).add(bad));
   const height = { xs: 260, md: 380 };
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
@@ -48,7 +49,7 @@ export default function ProductGallery({ images, name }: { images: readonly Swag
             src={current.url}
             alt={photoAlt(current, name)}
             height={height}
-            onFail={(bad) => setFailed((before) => new Set(before).add(bad))}
+            onFail={onFail}
           />
         </ButtonBase>
       ) : (
@@ -84,6 +85,7 @@ export default function ProductGallery({ images, name }: { images: readonly Swag
           index={index}
           name={name}
           onShow={setShown}
+          onFail={onFail}
           onClose={() => setViewing(false)}
         />
       )}
@@ -97,6 +99,8 @@ interface PhotoViewerProps {
   readonly index: number;
   readonly name: string;
   readonly onShow: (index: number) => void;
+  /** A photo that failed to load here, so the gallery doesn't offer to enlarge it again. */
+  readonly onFail: (src: string) => void;
   readonly onClose: () => void;
 }
 
@@ -105,7 +109,7 @@ interface PhotoViewerProps {
  * the arrow keys and the arrow buttons step through them, wrapping at the ends.
  * The gallery follows, so closing the viewer keeps the last photo shown.
  */
-function PhotoViewer({ open, images, index, name, onShow, onClose }: PhotoViewerProps): JSX.Element {
+function PhotoViewer({ open, images, index, name, onShow, onFail, onClose }: PhotoViewerProps): JSX.Element {
   const image = images[index];
   const count = images.length;
   const step = (by: number) => onShow((index + by + count) % count);
@@ -141,7 +145,7 @@ function PhotoViewer({ open, images, index, name, onShow, onClose }: PhotoViewer
         </IconButton>
       </Box>
       <Box sx={{ position: "relative", px: { xs: 1, sm: 8 }, pb: 2 }}>
-        <ProductImage src={image.url} alt={photoAlt(image, name)} height="min(75vh, 900px)" />
+        <ProductImage src={image.url} alt={photoAlt(image, name)} height="min(75vh, 900px)" onFail={onFail} />
         {count > 1 && (
           <>
             <IconButton aria-label="Previous photo" onClick={() => step(-1)} sx={{ ...arrowSx, left: 12 }}>

@@ -168,6 +168,19 @@ describe("the product page", () => {
     expect(screen.queryByRole("button", { name: /Enlarge photo/ })).toBeNull();
   });
 
+  it("offers no zoom on a photo that failed to load in the viewer, once the viewer closes", async () => {
+    backend({ product: hoodie({ images: [photo("front")] }) });
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Enlarge photo: Front" }));
+    const viewer = within(await screen.findByRole("dialog", { name: "WSO2 Hoodie · Front" }));
+    fireEvent.error(viewer.getByRole("img", { name: "WSO2 Hoodie, Front" }));
+    // The viewer stays open on the failed photo.
+    expect(screen.getByRole("dialog", { name: "WSO2 Hoodie · Front" })).toBeInTheDocument();
+    await userEvent.click(viewer.getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.queryByRole("button", { name: /Enlarge photo/ })).toBeNull();
+  });
+
   it("offers no zoom on a photo it won't load at all", async () => {
     backend({ product: hoodie({ images: [photo("front", { url: "http://wso2.cachefly.net/swag/hoodie.png" })] }) });
     renderPage();
