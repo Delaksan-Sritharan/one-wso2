@@ -28,11 +28,13 @@ const CS: MemberStatus = {
 
 const SEVEN = ["Lists", "Events", "Contact us", "Direct", "Partner Portal", "Product Download", "Cloud Providers"];
 
+/** `touchSources` left out is SEVEN; given as undefined, the values are still loading. */
 function renderEditor(
   status: MemberStatus,
   onSaveStatus = vi.fn().mockResolvedValue(undefined),
-  touchSources: string[] | undefined = SEVEN,
+  ...rest: [touchSources?: string[] | undefined]
 ) {
+  const touchSources = rest.length ? rest[0] : SEVEN;
   render(
     <StatusEditor
       status={status}
@@ -96,5 +98,7 @@ describe("StatusEditor: Salesforce source", () => {
   it("shows the stored source while the values load", () => {
     renderEditor(CS, undefined, undefined);
     expect(source().textContent).toBe("Lists");
+    fireEvent.mouseDown(source());
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Lists"]);
   });
 });

@@ -237,8 +237,10 @@ export function touchSource(config: EventsConfig, tab: Tab): string {
 
 /** What a list sends Salesforce as its leads' Source, for the lead types it has rows on:
  *  "Events" when they all agree, "Booth: Events · Content Syndication: Lists" when not.
- *  Empty for a list without rows. */
+ *  Empty for a list without rows, and until the lead types have loaded: guessing
+ *  "Events" then could name the wrong source. */
 export function listTouches(config: EventsConfig, tabs: Tab[]): string {
+  if (!config.statuses.length) return ''
   const touches = tabs.map(tab => [tab, touchSource(config, tab)] as const)
   if (!touches.length) return ''
   if (touches.every(([, t]) => t === touches[0][1])) return touches[0][1]

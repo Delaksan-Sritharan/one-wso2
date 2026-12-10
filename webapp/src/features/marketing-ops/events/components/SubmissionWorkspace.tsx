@@ -63,7 +63,15 @@ import {
   useUpdateSubmissionMeta,
   useWithdrawSubmission,
 } from "../../api/useEvents";
-import type { Comment, Problem, ReviewResult, SubmissionFull, SubmitResult, Tab } from "../eventsTypes";
+import type {
+  Comment,
+  MemberStatus,
+  Problem,
+  ReviewResult,
+  SubmissionFull,
+  SubmitResult,
+  Tab,
+} from "../eventsTypes";
 import ReviewDialog, { type ReviewState, type ReviewStep } from "./ReviewDialog";
 import { toReference, type Reference } from "../rules/reference";
 import { WorkbookError, parseWorkbook, type ParsedWorkbook } from "../rules/workbook";
@@ -188,6 +196,8 @@ export default function SubmissionWorkspace({
 }) {
   const reference = useEventsReference();
   const statuses = useMemberStatuses();
+  // Retired lead types too: a list can still hold one, and its Salesforce source stands.
+  const allStatuses = useMemberStatuses(true);
   const fields = useFieldDefs();
   const submission = useSubmission(id);
   const comments = useSubmissionComments(id);
@@ -210,6 +220,7 @@ export default function SubmissionWorkspace({
       submission={submission.data}
       reference={toReference(reference.data)}
       config={{ statuses: statuses.data, fields: fields.data }}
+      allStatuses={allStatuses.data}
       comments={comments.data ?? []}
       assisted={reference.data.assisted}
     />
@@ -223,6 +234,7 @@ function Workspace({
   submission,
   reference: ref,
   config,
+  allStatuses,
   comments,
   assisted,
 }: {
@@ -232,6 +244,8 @@ function Workspace({
   submission: SubmissionFull;
   reference: Reference;
   config: EventsConfig;
+  /** Every lead type, retired ones included; undefined until loaded. */
+  allStatuses?: MemberStatus[];
   comments: Comment[];
   assisted: boolean;
 }) {
@@ -314,8 +328,11 @@ function Workspace({
   );
   /** What Salesforce gets as these leads' Source, from each lead type's setting. */
   const touches = useMemo(
-    () => listTouches(config, areaTabs ? areaTabs.split("|") : []),
-    [config, areaTabs],
+    () =>
+      allStatuses
+        ? listTouches({ ...config, statuses: allStatuses }, areaTabs ? areaTabs.split("|") : [])
+        : "",
+    [config, allStatuses, areaTabs],
   );
   /** The areas the list gives rows now. */
   const listAreas = splitMulti(model?.listFill?.[AREA_OF_INTEREST] ?? "");

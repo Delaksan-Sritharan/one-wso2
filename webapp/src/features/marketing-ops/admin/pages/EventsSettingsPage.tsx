@@ -176,6 +176,19 @@ export default function EventsSettingsPage() {
             </Box>
           ) : (
             <SettingsMasterDetail groups={groups} selected={selected} onSelect={setWanted}>
+              {touchSources.isError && (
+                <Alert
+                  severity="warning"
+                  sx={{ fontSize: 12.5, mb: 1.5 }}
+                  action={
+                    <Button size="small" onClick={() => void touchSources.refetch()}>
+                      Retry
+                    </Button>
+                  }
+                >
+                  Couldn't load the Salesforce sources. {describeError(touchSources.error)}
+                </Alert>
+              )}
               {current && (
                 // Keyed on the name so switching status remounts the editor: its local
                 // draft of the columns is seeded from props, and a remount is what makes

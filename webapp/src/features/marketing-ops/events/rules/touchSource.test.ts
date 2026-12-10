@@ -58,6 +58,10 @@ describe("listTouches", () => {
   it("is empty with no lead types", () => {
     expect(listTouches(config, [])).toBe("");
   });
+
+  it("is empty until the lead types have loaded, rather than guessing Events", () => {
+    expect(listTouches({ ...config, statuses: [] }, ["Content Syndication"])).toBe("");
+  });
 });
 
 describe("the file's source columns", () => {

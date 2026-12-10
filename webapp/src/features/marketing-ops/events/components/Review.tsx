@@ -292,8 +292,11 @@ export function ReviewDetail({ id, onBack }: { id: string; onBack: () => void })
   // What Salesforce gets as these leads' Source, from each lead type's setting: not the
   // file's own source columns, which only go to the Pardot import.
   const touches = useMemo(
-    () => (model ? listTouches(config, Object.keys(model.tabs).filter((t) => model.tabs[t]?.length)) : ""),
-    [model, config],
+    () =>
+      model && statuses.data
+        ? listTouches(config, Object.keys(model.tabs).filter((t) => model.tabs[t]?.length))
+        : "",
+    [model, config, statuses.data],
   );
 
   const busy =
