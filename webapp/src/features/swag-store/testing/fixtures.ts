@@ -42,7 +42,6 @@ import type {
   SwagStoreWallet,
 } from "../api/swagStoreTypes";
 
-/** A shopper with no store role. */
 const PHOTO_PRODUCT = "0192f3a4-0000-7000-8000-0000000000d1";
 
 /** A product photo as the API sends it: a blob path and a signed URL. */
@@ -51,6 +50,7 @@ export function photo(view: SwagStorePhotoView, overrides: Partial<SwagStoreProd
   return { view, path, url: `https://storage.example.com/swag-store-assets/${path}?sig=test`, alt: "", ...overrides };
 }
 
+/** A shopper with no store role. */
 export function me(overrides: Partial<SwagStoreMe> = {}): SwagStoreMe {
   return {
     email: "shopper@example.com",
