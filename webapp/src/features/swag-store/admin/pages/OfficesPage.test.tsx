@@ -45,8 +45,7 @@ import OfficesPage from "./OfficesPage";
 
 const originalConfig = window.config;
 
-function renderPage() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 0 } } });
+function renderPage(client = new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 0 } } })) {
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={["/people-ops/swag-store/locations"]}>
@@ -93,19 +92,98 @@ describe("the pickup offices page", () => {
     expect(getComputedStyle(screen.getByText("Actions")).width).toBe("1px");
   });
 
-  it("adds an office only by picking it from HR's list; open ones can't be picked again", async () => {
+  it("adds an office only by picking it from HR's list", async () => {
     http.authedPost.mockResolvedValue(adminOffice({ id: "office-london", hrOfficeId: 3, name: "London Office" }));
     renderPage();
     await userEvent.click(await screen.findByRole("button", { name: "Add office" }));
     const dialog = screen.getByRole("dialog", { name: "Add office" });
     expect(within(dialog).queryByRole("textbox")).toBeNull();
-    expect(await within(dialog).findByRole("radio", { name: /Colombo Office/ })).toBeDisabled();
-    expect(within(dialog).getByRole("radio", { name: /Kandy Office.*Adding it opens it again/ })).toBeEnabled();
+    expect(await within(dialog).findByRole("radio", { name: /Kandy Office.*Adding it opens it again/ })).toBeEnabled();
     expect(within(dialog).getByRole("button", { name: "Add office" })).toBeDisabled();
     await userEvent.click(within(dialog).getByRole("radio", { name: /London Office · United Kingdom/ }));
     await userEvent.click(within(dialog).getByRole("button", { name: "Add office" }));
     expect(http.authedPost).toHaveBeenCalledWith("/admin/pickup-offices", "token", { hrOfficeId: 3 });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("refreshes an open office from HR by picking it again", async () => {
+    http.authedPost.mockResolvedValue(adminOffice({ name: "Colombo Office" }));
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Add office" }));
+    const dialog = screen.getByRole("dialog", { name: "Add office" });
+    expect(within(dialog).getByText(/Picking an open office again refreshes its name, address and country/)).toBeInTheDocument();
+    const colombo = await within(dialog).findByRole("radio", { name: /Colombo Office.*Open for pickup\. Picking it refreshes/ });
+    expect(colombo).toBeEnabled();
+    await userEvent.click(colombo);
+    expect(within(dialog).queryByRole("button", { name: "Add office" })).toBeNull();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Refresh from HR" }));
+    expect(http.authedPost).toHaveBeenCalledWith("/admin/pickup-offices", "token", { hrOfficeId: 7 });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("names an HR office with a blank name by its id, as the backend does", async () => {
+    http.authedGet.mockImplementation(async (url: string) =>
+      url.endsWith("/admin/hr-offices")
+        ? { items: [{ hrOfficeId: 12, name: "  ", country: "Spain", addresses: [], pickupOfficeId: null, active: false }] }
+        : { items: [adminOffice()] },
+    );
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Add office" }));
+    expect(await screen.findByRole("radio", { name: "Office 12 · Spain" })).toBeInTheDocument();
+  });
+
+  it("closes as soon as the pick is saved, without waiting for HR's list to be read again", async () => {
+    http.authedPost.mockResolvedValue(adminOffice({ id: "office-london", hrOfficeId: 3, name: "London Office" }));
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Add office" }));
+    const dialog = screen.getByRole("dialog", { name: "Add office" });
+    await userEvent.click(await within(dialog).findByRole("radio", { name: /London Office/ }));
+    // From here on, HR never answers.
+    http.authedGet.mockImplementation((url: string) =>
+      url.endsWith("/admin/hr-offices") ? new Promise(() => {}) : Promise.resolve({ items: [adminOffice()] }),
+    );
+    await userEvent.click(within(dialog).getByRole("button", { name: "Add office" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("reads HR's list again when the picker reopens on an old copy, though the app turns mount reads off", async () => {
+    const appLike = new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 0, refetchOnMount: false } } });
+    const hrReads = () => http.authedGet.mock.calls.filter(([u]) => String(u).endsWith("/admin/hr-offices")).length;
+    renderPage(appLike);
+    await userEvent.click(await screen.findByRole("button", { name: "Add office" }));
+    await screen.findByRole("radio", { name: /London Office/ });
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(hrReads()).toBe(1);
+    const later = Date.now() + 31_000;
+    vi.spyOn(Date, "now").mockReturnValue(later);
+    try {
+      await userEvent.click(screen.getByRole("button", { name: "Add office" }));
+      await waitFor(() => expect(hrReads()).toBe(2));
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("explains a pick of an office that has left HR's list, reads the list again, and clears the error on a new choice", async () => {
+    http.authedPost.mockRejectedValue(new HttpError("/admin/pickup-offices", 404, JSON.stringify({ message: "Not found." })));
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Add office" }));
+    const dialog = screen.getByRole("dialog", { name: "Add office" });
+    await userEvent.click(await within(dialog).findByRole("radio", { name: /London Office/ }));
+    const hrReads = () => http.authedGet.mock.calls.filter(([u]) => String(u).endsWith("/admin/hr-offices")).length;
+    const before = hrReads();
+    // London has gone from HR's list by the time it is read again.
+    http.authedGet.mockImplementation(async (url: string) =>
+      url.endsWith("/admin/hr-offices") ? { items: hrOffices.items.slice(0, 2) } : { items: [adminOffice()] },
+    );
+    await userEvent.click(within(dialog).getByRole("button", { name: "Add office" }));
+    expect(await within(dialog).findByText("That office is no longer on HR's list.")).toBeInTheDocument();
+    await waitFor(() => expect(hrReads()).toBe(before + 1));
+    await waitFor(() => expect(within(dialog).queryByRole("radio", { name: /London Office/ })).toBeNull());
+    expect(within(dialog).getByRole("button", { name: "Add office" })).toBeDisabled();
+    await userEvent.click(within(dialog).getByRole("radio", { name: /Kandy Office/ }));
+    expect(within(dialog).queryByText("That office is no longer on HR's list.")).toBeNull();
   });
 
   it("says so when HR's office list can't be read, and when a pick fails because HR is down", async () => {

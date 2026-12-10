@@ -92,31 +92,37 @@ export function useExportOrders(): UseMutationResult<void, Error, AdminOrdersVie
   });
 }
 
-/** Office changes move the admin list, HR's list (which marks the picked ones) and shoppers' list. */
+/**
+ * Office changes move the admin list, HR's list (which marks the picked ones) and shoppers' list. Only the store's
+ * own lists are waited for: HR's is read from HR, which can be slow or down, and nothing should wait on that.
+ */
 function useRefreshOffices(): () => Promise<void> {
   const { key } = useSwagStoreBasis();
   const queryClient = useQueryClient();
   return async () => {
+    void queryClient.invalidateQueries({ queryKey: key(ADMIN_KEY, "hr-offices") });
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: key(ADMIN_KEY, "offices") }),
-      queryClient.invalidateQueries({ queryKey: key(ADMIN_KEY, "hr-offices") }),
       queryClient.invalidateQueries({ queryKey: key("offices") }),
     ]);
   };
 }
 
 /**
- * Make an HR office a pickup office (POST { hrOfficeId }). The first pick adds it, collected at Reception;
- * picking a closed one again opens it.
+ * Make an HR office a pickup office (POST { hrOfficeId }). The first pick adds it, collected at Reception; picking
+ * one again opens it if it was closed and refreshes its name, address and country from HR. A failed pick reads HR's
+ * list again, since it may be what changed.
  */
 export function usePickHROffice(): UseMutationResult<void, Error, number> {
-  const { getToken } = useSwagStoreBasis();
+  const { getToken, key } = useSwagStoreBasis();
+  const queryClient = useQueryClient();
   const refresh = useRefreshOffices();
   return useMutation<void, Error, number>({
     mutationFn: async (hrOfficeId) => {
       await authedPost<SwagStoreAdminOffice>(swagStoreServiceUrls.admin.pickupOffices, await getToken(), { hrOfficeId });
     },
     onSuccess: refresh,
+    onError: () => void queryClient.invalidateQueries({ queryKey: key(ADMIN_KEY, "hr-offices") }),
   });
 }
 
