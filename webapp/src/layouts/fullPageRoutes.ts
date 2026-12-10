@@ -15,6 +15,8 @@
 // under the License.
 
 import { matchPath } from "react-router";
+import { isPreviewEnabled } from "@config/previewFeatures";
+import { NOVERA_PATH } from "@features/novera/noveraApp";
 import { CSM_BASE_PATH } from "@config/apiConfig";
 import { isTilArticleSearch, TIL_FEED_PATH } from "@features/til/util/tilArticleView";
 
@@ -48,4 +50,19 @@ export function isFullPageLocation(location: { pathname: string; search: string 
  */
 export function isRaillessLocation(location: { pathname: string }): boolean {
   return matchPath("/search", location.pathname) !== null;
+}
+
+/**
+ * Locations whose page fills the content area edge to edge: no padding and no
+ * scrolling of the area itself, which becomes the box the page is laid out in
+ * (position: relative). The page scrolls its own parts.
+ *
+ * Today that is only Novera (`/novera`), an app like any other: the top bar and
+ * its side rail (New chat and the saved chats) stay, and the conversation fills
+ * the rest, with its own scrolling message list and the composer at the bottom.
+ */
+export function isEdgeToEdgeLocation(location: { pathname: string }): boolean {
+  // Behind Novera's preview flag, like its route: without it /novera is the
+  // not-found page, which keeps the usual padding and scrolling.
+  return isPreviewEnabled("novera") && matchPath(NOVERA_PATH, location.pathname) !== null;
 }
