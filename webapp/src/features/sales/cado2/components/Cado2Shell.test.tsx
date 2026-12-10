@@ -63,7 +63,7 @@ import { cado2Routes } from "../routes";
 
 const me = (roles: Cado2Me["roles"], approverRoles: string[] = [], canViewInsights = false): Cado2Me => ({
   sub: "u1",
-  email: "rep@wso2.com",
+  email: "rep@example.com",
   roles,
   approverRoles,
   canViewInsights,

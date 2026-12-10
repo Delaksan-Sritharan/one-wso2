@@ -23,6 +23,7 @@ import { httpRetry } from "@api/errors";
 import { cado2ServiceUrls } from "@config/apiConfig";
 import { foldIdentityError } from "@hooks/useAsgardeoSub";
 import { useCado2Basis } from "./cado2Basis";
+import type { ApprovalRole } from "../approvals/api/approvalTypes";
 
 /** CadO2 roles, as returned by the backend. */
 export type Cado2Role = "SALES" | "ADMIN" | "INSIGHTS";
@@ -48,7 +49,8 @@ export function useCado2Me(enabled = true): UseQueryResult<Cado2Me, Error> {
   const { getToken, ready, key, subState, retryIdentity } = useCado2Basis();
   const query = useQuery<Cado2Me, Error>({
     queryKey: key("me"),
-    queryFn: async () => authedGet<Cado2Me>(cado2ServiceUrls.me, await getToken()),
+    queryFn: async () =>
+      authedGet<Cado2Me>(cado2ServiceUrls.me, await getToken()),
     enabled: ready && enabled,
     staleTime: 5 * 60 * 1000,
     retry: httpRetry,
@@ -76,8 +78,19 @@ export interface Cado2Access {
   canOpenQuotes: boolean;
 }
 
-/** The approval roles that see Insights by role (D105), as the backend's insights.CanView. */
-const INSIGHTS_APPROVER_ROLES = ["DEAL_DESK", "REGIONAL_DIRECTOR", "AREA_GM", "CRO", "CHIEF_OF_STAFF", "CFO", "CEO"];
+/**
+ * The approval roles that see Insights by role (D105), as the backend's insights.CanView. Typed
+ * against ApprovalRole so a renamed role fails the type check instead of drifting silently.
+ */
+const INSIGHTS_APPROVER_ROLES: readonly string[] = [
+  "DEAL_DESK",
+  "REGIONAL_DIRECTOR",
+  "AREA_GM",
+  "CRO",
+  "CHIEF_OF_STAFF",
+  "CFO",
+  "CEO",
+] satisfies readonly ApprovalRole[];
 
 export function cado2Access(me: Cado2Me | undefined): Cado2Access {
   const roles = me?.roles ?? [];
@@ -87,11 +100,15 @@ export function cado2Access(me: Cado2Me | undefined): Cado2Access {
     // Roles add up; ADMIN is the admin panel only and gives no quote access.
     canQuote,
     // D127: Deal Desk may change any quote, but only SALES starts one.
-    canWorkOnQuotes: canQuote || (me?.approverRoles.includes("DEAL_DESK") ?? false),
+    canWorkOnQuotes:
+      canQuote || (me?.approverRoles.includes("DEAL_DESK") ?? false),
     isDealDesk: me?.approverRoles.includes("DEAL_DESK") ?? false,
     canApprove: (me?.approverRoles.length ?? 0) > 0,
     isAdmin,
     canViewInsights: me?.canViewInsights === true,
-    canOpenQuotes: canQuote || (me?.approverRoles.some((r) => INSIGHTS_APPROVER_ROLES.includes(r)) ?? false),
+    canOpenQuotes:
+      canQuote ||
+      (me?.approverRoles.some((r) => INSIGHTS_APPROVER_ROLES.includes(r)) ??
+        false),
   };
 }

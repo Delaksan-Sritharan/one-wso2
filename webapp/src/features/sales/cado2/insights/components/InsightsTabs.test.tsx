@@ -43,7 +43,7 @@ vi.mock("../utils/reportExport", async (importOriginal) => ({
 }));
 vi.mock("@features/sales/cado2/components/toast/toastContext", () => ({ useCado2Toast: () => notify }));
 // D199: who is looking, for the links to quotes; SALES unless a test says otherwise.
-const me = { data: { sub: "u1", email: "u1@wso2.com", roles: ["SALES"] as string[], approverRoles: [] as string[], canViewInsights: true } };
+const me = { data: { sub: "u1", email: "u1@example.com", roles: ["SALES"] as string[], approverRoles: [] as string[], canViewInsights: true } };
 vi.mock("@features/sales/cado2/api/useCado2Me", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@features/sales/cado2/api/useCado2Me")>()),
   useCado2Me: () => me,
@@ -84,7 +84,7 @@ const reportData: QuoteReport = {
   rows: [{
     quoteId: 31, quoteNumber: "Q-26-00031", versionNumber: 2, status: "SUBMITTED", accountName: "Northwind", opportunityName: "Renewal",
     region: "NA", partnerName: null, channel: "DIRECT", dealKind: "RENEWAL", recordTypeName: "Renewal", currency: "EUR", years: 3, isPrimary: true, tcv: "738000.00", tcvConverted: "820000.00",
-    arrConverted: "273333.33", maxDiscretionaryPercent: "12.50", ownerEmail: "rep@wso2.com", createdAt: "2026-10-01T09:00:00Z",
+    arrConverted: "273333.33", maxDiscretionaryPercent: "12.50", ownerEmail: "rep@example.com", createdAt: "2026-10-01T09:00:00Z",
     submittedAt: "2026-10-18T09:00:00Z", approvedAt: null, daysInApproval: 4, waitingOn: ["CFO"],
   }],
 };
@@ -92,14 +92,14 @@ const reportData: QuoteReport = {
 const summaryData: QuoteSummary = {
   ...meta, quoteId: 31, quoteNumber: "Q-26-00031", versionNumber: 2, status: "SUBMITTED", accountName: "Northwind",
   opportunityName: "Northwind Renewal 2027", region: "NA", dealKind: "RENEWAL", recordTypeName: "Renewal", channel: "PARTNER",
-  partnerName: "Meridian IT", ownerEmail: "rep@wso2.com", quoteCurrency: "EUR", tcv: "738000.00", tcvConverted: "820000.00",
+  partnerName: "Meridian IT", ownerEmail: "rep@example.com", quoteCurrency: "EUR", tcv: "738000.00", tcvConverted: "820000.00",
   arr: "246000.00", arrConverted: "273333.33", termYears: 3, startDate: "2027-01-01", endDate: "2029-12-31",
   createdAt: "2026-10-01T09:00:00Z", submittedAt: "2026-10-18T09:00:00Z", approvedAt: null,
   lines: [{ lineNumber: 1, productName: "WSO2 API Manager", productCode: "APIM", quantity: 20, volumeDiscountPercent: "5.00",
     discretionaryDiscountPercent: "12.50", tcv: "700000.00" }],
   approvals: [
     { role: "DEAL_DESK", label: "Deal Desk", status: "APPROVED", slaState: null, requestedAt: "2026-10-18T09:00:00Z",
-      dueAt: "2026-10-19T09:00:00Z", actedAt: "2026-10-18T15:00:00Z", actedBy: "dd@wso2.com", comment: "Pricing checked" },
+      dueAt: "2026-10-19T09:00:00Z", actedAt: "2026-10-18T15:00:00Z", actedBy: "dd@example.com", comment: "Pricing checked" },
     { role: "CFO", label: "CFO", status: "PENDING", slaState: "BREACHED", requestedAt: "2026-10-18T15:00:00Z",
       dueAt: "2026-10-19T15:00:00Z", actedAt: null, actedBy: null, comment: null },
     { role: "CEO", label: "CEO", status: "WAITING", slaState: null, requestedAt: null, dueAt: null, actedAt: null, actedBy: null, comment: null },
@@ -299,7 +299,7 @@ describe("Quote Report (D106)", () => {
     expect(panel.getByText("Waiting on CFO")).toBeInTheDocument();
     expect(panel.getByText("1 of 3 approvals done")).toBeInTheDocument();
     expect(panel.getByText(/Overdue by/)).toBeInTheDocument();
-    expect(panel.queryByText(/dd@wso2.com/)).toBeNull();
+    expect(panel.queryByText(/dd@example.com/)).toBeNull();
     expect(panel.queryByText("CEO")).toBeNull();
     expect(panel.getByText("WSO2 API Manager")).toBeInTheDocument();
     expect(panel.getByText("12.5% discretionary")).toBeInTheDocument();
