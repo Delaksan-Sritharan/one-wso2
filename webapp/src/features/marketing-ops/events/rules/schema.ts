@@ -56,7 +56,7 @@ export interface MemberStatus {
   /** What one row on this tab is worth. */
   score: number
   enabled: boolean
-  /** The lead's first and last touch these leads record, one of TOUCH_SOURCES. */
+  /** The lead's first and last touch these leads record, one of Salesforce's values. */
   touch_source?: string
 }
 
@@ -227,11 +227,6 @@ export const COMPUTED_LABEL: Record<Field, string> = {
 // each lead type in Settings → Events: "Events" to start with, "Lists" for Content
 // Syndication, whose leads come from a vendor's list. A file's own Lead Sub Channel Source
 // and Most Recent Source columns still map, for the Pardot import, but aren't sent.
-
-/** The values Salesforce allows for both touches. Mirrors TOUCH_SOURCES in the backend. */
-export const TOUCH_SOURCES = [
-  'Lists', 'Events', 'Contact us', 'Direct', 'Partner Portal', 'Product Download', 'Cloud Providers',
-] as const
 
 export const DEFAULT_TOUCH = 'Events'
 

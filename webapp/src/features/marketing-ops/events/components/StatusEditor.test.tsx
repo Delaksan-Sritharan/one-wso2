@@ -26,11 +26,18 @@ const CS: MemberStatus = {
   name: "Content Syndication", score: 3, enabled: true, sf_member_status: "Responded", touch_source: "Lists",
 };
 
-function renderEditor(status: MemberStatus, onSaveStatus = vi.fn().mockResolvedValue(undefined)) {
+const SEVEN = ["Lists", "Events", "Contact us", "Direct", "Partner Portal", "Product Download", "Cloud Providers"];
+
+function renderEditor(
+  status: MemberStatus,
+  onSaveStatus = vi.fn().mockResolvedValue(undefined),
+  touchSources: string[] | undefined = SEVEN,
+) {
   render(
     <StatusEditor
       status={status}
       fields={[]}
+      touchSources={touchSources}
       onSaveStatus={onSaveStatus}
       onSaveFields={vi.fn()}
       onDuplicate={vi.fn()}
@@ -55,9 +62,7 @@ describe("StatusEditor: Salesforce source", () => {
     const onSave = renderEditor(CS);
     expect(save()).toHaveProperty("disabled", true);
     fireEvent.mouseDown(source());
-    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
-      "Lists", "Events", "Contact us", "Direct", "Partner Portal", "Product Download", "Cloud Providers",
-    ]);
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(SEVEN);
     fireEvent.click(screen.getByRole("option", { name: "Events" }));
     fireEvent.click(save());
     await waitFor(() =>
@@ -79,5 +84,17 @@ describe("StatusEditor: Salesforce source", () => {
   it("starts a lead type without one on Events", () => {
     renderEditor({ name: "Workshop", score: 3, enabled: true });
     expect(source().textContent).toBe("Events");
+  });
+
+  it("offers the values synced from Salesforce, and keeps a stored one it no longer has", () => {
+    renderEditor({ ...CS, touch_source: "Webinar" }, undefined, ["Lists", "Events"]);
+    expect(source().textContent).toBe("Webinar");
+    fireEvent.mouseDown(source());
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Lists", "Events", "Webinar"]);
+  });
+
+  it("shows the stored source while the values load", () => {
+    renderEditor(CS, undefined, undefined);
+    expect(source().textContent).toBe("Lists");
   });
 });

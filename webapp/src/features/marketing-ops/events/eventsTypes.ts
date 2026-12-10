@@ -82,7 +82,7 @@ export interface MemberStatus {
   /** The Salesforce campaign member status this lead type's leads are added to the
    *  campaign as, e.g. "Booth Scan"; null until an admin sets it. */
   sf_member_status?: string | null;
-  /** How these leads reached WSO2, one of TOUCH_SOURCES: a new lead's first and last
+  /** How these leads reached WSO2, one of Salesforce's values (useTouchSources): a new lead's first and last
    *  touch in Salesforce, an existing lead's last. Set in Settings → Events. */
   touch_source?: string;
 }

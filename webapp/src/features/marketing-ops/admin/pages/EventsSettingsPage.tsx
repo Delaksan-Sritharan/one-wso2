@@ -36,6 +36,7 @@ import {
   useMemberStatuses,
   useSaveFields,
   useSaveStatusOrder,
+  useTouchSources,
   useUpdateStatus,
 } from "../../api/useEvents";
 import type { FieldDef } from "../../events/eventsTypes";
@@ -82,6 +83,7 @@ export default function EventsSettingsPage() {
   const duplicateStatus = useDuplicateStatus();
   const saveFields = useSaveFields();
   const saveOrder = useSaveStatusOrder();
+  const touchSources = useTouchSources();
 
   const [wanted, setWanted] = useState<string>("");
   const [adding, setAdding] = useState(false);
@@ -188,6 +190,7 @@ export default function EventsSettingsPage() {
                   key={`${current.name}:${fieldsRevision(fields[current.name])}`}
                   status={current}
                   fields={fields[current.name] ?? []}
+                  touchSources={touchSources.data}
                   onSaveStatus={async (patch) => {
                     const updated = await updateStatus.mutateAsync({
                       source: current.name,

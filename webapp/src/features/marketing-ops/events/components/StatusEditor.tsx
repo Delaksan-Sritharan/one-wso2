@@ -31,7 +31,7 @@ import {
 } from "@wso2/oxygen-ui";
 import { Copy, Trash2 } from "@wso2/oxygen-ui-icons-react";
 import type { FieldDef, MemberStatus } from "../eventsTypes";
-import { DEFAULT_TOUCH, TOUCH_SOURCES } from "../rules/schema";
+import { DEFAULT_TOUCH } from "../rules/schema";
 import ColumnEditor from "./ColumnEditor";
 import { fieldInput, fieldLabel, primaryBtn, quietBtn } from "./eventsStyles";
 
@@ -50,9 +50,12 @@ export default function StatusEditor({
   onDuplicate,
   onDelete,
   onError,
+  touchSources,
 }: {
   status: MemberStatus;
   fields: FieldDef[];
+  /** The values Salesforce allows for the source, as last synced; undefined while loading. */
+  touchSources?: string[];
   onSaveStatus: (patch: {
     name: string;
     score: number;
@@ -73,6 +76,9 @@ export default function StatusEditor({
   const [enabled, setEnabled] = useState(status.enabled);
   const [sfStatus, setSfStatus] = useState(status.sf_member_status ?? "");
   const [touch, setTouch] = useState(status.touch_source || DEFAULT_TOUCH);
+  // A stored source Salesforce no longer has is still shown, so it can be seen and changed.
+  const stored = status.touch_source || DEFAULT_TOUCH;
+  const touchOptions = [...(touchSources ?? []), ...(touchSources?.includes(stored) ? [] : [stored])];
   const [saving, setSaving] = useState(false);
 
   const [draft, setDraft] = useState<FieldDef[]>(() => structuredClone(fields));
@@ -145,7 +151,7 @@ export default function StatusEditor({
             inputProps={{ "aria-label": "Salesforce source" }}
             onChange={(e) => setTouch(String(e.target.value))}
           >
-            {TOUCH_SOURCES.map((v) => (
+            {touchOptions.map((v) => (
               <MenuItem key={v} value={v} sx={{ fontSize: 13 }}>
                 {v}
               </MenuItem>
