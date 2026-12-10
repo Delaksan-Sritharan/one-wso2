@@ -42,7 +42,7 @@ import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { useDocumentTitle } from "@hooks/useDocumentTitle";
 import { visuallyHidden } from "@utils/visuallyHidden";
 import type { SwagStoreAdminProduct, SwagStoreAdminVariant, SwagStoreProductStatus } from "../../api/swagStoreTypes";
-import FlashAlert from "../../components/FlashAlert";
+import FlashAlert, { FLASH_LONG_MS } from "../../components/FlashAlert";
 import TintedChip from "../../components/TintedChip";
 import { formatCivilDate, formatInstant } from "../../util/civilDate";
 import { formatCoins } from "../../util/coins";
@@ -102,7 +102,9 @@ export default function ProductEditorPage(): JSX.Element {
 }
 
 function Editor({ product }: { product: SwagStoreAdminProduct | undefined }): JSX.Element {
-  const [stockSaved, setStockSaved] = useState<string>();
+  // Numbered per save: the notice is keyed by it, so each save gets its own full time, even with the same message.
+  const [stockSaved, setStockSaved] = useState<{ readonly message: string; readonly id: number }>();
+  const onStockSaved = (message: string) => setStockSaved((last) => ({ message, id: (last?.id ?? 0) + 1 }));
   // Here, not in OptionsEditor: new options remount it, and the notice must outlive that.
   const [optionsSaved, setOptionsSaved] = useState(false);
   // Here, not in BasicsForm, so the header can tell when the basics differ from the saved product.
@@ -128,9 +130,12 @@ function Editor({ product }: { product: SwagStoreAdminProduct | undefined }): JS
           )}
           <Divider />
           {stockSaved && (
-            <FlashAlert onDismiss={() => setStockSaved(undefined)}>{stockSaved}</FlashAlert>
+            // The long time: "Stock saved. 3 people waiting for it were emailed." takes more than two seconds to read.
+            <FlashAlert key={stockSaved.id} ms={FLASH_LONG_MS} onDismiss={() => setStockSaved(undefined)}>
+              {stockSaved.message}
+            </FlashAlert>
           )}
-          <VariantTable product={product} onStockSaved={setStockSaved} />
+          <VariantTable product={product} onStockSaved={onStockSaved} />
         </>
       ) : (
         <Typography variant="body2" color="text.secondary">
