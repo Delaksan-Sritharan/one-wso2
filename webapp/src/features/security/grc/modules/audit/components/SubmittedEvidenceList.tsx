@@ -21,6 +21,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useGetEvidence, evidenceQueryKey, type EvidenceFile } from "@features/security/grc/modules/audit/api/useGetEvidence";
 import { groupIntoBatches } from "@features/security/grc/modules/audit/utils/evidenceBatches";
 import { controlsQueryKey } from "@features/security/grc/modules/audit/api/useGetControls";
+import { trailQueryKey } from "@features/security/grc/modules/audit/api/useGetTrail";
 import { aiValidationQueryKey } from "@features/security/grc/modules/audit/api/useGetAIValidation";
 import { useAuthApiClient } from "@features/security/grc/shim/useAuthApiClient";
 import { BACKEND_BASE_URL } from "@features/security/grc/shim/apiConfig";
@@ -139,6 +140,7 @@ export default function SubmittedEvidenceList({
       const { status } = (await res.json().catch(() => ({}))) as { status?: string };
       await queryClient.invalidateQueries({ queryKey: evidenceQueryKey(auditId, controlId) });
       void queryClient.invalidateQueries({ queryKey: controlsQueryKey(auditId) });
+      void queryClient.invalidateQueries({ queryKey: trailQueryKey(auditId, controlId) });
       void queryClient.invalidateQueries({ queryKey: aiValidationQueryKey(evidenceId) });
       if (status) onStatusChange?.(status);
     } catch (err) {
@@ -162,6 +164,7 @@ export default function SubmittedEvidenceList({
       const { status } = (await res.json().catch(() => ({}))) as { status?: string };
       await queryClient.invalidateQueries({ queryKey: evidenceQueryKey(auditId, controlId) });
       void queryClient.invalidateQueries({ queryKey: controlsQueryKey(auditId) });
+      void queryClient.invalidateQueries({ queryKey: trailQueryKey(auditId, controlId) });
       if (status) onStatusChange?.(status);
     } catch (err) {
       setDeleteError(err instanceof Error ? err.message : "Failed to remove submission");
