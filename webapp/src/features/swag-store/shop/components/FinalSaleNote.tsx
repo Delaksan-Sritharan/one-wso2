@@ -17,15 +17,13 @@
 import type { JSX } from "react";
 import { Box, Typography } from "@wso2/oxygen-ui";
 
-/**
- * The no-refunds rule, in a warning colour, where the shopper commits to paying. `warning.main` is a yellow that is
- * unreadable on white (about 1.9:1 in the Choreo Labs and WSO2 themes), so light mode takes `warning.dark` (#8A5A00 in
- * both, about 5.9:1) and dark mode `warning.light` (at least 9:1 on their dark surfaces).
- */
+/** The no-refunds rule, in a warning colour, where the shopper commits to paying. */
 export default function FinalSaleNote(): JSX.Element {
   return (
     <Typography
       variant="body2"
+      // Not `warning.main`: that yellow is about 1.9:1 on white. `warning.dark` (#8A5A00) is about 5.9:1 in light mode,
+      // and `warning.light` at least 9:1 on the dark surfaces.
       sx={(theme) => ({ color: "warning.dark", ...theme.applyStyles("dark", { color: "warning.light" }) })}
     >
       <Box component="strong" sx={{ fontWeight: 600 }}>
