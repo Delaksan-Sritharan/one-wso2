@@ -52,6 +52,57 @@ describe("WriteOwnPostDialog", () => {
     mutate.mockReset();
   });
 
+  it("says which photos to remove when the rules arrive with a lower limit, and keeps Remove working", () => {
+    h.rules = undefined;
+    const { rerender } = render(<WriteOwnPostDialog open onClose={() => {}} />);
+    fireEvent.change(box(), { target: { value: GOOD } });
+    pick(png(1000, "a.png"), png(1000, "b.png"), png(1000, "c.png"));
+    h.rules = { ...RULES, maxPhotos: 1 };
+    rerender(
+      <MemoryRouter>
+        <WriteOwnPostDialog open onClose={() => {}} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("alert").textContent).toBe("You can add up to 1 photo. Remove 2 photos to post.");
+    expect(postButton().disabled).toBe(true);
+    const removes = screen.getAllByRole("button", { name: /^Remove / }) as HTMLButtonElement[];
+    expect(removes.every((b) => !b.disabled)).toBe(true);
+    fireEvent.click(removes[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: /^Remove / })[0]);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(postButton().disabled).toBe(false);
+  });
+
+  it("hides Add a photo when photos are off, and asks to remove photos already added", () => {
+    h.rules = undefined;
+    const { rerender } = render(<WriteOwnPostDialog open onClose={() => {}} />);
+    fireEvent.change(box(), { target: { value: GOOD } });
+    pick(png());
+    h.rules = { ...RULES, maxPhotos: 0 };
+    rerender(
+      <MemoryRouter>
+        <WriteOwnPostDialog open onClose={() => {}} />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByRole("button", { name: /^Add a photo/ })).toBeNull();
+    expect(screen.getByRole("alert").textContent).toBe("Photos are off right now. Remove the photos to post.");
+    expect(postButton().disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: /^Remove / }));
+    expect(postButton().disabled).toBe(false);
+  });
+
+  it("sends amplify-api's photo limits with the post, so a refused upload can name them", () => {
+    h.rules = { ...RULES, photoTypes: ["image/jpeg", "image/png"], photoMaxBytes: 8 * 1024 * 1024 };
+    render(<WriteOwnPostDialog open onClose={() => {}} />);
+    fireEvent.change(box(), { target: { value: GOOD } });
+    pick(png());
+    fireEvent.click(postButton());
+    expect((mutate.mock.calls[0][0] as { photoRules: unknown }).photoRules).toEqual({
+      types: ["image/jpeg", "image/png"],
+      maxBytes: 8 * 1024 * 1024,
+    });
+  });
+
   it("looks like LinkedIn's composer: who posts, the box, the rules as chips and the points", () => {
     render(<WriteOwnPostDialog open onClose={() => {}} />);
     expect(screen.getByText("Write a post")).toBeTruthy();
@@ -84,6 +135,7 @@ describe("WriteOwnPostDialog", () => {
       text: GOOD,
       requestId: expect.any(String),
       photos: [{ file, altText: "The team on stage" }],
+      photoRules: { types: ["image/jpeg", "image/png"], maxBytes: 5 * 1024 * 1024 },
     });
     expect(onClose).toHaveBeenCalled();
   });
@@ -116,6 +168,7 @@ describe("WriteOwnPostDialog", () => {
       text: GOOD,
       requestId: expect.any(String),
       photos: [{ file: a }, { file: b, altText: "Second" }],
+      photoRules: { types: ["image/jpeg", "image/png"], maxBytes: 5 * 1024 * 1024 },
     });
   });
 
@@ -128,10 +181,10 @@ describe("WriteOwnPostDialog", () => {
     expect(addButton().disabled).toBe(false);
   });
 
-  it("has no room for photos when the PO team turns them off", () => {
+  it("offers no Add a photo when the PO team turns photos off", () => {
     h.rules = { ...RULES, maxPhotos: 0 };
     render(<WriteOwnPostDialog open onClose={() => {}} />);
-    expect(addButton().disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: /^Add a photo/ })).toBeNull();
   });
 
   it("shows what you can post, from the backend's own numbers", () => {

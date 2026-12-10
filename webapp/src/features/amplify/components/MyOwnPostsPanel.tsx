@@ -21,7 +21,7 @@ import type { OwnPost } from "../api/amplifyTypes";
 import { useMyOwnPosts } from "../api/useAmplifyData";
 import { shortDate } from "../util/dashboardFormat";
 import { isAllowedLink } from "../util/linkedinPost";
-import { PHOTO_REFUSED_NOTE, WRITTEN_POST_FAILURES, WRITTEN_POST_STATUS_LABELS } from "../util/ownPosts";
+import { WRITTEN_POST_FAILURES, WRITTEN_POST_STATUS_LABELS, photoRefusedNote } from "../util/ownPosts";
 import { AMPLIFY_RADIUS } from "../util/radius";
 import { PlainStatus, SoftPill } from "./AmplifyTone";
 import { SectionLabel } from "./DashboardParts";
@@ -33,7 +33,7 @@ function WrittenPost({ post }: { post: OwnPost }) {
     post.status !== "FAILED"
       ? null
       : post.photoRefused
-        ? PHOTO_REFUSED_NOTE
+        ? photoRefusedNote(post.photoCount)
         : WRITTEN_POST_FAILURES[post.failureReason ?? "RETRIES_EXHAUSTED"];
   return (
     <Box

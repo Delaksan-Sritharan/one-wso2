@@ -47,6 +47,7 @@ import {
   photoProblem,
   postLength,
   postsLeftThisWeek,
+  tooManyPhotosMessage,
   typeNames,
   whatYouCanPost,
 } from "../util/ownPosts";
@@ -121,7 +122,8 @@ export default function WriteOwnPostDialog({ open, onClose }: { open: boolean; o
   const problem = ownPostProblem(text, rules);
   const busy = write.isPending;
   const altTooLong = photos.some((p) => [...p.alt.trim()].length > limits.altMax);
-  const tooManyPhotos = photos.length > limits.max;
+  const tooManyMessage = tooManyPhotosMessage(photos.length, limits.max);
+  const tooManyPhotos = tooManyMessage !== null;
   const canPost = problem === null && left !== 0 && !busy && !altTooLong && !tooManyPhotos;
   const length = postLength(text);
   const person = me ? people.get(me.email.toLowerCase()) : undefined;
@@ -186,6 +188,7 @@ export default function WriteOwnPostDialog({ open, onClose }: { open: boolean; o
         requestId,
         ...(photos.length
           ? {
+              photoRules: { types: limits.types, maxBytes: limits.maxBytes },
               photos: photos.map((p) => {
                 const alt = p.alt.trim();
                 return { file: p.file, ...(alt ? { altText: alt } : {}) };
@@ -322,9 +325,9 @@ export default function WriteOwnPostDialog({ open, onClose }: { open: boolean; o
             </Box>
           )}
 
-          {photoError && (
+          {(tooManyMessage ?? photoError) && (
             <Typography variant="body2" color="error" role="alert">
-              {photoError}
+              {tooManyMessage ?? photoError}
             </Typography>
           )}
 
@@ -439,26 +442,27 @@ export default function WriteOwnPostDialog({ open, onClose }: { open: boolean; o
             data-testid="own-post-photo-input"
             onChange={(e) => choose(e.target.files)}
           />
-          <Tooltip
-            title={
-              limits.max <= 0
-                ? "Photos can't be added right now"
-                : roomForPhotos === 0
+          {/* Photos off (max 0): no Add a photo; photos already attached stay listed so they can be removed. */}
+          {limits.max > 0 && (
+            <Tooltip
+              title={
+                roomForPhotos === 0
                   ? `${limits.max} of ${limits.max} photos added`
                   : `${limits.max === 1 ? "1 photo" : `Up to ${limits.max} photos`} (${typeNames(limits.types)}, up to ${megabytes(limits.maxBytes)} each)`
-            }
-          >
-            <span>
-              <Button
-                color="inherit"
-                startIcon={<ImageIcon size={18} />}
-                onClick={() => fileInput.current?.click()}
-                disabled={busy || roomForPhotos === 0}
-              >
-                {photos.length > 0 && limits.max > 1 ? `Add a photo (${photos.length}/${limits.max})` : "Add a photo"}
-              </Button>
-            </span>
-          </Tooltip>
+              }
+            >
+              <span>
+                <Button
+                  color="inherit"
+                  startIcon={<ImageIcon size={18} />}
+                  onClick={() => fileInput.current?.click()}
+                  disabled={busy || roomForPhotos === 0}
+                >
+                  {photos.length > 0 && limits.max > 1 ? `Add a photo (${photos.length}/${limits.max})` : "Add a photo"}
+                </Button>
+              </span>
+            </Tooltip>
+          )}
         </Box>
         <Box sx={{ display: "flex", gap: 1 }}>
           <Button onClick={close} disabled={busy} color="inherit">

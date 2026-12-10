@@ -77,6 +77,7 @@ describe("MyOwnPostsPanel", () => {
           post("p6", { status: "PUBLISHED", hasPhoto: true }),
           post("p8", { status: "PUBLISHED", hasPhoto: true, photoCount: 3 }),
           post("p7", { status: "FAILED", failureReason: "PROVIDER_REJECTED", hasPhoto: true, photoRefused: true }),
+          post("p6", { status: "FAILED", failureReason: "PROVIDER_REJECTED", hasPhoto: true, photoCount: 3, photoRefused: true }),
         ],
       },
     };
@@ -85,6 +86,8 @@ describe("MyOwnPostsPanel", () => {
     expect(items[0].textContent).toContain("With photo");
     expect(items[1].textContent).toContain("With 3 photos");
     expect(items[2].textContent).toContain("LinkedIn didn't take the photo (it may have expired). Post it again.");
+    expect(items[3].textContent).toContain("LinkedIn didn't take the photos (they may have expired). Post it again.");
+    expect(items[3].textContent).toContain("With 3 photos");
   });
 
   it("never links outside LinkedIn", () => {

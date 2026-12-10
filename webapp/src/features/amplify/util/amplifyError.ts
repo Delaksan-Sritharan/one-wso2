@@ -89,11 +89,14 @@ export const PAGE_CONNECTION_MESSAGES: Readonly<Record<string, string>> = {
 export const PAGE_DISCONNECT_UNAVAILABLE =
   "LinkedIn couldn't be reached, so the page is still connected. Try again shortly.";
 
-/** What a refused own post means in Write a post, checked before the shared messages. */
+/**
+ * What a refused POST /own-posts means in Write a post, checked before the shared messages. A refused photo upload
+ * (POST /own-posts/photos) is worded by `useWriteOwnPost` instead, from the server's photo limits and naming the photo.
+ */
 export const OWN_POST_MESSAGES: Readonly<Record<string, string>> = {
   DUPLICATE_ACTION: "This post is already on its way to LinkedIn.",
-  INVALID_PHOTO: "LinkedIn couldn't take that photo. Try a JPEG or PNG under 5 MB.",
-  PAYLOAD_TOO_LARGE: "That photo is larger than 5 MB.",
+  INVALID_PHOTO: "A photo couldn't be attached to the post. Remove the photos, add them again and post.",
+  PAYLOAD_TOO_LARGE: "Your post is too large to send. Shorten it and try again.",
 };
 
 /** What a lost answer (no response, or a 5xx) to Write a post means: the post may have been queued anyway. */

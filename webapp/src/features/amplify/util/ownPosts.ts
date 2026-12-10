@@ -46,6 +46,13 @@ export const WRITTEN_POST_STATUS_LABELS: Readonly<Record<OwnPostStatus, string>>
 /** Why a post with a photo wasn't posted, when LinkedIn refused it with its photo. */
 export const PHOTO_REFUSED_NOTE = "LinkedIn didn't take the photo (it may have expired). Post it again.";
 
+/** The refused note for a post with `photoCount` photos: "the photo" for one, "the photos" for several. */
+export function photoRefusedNote(photoCount: number | undefined): string {
+  return (photoCount ?? 1) > 1
+    ? "LinkedIn didn't take the photos (they may have expired). Post it again."
+    : PHOTO_REFUSED_NOTE;
+}
+
 /** Why an own post wasn't posted, in words the employee can act on. */
 export const WRITTEN_POST_FAILURES: Readonly<Record<OwnPostFailureReason, string>> = {
   NEEDS_RECONNECT: "Your LinkedIn link expired. Link it again, then write the post again.",
@@ -198,6 +205,22 @@ export function megabytes(bytes: number): string {
 export function typeNames(types: readonly string[]): string {
   const names = types.map((t) => (t.split("/")[1] ?? t).toUpperCase());
   return names.length > 1 ? `${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}` : (names[0] ?? "");
+}
+
+/** "a JPEG or PNG up to 5 MB", from amplify-api's own limits. */
+export function photoRuleText(limits: Pick<PhotoLimits, "types" | "maxBytes">): string {
+  return `a ${typeNames(limits.types)} up to ${megabytes(limits.maxBytes)}`;
+}
+
+/**
+ * Why the attached photos block posting once the rules say fewer are allowed (the rules can arrive after photos
+ * were added, or the PO team can lower the limit), or null when they fit.
+ */
+export function tooManyPhotosMessage(attached: number, max: number): string | null {
+  if (attached <= Math.max(0, max)) return null;
+  if (max <= 0) return "Photos are off right now. Remove the photos to post.";
+  const extra = attached - max;
+  return `You can add up to ${max === 1 ? "1 photo" : `${max} photos`}. Remove ${extra === 1 ? "1 photo" : `${extra} photos`} to post.`;
 }
 
 /** Why a chosen file can't be an own post's photo, or null when it can (amplify-api checks the bytes again). */

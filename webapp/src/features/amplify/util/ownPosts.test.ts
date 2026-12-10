@@ -29,6 +29,9 @@ import {
   megabytes,
   photoLimits,
   photoProblem,
+  photoRefusedNote,
+  photoRuleText,
+  tooManyPhotosMessage,
   typeNames,
   whatYouCanPost,
   postLength,
@@ -182,5 +185,23 @@ describe("whatYouCanPost", () => {
     expect(lines).toContain("At least 50 characters per post");
     expect(lines).toContain("Every post includes #ChoreoLabs");
     expect(lines).toContain("Up to 3 posts in any 7 days");
+  });
+});
+
+describe("photo limit wording", () => {
+  it("names the types and size from amplify-api's limits", () => {
+    expect(photoRuleText({ types: ["image/jpeg", "image/png"], maxBytes: 5 * 1024 * 1024 })).toBe("a JPEG or PNG up to 5 MB");
+    expect(photoRuleText({ types: ["image/png"], maxBytes: 2.5 * 1024 * 1024 })).toBe("a PNG up to 2.5 MB");
+  });
+  it("says how many photos to remove, or that photos are off", () => {
+    expect(tooManyPhotosMessage(2, 5)).toBeNull();
+    expect(tooManyPhotosMessage(3, 1)).toBe("You can add up to 1 photo. Remove 2 photos to post.");
+    expect(tooManyPhotosMessage(4, 3)).toBe("You can add up to 3 photos. Remove 1 photo to post.");
+    expect(tooManyPhotosMessage(1, 0)).toBe("Photos are off right now. Remove the photos to post.");
+    expect(tooManyPhotosMessage(0, 0)).toBeNull();
+  });
+  it("words the refused note for one photo or several", () => {
+    expect(photoRefusedNote(undefined)).toBe("LinkedIn didn't take the photo (it may have expired). Post it again.");
+    expect(photoRefusedNote(3)).toBe("LinkedIn didn't take the photos (they may have expired). Post it again.");
   });
 });
