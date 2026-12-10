@@ -67,7 +67,7 @@ describe("listTouches", () => {
 describe("the file's source columns", () => {
   it("keep the file's values", () => {
     const row = derive(
-      { email: "a@b.co", lead_sub_channel_source: "Direct", most_recent_source: "Lists" },
+      { email: "a@example.com", lead_sub_channel_source: "Direct", most_recent_source: "Lists" },
       "Booth", { name: "Summit", date: "2026-08-13" }, config,
     );
     expect([row.lead_sub_channel_source, row.most_recent_source]).toEqual(["Direct", "Lists"]);

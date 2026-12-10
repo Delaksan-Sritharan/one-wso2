@@ -75,9 +75,10 @@ export default function StatusEditor({
   const [score, setScore] = useState(String(status.score));
   const [enabled, setEnabled] = useState(status.enabled);
   const [sfStatus, setSfStatus] = useState(status.sf_member_status ?? "");
-  const [touch, setTouch] = useState(status.touch_source || DEFAULT_TOUCH);
-  // A stored source Salesforce no longer has is still shown, so it can be seen and changed.
+  // The source as saved; one with none is on the default.
   const stored = status.touch_source || DEFAULT_TOUCH;
+  const [touch, setTouch] = useState(stored);
+  // A stored source Salesforce no longer has is still shown, so it can be seen and changed.
   const touchOptions = [...(touchSources ?? []), ...(touchSources?.includes(stored) ? [] : [stored])];
   const [saving, setSaving] = useState(false);
 
@@ -91,7 +92,7 @@ export default function StatusEditor({
     score !== String(status.score) ||
     enabled !== status.enabled ||
     sfStatus.trim() !== (status.sf_member_status ?? "") ||
-    touch !== (status.touch_source || DEFAULT_TOUCH);
+    touch !== stored;
 
   async function run(action: () => Promise<void>, setFlag: (v: boolean) => void) {
     setFlag(true);
@@ -219,7 +220,7 @@ export default function StatusEditor({
               setScore(String(status.score));
               setEnabled(status.enabled);
               setSfStatus(status.sf_member_status ?? "");
-              setTouch(status.touch_source || DEFAULT_TOUCH);
+              setTouch(stored);
             }}
           >
             Discard

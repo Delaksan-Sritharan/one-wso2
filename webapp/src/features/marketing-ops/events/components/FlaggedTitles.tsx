@@ -48,6 +48,8 @@ export default function FlaggedTitles() {
   const items = flagged.data ?? [];
   // Marking the last title on the last page leaves that page empty: show the one before.
   const pageCount = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
+  // Kept clamped, so a list that grows back doesn't jump to the old page.
+  if (flagged.data && page > pageCount) setPage(pageCount);
   const current = Math.min(page, pageCount);
   const start = (current - 1) * PAGE_SIZE;
   const shown = items.slice(start, start + PAGE_SIZE);

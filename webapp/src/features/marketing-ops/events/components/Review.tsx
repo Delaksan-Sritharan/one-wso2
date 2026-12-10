@@ -60,7 +60,7 @@ import type { Status, SubmissionSummary, Tab } from "../eventsTypes";
 import AttendeeGrid from "./AttendeeGrid";
 import PushPanel from "./PushPanel";
 import { fromPayloadReadOnly } from "../rules/model";
-import { listTouches, type EventsConfig } from "../rules/schema";
+import { listTouches, tabsWithRows, type EventsConfig } from "../rules/schema";
 import {
   ConfirmDialog,
   Empty,
@@ -294,7 +294,7 @@ export function ReviewDetail({ id, onBack }: { id: string; onBack: () => void })
   const touches = useMemo(
     () =>
       model && statuses.data
-        ? listTouches(config, Object.keys(model.tabs).filter((t) => model.tabs[t]?.length))
+        ? listTouches(config, tabsWithRows(model.tabs))
         : "",
     [model, config, statuses.data],
   );

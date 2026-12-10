@@ -110,6 +110,7 @@ import {
   labelOf,
   listAreaOptions,
   listTouches,
+  tabsWithRows,
   liveStatuses,
   OPT_IN_STATUS_VALUES,
   picklistOf,
@@ -321,7 +322,7 @@ function Workspace({
   const [editingOwner, setEditingOwner] = useState(false);
   const ownerProblem = leadOwnersProblems(leadOwners)[0] ?? null;
   /** The Area of Interest values valid for every lead type this list holds (listAreaOptions). */
-  const areaTabs = Object.keys(model?.tabs ?? {}).filter((t) => model?.tabs[t]?.length).join("|");
+  const areaTabs = tabsWithRows(model?.tabs).join("|");
   const areaOptions = useMemo(
     () => listAreaOptions(areaTabs ? areaTabs.split("|") : [], config),
     [config, areaTabs],

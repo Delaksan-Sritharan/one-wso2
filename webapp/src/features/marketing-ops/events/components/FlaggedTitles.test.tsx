@@ -75,6 +75,7 @@ describe("FlaggedTitles", () => {
   });
 
   it("starts a new search on the first page", () => {
+    data = titles(150);
     render(<FlaggedTitles />);
     fireEvent.click(screen.getByRole("button", { name: "Go to page 2" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Find a flagged job title" }), {
@@ -82,8 +83,9 @@ describe("FlaggedTitles", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Find" }));
     expect(searches.at(-1)).toBe("Titre 1");
+    // Titre 1, 10–19 and 100–150: still more than one page.
     expect(shownTitles()[0]).toBe("Titre 1");
-    expect(screen.getByText("1–11 of 11")).toBeInTheDocument();
+    expect(screen.getByText("1–20 of 62")).toBeInTheDocument();
   });
 
   it("shows the page before once the last page is empty", () => {
@@ -96,6 +98,17 @@ describe("FlaggedTitles", () => {
     rerender(<FlaggedTitles />);
     expect(shownTitles()).toHaveLength(20);
     expect(screen.getByText("1–20 of 20")).toBeInTheDocument();
+  });
+
+  it("stays on the page before when the list grows back", () => {
+    data = titles(21);
+    const { rerender } = render(<FlaggedTitles />);
+    fireEvent.click(screen.getByRole("button", { name: "Go to page 2" }));
+    data = titles(20);
+    rerender(<FlaggedTitles />);
+    data = titles(21);
+    rerender(<FlaggedTitles />);
+    expect(screen.getByText("1–20 of 21")).toBeInTheDocument();
   });
 
   it("says when the list stops at the 200 most recent", () => {

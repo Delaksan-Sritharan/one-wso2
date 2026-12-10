@@ -235,6 +235,11 @@ export function touchSource(config: EventsConfig, tab: Tab): string {
   return config.statuses.find(s => s.name === tab)?.touch_source || DEFAULT_TOUCH
 }
 
+/** The lead types a list has rows on: the ones its Salesforce source is read from. */
+export function tabsWithRows(tabs: Record<Tab, readonly unknown[] | undefined> | undefined): Tab[] {
+  return Object.keys(tabs ?? {}).filter(t => tabs?.[t]?.length)
+}
+
 /** What a list sends Salesforce as its leads' Source, for the lead types it has rows on:
  *  "Events" when they all agree, "Booth: Events · Content Syndication: Lists" when not.
  *  Empty for a list without rows, and until the lead types have loaded: guessing

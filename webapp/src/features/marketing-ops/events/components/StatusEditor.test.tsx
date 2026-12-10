@@ -101,4 +101,31 @@ describe("StatusEditor: Salesforce source", () => {
     fireEvent.mouseDown(source());
     expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Lists"]);
   });
+
+  it("doesn't count a lead type without a source as a change", () => {
+    renderEditor({ name: "Workshop", score: 3, enabled: true });
+    expect(save()).toHaveProperty("disabled", true);
+  });
+
+  it("saves a lead type without a source on Events once something else changes", async () => {
+    const onSave = renderEditor({ name: "Workshop", score: 3, enabled: true });
+    fireEvent.change(screen.getByRole("textbox", { name: "Salesforce member status" }), {
+      target: { value: "Attended" },
+    });
+    fireEvent.click(save());
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ touch_source: "Events" })),
+    );
+  });
+
+  it("keeps a stored source Salesforce no longer has when something else is saved", async () => {
+    const onSave = renderEditor({ ...CS, touch_source: "Webinar" }, undefined, ["Lists", "Events"]);
+    fireEvent.change(screen.getByRole("textbox", { name: "Salesforce member status" }), {
+      target: { value: "Attended" },
+    });
+    fireEvent.click(save());
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ touch_source: "Webinar" })),
+    );
+  });
 });
