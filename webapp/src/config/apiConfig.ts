@@ -2289,6 +2289,8 @@ export const amplifyServiceUrls = {
   // POST an employee's own post, written in Amplify and published on LinkedIn as them (every employee); GET the
   // caller's own posts with the rules a new one must meet.
   ownPosts: `${amplifyBackendUrl}/own-posts`,
+  // POST an own post's photo as raw JPEG or PNG bytes (not JSON; up to 5 MB). Answers LinkedIn's image id, which
+  // the JSON `ownPosts` POST then sends as `photo.linkedinImageUrn`.
   ownPostPhotos: `${amplifyBackendUrl}/own-posts/photos`,
   myOwnPosts: `${amplifyBackendUrl}/me/own-posts`,
   // GET the caller's own posts sent for review before writing in Amplify replaced pasting a link.
