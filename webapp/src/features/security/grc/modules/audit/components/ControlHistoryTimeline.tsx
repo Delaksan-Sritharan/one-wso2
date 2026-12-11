@@ -117,6 +117,19 @@ function trailToEvent(e: TrailEntry, fileNamesByEvidenceId: Map<number, string[]
       return { ...base, tone: "uploaded", title: "Evidence submitted for internal review", body: withFiles(viaNote) };
     case "RESUBMITTED":
       return { ...base, tone: "resubmitted", title: "Evidence resubmitted", body: withFiles(viaNote) };
+    case "DELETED":
+      // Evidence removals carry via/issuer (RecordEvidenceAction). A control
+      // delete records controlNumber/forced before the entity runs it, so a
+      // refused (409) delete leaves such an entry on a control that still exists.
+      if (d.controlNumber !== undefined || typeof d.via !== "string") {
+        return { ...base, tone: "created", title: "Control deletion attempted" };
+      }
+      return {
+        ...base,
+        tone: "created",
+        title: d.files && d.files.length > 0 ? "Evidence file removed" : "Evidence submission removed",
+        body: d.files && d.files.length > 0 ? withFiles(viaNote) : viaNote,
+      };
     case "APPROVED": {
       const title =
         to === "COMPLETE"
