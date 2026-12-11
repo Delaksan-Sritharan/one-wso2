@@ -124,7 +124,7 @@ export default function SubmittedEvidenceList({
   async function handleDownloadSelected(): Promise<void> {
     setDownloadError(null);
     setDownloadingSelected(true);
-    const failed: string[] = [];
+    const failed: { id: number; fileName: string }[] = [];
     const picked = (data ?? []).flatMap((sub) => sub.files ?? []).filter((f) => f.readUrl && selected.has(f.id));
     for (const f of picked) {
       try {
@@ -132,13 +132,13 @@ export default function SubmittedEvidenceList({
         if (!res.ok) throw new Error(`status ${res.status}`);
         downloadBlob(await res.blob(), f.fileName);
       } catch {
-        failed.push(f.fileName);
+        failed.push({ id: f.id, fileName: f.fileName });
       }
       await new Promise((resolve) => setTimeout(resolve, 300));
     }
     if (failed.length > 0) {
-      setDownloadError(`Failed to download: ${failed.join(", ")}`);
-      setSelected(new Set(picked.filter((f) => failed.includes(f.fileName)).map((f) => f.id)));
+      setDownloadError(`Failed to download: ${failed.map((f) => f.fileName).join(", ")}`);
+      setSelected(new Set(failed.map((f) => f.id)));
     } else {
       setSelected(new Set());
     }
@@ -282,6 +282,7 @@ export default function SubmittedEvidenceList({
         {f.readUrl && (
           <Checkbox
             checked={selected.has(f.id)}
+            disabled={downloadingSelected}
             onChange={() => toggleSelected(f.id)}
             slotProps={{ input: { "aria-label": `Select ${f.fileName}` } }}
             sx={checkboxSx}
@@ -346,6 +347,7 @@ export default function SubmittedEvidenceList({
           <Checkbox
             checked={allSelected}
             indeterminate={selectedCount > 0 && !allSelected}
+            disabled={downloadingSelected}
             onChange={() => setSelected(allSelected ? new Set() : new Set(downloadableIds))}
             slotProps={{ input: { "aria-label": "Select all files" } }}
             sx={checkboxSx}
