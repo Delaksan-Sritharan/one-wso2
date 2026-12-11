@@ -345,7 +345,7 @@ export default function TopBar({
                       Ask Novera
                     </Box>
                     <Box component="span" sx={{ display: "block", opacity: 0.85 }}>
-                      Chat with Novera, WSO2&rsquo;s assistant
+                      Chat with Novera, Choreo Labs&rsquo; assistant
                     </Box>
                   </Box>
                 }

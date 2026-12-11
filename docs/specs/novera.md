@@ -22,7 +22,7 @@ Both are under the EPIC [#1596 Implement Novera frontend in OneWSO2](https://git
 
 ## 1. Purpose
 
-Novera is WSO2's assistant. In One WSO2 it answers questions about WSO2's legal policies and processes
+Novera is Choreo Labs' assistant. In One WSO2 it answers questions about WSO2's legal policies and processes
 (NDAs, governing law, gifts and hospitality…) and points people to the right One WSO2 app for things
 like leave and loans. It is its own app: the webapp sends questions to the agent orchestrator and shows
 its answers; it knows nothing about the domains behind it.

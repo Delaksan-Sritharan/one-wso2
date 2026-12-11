@@ -230,7 +230,7 @@ export default function NoveraChatWindow({
             {current?.title ?? "New chat"}
           </Typography>
           <Typography variant="caption" color="text.secondary" noWrap sx={{ display: "block" }}>
-            Novera — WSO2&apos;s digital assistant
+            Novera — Choreo Labs&apos; digital assistant
           </Typography>
         </Box>
         <Tooltip title="New chat">
