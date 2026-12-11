@@ -1259,8 +1259,9 @@ export async function runBulkImport(
 }
 
 // The filter half of ListRisksParams as a query string — everything but paging.
-// Shared by the list and the CSV export so the export can never drift from
-// what the table is showing.
+// Shared by the list and the CSV export so both apply the same filters. The
+// export can still return fewer rows than the table for a Risk Assigner: the
+// server limits them to registers where they hold RISK_CREATE.
 function riskFilterQuery(params: ListRisksParams): URLSearchParams {
   const q = new URLSearchParams();
   if (params.statuses?.length) q.set("statuses", params.statuses.join(","));

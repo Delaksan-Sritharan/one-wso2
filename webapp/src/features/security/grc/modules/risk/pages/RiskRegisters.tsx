@@ -421,12 +421,15 @@ export default function RiskRegisters(): JSX.Element {
   // The Registers list needs no privilege: the server returns exactly the rows
   // this caller may see, so there is nothing to hide client-side (the detail
   // drawer gates on the risk's own effective_privileges). The one exception is
-  // Report Download, which is for Compliance Admin and Compliance Team only —
-  // RISK_VIEW_ALL_RISKS, held only by those two among the seeded roles, and the
-  // privilege the export endpoint itself checks, so the button never shows for
-  // a caller it would refuse.
+  // Report Download, which is for Compliance Admin, Compliance Team
+  // (RISK_VIEW_ALL_RISKS) and Risk Assigners (RISK_CREATE) — the same two
+  // privileges the export endpoint itself accepts, so the button never shows
+  // for a caller it would refuse. Compliance gets the list's rows; a Risk Assigner
+  // (without RISK_VIEW_ALL_RISKS) gets only the risks raised in the registers
+  // where they hold RISK_CREATE, which can be fewer than the list shows.
   const { can } = useRiskPrivileges();
-  const canExport = can(RiskPrivilege.ViewAllRisks);
+  const canExport = can(RiskPrivilege.ViewAllRisks) || can(RiskPrivilege.CreateRisk);
+  const exportIsAssignerScoped = !can(RiskPrivilege.ViewAllRisks);
   // Import risks is for the Compliance Admin alone (RISK_BULK_UPLOAD). The
   // backend refuses everyone else, and refuses a register-scoped holder too, so
   // this only keeps the button from showing to people it would never work for.
@@ -617,7 +620,8 @@ export default function RiskRegisters(): JSX.Element {
 
   // The filter half of the list request — everything the table is narrowed by,
   // but no paging. loadRisks adds offset/limit; the CSV export sends it as-is,
-  // so what is downloaded is exactly the set the filters select.
+  // so for Compliance what is downloaded is exactly the set the filters select
+  // (an assigner's file is further limited to their RISK_CREATE registers).
   const buildFilterParams = useCallback(
     (): ListRisksParams => ({
       statuses: getStatuses(),
@@ -682,7 +686,9 @@ export default function RiskRegisters(): JSX.Element {
   const [exportError, setExportError] = useState("");
 
   // Report Download: every risk the current tab and filters select, as CSV —
-  // all pages, not just the one on screen.
+  // all pages, not just the one on screen. For a Risk Assigner the server
+  // additionally limits it to risks raised in registers where they hold
+  // RISK_CREATE.
   const handleExport = async () => {
     setExporting(true);
     setExportError("");
@@ -1101,15 +1107,25 @@ export default function RiskRegisters(): JSX.Element {
             </Button>
           )}
           {canExport && (
-            <Button
-              variant="outlined"
-              size="small"
-              startIcon={exporting ? <CircularProgress size={14} /> : <Download size={16} />}
-              disabled={exporting || loading || matchesNothing || total === 0}
-              onClick={() => void handleExport()}
+            <Tooltip
+              title={
+                exportIsAssignerScoped
+                  ? "Includes only risks raised in the registers you assign for"
+                  : ""
+              }
             >
-              Report Download
-            </Button>
+              <span>
+                <Button
+                  variant="outlined"
+                  size="small"
+                  startIcon={exporting ? <CircularProgress size={14} /> : <Download size={16} />}
+                  disabled={exporting || loading || matchesNothing || total === 0}
+                  onClick={() => void handleExport()}
+                >
+                  Report Download
+                </Button>
+              </span>
+            </Tooltip>
           )}
         </Stack>
       </Stack>
