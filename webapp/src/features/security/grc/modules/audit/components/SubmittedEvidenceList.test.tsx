@@ -177,3 +177,33 @@ describe("SubmittedEvidenceList removal refreshes history", () => {
     expect(invalidate).toHaveBeenCalledWith({ queryKey: trailQueryKey(1, 2) });
   });
 });
+
+describe("SubmittedEvidenceList bulk download", () => {
+  const withUrl = (id: number, name: string) => ({ ...file(id, name, "alice"), readUrl: `/read/${id}` });
+
+  it("downloads each ticked file individually and clears the selection", async () => {
+    Object.assign(URL, { createObjectURL: vi.fn(() => "blob:f"), revokeObjectURL: vi.fn() });
+    authFetch.mockImplementation(() => Promise.resolve(new Response(new Blob(["x"]), { status: 200 })));
+    state.rounds = [round(10, [withUrl(1, "a.pdf"), withUrl(2, "b.pdf"), withUrl(3, "c.pdf")])];
+    renderList();
+
+    expect(screen.getByRole("button", { name: /Download selected/ })).toBeDisabled();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Select a.pdf" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Select c.pdf" }));
+    await userEvent.click(screen.getByRole("button", { name: "Download selected" }));
+
+    await waitFor(() => expect(authFetch).toHaveBeenCalledTimes(2));
+    expect(authFetch.mock.calls.map((c) => c[0] as string)).toEqual([
+      expect.stringContaining("/read/1"),
+      expect.stringContaining("/read/3"),
+    ]);
+    await waitFor(() => expect(screen.getByRole("checkbox", { name: "Select a.pdf" })).not.toBeChecked());
+  });
+
+  it("select-all ticks every downloadable file", async () => {
+    state.rounds = [round(10, [withUrl(1, "a.pdf"), withUrl(2, "b.pdf")])];
+    renderList();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Select all files" }));
+    expect(screen.getByRole("button", { name: "Download selected" })).toBeEnabled();
+  });
+});
