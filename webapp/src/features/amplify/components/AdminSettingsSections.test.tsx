@@ -73,6 +73,7 @@ vi.mock("@context/notifications/NotificationsContext", () => ({
 }));
 vi.mock("./LinkedInPageConnection", () => ({ default: () => <div>page connection panel</div> }));
 
+import { COINS_NOT_CONNECTED } from "../util/coins";
 import AdminSettingsForm, {
   COINS_NOT_CONNECTED,
   MANAGED_BY_ADMINS,
