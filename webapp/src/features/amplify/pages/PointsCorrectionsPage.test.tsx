@@ -63,6 +63,13 @@ vi.mock("../api/usePersonLookup", () => ({
   usePersonLookup: () => () => ({ name: "Jane Doe", photoUrl: null, team: "Engineering", businessUnit: null, location: "Colombo" }),
 }));
 vi.mock("../components/ActionRequiredPanel", () => ({ default: () => <div>action required panel</div> }));
+vi.mock("../components/PointsLanding", () => ({
+  default: ({ onPick }: { onPick: (p: unknown) => void }) => (
+    <button onClick={() => onPick({ employeeId: "e-9", displayName: "Jane Doe", email: "jane@choreolabs.test" })}>
+      landing pick Jane
+    </button>
+  ),
+}));
 vi.mock("../components/AmplifyShell", () => ({
   default: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   AmplifyPanel: ({ title, children }: { title: string; children: ReactNode }) => (
@@ -162,6 +169,22 @@ describe("finding a person", () => {
     typeSearch("j");
     expect(screen.queryByRole("option")).toBeNull();
     expect(screen.getByText(/Type at least 2 letters/)).toBeTruthy();
+  });
+});
+
+describe("before a person is picked", () => {
+  it("shows the landing, and a pick from it opens that person's points", () => {
+    render(<PointsCorrectionsPage />);
+    fireEvent.click(screen.getByRole("button", { name: "landing pick Jane" }));
+    expect(h.historyIds.at(-1)).toBe("e-9");
+    expect(screen.queryByRole("button", { name: "landing pick Jane" })).toBeNull();
+  });
+
+  it("goes back to the landing from a person with All people", () => {
+    render(<PointsCorrectionsPage />);
+    pick();
+    fireEvent.click(screen.getByRole("button", { name: "All people" }));
+    expect(screen.getByRole("button", { name: "landing pick Jane" })).toBeTruthy();
   });
 });
 
