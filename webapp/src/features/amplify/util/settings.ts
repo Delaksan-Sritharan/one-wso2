@@ -57,6 +57,8 @@ export const RECHECK_EVERY_MINUTES = "engagement.recheck_schedule#minutes";
 
 /** Own posts one person may submit per UTC day; 0 = no limit. */
 export const OWN_POST_DAILY_LIMIT = "external_share.daily_limit";
+/** Most people or pages one post or one repost's thoughts may tag (ADR-052 amendment 2026-12-14). */
+export const MENTION_MAX_PER_POST = "mention.max_per_post";
 
 /** Posts one person may write in Amplify per week; 0 = no limit (`/po/settings` and `/admin/settings`). */
 export const OWN_POST_WEEKLY_LIMIT = "own_post.weekly_limit";
@@ -136,6 +138,7 @@ export const SETTING_RANGES = {
   [COIN_MAX_PER_PERSON]: { min: 1, max: 1_000_000 },
   [COIN_MAX_PER_RUN]: { min: 1, max: 100_000_000 },
   [OWN_POST_DAILY_LIMIT]: { min: 0, max: 50 },
+  [MENTION_MAX_PER_POST]: { min: 1, max: 20 },
   [RECHECK_INTERVAL]: { min: 1, max: 10_080 },
   [RECHECK_WINDOW_DAYS]: { min: 1, max: 90 },
   [RECHECK_MAX_PER_RUN]: { min: 1, max: 1000 },

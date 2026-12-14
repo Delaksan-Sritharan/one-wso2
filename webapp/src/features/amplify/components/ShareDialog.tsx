@@ -16,7 +16,7 @@
 
 import MentionTextField from "./MentionTextField";
 import ReferralQuestionDialog from "./ReferralQuestionDialog";
-import { untaggedText, visibleText } from "../util/mentions";
+import { MENTION_MAX, untaggedText, visibleText } from "../util/mentions";
 import { useState, type ReactNode } from "react";
 import {
   Box,
@@ -32,7 +32,7 @@ import { SquareArrowOutUpRightIcon, XIcon } from "@wso2/oxygen-ui-icons-react";
 import { dialogPaperSx } from "@components/confirmation-dialog/dialogPaperSx";
 import { useNotifications } from "@context/notifications/NotificationsContext";
 import type { Campaign } from "../api/amplifyTypes";
-import { useNativeRepostEnabled, usePointValues } from "../api/useAmplifyData";
+import { useMyOwnPosts, useNativeRepostEnabled, usePointValues } from "../api/useAmplifyData";
 import { useRequestShare } from "../api/useAmplifyMutations";
 import { useOpenOnLinkedIn } from "../api/useOpenOnLinkedIn";
 import { useReferralAnswer } from "../api/useReferral";
@@ -89,6 +89,8 @@ export default function ShareDialog({ campaign, onClose }: { campaign: Campaign 
   const share = useRequestShare();
   const { showError, showSuccess } = useNotifications();
   const values = usePointValues();
+  // The same tag limit as own posts (`mention.max_per_post`), from the rules GET /me/own-posts returns.
+  const maxTags = useMyOwnPosts().data?.rules.maxMentions ?? MENTION_MAX;
   const nativeRepost = useNativeRepostEnabled();
   const linkedIn = useOpenOnLinkedIn();
   const [thoughts, setThoughts] = useState("");
@@ -230,6 +232,7 @@ export default function ShareDialog({ campaign, onClose }: { campaign: Campaign 
               }}
               maxLength={COMMENTARY_MAX_LENGTH}
               label="Add your thoughts (optional)"
+              maxTags={maxTags}
               minRows={3}
               maxRows={8}
               disabled={busy}

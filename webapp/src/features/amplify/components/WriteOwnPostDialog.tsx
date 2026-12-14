@@ -15,7 +15,7 @@
 // under the License.
 
 import MentionTextField from "./MentionTextField";
-import { visibleText } from "../util/mentions";
+import { MENTION_MAX, visibleText } from "../util/mentions";
 import { useEffect, useRef, useState } from "react";
 import { Link as RouterLink } from "react-router";
 import {
@@ -254,6 +254,7 @@ export default function WriteOwnPostDialog({ open, onClose }: { open: boolean; o
             onBlur={() => setTouched(true)}
             label="Your post"
             required
+            maxTags={rules.maxMentions ?? MENTION_MAX}
             placeholder="What do you want to talk about?"
             variant="bare"
             fontSize={17}

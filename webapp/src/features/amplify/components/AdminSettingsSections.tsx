@@ -48,6 +48,7 @@ import {
   ENGAGEMENT_SCHEDULE,
   ENGAGEMENT_SYNC_ENABLED,
   OWN_POST_DAILY_LIMIT,
+  MENTION_MAX_PER_POST,
   OWN_POST_MAX_PHOTOS,
   OWN_POST_MIN_LENGTH,
   OWN_POST_REQUIRED_TEXT,
@@ -611,6 +612,7 @@ function AdminForm({
   const savedSchedule = stringSetting(settings, COIN_SCHEDULE);
   const savedWallets = booleanSetting(settings, COIN_WALLETS_ENABLED);
   const savedLimit = numberSetting(settings, OWN_POST_DAILY_LIMIT);
+  const savedTags = numberSetting(settings, MENTION_MAX_PER_POST);
   const savedPosting = scope === "admin" ? booleanSetting(settings, SHARING_ENABLED) : null;
   const savedPerPerson = scope === "admin" ? numberSetting(settings, COIN_MAX_PER_PERSON) : null;
   const savedPerRun = scope === "admin" ? numberSetting(settings, COIN_MAX_PER_RUN) : null;
@@ -619,6 +621,7 @@ function AdminForm({
   const [schedule, setSchedule] = useState<CoinSchedule>(isCoinSchedule(savedSchedule) ? savedSchedule : "MONTHLY");
   const [wallets, setWallets] = useState(savedWallets ?? false);
   const [limitText, setLimitText] = useState(savedLimit === null ? "" : String(savedLimit));
+  const [tagsText, setTagsText] = useState(savedTags === null ? "" : String(savedTags));
   const [posting, setPosting] = useState(savedPosting ?? true);
   // Posting limits (admins only): posts a day and an hour, the gap between one person's posts, and the spread.
   const savedLimits = Object.fromEntries(
@@ -671,6 +674,7 @@ function AdminForm({
     schedule,
     wallets,
     limitText,
+    tagsText,
     posting,
     limitTexts,
     spreadText,
@@ -697,6 +701,10 @@ function AdminForm({
   const limitRange = SETTING_RANGES[OWN_POST_DAILY_LIMIT];
   const limit = savedLimit === null ? null : parseWholeNumber(limitText, limitRange);
   const limitValid = savedLimit === null || limit !== null;
+  const tagsRange = SETTING_RANGES[MENTION_MAX_PER_POST];
+  const tags = savedTags === null ? null : parseWholeNumber(tagsText, tagsRange);
+  const tagsValid = savedTags === null || tags !== null;
+  const tagsEdited = tagsText.trim() !== start.tagsText.trim();
   const canSwitch = scope === "admin" && savedWallets !== null;
   const walletsShown: boolean | null = canSwitch ? wallets : (savedWallets ?? walletsOn);
   const rateEdited = rateTouched;
@@ -741,7 +749,7 @@ function AdminForm({
   const extraFieldsEdited = extraFields.some((f) => extraEdited(f, extraTexts[f.key] ?? "", start.extraTexts[f.key]));
 
   const settingsChanges =
-    rateValid && limitValid && limitsValid && spreadValid && capsValid && recheckValid && extraValid
+    rateValid && limitValid && tagsValid && limitsValid && spreadValid && capsValid && recheckValid && extraValid
       ? settingChanges(settings, {
           // Only what was edited is sent, so a value someone else changed since isn't put back with its new version.
           ...(coinsAvailable && rateEdited && blockPoints !== null && blockCoins !== null
@@ -751,6 +759,7 @@ function AdminForm({
           ...(perPerson !== null && perPersonEdited ? { [COIN_MAX_PER_PERSON]: perPerson } : {}),
           ...(perRun !== null && perRunEdited ? { [COIN_MAX_PER_RUN]: perRun } : {}),
           ...(limit !== null && limitEdited ? { [OWN_POST_DAILY_LIMIT]: limit } : {}),
+          ...(tags !== null && tagsEdited ? { [MENTION_MAX_PER_POST]: tags } : {}),
           ...(savedPosting !== null && postingEdited ? { [SHARING_ENABLED]: posting } : {}),
           ...Object.fromEntries(
             POSTING_LIMITS.flatMap((k) =>
@@ -776,12 +785,14 @@ function AdminForm({
       : [];
   const ruleChanges = canEditValues ? pointValueChanges(savedValues, valueTexts, start.valueTexts) : [];
   const valid =
-    rateValid && limitValid && limitsValid && spreadValid && capsValid && recheckValid && extraValid && ruleChanges !== null;
+    rateValid && limitValid && tagsValid && limitsValid && spreadValid && capsValid && recheckValid && extraValid &&
+    ruleChanges !== null;
   const dirty = settingsChanges.length > 0 || (ruleChanges?.length ?? 0) > 0;
   // A draft can be invalid (nothing to save) and still be something to discard.
   const drafted =
     rateEdited ||
     limitEdited ||
+    tagsEdited ||
     walletsEdited ||
     postingEdited ||
     limitsEdited ||
@@ -1027,6 +1038,31 @@ function AdminForm({
               first={savedLimit === null && i === 0}
             />
           ))}
+        </Card>
+      )}
+
+      {savedTags !== null && (
+        <Card title="Tagging">
+          <Row
+            first
+            label="Most people one post can tag"
+            help="Colleagues or the company page, in a post or a repost's thoughts. LinkedIn shows posts that tag many people to fewer people."
+          >
+            <NumberBox
+              label="Most people one post can tag"
+              value={tagsText}
+              onChange={setTagsText}
+              error={tags === null}
+              disabled={busy}
+              min={tagsRange.min}
+              max={tagsRange.max}
+            />
+          </Row>
+          {tags === null && (
+            <Typography variant="caption" color="error">
+              Use a whole number from {tagsRange.min} to {tagsRange.max}.
+            </Typography>
+          )}
         </Card>
       )}
 
