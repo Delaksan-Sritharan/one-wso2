@@ -58,6 +58,16 @@ export interface Issue {
 
 export type Row = Record<string, string>
 
+/** A state that isn't one of Salesforce's states for the row's country. */
+export const UNKNOWN_STATE = 'unknown_state'
+
+/** A state finding's context: the country whose states it was checked against. */
+export const stateContext = (country: string | undefined): string => `country is ${country ?? ''}`
+
+/** The country a state finding was checked against, from its context. */
+export const countryOfContext = (context = ''): string =>
+  context.startsWith('country is ') ? context.slice('country is '.length) : ''
+
 // Spellings that turn up constantly and are not worth a model call.
 const COUNTRY_ALIASES: Record<string, string> = {
   usa: 'United States', us: 'United States', u_s_a: 'United States',
@@ -394,20 +404,20 @@ export function validateRow(row: Row, tab: Tab, ref: Reference, config: EventsCo
 
     if (needsState && !state) {
       issue({ field: SPECIAL.state, code: 'state_required', bucket: 'needs_you', value: '',
-              options: allowed, context: `country is ${canonicalCountry}`,
+              options: allowed, context: stateContext(canonicalCountry),
               message: `${label(SPECIAL.state)} is required for ${canonicalCountry}.` })
     } else if (state && allowed.length) {
       const canonicalState = lookup(state, allowed)
       if (!canonicalState) {
         // Ambiguous abbreviations ("TN" is Tennessee in the US and Tamil Nadu in India)
         // are exactly what the model is for; leave the suggestion empty.
-        issue({ field: SPECIAL.state, code: 'unknown_state', bucket: 'fixable', value: state,
-                options: allowed, context: `country is ${canonicalCountry}`,
+        issue({ field: SPECIAL.state, code: UNKNOWN_STATE, bucket: 'fixable', value: state,
+                options: allowed, context: stateContext(canonicalCountry),
                 message: `“${state}” isn’t one of Salesforce’s states for ${canonicalCountry}.` })
       } else if (canonicalState !== state) {
-        issue({ field: SPECIAL.state, code: 'unknown_state', bucket: 'fixable', value: state,
+        issue({ field: SPECIAL.state, code: UNKNOWN_STATE, bucket: 'fixable', value: state,
                 suggestion: canonicalState, source: 'reference', options: allowed,
-                context: `country is ${canonicalCountry}`,
+                context: stateContext(canonicalCountry),
                 message: `“${state}” isn’t spelled the way we hold it.` })
       }
     }

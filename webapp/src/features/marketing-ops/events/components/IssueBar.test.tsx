@@ -28,7 +28,7 @@ const cell = (row_id: string) => ({ row_id, field: "job_title" });
 
 function renderBar(group: Partial<FieldIssues>) {
   const props = {
-    groups: [{ field: "job_title", label: "Job Title", suggested: [], translations: [], blocked: 0, ...group }],
+    groups: [{ field: "job_title", label: "Job Title", suggested: [], translations: [], states: [], aiStates: [], blocked: 0, ...group }],
     editable: true,
     onAccept: vi.fn(),
     onReject: vi.fn(),
@@ -73,7 +73,7 @@ describe("IssueBar on a multi-select column", () => {
     const onReviewValues = vi.fn();
     render(
       <IssueBar
-        groups={[{ field: "lead_area_of_interest", label: "Area", suggested: [], translations: [], blocked: 2 }]}
+        groups={[{ field: "lead_area_of_interest", label: "Area", suggested: [], translations: [], states: [], aiStates: [], blocked: 2 }]}
         editable
         onAccept={vi.fn()}
         onReject={vi.fn()}
@@ -83,5 +83,46 @@ describe("IssueBar on a multi-select column", () => {
     );
     await user.click(screen.getByRole("button", { name: /Go through each value not on the list/ }));
     expect(onReviewValues).toHaveBeenCalledWith("lead_area_of_interest");
+  });
+});
+
+describe("IssueBar on State", () => {
+  const st = (row_id: string) => ({ row_id, field: "state" });
+  function renderState(group: Partial<FieldIssues>) {
+    const props = {
+      groups: [{ field: "state", label: "State", suggested: [], translations: [], states: [], aiStates: [], blocked: 0, ...group }],
+      editable: true,
+      onAccept: vi.fn(),
+      onReject: vi.fn(),
+      onReviewStates: vi.fn(),
+    };
+    render(<IssueBar {...props} />);
+    return props;
+  }
+
+  it("opens the state dialog, and leaves the model's guesses out of accept-all", async () => {
+    const user = userEvent.setup();
+    // r1: the model's guess. r2: a spelling fix from Salesforce's list. r3: no guess.
+    const props = renderState({
+      suggested: [st("r1"), st("r2")],
+      states: [st("r1"), st("r2"), st("r3")],
+      aiStates: [st("r1")],
+      blocked: 1,
+    });
+    await user.click(screen.getByRole("button", { name: /Go through each state/ }));
+    expect(props.onReviewStates).toHaveBeenCalledTimes(1);
+    fireEvent.mouseDown(screen.getByRole("button", { name: "Accept all 1 on State" }));
+    expect(props.onAccept).toHaveBeenCalledWith([st("r2")]);
+  });
+
+  it("has no accept-all when every suggestion is the model's", () => {
+    renderState({ suggested: [st("r1")], states: [st("r1")], aiStates: [st("r1")] });
+    expect(screen.getByRole("button", { name: /Go through each state/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Accept all/ })).toBeNull();
+  });
+
+  it("has no Review when no state is off the list", () => {
+    renderState({ blocked: 1 });
+    expect(screen.queryByRole("button", { name: /Go through each state/ })).toBeNull();
   });
 });

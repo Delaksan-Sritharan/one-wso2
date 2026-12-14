@@ -30,8 +30,8 @@ import { COMPUTED_FIELDS, EMPTIED_BY_PERSON, LIST_CLEARED, LIST_FILLED, LIST_FIL
          MULTI_SEPARATOR, fromListKey, isMultiPicklist, picklistOf, type EventsConfig, type Field,
          type ListFill, type Tab } from './schema'
 import type { Reference } from './reference'
-import { deriveAll, guessValues, multiParts, tidyMulti, validateRows, type EventContext, type Issue,
-         type Row } from './validate'
+import { UNKNOWN_STATE, countryOfContext, deriveAll, guessValues, multiParts, tidyMulti, validateRows,
+         type EventContext, type Issue, type Row } from './validate'
 import { NOT_ENGLISH, TITLE_FIELD, titleIssue, titleKey, type Translation } from './titles'
 
 export interface GridRow {
@@ -443,6 +443,64 @@ export function answerValue(model: Model, field: Field, key: string, replacement
       changed = true
       dismissed.delete(dismissKey(tab, i, field))
       return { ...r, data: { ...r.data, [field]: tidyMulti(joined, allowed) ?? joined } }
+    })
+  }
+  return changed ? revalidate({ ...model, tabs, dismissed }, ref, config) : model
+}
+
+/** A state that isn't one of Salesforce's states for its country: one per distinct state
+ *  and country, whatever tab or row it is on. "TN" in India and "TN" in the US are two. */
+export interface PendingState {
+  key: string
+  /** As first written in the list. */
+  value: string
+  country: string
+  /** What it probably is: a spelling fix, or the model's answer. Absent when neither
+   *  knows. */
+  suggestion?: string
+  /** The country's states, the only answers there are. */
+  options: string[]
+  rows: number
+}
+
+/** The key a state finding is answered by: the state as written, and its country. */
+const stateKey = (issue: Issue): string => suggestionKey(issue.field, issue.value, issue.context)
+
+/** Every state still to be answered, in the order the list first mentions them. */
+export function pendingStates(model: Model): PendingState[] {
+  const out = new Map<string, PendingState>()
+  for (const rows of Object.values(model.tabs)) {
+    for (const r of rows) {
+      const issue = r.issues.find(i => i.code === UNKNOWN_STATE)
+      if (!issue?.value.trim() || !issue.options?.length) continue
+      const key = stateKey(issue)
+      const seen = out.get(key)
+      if (seen) {
+        seen.rows++
+        seen.suggestion ??= issue.suggestion
+      } else {
+        out.set(key, { key, value: issue.value.trim(), country: countryOfContext(issue.context),
+                       suggestion: issue.suggestion, options: issue.options, rows: 1 })
+      }
+    }
+  }
+  return [...out.values()]
+}
+
+/** Set one state, on every row that holds it for that country, in every tab, to one of
+ *  the country's states. Anything off that list changes nothing. */
+export function answerState(model: Model, key: string, state: string,
+                            ref: Reference, config: EventsConfig): Model {
+  const tabs = { ...model.tabs }
+  const dismissed = new Set(model.dismissed)
+  let changed = false
+  for (const [tab, rows] of Object.entries(tabs)) {
+    tabs[tab] = rows.map((r, i) => {
+      const issue = r.issues.find(x => x.code === UNKNOWN_STATE)
+      if (!issue || stateKey(issue) !== key || !issue.options?.includes(state)) return r
+      changed = true
+      dismissed.delete(dismissKey(tab, i, issue.field))
+      return { ...r, data: setCell(r.data, issue.field, state) }
     })
   }
   return changed ? revalidate({ ...model, tabs, dismissed }, ref, config) : model

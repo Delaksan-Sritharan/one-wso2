@@ -20,6 +20,7 @@
 import type { GridRow } from "../rules/model";
 import { labelOf, type EventsConfig, type Tab } from "../rules/schema";
 import { NOT_ENGLISH } from "../rules/titles";
+import { UNKNOWN_STATE } from "../rules/validate";
 
 export interface FieldIssues {
   field: string;
@@ -31,6 +32,12 @@ export interface FieldIssues {
   /** The suggested cells whose suggestion is a job-title translation, which are answered
    *  one title at a time rather than in bulk. A subset of `suggested`. */
   translations: { row_id: string; field: string }[];
+  /** Cells holding a state not on the country's list, which the state dialog goes
+   *  through one at a time. */
+  states: { row_id: string; field: string }[];
+  /** The suggested cells whose suggestion for a state came from the model: answered in
+   *  the state dialog, not in bulk. A subset of `suggested`. */
+  aiStates: { row_id: string; field: string }[];
   /** Cells only the user can resolve. */
   blocked: number;
 }
@@ -46,17 +53,22 @@ export function issuesByField(
   for (const field of columns) {
     const suggested: { row_id: string; field: string }[] = [];
     const translations: { row_id: string; field: string }[] = [];
+    const states: { row_id: string; field: string }[] = [];
+    const aiStates: { row_id: string; field: string }[] = [];
     let blocked = 0;
     for (const row of rows) {
       const issue = row.issues.find((i) => i.field === field);
       if (!issue) continue;
+      const state = issue.code === UNKNOWN_STATE && !!issue.value.trim();
+      if (state) states.push({ row_id: row.id, field });
       if (issue.suggestion) {
         suggested.push({ row_id: row.id, field });
         if (issue.code === NOT_ENGLISH) translations.push({ row_id: row.id, field });
+        if (state && issue.source === "llm") aiStates.push({ row_id: row.id, field });
       } else blocked++;
     }
     if (suggested.length || blocked) {
-      out.push({ field, label: labelOf(config, tab, field), suggested, translations, blocked });
+      out.push({ field, label: labelOf(config, tab, field), suggested, translations, states, aiStates, blocked });
     }
   }
   return out;
