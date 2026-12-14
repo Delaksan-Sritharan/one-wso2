@@ -15,6 +15,7 @@
 // under the License.
 
 import { useState } from "react";
+import { useSearchParams } from "react-router";
 import { MARKETING_OPS_EYEBROW } from "@constants/marketingOpsApps";
 import MarketingOpsShell from "../../components/MarketingOpsShell";
 import LeadImport from "../components/LeadImport";
@@ -24,8 +25,8 @@ import SubmissionWorkspace from "../components/SubmissionWorkspace";
 
 // The Events routes: mapping a raw lead file, your own submissions, and the review queue.
 //
-// Opening one list is TRANSIENT STATE layered over the route rather than a route of
-// its own — the same shape Email Workbench's editor uses, and for the same reason. The
+// Opening one of your own lists is TRANSIENT STATE layered over the route rather than a
+// route of its own — the same shape Email Workbench's editor uses, and for the same reason. The
 // workspace holds a debounced local model with undo history; a URL you can reload into
 // would advertise that it survives a reload, and it doesn't.
 //
@@ -58,8 +59,14 @@ export function EventsMinePage() {
 
 // ---- Review queue -----------------------------------------------------------
 
+// The open list here IS in the URL (`?submission=<id>`), unlike My submissions above: the
+// reviewer's email links straight to the list, and this view is read-only and loaded
+// from the server, so a reload shows exactly what it showed before.
 export function EventsReviewPage() {
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [params, setParams] = useSearchParams();
+  const openId = params.get("submission");
+  const setOpenId = (id: string | null) =>
+    setParams(id ? { submission: id } : {});
 
   return (
     <MarketingOpsShell
