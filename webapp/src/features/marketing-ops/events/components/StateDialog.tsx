@@ -150,7 +150,7 @@ export default function StateDialog({
             {choosing && (
               <>
                 <Typography sx={LABEL_SX}>
-                  {current.country ? `${current.country}'s states` : "States"}
+                  {current.country ? `States in ${current.country}` : "States"}
                 </Typography>
                 <Autocomplete
                   // A new list for each state, so nothing picked carries over.
