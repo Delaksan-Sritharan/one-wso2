@@ -55,11 +55,11 @@ export const REPOST_POINTS = 2;
  * Celebrate: every employee's Amplify page. In order:
  *  1. Four tiles: points and rank this month, all time, Coins received and progress to the next Coins, with a History
  *     link to My points & Coins.
- *  2. Posts to amplify, a grid of six, priority first then newest, with filter chips and Show all. Each card's
+ *  2. Write your own post: a "Start a post" box that opens the Write a post dialog, with the points it earns.
+ *  3. Posts to amplify, a grid of six, priority first then newest, with filter chips and Show all. Each card's
  *     "Post it for me" opens the share dialog. When `sharing.native_repost_default` is on, "Repost on LinkedIn" sits
  *     above it: it opens the post on LinkedIn and the card then says whether Amplify found the repost. Gone once
  *     you've shared them all.
- *  3. Wrote your own post: submit one you wrote for review.
  *  4. Top three leaders, company wide, this month by default (leaderboard.top_scope), and my position.
  *  5. Team leaderboard.
  * Phase 1's Celebrate instead while the `amplifyPhase3` preview flag is off.
@@ -195,6 +195,7 @@ function CelebratePhase3() {
   return (
     <AmplifyShell title="Celebrate" subtitle="Share Choreo Labs' posts on LinkedIn, earn points, and see where you rank.">
       <PointsTiles historyTo={AMPLIFY_MY_POINTS_PATH} />
+      <OwnPostPanel />
 
       {postsLoading ? (
         <Skeleton variant="rounded" height={320} sx={{ mb: 3 }} />
@@ -250,7 +251,6 @@ function CelebratePhase3() {
         )
       )}
 
-      <OwnPostPanel />
 
       {topBoard.isPending ? (
         <Skeleton variant="rounded" height={320} sx={{ mb: 3 }} />

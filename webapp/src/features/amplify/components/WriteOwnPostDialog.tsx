@@ -62,6 +62,9 @@ export const POSTS_AS_YOU_NOTE = "Amplify posts this on your LinkedIn, as you, f
 /** Under the box: how hashtags work. */
 export const DRAFT_KEPT_NOTE = "Your draft is kept until you post it or discard it.";
 
+/** Why "Anyone" can't be changed: Amplify posts are always public (amplify-api sends `visibility: PUBLIC`). */
+export const ALWAYS_PUBLIC_NOTE = "Amplify posts are always public, so anyone on LinkedIn can see them.";
+
 export const HASHTAG_HINT = "A #tag becomes a LinkedIn hashtag.";
 
 function initials(name: string): string {
@@ -243,7 +246,12 @@ export default function WriteOwnPostDialog({ open, onClose }: { open: boolean; o
                 {name}
               </Typography>
               <Typography variant="caption" color="text.secondary" sx={{ display: "inline-flex", alignItems: "center", gap: 0.5 }}>
-                Post to LinkedIn · <GlobeIcon size={12} aria-hidden="true" /> Anyone
+                Post to LinkedIn ·{" "}
+                <Tooltip title={ALWAYS_PUBLIC_NOTE}>
+                  <Box component="span" tabIndex={0} sx={{ display: "inline-flex", alignItems: "center", gap: 0.5 }}>
+                    <GlobeIcon size={12} aria-hidden="true" /> Anyone
+                  </Box>
+                </Tooltip>
               </Typography>
             </Box>
           </Box>
