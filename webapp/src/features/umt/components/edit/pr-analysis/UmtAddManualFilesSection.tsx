@@ -311,6 +311,12 @@ export default function UmtAddManualFilesSection({
             setFormError(`The file's path in the pack, "${storedPath}", is not valid. ${storedPathError}`);
             return;
           }
+          // A zip's own folders can place a file under /plugins/ even when the
+          // typed directory isn't one.
+          if (fileForUpload && isZipDisallowedForPath(fileForUpload.name, `/${storedPath}`)) {
+            setFormError("Zip files are not supported for the /plugins directory.");
+            return;
+          }
         }
       }
 
@@ -586,7 +592,7 @@ export default function UmtAddManualFilesSection({
               value={relativePath}
               onChange={(e) => setRelativePath(e.target.value)}
               error={Boolean(relativePathError)}
-              helperText={relativePathError}
+              helperText={relativePathError ?? (isRemoved ? undefined : "Leave empty, or enter /, for the pack root.")}
             />
             <FormControl fullWidth>
               <InputLabel id="manual-file-operation-label">Operation</InputLabel>

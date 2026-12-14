@@ -361,6 +361,21 @@ describe("zip of manual files", () => {
     ).toBeInTheDocument();
     expect(onFilesChange).not.toHaveBeenCalled();
   });
+
+  it("is refused when its own folders put an entry under /plugins/", async () => {
+    const zip = new JSZip();
+    zip.file("plugins/foo.jar", "alpha");
+    const bytes = await zip.generateAsync({ type: "uint8array" });
+
+    const { onFilesChange } = renderSection();
+    await fillPathAndOperation("repository/components", "Added");
+    pickFile(new File([bytes as BlobPart], "patch.zip"));
+
+    await userEvent.click(screen.getByRole("button", { name: "Add" }));
+
+    expect(await screen.findByText("Zip files are not supported for the /plugins directory.")).toBeInTheDocument();
+    expect(onFilesChange).not.toHaveBeenCalled();
+  });
 });
 
 describe("bundle info for a plugin JAR", () => {
