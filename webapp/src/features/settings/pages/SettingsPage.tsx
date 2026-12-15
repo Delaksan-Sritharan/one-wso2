@@ -28,14 +28,17 @@ const alwaysVisible = (): boolean => true;
 
 /**
  * One section under its heading, or nothing when its `useVisible` says no. Scrolls itself into view when the address
- * names it (`/settings#amplify-admin`), once it shows: an app section can appear only after its grants load.
+ * names it (`/settings#amplify-admin`), once it shows: an app section can appear only after its grants load. The
+ * scroll waits a frame, because AppLayout's effect, which runs after this child's, puts a new page back at the top.
  */
 function SettingsSectionBlock({ section }: { section: SettingsSection }): JSX.Element | null {
   const useVisible = section.useVisible ?? alwaysVisible;
   const visible = useVisible();
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (visible && window.location.hash === `#${section.id}`) ref.current?.scrollIntoView?.({ block: "start" });
+    if (!visible || window.location.hash !== `#${section.id}`) return;
+    const frame = requestAnimationFrame(() => ref.current?.scrollIntoView?.({ block: "start" }));
+    return () => cancelAnimationFrame(frame);
   }, [visible, section.id]);
   if (!visible) return null;
   return (

@@ -17,7 +17,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, renderHook, screen } from "@testing-library/react";
 
-const access = vi.hoisted(() => ({ hasAccess: false, isResolving: false }));
+const access = vi.hoisted(() => ({ hasAccess: false, isResolving: false, error: undefined as string | undefined }));
 
 vi.mock("../api/useAmplifyEditorAccess", () => ({
   useAmplifyAdminAccess: () => ({ ...access, retry: () => undefined }),
@@ -42,6 +42,12 @@ describe("Amplify settings on Settings", () => {
     expect(renderHook(() => useAmplifySettingsVisible()).result.current).toBe(false);
     Object.assign(access, { hasAccess: false, isResolving: false });
     expect(renderHook(() => useAmplifySettingsVisible()).result.current).toBe(false);
+  });
+
+  it("stays hidden when /me fails, even with a cached grant", () => {
+    Object.assign(access, { hasAccess: true, isResolving: false, error: "Couldn't reach Amplify." });
+    expect(renderHook(() => useAmplifySettingsVisible()).result.current).toBe(false);
+    access.error = undefined;
   });
 
   it("renders the subtitle and the settings form", () => {

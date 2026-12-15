@@ -29,17 +29,17 @@ export const AMPLIFY_SETTINGS_SUBTITLE =
 
 /**
  * Whether Settings shows the Amplify settings: `CAN_POINT_RULES` or `CAN_ADMIN` (GET /me). Hidden while /me loads
- * and when it fails, so it never flashes for someone without the grants. amplify-api checks the grant on every call.
+ * and when it fails, including a failed refetch that still holds a cached grant, so it never shows on an answer that
+ * can't be trusted. amplify-api checks the grant on every call.
  */
 export function useAmplifySettingsVisible(): boolean {
   const access = useAmplifyAdminAccess();
-  return access.hasAccess && !access.isResolving;
+  return access.hasAccess && !access.isResolving && !access.error;
 }
 
 /**
- * Amplify's settings on the Settings page (they had their own Amplify Admin page before): Coins, point values and
- * own posts for the PO team, and the page connection, sync, reach, posting and deletion check for admins. Each card
- * checks its own grant, as it did there.
+ * Amplify's settings on the Settings page: Coins, point values and own posts for the PO team, and the page
+ * connection, sync, reach, posting and deletion check for admins. Each card checks its own grant.
  */
 export default function AmplifySettingsSection() {
   return (

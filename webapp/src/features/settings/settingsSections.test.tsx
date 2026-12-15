@@ -15,7 +15,8 @@
 // under the License.
 
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { useEffect } from "react";
+import { render, screen, waitFor } from "@testing-library/react";
 
 const grants = vi.hoisted(() => ({ visible: false }));
 
@@ -72,13 +73,31 @@ describe("Settings sections", () => {
     expect(container.querySelector("section#amplify-admin")).toBeTruthy();
   });
 
-  it("scrolls to the section the address names once it shows", () => {
+  it("scrolls to the section the address names after the layout's reset, when the grants are cached", async () => {
     grants.visible = true;
+    const order: string[] = [];
+    Element.prototype.scrollIntoView = vi.fn(() => void order.push("scroll"));
+    window.history.replaceState(null, "", "/settings#amplify-admin");
+    // A parent whose effect puts the page back at the top, like AppLayout's: it runs after the section's own effect.
+    function Layout() {
+      useEffect(() => void order.push("reset"), []);
+      return <SettingsPage />;
+    }
+    render(<Layout />);
+    await waitFor(() => expect(order).toEqual(["reset", "scroll"]));
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("scrolls once the grants arrive later", async () => {
+    grants.visible = false;
     const scroll = vi.fn();
     Element.prototype.scrollIntoView = scroll;
     window.history.replaceState(null, "", "/settings#amplify-admin");
-    render(<SettingsPage />);
-    expect(scroll).toHaveBeenCalledTimes(1);
+    const { rerender } = render(<SettingsPage />);
+    expect(scroll).not.toHaveBeenCalled();
+    grants.visible = true;
+    rerender(<SettingsPage />);
+    await waitFor(() => expect(scroll).toHaveBeenCalledTimes(1));
     window.history.replaceState(null, "", "/");
   });
 });
