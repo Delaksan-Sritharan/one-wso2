@@ -27,3 +27,11 @@ import { isPreviewEnabled } from "@config/previewFeatures";
 export function isAmplifyPhase3Enabled(): boolean {
   return isPreviewEnabled("amplifyPhase3");
 }
+
+/**
+ * Whether the referral question and the Influence board show (#2576): the `amplifyReferral` preview flag, which
+ * releases them ahead of phases 2-4, or `amplifyPhase3`. Delete it with `isAmplifyPhase3Enabled`.
+ */
+export function isAmplifyReferralEnabled(): boolean {
+  return isPreviewEnabled("amplifyReferral") || isAmplifyPhase3Enabled();
+}

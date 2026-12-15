@@ -28,12 +28,12 @@ vi.mock("./useAmplifyData", () => ({
 }));
 vi.mock("@hooks/useAsgardeoSub", () => ({ foldIdentityError: <T,>(q: T) => q }));
 const flag = vi.hoisted(() => ({ phase3: false }));
-vi.mock("../util/phase3", () => ({ isAmplifyPhase3Enabled: () => flag.phase3 }));
+vi.mock("../util/phase3", () => ({ isAmplifyReferralEnabled: () => flag.phase3 }));
 
 import { useReferralAnswer, useSaveReferral } from "./useReferral";
 
 describe("useReferralAnswer", () => {
-  it("doesn't ask the API without the amplifyPhase3 flag, so production never shows the question", async () => {
+  it("doesn't ask the API without the amplifyReferral (or amplifyPhase3) flag, so production never shows the question", async () => {
     const qc = new QueryClient();
     const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
     get.mockResolvedValue({ answered: false });

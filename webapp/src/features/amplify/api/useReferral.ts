@@ -20,7 +20,7 @@ import { useAccessToken } from "@hooks/useAccessToken";
 import { foldIdentityError } from "@hooks/useAsgardeoSub";
 import { amplifyServiceUrls } from "@config/apiConfig";
 import { amplifyRetry } from "../util/amplifyError";
-import { isAmplifyPhase3Enabled } from "../util/phase3";
+import { isAmplifyReferralEnabled } from "../util/phase3";
 import { COLLEAGUE_SEARCH_MAX_LENGTH, COLLEAGUE_SEARCH_MIN_LENGTH } from "../util/referral";
 import type { ReferralAnswer, ReferralChannel, ReferralColleague } from "./amplifyTypes";
 import { amplifyKey, useAmplifyQueryBasis } from "./useAmplifyData";
@@ -28,14 +28,14 @@ import { amplifyKey, useAmplifyQueryBasis } from "./useAmplifyData";
 const REFERRAL = "referral";
 
 /**
- * How the caller heard about Amplify (GET /me/referral, #2576). Phase 2-4 only: off without the `amplifyPhase3`
- * flag, so the question never shows in production before the go-live.
+ * How the caller heard about Amplify (GET /me/referral, #2576). Off without the `amplifyReferral` (or
+ * `amplifyPhase3`) flag, so the question never shows in a deployment that hasn't released it.
  */
 export function useReferralAnswer() {
   const { getAccessToken, subState, retryIdentity, userSub, ready } = useAmplifyQueryBasis();
   const query = useQuery<ReferralAnswer>({
     queryKey: amplifyKey(REFERRAL, userSub),
-    enabled: ready && isAmplifyPhase3Enabled(),
+    enabled: ready && isAmplifyReferralEnabled(),
     queryFn: async () => authedGet<ReferralAnswer>(amplifyServiceUrls.referral, await getAccessToken()),
     staleTime: 5 * 60 * 1000,
     retry: amplifyRetry,
