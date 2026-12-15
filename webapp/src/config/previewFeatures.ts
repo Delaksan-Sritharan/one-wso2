@@ -105,6 +105,15 @@ export type PreviewFeature =
    */
   | "amplifyPhase3"
   /**
+   * Amplify's "How did you hear about Amplify?" question (asked once, after a
+   * share is queued) and the Dashboarding → Influence board (#2576), ahead of
+   * the rest of phases 2-4. amplify-api answers their routes only with its
+   * `referralEnabled` (or `phase3Enabled`) switch on. `amplifyPhase3` shows
+   * them as well. Needs `amplify` on. Delete it with `amplifyPhase3` at the
+   * phase 2-4 go-live.
+   */
+  | "amplifyReferral"
+  /**
    * Marketing Ops → Campaign Tracker → Pacing tab. The BudgetSyncPacingPanel
    * is still being built out; this flag hides the tab until it is ready.
    */

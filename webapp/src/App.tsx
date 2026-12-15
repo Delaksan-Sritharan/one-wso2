@@ -155,7 +155,7 @@ import {
 } from "@components/route-guards/AmplifyGrantRoute";
 import PointsCorrectionsPage from "@features/amplify/pages/PointsCorrectionsPage";
 import AmplifyAdminPage from "@features/amplify/pages/AmplifyAdminPage";
-import { isAmplifyPhase3Enabled } from "@features/amplify/util/phase3";
+import { isAmplifyPhase3Enabled, isAmplifyReferralEnabled } from "@features/amplify/util/phase3";
 import MasterDataRoute from "@components/route-guards/MasterDataRoute";
 import AdCampaignsAnalyticsPage from "@features/marketing-ops/ad-campaigns/pages/AdCampaignsAnalyticsPage";
 import CampaignTrackerPage from "@features/marketing-ops/ad-campaigns/pages/CampaignTrackerPage";
@@ -1508,8 +1508,8 @@ export default function App() {
                   ["posts", PostPerformancePage],
                   ["participation", ParticipationPage],
                   ["scorecard", ScorecardPage],
-                  // Influence (#2576): phase 2-4, behind the `amplifyPhase3` preview flag.
-                  ...(isAmplifyPhase3Enabled() ? ([["influence", InfluencePage]] as const) : []),
+                  // Influence (#2576): behind the `amplifyReferral` (or `amplifyPhase3`) preview flag.
+                  ...(isAmplifyReferralEnabled() ? ([["influence", InfluencePage]] as const) : []),
                 ] as const
               ).map(([slug, Page]) => (
                 <Route

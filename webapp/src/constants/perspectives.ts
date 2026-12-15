@@ -678,8 +678,8 @@ const AMPLIFY_DASHBOARD_SECTIONS: PerspectiveSection[] = [
   { id: "amplify-dashboard-posts", label: "Post Performance", icon: ChartColumnIcon, path: AMPLIFY_DASHBOARD_POSTS_PATH },
   { id: "amplify-dashboard-participation", label: "Participation", icon: UsersIcon, path: AMPLIFY_DASHBOARD_PARTICIPATION_PATH },
   { id: "amplify-dashboard-scorecard", label: "Scorecard", icon: GaugeIcon, path: AMPLIFY_DASHBOARD_SCORECARD_PATH },
-  // How people heard about Amplify (#2576); phase 2-4, behind the `amplifyPhase3` flag.
-  ...amplifyPhase3Rows([
+  // How people heard about Amplify (#2576), behind the `amplifyReferral` (or `amplifyPhase3`) flag.
+  ...amplifyReferralRows([
     { id: AMPLIFY_DASHBOARD_INFLUENCE_ID, label: "Influence", icon: UserPlusIcon, path: AMPLIFY_DASHBOARD_INFLUENCE_PATH },
   ]),
 ];
@@ -702,6 +702,12 @@ export const AMPLIFY_ADMIN_ITEM_ID = "amplify-admin";
 // back the same way.
 function amplifyPhase3Rows(rows: PerspectiveSection[]): PerspectiveSection[] {
   return isPreviewEnabled("amplifyPhase3") ? rows : [];
+}
+
+// The referral rows (#2576), released ahead of phases 2-4 with the
+// `amplifyReferral` flag; `amplifyPhase3` shows them too.
+function amplifyReferralRows(rows: PerspectiveSection[]): PerspectiveSection[] {
+  return isPreviewEnabled("amplifyReferral") || isPreviewEnabled("amplifyPhase3") ? rows : [];
 }
 
 // Celebrate and the editor rows stay flat, like Knowledge: the rail is always
