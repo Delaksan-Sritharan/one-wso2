@@ -341,7 +341,7 @@ describe("Point values", () => {
     expect(screen.getByText(NEW_ACTIVITY_ONLY_NOTE)).toBeTruthy();
   });
 
-  it("works out which rules to save", () => {
+  it("works out which rules to save, and never touches the retired featured total", () => {
     const saved = { REPOST: 2, OWN_POST: 10, OWN_POST_AMPLIFIED: 25 };
     const texts = {
       REPOST: "3",
@@ -349,31 +349,30 @@ describe("Point values", () => {
       REACTION: "1",
       COMMENT: "",
       OWN_POST: "12",
-      FEATURED_EXTRA: "15",
       CHALLENGE_WINNER: "",
     };
     expect(pointValueChanges(saved, texts)).toEqual([
-      { action: "OWN_POST_AMPLIFIED", points: 27 },
       { action: "REPOST", points: 3 },
       { action: "REACTION", points: 1 },
       { action: "OWN_POST", points: 12 },
     ]);
-    // A total that covers the old approval is saved before approval, so featured never drops below it.
-    expect(pointValueChanges(saved, { ...texts, REPOST: "2", REACTION: "", OWN_POST: "30", FEATURED_EXTRA: "15" })).toEqual([
-      { action: "OWN_POST_AMPLIFIED", points: 45 },
-      { action: "OWN_POST", points: 30 },
+    // The old featured extra (25 - 10) no longer limits Own post: 10,000 is allowed and saves alone.
+    expect(pointValueChanges(saved, { ...texts, REPOST: "2", REACTION: "", OWN_POST: "10000" })).toEqual([
+      { action: "OWN_POST", points: 10000 },
     ]);
-    // A lower total than the old approval goes after approval.
-    expect(pointValueChanges(saved, { ...texts, REPOST: "2", REACTION: "", OWN_POST: "4", FEATURED_EXTRA: "4" })).toEqual([
-      { action: "OWN_POST", points: 4 },
-      { action: "OWN_POST_AMPLIFIED", points: 8 },
-    ]);
-    // A saved featured total below approval isn't saved again unless approval or the extra was edited.
-    const low = { OWN_POST: 30, OWN_POST_AMPLIFIED: 25 };
-    expect(pointValueChanges(low, { REPOST: "", REPOST_COMMENTARY: "", REACTION: "", COMMENT: "", OWN_POST: "30", FEATURED_EXTRA: "0", CHALLENGE_WINNER: "" })).toEqual([]);
     // A value that exists can't be blanked, and a fraction is refused.
     expect(pointValueChanges(saved, { ...texts, REPOST: "" })).toBeNull();
     expect(pointValueChanges(saved, { ...texts, REACTION: "1.5" })).toBeNull();
+  });
+
+
+  it("saves Own post at 10,000 even with a stored featured total", async () => {
+    render(<AdminSettingsForm />);
+    fireEvent.change(field("Own post"), { target: { value: "10000" } });
+    expect(saveButton().disabled).toBe(false);
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(h.setRule).toHaveBeenCalled());
+    expect(h.setRule.mock.calls.map((c) => c[0])).toEqual([{ action: "OWN_POST", points: 10000 }]);
   });
 
   it("shows an in-force Challenge winner value and saves a change to it", async () => {

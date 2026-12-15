@@ -130,6 +130,12 @@ const operations: DashboardOperations = {
 };
 
 describe("OperationsBoard", () => {
+  it("says 1 person has points, not 1 people", () => {
+    render(<OperationsBoard data={{ ...operations, kpis: { ...operations.kpis, peopleWithPoints: 1 } }} />);
+    expect(screen.getByText("1 person has points")).toBeTruthy();
+    expect(screen.queryByText(/1 people/)).toBeNull();
+  });
+
   it("shows the API's numbers and the retry the worker is on, with no reminder or retry buttons", () => {
     render(<OperationsBoard data={operations} />);
     expect(screen.getByText("187 / 0")).toBeTruthy();
@@ -586,6 +592,23 @@ describe("Participation", () => {
     expect(screen.getByText(/2 people with 20 points aren't placed/)).toBeTruthy();
   });
 
+  it("shows a dash, not a shared rank, for a team with no points yet", () => {
+    const zero = { ...board, entries: [
+      { ...board.entries[0], rank: 1, points: 30 },
+      { ...board.entries[0], key: "z", name: "No points yet", rank: 2, points: 0, participants: 0, participationRate: 0 },
+    ] };
+    render(<TeamTable board={zero} sort="rank" dir="asc" onSort={vi.fn()} />);
+    const rows = screen.getAllByRole("row").slice(1);
+    expect(within(rows[0]).getAllByRole("cell")[0].textContent).toBe("1");
+    expect(within(rows[1]).getAllByRole("cell")[0].textContent).toBe("–");
+  });
+
+  it("says <1% for a team with one participant in hundreds, not 0%", () => {
+    const tiny = { ...board, entries: [{ ...board.entries[0], points: 45, participants: 1, headcount: 263, participationRate: 1 / 263 }] };
+    render(<TeamTable board={tiny} sort="rank" dir="asc" onSort={vi.fn()} />);
+    expect(screen.getAllByText("<1%").length).toBeGreaterThan(0);
+  });
+
   it("shows a house leaderboard like the team one, without a BU column", () => {
     const onSort = vi.fn();
     render(<HouseTable board={{ ...board, by: "HOUSE" }} sort="rank" dir="asc" onSort={onSort} />);
@@ -657,6 +680,22 @@ describe("GlanceBoard", () => {
     expect(widths[0]).toBe("36px");
     expect(screen.getByRole("img", { name: "2nd place" }).querySelector("svg")).toBeNull();
     expect(screen.getByText("4")).toBeTruthy();
+  });
+
+  it("shows a dash for a team with no points in the top three", () => {
+    render(
+      <GlanceBoard
+        data={glance}
+        people={[]}
+        teams={[
+          { rank: 1, key: "a", name: "Leading", points: 45, participants: 1, headcount: 263, participationRate: 0.004 },
+          { rank: 2, key: "b", name: "Not yet", points: 0, participants: 0, headcount: 7, participationRate: 0 },
+        ]}
+      />,
+    );
+    expect(screen.getByRole("img", { name: "1st place" })).toBeTruthy();
+    expect(screen.queryByRole("img", { name: "2nd place" })).toBeNull();
+    expect(screen.getByText("–")).toBeTruthy();
   });
 
   it("shows the directory name for a person, never the id or the API's fallback", () => {

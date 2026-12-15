@@ -39,7 +39,8 @@ vi.mock("../api/useAmplifyData", () => ({
 }));
 vi.mock("../api/useAmplifyPeople", () => ({ useAmplifyPeople: () => new Map() }));
 
-import WriteOwnPostDialog, { DRAFT_KEPT_NOTE, HASHTAG_HINT, OWN_POST_DRAFT_KEY, POSTS_AS_YOU_NOTE } from "./WriteOwnPostDialog";
+import WriteOwnPostDialog, { DRAFT_KEPT_NOTE, HASHTAG_HINT, POSTS_AS_YOU_NOTE } from "./WriteOwnPostDialog";
+import { OWN_POST_DRAFT_KEY } from "../util/ownPostDraft";
 
 const render = (ui: ReactElement) => rtlRender(<MemoryRouter>{ui}</MemoryRouter>);
 

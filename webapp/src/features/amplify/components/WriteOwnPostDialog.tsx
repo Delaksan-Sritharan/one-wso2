@@ -54,33 +54,13 @@ import {
 } from "../util/ownPosts";
 import { ClosableDialogTitle } from "./ShareDialog";
 import { amplifyRadiusSx } from "../util/radius";
+import { readOwnPostDraft, writeOwnPostDraft } from "../util/ownPostDraft";
 
 /** Under the composer: whose name the post goes out under. */
 export const POSTS_AS_YOU_NOTE = "Amplify posts this on your LinkedIn, as you, for everyone to see.";
 
 /** Under the box: how hashtags work. */
-/** Where the unposted text is kept for this browser tab, so closing the dialog (or reloading) doesn't lose it. */
-export const OWN_POST_DRAFT_KEY = "amplify.ownPostDraft";
-
-/** Under the buttons while there is a draft. */
 export const DRAFT_KEPT_NOTE = "Your draft is kept until you post it or discard it.";
-
-function readDraft(): string {
-  try {
-    return window.sessionStorage.getItem(OWN_POST_DRAFT_KEY) ?? "";
-  } catch {
-    return "";
-  }
-}
-
-function writeDraft(text: string) {
-  try {
-    if (text) window.sessionStorage.setItem(OWN_POST_DRAFT_KEY, text);
-    else window.sessionStorage.removeItem(OWN_POST_DRAFT_KEY);
-  } catch {
-    // Storage off (private mode): the draft still lasts while the page is open.
-  }
-}
 
 export const HASHTAG_HINT = "A #tag becomes a LinkedIn hashtag.";
 
@@ -124,10 +104,10 @@ export default function WriteOwnPostDialog({ open, onClose }: { open: boolean; o
   const people = useAmplifyPeople();
   const awards = ownPostAwards(usePointValues().data);
   // The draft survives Close and a reload in this tab; it goes when posted or discarded.
-  const [text, setTextState] = useState(readDraft);
+  const [text, setTextState] = useState(readOwnPostDraft);
   const setText = (next: string) => {
     setTextState(next);
-    writeDraft(next);
+    writeOwnPostDraft(next);
   };
   const [touched, setTouched] = useState(false);
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
