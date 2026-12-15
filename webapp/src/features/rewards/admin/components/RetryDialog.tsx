@@ -33,9 +33,8 @@ interface RetryDialogProps {
 /**
  * "Retry RW-0012?": the one question between a failed payment and its next attempt, which moves coins, so a stray
  * click on Retry sends nothing. It names the coins, whose wallet they go to, and that a payment already made is
- * never made twice. It asks and closes; the Retry is sent by its row, which says "Retrying…" while it waits and hands
- * the outcome to the page. Nothing is focused at first, as MUI leaves it, so a second press of Enter after the
- * one that opened it does not confirm it.
+ * never made twice. It only asks: confirming calls `onConfirm` and then `onClose`, and sends nothing itself. Nothing is
+ * focused at first, as MUI leaves it, so a second press of Enter after the one that opened it does not confirm it.
  */
 export default function RetryDialog({ payment, onConfirm, onClose }: RetryDialogProps): JSX.Element {
   const titleId = useId();
