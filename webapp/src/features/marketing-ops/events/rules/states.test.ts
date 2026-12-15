@@ -86,6 +86,23 @@ describe("pendingStates", () => {
   });
 });
 
+describe("server answers", () => {
+  const answer = (m: Model, value: string, source?: string) =>
+    applySuggestions(m, [{ key: `Booth|${m.tabs.Booth[0].id}|state`, value, source }], ref, config);
+
+  it("keeps a spelling fix marked as one, and anything else as the model's guess", () => {
+    expect(stateIssue(answer(load(), "Tamil Nadu", "fuzzy"), "Booth", 0)?.source).toBe("fuzzy");
+    expect(stateIssue(answer(load(), "Tamil Nadu", "llm"), "Booth", 0)?.source).toBe("llm");
+    expect(stateIssue(answer(load(), "Tamil Nadu"), "Booth", 0)?.source).toBe("llm");
+  });
+
+  it("offers a suggestion only as one of the country's states, spelled the list's way", () => {
+    const india = (m: Model) => pendingStates(m).find((p) => p.value === "TN" && p.country === "India");
+    expect(india(answer(load(), "tamil nadu"))?.suggestion).toBe("Tamil Nadu");
+    expect(india(answer(load(), "Goa"))?.suggestion).toBeUndefined();
+  });
+});
+
 describe("answerState", () => {
   it("sets the state on every row with that state and country, and nowhere else", () => {
     const m = load();

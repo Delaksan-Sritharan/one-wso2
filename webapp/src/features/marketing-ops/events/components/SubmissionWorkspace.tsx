@@ -840,7 +840,9 @@ function Workspace({
   const onAnswerState = useCallback(
     (key: string, state: string) => {
       if (!model) return;
-      apply(answerState(model, key, state, ref, config));
+      const next = answerState(model, key, state, ref, config);
+      // An answer that changed nothing is no undo step and no save.
+      if (next !== model) apply(next);
     },
     [model, ref, config, apply],
   );

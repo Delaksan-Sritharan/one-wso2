@@ -15,7 +15,7 @@
 // under the License.
 
 import { useState } from "react";
-import { useSearchParams } from "react-router";
+import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { MARKETING_OPS_EYEBROW } from "@constants/marketingOpsApps";
 import MarketingOpsShell from "../../components/MarketingOpsShell";
 import LeadImport from "../components/LeadImport";
@@ -30,8 +30,8 @@ import SubmissionWorkspace from "../components/SubmissionWorkspace";
 // workspace holds a debounced local model with undo history; a URL you can reload into
 // would advertise that it survives a reload, and it doesn't.
 //
-// Each screen carries its own back affordance (WorkspaceHead), so leaving is never the
-// browser button.
+// Each screen carries its own back affordance (WorkspaceHead), so leaving one of your own
+// lists is never the browser button.
 
 // ---- My submissions ---------------------------------------------------------
 
@@ -62,11 +62,36 @@ export function EventsMinePage() {
 // The open list here IS in the URL (`?submission=<id>`), unlike My submissions above: the
 // reviewer's email links straight to the list, and this view is read-only and loaded
 // from the server, so a reload shows exactly what it showed before.
+//
+// Back from a list opened in the queue steps back through history, so the browser's Back
+// doesn't then reopen it. A list opened from a link has no queue behind it: Back replaces
+// the entry with the queue.
 export function EventsReviewPage() {
   const [params, setParams] = useSearchParams();
+  const location = useLocation();
+  const navigate = useNavigate();
   const openId = params.get("submission");
-  const setOpenId = (id: string | null) =>
-    setParams(id ? { submission: id } : {});
+  const open = (id: string) =>
+    setParams(
+      (p) => {
+        p.set("submission", id);
+        return p;
+      },
+      { state: { fromQueue: true } },
+    );
+  const back = () => {
+    if ((location.state as { fromQueue?: boolean } | null)?.fromQueue) {
+      navigate(-1);
+      return;
+    }
+    setParams(
+      (p) => {
+        p.delete("submission");
+        return p;
+      },
+      { replace: true },
+    );
+  };
 
   return (
     <MarketingOpsShell
@@ -77,9 +102,9 @@ export function EventsReviewPage() {
       }
     >
       {openId ? (
-        <ReviewDetail id={openId} onBack={() => setOpenId(null)} />
+        <ReviewDetail id={openId} onBack={back} />
       ) : (
-        <ReviewQueue onOpen={setOpenId} />
+        <ReviewQueue onOpen={open} />
       )}
     </MarketingOpsShell>
   );

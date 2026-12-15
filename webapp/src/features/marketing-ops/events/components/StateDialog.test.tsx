@@ -82,6 +82,59 @@ describe("StateDialog", () => {
     expect(screen.getByText(/India · 3 rows/)).toBeTruthy();
   });
 
+  it("moves to the next state as each is answered, and counts them at the end", async () => {
+    const user = userEvent.setup();
+    const { onClose } = (() => {
+      // The parent's live list: an answered state drops out.
+      let pending = [INDIA, US];
+      const props = {
+        open: true,
+        onClose: vi.fn(),
+        onAnswer: vi.fn((key: string) => {
+          pending = pending.filter((p) => p.key !== key);
+          rerender(<StateDialog {...props} pending={pending} />);
+        }),
+      };
+      const { rerender } = render(<StateDialog {...props} pending={pending} />);
+      return props;
+    })();
+    expect(screen.getByRole("button", { name: "Skip for now" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Use Tamil Nadu" }));
+
+    // One left: nothing to skip to.
+    expect(screen.getByText(/United States · 1 row/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Skip for now" })).toBeNull();
+    await user.click(await screen.findByRole("option", { name: "Texas" }));
+    await user.click(screen.getByRole("button", { name: "Use Texas" }));
+
+    expect(screen.getByText("Done — 2 states answered. Every state is on the list.")).toBeTruthy();
+    // The footer's Close, not the corner's.
+    const closes = screen.getAllByRole("button", { name: "Close" });
+    await user.click(closes[closes.length - 1]);
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("goes back from the list to the suggestion", async () => {
+    const user = userEvent.setup();
+    renderDialog([INDIA]);
+    await user.click(screen.getByRole("button", { name: "Pick another" }));
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(screen.getByRole("button", { name: "Use Tamil Nadu" })).toBeTruthy();
+  });
+
+  it("starts afresh after closing: the skip order and the count reset", async () => {
+    const user = userEvent.setup();
+    const props = { open: true, pending: [INDIA, US], onAnswer: vi.fn(), onClose: vi.fn() };
+    const { rerender } = render(<StateDialog {...props} />);
+    await user.click(screen.getByRole("button", { name: "Skip for now" }));
+    expect(screen.getByText(/United States · 1 row/)).toBeTruthy();
+    await user.click(screen.getAllByRole("button", { name: "Close" })[0]);
+    rerender(<StateDialog {...props} open={false} />);
+    rerender(<StateDialog {...props} />);
+    expect(screen.getByText(/India · 3 rows/)).toBeTruthy();
+  });
+
   it("says when every state is settled", () => {
     renderDialog([]);
     expect(screen.getByText("Every state is on the list.")).toBeTruthy();

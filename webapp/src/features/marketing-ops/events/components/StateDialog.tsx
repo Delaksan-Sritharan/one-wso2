@@ -58,7 +58,8 @@ export default function StateDialog({
   const [skipped, setSkipped] = useState<string[]>([]);
   // Picking from the list instead of the suggestion, and what is picked.
   const [picking, setPicking] = useState(false);
-  const [picked, setPicked] = useState<string | null>(null);
+  // Held with the state it was picked for, so a pick never carries over to the next one.
+  const [pick, setPick] = useState<{ key: string; state: string } | null>(null);
   const [answered, setAnswered] = useState(0);
 
   if (!open) return null;
@@ -68,12 +69,13 @@ export default function StateDialog({
     ...skipped.map((k) => pending.find((p) => p.key === k)).filter((p): p is PendingState => !!p),
   ];
   const current = order[0];
+  const picked = pick && current && pick.key === current.key ? pick.state : null;
   // With no suggestion, the list is the only way to answer.
   const choosing = !!current && (picking || !current.suggestion);
 
   const reset = () => {
     setPicking(false);
-    setPicked(null);
+    setPick(null);
   };
   const answer = (state: string) => {
     if (!current) return;
@@ -153,11 +155,11 @@ export default function StateDialog({
                   {current.country ? `States in ${current.country}` : "States"}
                 </Typography>
                 <Autocomplete
-                  // A new list for each state, so nothing picked carries over.
+                  // A new list for each state, so nothing typed carries over.
                   key={current.key}
                   options={current.options}
                   value={picked}
-                  onChange={(_, v) => setPicked(v)}
+                  onChange={(_, v) => setPick(v ? { key: current.key, state: v } : null)}
                   openOnFocus
                   renderInput={(p) => (
                     <TextField

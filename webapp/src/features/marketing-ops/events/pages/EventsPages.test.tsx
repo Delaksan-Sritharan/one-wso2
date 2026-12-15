@@ -42,12 +42,13 @@ vi.mock("../components/Review", () => ({
 import { EventsReviewPage } from "./EventsPages";
 
 function Search() {
-  return <output>{useLocation().search}</output>;
+  const { pathname, search } = useLocation();
+  return <output>{pathname + search}</output>;
 }
 
-const renderAt = (url: string) =>
+const renderAt = (...urls: string[]) =>
   render(
-    <MemoryRouter initialEntries={[url]}>
+    <MemoryRouter initialEntries={urls} initialIndex={urls.length - 1}>
       <EventsReviewPage />
       <Search />
     </MemoryRouter>,
@@ -64,14 +65,21 @@ describe("review queue link to one list", () => {
     expect(screen.getByRole("button", { name: "Queue" })).toBeInTheDocument();
   });
 
-  it("puts a list opened from the queue in the URL, and Back takes it out", () => {
-    renderAt("/marketing-ops/events/review");
+  it("puts a list opened from the queue in the URL, and Back steps back to the queue", () => {
+    renderAt("/marketing-ops/events/review?view=all");
     fireEvent.click(screen.getByRole("button", { name: "Queue" }));
     expect(screen.getByRole("button", { name: "Detail sub-2" })).toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent("?submission=sub-2");
+    expect(screen.getByRole("status")).toHaveTextContent("?view=all&submission=sub-2");
 
     fireEvent.click(screen.getByRole("button", { name: "Detail sub-2" }));
     expect(screen.getByRole("button", { name: "Queue" })).toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent("");
+    expect(screen.getByRole("status")).toHaveTextContent(/^\/marketing-ops\/events\/review\?view=all$/);
+  });
+
+  it("replaces a list opened from a link with the queue, rather than leaving the page", () => {
+    renderAt("/elsewhere", "/marketing-ops/events/review?submission=sub-1");
+    fireEvent.click(screen.getByRole("button", { name: "Detail sub-1" }));
+    expect(screen.getByRole("button", { name: "Queue" })).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(/^\/marketing-ops\/events\/review$/);
   });
 });
