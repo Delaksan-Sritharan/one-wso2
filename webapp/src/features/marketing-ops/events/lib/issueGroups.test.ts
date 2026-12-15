@@ -83,4 +83,16 @@ describe("issuesByField — states", () => {
     expect(ids(m, g.states)).toEqual([0]);
     expect(g.blocked).toBe(1);
   });
+
+  it("puts the model's answer on the state finding, not the pattern finding before it", () => {
+    const patterned = configWith(def("State", "^[A-Za-z ]+$"));
+    let m = load(patterned, [["India", "TN1"]]);
+    m = applySuggestions(m, [{ key: `Booth|${m.tabs.Booth[0].id}|state`, value: "Tamil Nadu", source: "llm" }], ref, patterned);
+    const issues = m.tabs.Booth[0].issues.filter((i) => i.field === "state");
+    expect(issues.map((i) => [i.code, i.suggestion])).toEqual([
+      ["pattern_mismatch", undefined],
+      ["unknown_state", "Tamil Nadu"],
+    ]);
+    expect(ids(m, stateGroup(m, patterned).suggested)).toEqual([]);
+  });
 });

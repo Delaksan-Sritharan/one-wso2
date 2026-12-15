@@ -60,7 +60,9 @@ export default function StateDialog({
   const [picking, setPicking] = useState(false);
   // Held with the state it was picked for, so a pick never carries over to the next one.
   const [pick, setPick] = useState<{ key: string; state: string } | null>(null);
-  const [answered, setAnswered] = useState(0);
+  // The states answered here. Counted against the live list, so one undone while the
+  // dialog is open isn't counted.
+  const [answeredKeys, setAnsweredKeys] = useState<string[]>([]);
 
   if (!open) return null;
 
@@ -69,9 +71,11 @@ export default function StateDialog({
     ...skipped.map((k) => pending.find((p) => p.key === k)).filter((p): p is PendingState => !!p),
   ];
   const current = order[0];
+  const answered = answeredKeys.filter((k) => !pending.some((p) => p.key === k)).length;
   const picked = pick && current && pick.key === current.key ? pick.state : null;
-  // With no suggestion, the list is the only way to answer.
-  const choosing = !!current && (picking || !current.suggestion);
+  // With no suggestion, the list is the only way to answer. A state already picked keeps
+  // the list open, even if a suggestion arrives meanwhile.
+  const choosing = !!current && (picking || !current.suggestion || !!picked);
 
   const reset = () => {
     setPicking(false);
@@ -82,7 +86,7 @@ export default function StateDialog({
     onAnswer(current.key, state);
     setSkipped((s) => s.filter((k) => k !== current.key));
     reset();
-    setAnswered((n) => n + 1);
+    setAnsweredKeys((ks) => (ks.includes(current.key) ? ks : [...ks, current.key]));
   };
   const skip = () => {
     if (!current) return;
@@ -92,7 +96,7 @@ export default function StateDialog({
   const close = () => {
     setSkipped([]);
     reset();
-    setAnswered(0);
+    setAnsweredKeys([]);
     onClose();
   };
 

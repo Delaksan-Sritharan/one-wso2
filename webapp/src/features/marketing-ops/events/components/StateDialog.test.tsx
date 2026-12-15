@@ -114,6 +114,32 @@ describe("StateDialog", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it("keeps a state already picked when a suggestion arrives", async () => {
+    const user = userEvent.setup();
+    const props = { open: true, pending: [US], onAnswer: vi.fn(), onClose: vi.fn() };
+    const { rerender } = render(<StateDialog {...props} />);
+    await user.click(await screen.findByRole("option", { name: "Texas" }));
+    rerender(<StateDialog {...props} pending={[{ ...US, suggestion: "Tennessee" }]} />);
+    await user.click(screen.getByRole("button", { name: "Use Texas" }));
+    expect(props.onAnswer).toHaveBeenCalledWith(US.key, "Texas");
+  });
+
+  it("doesn't count an answer that was undone", async () => {
+    const user = userEvent.setup();
+    const props = { open: true, pending: [INDIA, US], onAnswer: vi.fn(), onClose: vi.fn() };
+    const { rerender } = render(<StateDialog {...props} />);
+    await user.click(screen.getByRole("button", { name: "Use Tamil Nadu" }));
+    rerender(<StateDialog {...props} pending={[US]} />);
+    // Undone in the workspace: India is back.
+    rerender(<StateDialog {...props} pending={[INDIA, US]} />);
+    await user.click(screen.getByRole("button", { name: "Use Tamil Nadu" }));
+    rerender(<StateDialog {...props} pending={[US]} />);
+    await user.click(await screen.findByRole("option", { name: "Texas" }));
+    await user.click(screen.getByRole("button", { name: "Use Texas" }));
+    rerender(<StateDialog {...props} pending={[]} />);
+    expect(screen.getByText("Done — 2 states answered. Every state is on the list.")).toBeTruthy();
+  });
+
   it("goes back from the list to the suggestion", async () => {
     const user = userEvent.setup();
     renderDialog([INDIA]);

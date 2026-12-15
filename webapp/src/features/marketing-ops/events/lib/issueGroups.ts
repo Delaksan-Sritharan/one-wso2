@@ -61,14 +61,12 @@ export function issuesByField(
       if (!issue) continue;
       // Looked up on its own: another rule's finding (the column's pattern) can come first
       // on the same cell, and the state still has to be answered.
-      if (row.issues.some((i) => i.field === field && i.code === UNKNOWN_STATE && !!i.value.trim())) {
-        states.push({ row_id: row.id, field });
-      }
-      const state = issue.code === UNKNOWN_STATE && !!issue.value.trim();
+      const state = row.issues.find((i) => i.field === field && i.code === UNKNOWN_STATE && !!i.value.trim());
+      if (state) states.push({ row_id: row.id, field });
       if (issue.suggestion) {
         suggested.push({ row_id: row.id, field });
         if (issue.code === NOT_ENGLISH) translations.push({ row_id: row.id, field });
-        if (state && issue.source === "llm") aiStates.push({ row_id: row.id, field });
+        if (state?.suggestion && state.source === "llm") aiStates.push({ row_id: row.id, field });
       } else blocked++;
     }
     if (suggested.length || blocked) {

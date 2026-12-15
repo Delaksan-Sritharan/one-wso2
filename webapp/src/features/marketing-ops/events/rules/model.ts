@@ -32,6 +32,7 @@ import { COMPUTED_FIELDS, EMPTIED_BY_PERSON, LIST_CLEARED, LIST_FILLED, LIST_FIL
 import type { Reference } from './reference'
 import { UNKNOWN_STATE, countryOfContext, deriveAll, guessValues, multiParts, tidyMulti, validateRows,
          type EventContext, type Issue, type Row } from './validate'
+import { isAnswerable } from './suggest'
 import { NOT_ENGLISH, TITLE_FIELD, titleIssue, titleKey, type Translation } from './titles'
 
 export interface GridRow {
@@ -53,7 +54,9 @@ export interface GridRow {
  *  guess ("llm"). The state dialog takes the model's guesses one at a time; a spelling
  *  fix goes with accept-all. */
 export interface Suggestion {
+  /** The answer: one of the values the finding allows. */
   value: string
+  /** How the server reached it. */
   source: 'fuzzy' | 'llm'
 }
 
@@ -276,7 +279,9 @@ export function applySuggestions(model: Model, answers: {
     // suggestion can be stored against its value rather than its position.
     const [tab, rowId, field] = answer.key.split('|')
     const row = model.tabs[tab]?.find(r => r.id === rowId)
-    const issue = row?.issues.find(i => i.field === field)
+    // The finding that was asked about, not just the cell's first: a pattern finding can
+    // come before the state's.
+    const issue = row?.issues.find(i => i.field === field && isAnswerable(i))
     if (!issue) continue
     // Anything not marked a spelling fix is treated as the model's guess, so it is read
     // before it is used.
@@ -463,15 +468,19 @@ export function answerValue(model: Model, field: Field, key: string, replacement
 /** A state that isn't one of Salesforce's states for its country: one per distinct state
  *  and country, whatever tab or row it is on. "TN" in India and "TN" in the US are two. */
 export interface PendingState {
+  /** The state as written (case aside) and its country: "TN" in India and "TN" in the
+   *  US are two keys. */
   key: string
   /** As first written in the list. */
   value: string
+  /** The row's country, as the reference spells it. */
   country: string
   /** What it probably is: a spelling fix, or the model's answer. Absent when neither
    *  knows. */
   suggestion?: string
   /** The country's states, the only answers there are. */
   options: string[]
+  /** How many rows hold it, across every tab. */
   rows: number
 }
 
