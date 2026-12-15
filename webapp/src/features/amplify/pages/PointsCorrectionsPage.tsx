@@ -33,7 +33,7 @@ import {
   Typography,
   alpha,
 } from "@wso2/oxygen-ui";
-import { SearchIcon } from "@wso2/oxygen-ui-icons-react";
+import { ArrowLeftIcon, SearchIcon } from "@wso2/oxygen-ui-icons-react";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { useDebouncedValue } from "@hooks/useDebouncedValue";
 import type { AmplifyPersonMatch, LedgerEntry } from "../api/amplifyTypes";
@@ -45,6 +45,7 @@ import {
 } from "../api/useAmplifyData";
 import { UNKNOWN_EMPLOYEE, usePersonLookup } from "../api/usePersonLookup";
 import ActionRequiredPanel from "../components/ActionRequiredPanel";
+import PointsLanding from "../components/PointsLanding";
 import AdjustPointsPanel from "../components/AdjustPointsPanel";
 import AmplifyShell from "../components/AmplifyShell";
 import { PlainStatus, SoftPill } from "../components/AmplifyTone";
@@ -79,7 +80,8 @@ function matchLabel(p: AmplifyPersonMatch): string {
  * Points & corrections (CAN_ADJUST_POINTS, checked by AmplifyPointsRoute): find a person, see their points and every
  * activity, and reverse one or add or remove points in a panel beside it. Every correction carries a reason the
  * person sees; a LinkedIn engagement that shouldn't count can be removed as invalid with a reason code. Above the
- * search, the points waiting for the PO team (Action required), each with a Clear button.
+ * search, the points waiting for the PO team (Action required), each with a Clear button. Before a person is picked,
+ * the top amplifiers (one click to their points) and what can be fixed here; All people goes back to that.
  */
 export default function PointsCorrectionsPage() {
   const [selected, setSelected] = useState<AmplifyPersonMatch | null>(null);
@@ -93,7 +95,16 @@ export default function PointsCorrectionsPage() {
     >
       <ActionRequiredPanel />
       <PersonSearch value={selected} onChange={setSelected} />
-      {selected && <PersonPoints key={selected.employeeId} person={selected} />}
+      {selected ? (
+        <>
+          <Button size="small" startIcon={<ArrowLeftIcon size={16} />} onClick={() => setSelected(null)} sx={{ mb: 1.5 }}>
+            All people
+          </Button>
+          <PersonPoints key={selected.employeeId} person={selected} />
+        </>
+      ) : (
+        <PointsLanding onPick={setSelected} />
+      )}
       <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
         {POINT_VALUES_NOTE}
       </Typography>
