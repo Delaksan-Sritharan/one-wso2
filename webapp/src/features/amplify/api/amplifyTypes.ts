@@ -483,8 +483,7 @@ export interface MentionSuggestion {
 }
 
 /**
- * How someone heard about Amplify (#2576). SKIPPED is an answer too, so the question isn't asked again. No Google Chat
- * answer: Novera is Amplify's one Chat channel (#2596).
+ * How someone heard about Amplify. SKIPPED is an answer too, so the question isn't asked again.
  */
 export type ReferralChannel = "COLLEAGUE" | "NOVERA" | "MANAGER" | "OTHER" | "SKIPPED";
 
