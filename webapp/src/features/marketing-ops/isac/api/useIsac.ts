@@ -116,9 +116,10 @@ export function useIsacMe(enabled = true) {
   return foldIdentityError(query, subState, retryIdentity);
 }
 
-/** ISAC admins and the Marketing Ops groups ISAC allows may send to Salesforce. */
-export function useIsacCanSyncSalesforce(): boolean {
-  return useIsacMe().data?.can_sync_salesforce === true;
+/** ISAC admins and the Marketing Ops groups ISAC allows may send to Salesforce; undefined until /users/me answers. */
+export function useIsacCanSyncSalesforce(): boolean | undefined {
+  const me = useIsacMe().data;
+  return me ? me.can_sync_salesforce === true : undefined;
 }
 
 // ---- dashboard -------------------------------------------------------------

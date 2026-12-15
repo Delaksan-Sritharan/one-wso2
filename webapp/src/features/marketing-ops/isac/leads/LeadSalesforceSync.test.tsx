@@ -38,7 +38,7 @@ const m = vi.hoisted(() => {
   const mutation = () => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false, isError: false, error: null });
   return {
     state: {} as Record<string, unknown>,
-    canSync: true,
+    canSync: true as boolean | undefined,
     run: {} as Record<string, unknown>,
     send: mutation(),
     refresh: mutation(),

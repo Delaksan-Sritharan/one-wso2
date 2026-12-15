@@ -121,7 +121,7 @@ function SyncToSalesforce({ companyId, companyName }: { companyId: number; compa
 
   return (
     <Box sx={{ display: "flex", flexDirection: "column", alignItems: "flex-end" }}>
-      <Tooltip title={canSync ? "" : SF_SYNC_DENIED} arrow>
+      <Tooltip title={canSync === false ? SF_SYNC_DENIED : ""} arrow>
         <span>
           <Button
             size="small"

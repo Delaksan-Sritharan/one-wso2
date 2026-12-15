@@ -79,4 +79,8 @@ describe("syncAction", () => {
     expect(syncAction(state({}), false)).toMatchObject({ action: null, tip: SF_SYNC_DENIED });
     expect(syncAction(state({ status: "queued", needs_sync: false }), false).action).toBe("check");
   });
+
+  it("offers no send, and no denial, while access is still unknown", () => {
+    expect(syncAction(state({}), undefined)).toMatchObject({ action: null, tip: "" });
+  });
 });

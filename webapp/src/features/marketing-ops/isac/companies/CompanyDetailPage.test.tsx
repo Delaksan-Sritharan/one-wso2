@@ -39,7 +39,7 @@ const m = vi.hoisted(() => ({
   reveal: {} as Record<string, unknown>,
   promote: {} as Record<string, unknown>,
   syncRun: {} as Record<string, unknown>,
-  canSync: true,
+  canSync: true as boolean | undefined,
 }));
 const mutation = () => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false, isError: false, error: null, data: undefined as unknown });
 vi.mock("./useCompanyActions", () => ({
@@ -256,6 +256,16 @@ describe("company page", () => {
     await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Sync to Salesforce" }));
     expect(m.sync.mutate).toHaveBeenCalled();
     expect(screen.getByText("Queued to Salesforce: 1 record.")).toBeInTheDocument();
+  });
+
+  it("keeps Sync to Salesforce disabled, without the denial, until access is known", async () => {
+    m.canSync = undefined;
+    m.profile = { data: { ...PROFILE, enrichment_status: "enriched" }, isPending: false, isError: false, isFetching: false };
+    open("/marketing-ops/isac/companies/7");
+    const button = screen.getByRole("button", { name: "Sync to Salesforce" });
+    expect(button).toBeDisabled();
+    await userEvent.hover(button.parentElement!);
+    expect(screen.queryByText(/limited to the marketing team/)).not.toBeInTheDocument();
   });
 
   it("keeps Sync to Salesforce disabled for someone outside the marketing team", () => {
