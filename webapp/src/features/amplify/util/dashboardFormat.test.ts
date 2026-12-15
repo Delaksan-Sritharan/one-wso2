@@ -17,6 +17,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { ScorecardMeasure } from "../api/amplifyTypes";
 import {
   agoText,
+  rankLabel,
   compactNum,
   reachNote,
   announcementLabel,
@@ -55,6 +56,11 @@ describe("dashboardFormat", () => {
     expect(num(1840)).toBe("1,840");
     expect(num(null)).toBe("0");
     expect(rate(0.667)).toBe("67%");
+    expect(rate(0.004)).toBe("<1%");
+    expect(rate(0)).toBe("0%");
+    expect(rate(null)).toBe("0%");
+    expect(rankLabel(2, 0)).toBe("–");
+    expect(rankLabel(2, 15)).toBe("2");
     expect(percentOf(150, 830)).toBe("18%");
     expect(percentOf(1, 0)).toBe("-");
     expect(percentOf(1, null)).toBe("-");

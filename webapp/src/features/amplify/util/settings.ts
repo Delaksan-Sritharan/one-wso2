@@ -82,6 +82,8 @@ export const REACH_SCHEDULE = "reach.schedule";
 export const REACH_WINDOW_DAYS = "reach.window_days";
 
 /** Pre-coin check (admins): how recently a post must have been seen on LinkedIn to convert, in hours. */
+/** Whether shares are checked on LinkedIn before they become Coins (off by default: LinkedIn refuses the read). */
+export const COIN_VERIFICATION_ENABLED = "coin.verification_enabled";
 export const COIN_VERIFY_MAX_AGE = "coin.verify_max_age_hours";
 /** LinkedIn calls the pre-coin check may use a UTC day. */
 export const COIN_VERIFY_BUDGET = "coin.verify_member_daily_call_budget";

@@ -21,6 +21,7 @@ import { HttpError } from "@api/http";
 import type { CoinWallet, ExternalShare, LedgerEntry } from "../api/amplifyTypes";
 
 const h = vi.hoisted(() => ({
+  convertedPoints: undefined as number | undefined,
   myId: "e-1" as string | undefined,
   activityIds: [] as unknown[],
   activity: {
@@ -66,6 +67,7 @@ vi.mock("../api/useAmplifyData", () => ({
         pointsTowardNext: 40,
         coinsReceived: 120,
         wallet: h.wallet,
+        ...(h.convertedPoints === undefined ? {} : { convertedPoints: h.convertedPoints }),
       },
       monthly: [],
     },
@@ -127,6 +129,7 @@ const history = [
 ];
 
 beforeEach(() => {
+  h.convertedPoints = undefined;
   h.myId = "e-1";
   h.activityIds.length = 0;
   h.activity = {
@@ -154,6 +157,14 @@ const items = () => within(table()).getAllByRole("row").slice(1);
 const chip = (name: string) => screen.getByRole("button", { name });
 
 describe("the top of My points & Coins", () => {
+  it("counts only paid points as converted when the API sends them, not points waiting for the PO team", () => {
+    h.convertedPoints = 1195;
+    render(<MyPointsPage />);
+    const band = screen.getByRole("region", { name: "Your Coins" });
+    expect(band.textContent).toContain("All-time points1,240");
+    expect(band.textContent).toContain("Converted to Coins1,195");
+  });
+
   it("shows Coins received, progress to the next Coins with the rule, and the all-time numbers", () => {
     render(<MyPointsPage />);
     expect(screen.getByRole("heading", { name: "My points & Coins" })).toBeTruthy();

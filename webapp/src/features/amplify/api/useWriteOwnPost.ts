@@ -20,6 +20,7 @@ import { useAccessToken } from "@hooks/useAccessToken";
 import { useAsgardeoSub } from "@hooks/useAsgardeoSub";
 import { amplifyServiceUrls } from "@config/apiConfig";
 import { useNotifications } from "@context/notifications/NotificationsContext";
+import { clearOwnPostDraftIfSent } from "../util/ownPostDraft";
 import {
   OWN_POST_MESSAGES,
   OWN_POST_UNSURE_MESSAGE,
@@ -158,7 +159,9 @@ export function useWriteOwnPost() {
         ...(sent.length ? { photos: sent } : {}),
       });
     },
-    onSuccess: async () => {
+    onSuccess: async (_post, { text }) => {
+      // Here, not in the dialog: it runs even when the dialog has closed before LinkedIn answered.
+      clearOwnPostDraftIfSent(text);
       showSuccess(OWN_POST_QUEUED_MESSAGE);
       await refresh();
     },

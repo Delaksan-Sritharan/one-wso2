@@ -127,8 +127,14 @@ describe("activityStatus", () => {
     expect(activityStatus(row("b", { sourceType: "REVERSAL", settlement: "HELD" }))).toBe("REVERSED");
   });
 
-  it("is Corrected on an adjustment", () => {
-    expect(activityStatus(row("a", { sourceType: "ADJUSTMENT", settlement: "HELD" }))).toBe("CORRECTED");
+  it("follows an adjustment's Coins status: counts toward the next Coins, then Coins sent once converted", () => {
+    expect(activityStatus(row("a", { sourceType: "ADJUSTMENT", settlement: "HELD" }))).toBe("HELD");
+    expect(activityStatus(row("a", { sourceType: "ADJUSTMENT", settlement: "PAID" }))).toBe("PAID");
+    expect(activityStatus(row("a", { sourceType: "ADJUSTMENT", settlement: "ACTION_REQUIRED" }))).toBe("ACTION_REQUIRED");
+  });
+
+  it("is Corrected on an adjustment with no Coins status", () => {
+    expect(activityStatus(row("a", { sourceType: "ADJUSTMENT" }))).toBe("CORRECTED");
   });
 
   it("is nothing when the row has no status", () => {

@@ -54,11 +54,14 @@ import {
 } from "../util/ownPosts";
 import { ClosableDialogTitle } from "./ShareDialog";
 import { amplifyRadiusSx } from "../util/radius";
+import { readOwnPostDraft, writeOwnPostDraft } from "../util/ownPostDraft";
 
 /** Under the composer: whose name the post goes out under. */
 export const POSTS_AS_YOU_NOTE = "Amplify posts this on your LinkedIn, as you, for everyone to see.";
 
 /** Under the box: how hashtags work. */
+export const DRAFT_KEPT_NOTE = "Your draft is kept until you post it or discard it.";
+
 export const HASHTAG_HINT = "A #tag becomes a LinkedIn hashtag.";
 
 function initials(name: string): string {
@@ -100,7 +103,12 @@ export default function WriteOwnPostDialog({ open, onClose }: { open: boolean; o
   const me = useAmplifyMe().data?.employee;
   const people = useAmplifyPeople();
   const awards = ownPostAwards(usePointValues().data);
-  const [text, setText] = useState("");
+  // The draft survives Close and a reload in this tab; it goes when posted or discarded.
+  const [text, setTextState] = useState(readOwnPostDraft);
+  const setText = (next: string) => {
+    setTextState(next);
+    writeOwnPostDraft(next);
+  };
   const [touched, setTouched] = useState(false);
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   // Preview URLs are made when a photo is added and released when it is removed or the dialog goes, never in an
@@ -148,17 +156,22 @@ export default function WriteOwnPostDialog({ open, onClose }: { open: boolean; o
     keepPhotos(photosRef.current.map((p) => (p.key === key ? { ...p, alt } : p)));
 
   // A new draft gets a new request id; a retry of the same draft keeps it.
+  // Close keeps the draft (text, tags and photos while the page is open); Discard and a successful post clear it.
   const close = () => {
-    setText("");
     setTouched(false);
     setPhotoError(null);
     setShowSupport(false);
+    onClose();
+  };
+  const discard = () => {
+    setText("");
     photosRef.current.forEach((p) => release(p.url));
     keepPhotos([]);
     resetInput();
     setRequestId(crypto.randomUUID());
-    onClose();
+    close();
   };
+  const hasDraft = text.trim() !== "" || photos.length > 0;
 
   // Adds the chosen files in order while there is room; the first one that can't be used says why.
   const choose = (files: FileList | null | undefined) => {
@@ -199,7 +212,7 @@ export default function WriteOwnPostDialog({ open, onClose }: { open: boolean; o
             }
           : {}),
       },
-      { onSuccess: close },
+      { onSuccess: discard },
     );
   };
 
@@ -433,6 +446,11 @@ export default function WriteOwnPostDialog({ open, onClose }: { open: boolean; o
             .
           </Typography>
         </Box>
+        {hasDraft && (
+          <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1 }}>
+            {DRAFT_KEPT_NOTE}
+          </Typography>
+        )}
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2.5, gap: 1, justifyContent: "space-between", borderTop: "1px solid", borderColor: "divider", pt: 1.5 }}>
         <Box>
@@ -467,9 +485,14 @@ export default function WriteOwnPostDialog({ open, onClose }: { open: boolean; o
             </Tooltip>
           )}
         </Box>
-        <Box sx={{ display: "flex", gap: 1 }}>
+        <Box sx={{ display: "flex", gap: 1, alignItems: "center" }}>
+          {hasDraft && (
+            <Button onClick={discard} disabled={busy} color="error">
+              Discard draft
+            </Button>
+          )}
           <Button onClick={close} disabled={busy} color="inherit">
-            Cancel
+            {hasDraft ? "Keep as draft" : "Cancel"}
           </Button>
           <Button variant="contained" onClick={post} disabled={!canPost} sx={{ borderRadius: 999, px: 3 }}>
             {busy ? "Posting…" : "Post"}

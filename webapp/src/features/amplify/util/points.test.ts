@@ -29,6 +29,7 @@ import {
   pointActionOrder,
   POINT_ACTION_LABELS,
   signedPoints,
+  signedPointsText,
 } from "./points";
 
 const row = (reference: string, points: number, extra: Partial<LedgerEntry> = {}): LedgerEntry => ({
@@ -46,6 +47,16 @@ describe("effectPreview", () => {
     expect(effectPreview(1040, -2)).toBe("1,040 → 1,038");
     expect(effectPreview(990, 25)).toBe("990 → 1,015");
     expect(effectPreview(5, -10)).toBe("5 → -5");
+  });
+});
+
+describe("signedPointsText", () => {
+  it("says point for one and points otherwise", () => {
+    expect(signedPointsText(1)).toBe("+1 point");
+    expect(signedPointsText(-1)).toBe("−1 point");
+    expect(signedPointsText(2)).toBe("+2 points");
+    expect(signedPointsText(-30)).toBe("−30 points");
+    expect(signedPointsText(0)).toBe("0 points");
   });
 });
 

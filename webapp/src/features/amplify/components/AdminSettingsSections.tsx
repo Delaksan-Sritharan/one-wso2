@@ -41,6 +41,7 @@ import {
   COIN_MAX_PER_RUN,
   COIN_SCHEDULE,
   COIN_VERIFY_BUDGET,
+  COIN_VERIFICATION_ENABLED,
   COIN_VERIFY_MAX_AGE,
   COIN_WALLETS_ENABLED,
   ENGAGEMENT_DAILY_BUDGET,
@@ -95,10 +96,12 @@ export const WALLETS_HELP =
   "Off until the WSO2 Coins service is ready. Points keep counting and convert on the first run after it's on.";
 
 /** Under the wallet switch while it is on. */
-export const WALLETS_ON_HELP = "On: verified points convert on the schedule and the Coins go to each person's WSO2 Coins wallet.";
+export const WALLETS_ON_HELP = "On: points convert on the schedule and the Coins go to each person's WSO2 Coins wallet.";
 
-/** Under the point values when approval plus the featured extra is over the most one rule can award. */
-export const FEATURED_TOTAL_ERROR = `Own post approved plus the featured extra can't be more than ${MAX_RULE_POINTS.toLocaleString("en-US")}.`;
+/** The help under the check-before-Coins switch. */
+export const VERIFICATION_HELP =
+  "Off: points convert without a LinkedIn check (LinkedIn doesn't let Amplify read members' posts); the PO team reverses a post found deleted. On: a post converts only once LinkedIn showed it, or a PO cleared it.";
+
 /** The two Coins limits admins set under Send Coins to wallets. */
 export const PER_PERSON_CAP_LABEL = "Coins per run, one person";
 export const PER_RUN_CAP_LABEL = "Coins per run, all employees";
@@ -201,11 +204,12 @@ const SYNC_CARDS: readonly { title: string; fields: readonly ExtraField[] }[] = 
   {
     title: "Check before Coins",
     fields: [
+      { key: COIN_VERIFICATION_ENABLED, kind: "switch", label: "Check posts on LinkedIn before Coins", help: VERIFICATION_HELP },
       {
         key: COIN_VERIFY_MAX_AGE,
         kind: "number",
         label: "A post converts if LinkedIn showed it within",
-        help: "Older than this, it waits for the next check or a PO.",
+        help: "When the check is on. Older than this, it waits for the next check or a PO.",
         unit: "hours",
       },
       { key: COIN_VERIFY_BUDGET, kind: "number", label: "LinkedIn calls a day for the check", unit: "calls" },
@@ -349,44 +353,38 @@ export const MIXED_SAVED_MESSAGE =
 /** Under the wallet switch while its state can't be read yet. */
 export const WALLETS_UNKNOWN_HELP = "Checking whether Coins go to wallets…";
 
-/** On the featured field when there's no approval value to add it to. */
-export const FEATURED_NEEDS_APPROVAL = "Set Own post approved first; the featured extra is added to it.";
 
 /** Before the error when a save stopped after some of the changes were stored. */
 export const PARTLY_SAVED_MESSAGE = "Some changes were saved; the ones still shown as changed weren't.";
 
 const SCHEDULES = Object.keys(SCHEDULE_LABELS) as CoinSchedule[];
 
-/** The six point values, in the order Amplify Admin draws them (two columns). */
+/**
+ * The point values, in the order Amplify Admin draws them (two columns). The own-post "featured" extra
+ * (`OWN_POST_AMPLIFIED`) is not offered: nothing awards it since own posts stopped being reviewed.
+ */
 const VALUE_FIELDS = [
   { key: "REPOST", label: "Repost" },
   { key: "REPOST_COMMENTARY", label: "Repost with your own thoughts" },
   { key: "REACTION", label: "Reaction on LinkedIn" },
   { key: "COMMENT", label: "Comment on LinkedIn" },
-  { key: "OWN_POST", label: "Own post approved" },
-  { key: "FEATURED_EXTRA", label: "Own post featured (extra)" },
+  { key: "OWN_POST", label: "Own post" },
   { key: "CHALLENGE_WINNER", label: "Challenge winner" },
 ] as const;
 type ValueKey = (typeof VALUE_FIELDS)[number]["key"];
 type ValueTexts = Record<ValueKey, string>;
 
 /**
- * The saved values as the fields show them. The featured field is the extra a feature adds; amplify-api stores the
- * total (`OWN_POST_AMPLIFIED`), so it is shown as total less approval.
+ * The saved values as the fields show them.
  */
 function savedValueTexts(values: PointValues): ValueTexts {
   const text = (n: number | undefined) => (n === undefined ? "" : String(n));
-  const extra =
-    values.OWN_POST_AMPLIFIED !== undefined && values.OWN_POST !== undefined
-      ? Math.max(0, values.OWN_POST_AMPLIFIED - values.OWN_POST)
-      : undefined;
   return {
     REPOST: text(values.REPOST),
     REPOST_COMMENTARY: text(values.REPOST_COMMENTARY),
     REACTION: text(values.REACTION),
     COMMENT: text(values.COMMENT),
     OWN_POST: text(values.OWN_POST),
-    FEATURED_EXTRA: text(extra),
     CHALLENGE_WINNER: text(values.CHALLENGE_WINNER),
   };
 }
@@ -406,7 +404,7 @@ export interface RuleChange {
 
 /**
  * The point values to save, or null while any field is invalid. A blank field is no change when there is no value
- * yet, and invalid when there is one. Changing approval or the extra saves the featured total again.
+ * yet, and invalid when there is one.
  */
 export function pointValueChanges(
   saved: PointValues,
@@ -432,26 +430,7 @@ export function pointValueChanges(
     const n = parsed[action];
     if (n !== undefined && edited(action) && n !== saved[action]) changes.push({ action, points: n });
   }
-  const featuredEdited = edited("OWN_POST") || edited("FEATURED_EXTRA");
-  if (parsed.FEATURED_EXTRA !== undefined && parsed.OWN_POST === undefined && featuredEdited) return null;
-  if (parsed.OWN_POST !== undefined && parsed.FEATURED_EXTRA !== undefined) {
-    const total = parsed.OWN_POST + parsed.FEATURED_EXTRA;
-    if (total > MAX_RULE_POINTS) return null;
-    if (featuredEdited && total !== saved.OWN_POST_AMPLIFIED) {
-      // Keep featured at or above approval after each save: a total that covers the old approval goes first.
-      const change: RuleChange = { action: "OWN_POST_AMPLIFIED", points: total };
-      if (total >= (saved.OWN_POST ?? 0)) changes.unshift(change);
-      else changes.push(change);
-    }
-  }
   return changes;
-}
-
-/** True when approval plus the featured extra, both valid numbers, is over `MAX_RULE_POINTS`. */
-function featuredTotalTooHigh(texts: ValueTexts): boolean {
-  const own = parseRulePoints(texts.OWN_POST.trim());
-  const extra = parseRulePoints(texts.FEATURED_EXTRA.trim());
-  return own !== null && extra !== null && own + extra > MAX_RULE_POINTS;
 }
 
 /** A section of Amplify Admin: a bordered card with a title. */
@@ -720,9 +699,6 @@ function AdminForm({
   const limitValid = savedLimit === null || limit !== null;
   const canSwitch = scope === "admin" && savedWallets !== null;
   const walletsShown: boolean | null = canSwitch ? wallets : (savedWallets ?? walletsOn);
-  const totalTooHigh = canEditValues && featuredTotalTooHigh(valueTexts);
-  const featuredNeedsApproval =
-    canEditValues && valueTexts.OWN_POST.trim() === "" && valueTexts.FEATURED_EXTRA.trim() !== start.valueTexts.FEATURED_EXTRA.trim();
   const rateEdited = rateTouched;
   const limitEdited = limitText.trim() !== start.limitText.trim();
   const walletsEdited = wallets !== start.wallets;
@@ -901,7 +877,7 @@ function AdminForm({
                   : "Points: a whole number from 1 to 10,000. Coins: 0.01 to 1,000, with at most 2 decimal places."}
               </Typography>
             )}
-            <Row label="Convert automatically" help="No approval step: verified points convert on this schedule.">
+            <Row label="Convert automatically" help="No approval step: points convert on this schedule.">
               <TextField
                 select
                 size="small"
@@ -1005,7 +981,7 @@ function AdminForm({
                   label={label}
                   value={t}
                   onChange={(v) => setValue(k, v)}
-                  error={bad || (t.trim() === "" && savedValueTexts(savedValues)[k] !== "") || (k === "FEATURED_EXTRA" && (totalTooHigh || featuredNeedsApproval))}
+                  error={bad || (t.trim() === "" && savedValueTexts(savedValues)[k] !== "")}
                   disabled={busy || !canEditValues}
                   max={MAX_RULE_POINTS}
                 />
@@ -1013,16 +989,6 @@ function AdminForm({
             );
           })}
         </Box>
-        {featuredNeedsApproval && (
-          <Typography variant="caption" color="error" sx={{ display: "block", mt: 1 }}>
-            {FEATURED_NEEDS_APPROVAL}
-          </Typography>
-        )}
-        {totalTooHigh && (
-          <Typography variant="caption" color="error" sx={{ display: "block", mt: 1 }}>
-            {FEATURED_TOTAL_ERROR}
-          </Typography>
-        )}
         <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
           {NEW_ACTIVITY_ONLY_NOTE}
         </Typography>

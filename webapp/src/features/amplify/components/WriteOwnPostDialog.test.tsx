@@ -39,7 +39,8 @@ vi.mock("../api/useAmplifyData", () => ({
 }));
 vi.mock("../api/useAmplifyPeople", () => ({ useAmplifyPeople: () => new Map() }));
 
-import WriteOwnPostDialog, { HASHTAG_HINT, POSTS_AS_YOU_NOTE } from "./WriteOwnPostDialog";
+import WriteOwnPostDialog, { DRAFT_KEPT_NOTE, HASHTAG_HINT, POSTS_AS_YOU_NOTE } from "./WriteOwnPostDialog";
+import { OWN_POST_DRAFT_KEY } from "../util/ownPostDraft";
 
 const render = (ui: ReactElement) => rtlRender(<MemoryRouter>{ui}</MemoryRouter>);
 
@@ -56,6 +57,7 @@ const sentRequestId = (call: number) => (mutate.mock.calls[call][0] as { request
 
 describe("WriteOwnPostDialog", () => {
   beforeEach(() => {
+    window.sessionStorage.clear();
     h.rules = RULES;
     h.isPending = false;
     mutate.mockReset();
@@ -276,18 +278,30 @@ describe("WriteOwnPostDialog", () => {
     expect(sentRequestId(3)).not.toBe(sentRequestId(0));
   });
 
-  it("opens again with an empty draft", () => {
-    const { rerender } = render(<WriteOwnPostDialog open onClose={() => {}} />);
+  it("keeps the draft when closed, also after a reload, until it is discarded", () => {
+    const first = render(<WriteOwnPostDialog open onClose={() => {}} />);
     fireEvent.change(box(), { target: { value: "A draft #ChoreoLabs" } });
-    fireEvent.blur(box());
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    rerender(
-      <MemoryRouter>
-        <WriteOwnPostDialog open onClose={() => {}} />
-      </MemoryRouter>,
-    );
+    expect(screen.getByText(DRAFT_KEPT_NOTE)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Keep as draft" }));
+    first.unmount();
+    // A new dialog (another visit to the page) reads the kept text.
+    const again = render(<WriteOwnPostDialog open onClose={() => {}} />);
+    expect(box().value).toBe("A draft #ChoreoLabs");
+    expect(window.sessionStorage.getItem(OWN_POST_DRAFT_KEY)).toBe("A draft #ChoreoLabs");
+    fireEvent.click(screen.getByRole("button", { name: "Discard draft" }));
+    again.unmount();
+    render(<WriteOwnPostDialog open onClose={() => {}} />);
     expect(box().value).toBe("");
-    expect(screen.queryByText(/Write at least/)).toBeNull();
+    expect(window.sessionStorage.getItem(OWN_POST_DRAFT_KEY)).toBeNull();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
+  });
+
+  it("clears the draft once the post is sent", () => {
+    mutate.mockImplementationOnce((_body, opts) => opts.onSuccess());
+    render(<WriteOwnPostDialog open onClose={() => {}} />);
+    fireEvent.change(box(), { target: { value: GOOD } });
+    fireEvent.click(postButton());
+    expect(window.sessionStorage.getItem(OWN_POST_DRAFT_KEY)).toBeNull();
   });
 
   it("locks the draft while it's posting: no editing, no closing, no link away", () => {

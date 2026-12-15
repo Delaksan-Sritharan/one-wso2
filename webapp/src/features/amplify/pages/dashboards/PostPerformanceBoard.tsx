@@ -173,8 +173,9 @@ export function PostPerformanceBoard({
 export default function PostPerformancePage() {
   const [params, setParams] = useSearchParams();
   const campaignId = params.get("campaignId") ?? undefined;
-  // Popup state lives here, not in the board: picking another post swaps the data under the board.
-  const [detailOpen, setDetailOpen] = useState(false);
+  // Popup state lives here, not in the board: picking another post swaps the data under the board. A link with
+  // `?campaignId=` (the address the popup leaves behind) opens that post's popup.
+  const [detailOpen, setDetailOpen] = useState(() => campaignId !== undefined);
   const [person, setPerson] = useState<PersonRef | null>(null);
   const q = useDashboardCampaigns(campaignId);
   return (

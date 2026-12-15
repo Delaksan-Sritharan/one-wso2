@@ -74,8 +74,6 @@ vi.mock("@context/notifications/NotificationsContext", () => ({
 vi.mock("./LinkedInPageConnection", () => ({ default: () => <div>page connection panel</div> }));
 
 import AdminSettingsForm, {
-  FEATURED_TOTAL_ERROR,
-  FEATURED_NEEDS_APPROVAL,
   COINS_NOT_CONNECTED,
   MANAGED_BY_ADMINS,
   MIXED_SAVED_MESSAGE,
@@ -87,6 +85,7 @@ import AdminSettingsForm, {
   PER_RUN_CAP_LABEL,
   SAVED_MESSAGE,
   WALLETS_HELP,
+  VERIFICATION_HELP,
   WALLETS_ON_HELP,
   WALLETS_UNKNOWN_HELP,
   pointValueChanges,
@@ -330,18 +329,19 @@ describe("Coins limits", () => {
 });
 
 describe("Point values", () => {
-  it("shows the six values, the featured one as the extra over approval", () => {
+  it("shows the point values; the own-post featured extra is no longer offered", () => {
     render(<AdminSettingsForm />);
     expect(field("Repost").value).toBe("2");
     expect(field("Repost with your own thoughts").value).toBe("5");
     expect(field("Reaction on LinkedIn").value).toBe("");
     expect(field("Comment on LinkedIn").value).toBe("");
-    expect(field("Own post approved").value).toBe("10");
-    expect(field("Own post featured (extra)").value).toBe("15");
+    expect(field("Own post").value).toBe("10");
+    expect(screen.queryByRole("spinbutton", { name: "Own post featured (extra)" })).toBeNull();
+    expect(screen.queryByText("Own post featured (extra)")).toBeNull();
     expect(screen.getByText(NEW_ACTIVITY_ONLY_NOTE)).toBeTruthy();
   });
 
-  it("works out which rules to save", () => {
+  it("works out which rules to save, and never touches the retired featured total", () => {
     const saved = { REPOST: 2, OWN_POST: 10, OWN_POST_AMPLIFIED: 25 };
     const texts = {
       REPOST: "3",
@@ -349,48 +349,30 @@ describe("Point values", () => {
       REACTION: "1",
       COMMENT: "",
       OWN_POST: "12",
-      FEATURED_EXTRA: "15",
       CHALLENGE_WINNER: "",
     };
     expect(pointValueChanges(saved, texts)).toEqual([
-      { action: "OWN_POST_AMPLIFIED", points: 27 },
       { action: "REPOST", points: 3 },
       { action: "REACTION", points: 1 },
       { action: "OWN_POST", points: 12 },
     ]);
-    // A total that covers the old approval is saved before approval, so featured never drops below it.
-    expect(pointValueChanges(saved, { ...texts, REPOST: "2", REACTION: "", OWN_POST: "30", FEATURED_EXTRA: "15" })).toEqual([
-      { action: "OWN_POST_AMPLIFIED", points: 45 },
-      { action: "OWN_POST", points: 30 },
+    // The old featured extra (25 - 10) no longer limits Own post: 10,000 is allowed and saves alone.
+    expect(pointValueChanges(saved, { ...texts, REPOST: "2", REACTION: "", OWN_POST: "10000" })).toEqual([
+      { action: "OWN_POST", points: 10000 },
     ]);
-    // A lower total than the old approval goes after approval.
-    expect(pointValueChanges(saved, { ...texts, REPOST: "2", REACTION: "", OWN_POST: "4", FEATURED_EXTRA: "4" })).toEqual([
-      { action: "OWN_POST", points: 4 },
-      { action: "OWN_POST_AMPLIFIED", points: 8 },
-    ]);
-    // A saved featured total below approval isn't saved again unless approval or the extra was edited.
-    const low = { OWN_POST: 30, OWN_POST_AMPLIFIED: 25 };
-    expect(pointValueChanges(low, { REPOST: "", REPOST_COMMENTARY: "", REACTION: "", COMMENT: "", OWN_POST: "30", FEATURED_EXTRA: "0", CHALLENGE_WINNER: "" })).toEqual([]);
     // A value that exists can't be blanked, and a fraction is refused.
     expect(pointValueChanges(saved, { ...texts, REPOST: "" })).toBeNull();
     expect(pointValueChanges(saved, { ...texts, REACTION: "1.5" })).toBeNull();
   });
 
-  it("marks the extra when approval plus the extra is over 10,000", () => {
-    render(<AdminSettingsForm />);
-    fireEvent.change(field("Own post approved"), { target: { value: "6000" } });
-    fireEvent.change(field("Own post featured (extra)"), { target: { value: "5000" } });
-    expect(saveButton().disabled).toBe(true);
-    expect(screen.getByText(FEATURED_TOTAL_ERROR)).toBeTruthy();
-    expect(field("Own post featured (extra)").getAttribute("aria-invalid")).toBe("true");
-  });
 
-  it("won't save a featured extra with no approval value to add it to", () => {
-    h.rules = ok([rule("REPOST", 2)]);
+  it("saves Own post at 10,000 even with a stored featured total", async () => {
     render(<AdminSettingsForm />);
-    fireEvent.change(field("Own post featured (extra)"), { target: { value: "5" } });
-    expect(saveButton().disabled).toBe(true);
-    expect(screen.getByText(FEATURED_NEEDS_APPROVAL)).toBeTruthy();
+    fireEvent.change(field("Own post"), { target: { value: "10000" } });
+    expect(saveButton().disabled).toBe(false);
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(h.setRule).toHaveBeenCalled());
+    expect(h.setRule.mock.calls.map((c) => c[0])).toEqual([{ action: "OWN_POST", points: 10000 }]);
   });
 
   it("shows an in-force Challenge winner value and saves a change to it", async () => {
@@ -418,7 +400,7 @@ describe("Point values", () => {
     load(adminSettings());
     render(<AdminSettingsForm />);
     expect(field("Repost").disabled).toBe(true);
-    expect(field("Own post featured (extra)").value).toBe("15");
+    expect(field("Own post").value).toBe("10");
   });
 });
 
@@ -456,7 +438,6 @@ describe("Save changes and Discard", () => {
     fireEvent.change(screen.getByRole("combobox", { name: "Convert automatically" }), { target: { value: "WEEKLY" } });
     fireEvent.change(field("Own posts one person can submit a day"), { target: { value: "0" } });
     fireEvent.change(field("Repost"), { target: { value: "3" } });
-    fireEvent.change(field("Own post featured (extra)"), { target: { value: "20" } });
     fireEvent.click(saveButton());
     await waitFor(() => expect(h.showSuccess).toHaveBeenCalledWith(MIXED_SAVED_MESSAGE));
     expect(h.saveSettings).toHaveBeenCalledWith({
@@ -467,10 +448,7 @@ describe("Save changes and Discard", () => {
         { key: "external_share.daily_limit", value: 0, version: 5 },
       ],
     });
-    expect(h.setRule.mock.calls.map((c) => c[0])).toEqual([
-      { action: "OWN_POST_AMPLIFIED", points: 30 },
-      { action: "REPOST", points: 3 },
-    ]);
+    expect(h.setRule.mock.calls.map((c) => c[0])).toEqual([{ action: "REPOST", points: 3 }]);
   });
 
   it("save an admin's wallet switch to /admin/settings", async () => {
@@ -823,6 +801,7 @@ describe("Amplify Admin: engagement sync, reach and the check before Coins", () 
     setting("reach.window_days", 30, 36),
     setting("coin.verify_max_age_hours", 48, 37),
     setting("coin.verify_member_daily_call_budget", 1000, 38),
+    setting("coin.verification_enabled", false, 39),
   ];
 
   it("shows an admin the three cards with the saved values", () => {
@@ -842,6 +821,20 @@ describe("Amplify Admin: engagement sync, reach and the check before Coins", () 
     expect(screen.getByRole("region", { name: "Check before Coins" })).toBeTruthy();
     expect(field("A post converts if LinkedIn showed it within").value).toBe("48");
     expect(field("LinkedIn calls a day for the check").value).toBe("1000");
+  });
+
+  it("shows the check before Coins off, explains it, and saves turning it on with its version", async () => {
+    h.grants = ["CAN_ADMIN"];
+    load(withSync());
+    render(<AdminSettingsForm />);
+    const check = screen.getByRole("region", { name: "Check before Coins" });
+    const toggle = within(check).getByRole("switch", { name: "Check posts on LinkedIn before Coins" });
+    expect(toggle).toHaveProperty("checked", false);
+    expect(within(check).getByText(VERIFICATION_HELP)).toBeTruthy();
+    fireEvent.click(toggle);
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(h.saveSettings).toHaveBeenCalled());
+    expect(h.saveSettings.mock.calls[0][0].changes).toEqual([{ key: "coin.verification_enabled", value: true, version: 39 }]);
   });
 
   it("is left out for the PO team", () => {

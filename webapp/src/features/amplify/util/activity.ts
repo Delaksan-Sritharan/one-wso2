@@ -129,14 +129,15 @@ export const ACTIVITY_STATUS_LABELS: Readonly<Record<ActivityStatus, string>> = 
 };
 
 /**
- * A row's status: REVERSED for a reversal or a row another one cancelled, CORRECTED for an adjustment, else its Coins
- * status. Null when it has none.
+ * A row's status: REVERSED for a reversal or a row another one cancelled, else its Coins status (an adjustment too:
+ * "Counts toward next Coins", then "Coins sent" once converted), CORRECTED for an adjustment without one. Null when a
+ * row has none.
  */
 export function activityStatus(
   entry: Pick<LedgerEntry, "reversedBy" | "settlement"> & Partial<Pick<LedgerEntry, "sourceType">>,
 ): ActivityStatus | null {
   if (entry.reversedBy || entry.sourceType === "REVERSAL") return "REVERSED";
-  if (entry.sourceType === "ADJUSTMENT") return "CORRECTED";
+  if (entry.sourceType === "ADJUSTMENT") return entry.settlement ?? "CORRECTED";
   return entry.settlement ?? null;
 }
 
