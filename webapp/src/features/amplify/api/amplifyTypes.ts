@@ -844,6 +844,8 @@ export interface CoinsStanding {
   schedule: CoinSchedule;
   /** Points not yet paid out as Coins. */
   heldPoints: number;
+  /** Points already converted to Coins (PAID rows). Absent from an amplify-api older than marketing-tools #334. */
+  paidPoints?: number;
   /** What the last conversion carried over (a part block, or what a cap held back); counts toward the next block. */
   carryPoints: number;
   /** Points toward the next block (held plus carry), 0 to `blockPoints - 1`. */

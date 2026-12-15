@@ -33,9 +33,15 @@ export function reachNote(consenting: number | null | undefined, when = "this mo
   return `Reach is approximate: it counts only employees who allowed it in My points & Coins (${num(consenting)} ${when}).`;
 }
 
-/** A 0..1 rate as a whole percent, e.g. 0.667 -> "67%". */
+/** A 0..1 rate as a whole percent, e.g. 0.667 -> "67%"; "<1%" when some but under half a percent, as `percentOf`. */
 export function rate(r: number | null | undefined): string {
-  return `${Math.round((r ?? 0) * 100)}%`;
+  const p = Math.round((r ?? 0) * 100);
+  return p === 0 && (r ?? 0) > 0 ? "<1%" : `${p}%`;
+}
+
+/** The rank cell of a leaderboard row: "–" for someone with no points yet, who isn't really ranked. */
+export function rankLabel(rank: number, points: number): string {
+  return points > 0 ? String(rank) : "–";
 }
 
 /** part / whole as a whole percent, "-" when there is no whole, "<1%" when some but under half a percent. */

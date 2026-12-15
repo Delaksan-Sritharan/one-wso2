@@ -29,7 +29,8 @@ import { exportRange, exportRangeProblem, nextSort } from "../../util/dashboardF
 import { GlanceBoard } from "./GlanceBoard";
 import { OperationsBoard } from "./OperationsBoard";
 import { ExportPanel, Funnel, HouseTable, LocationTable, TeamTable } from "./ParticipationBoard";
-import { PostPerformanceBoard } from "./PostPerformanceBoard";
+import PostPerformancePage, { PostPerformanceBoard } from "./PostPerformanceBoard";
+import { MemoryRouter } from "react-router";
 import PersonDetailDialog from "./PersonDetailDialog";
 import { ScorecardBoard } from "./ScorecardBoard";
 import { InfluenceBoard } from "./InfluenceBoard";
@@ -40,6 +41,7 @@ vi.mock("@context/notifications/NotificationsContext", () => ({
 }));
 
 vi.mock("../../api/useAmplifyData", () => ({
+  isAmplifyBackendConfigured: () => true,
   useAmplifyConfig: () => ({ linkedinOrgUrn: "urn:li:organization:1", privacyNoticeUrl: "https://example.test/privacy", campaignLinkOrigins: ["https://www.linkedin.com", "https://linkedin.com"] }),
 }));
 // The `amplifyPhase3` preview flag: on, except where a test turns it off.
@@ -56,7 +58,17 @@ vi.mock("../../api/useAmplifyMutations", () => ({
   useRetryAnnouncement: () => ({ mutate: retryMutate, isPending: false, isError: false }),
   useSendAnnouncement: () => ({ mutate: sendMutate, isPending: false, isError: false }),
 }));
+const boardsData = vi.hoisted(() => ({ campaigns: undefined as unknown }));
 vi.mock("../../api/useAmplifyDashboards", () => ({
+  useDashboardCampaigns: () => ({
+    data: boardsData.campaigns,
+    isPending: false,
+    isError: false,
+    isFetching: false,
+    isPlaceholderData: false,
+    error: null,
+    refetch: vi.fn(),
+  }),
   useDashboardPerson: () => ({
     isPending: false,
     isError: false,
@@ -339,6 +351,27 @@ describe("PostPerformanceBoard", () => {
     expect((screen.getByRole("button", { name: "Previous post" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Next post" }));
     expect(onSelect).toHaveBeenCalledWith("c2");
+  });
+
+  it("opens the post popup from a link that carries ?campaignId=", () => {
+    boardsData.campaigns = campaigns;
+    render(
+      <MemoryRouter initialEntries={[`/amplify/dashboards/posts?campaignId=${campaigns.selected!.campaignId}`]}>
+        <PostPerformancePage />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(screen.getByText("Post detail")).toBeTruthy();
+  });
+
+  it("opens no popup without ?campaignId=", () => {
+    boardsData.campaigns = campaigns;
+    render(
+      <MemoryRouter initialEntries={["/amplify/dashboards/posts"]}>
+        <PostPerformancePage />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("hands a clicked name to the person popup and closes the post popup", () => {

@@ -41,6 +41,7 @@ import {
   COIN_MAX_PER_RUN,
   COIN_SCHEDULE,
   COIN_VERIFY_BUDGET,
+  COIN_VERIFICATION_ENABLED,
   COIN_VERIFY_MAX_AGE,
   COIN_WALLETS_ENABLED,
   ENGAGEMENT_DAILY_BUDGET,
@@ -95,7 +96,11 @@ export const WALLETS_HELP =
   "Off until the WSO2 Coins service is ready. Points keep counting and convert on the first run after it's on.";
 
 /** Under the wallet switch while it is on. */
-export const WALLETS_ON_HELP = "On: verified points convert on the schedule and the Coins go to each person's WSO2 Coins wallet.";
+export const WALLETS_ON_HELP = "On: points convert on the schedule and the Coins go to each person's WSO2 Coins wallet.";
+
+/** The help under the check-before-Coins switch. */
+export const VERIFICATION_HELP =
+  "Off: points convert without a LinkedIn check (LinkedIn doesn't let Amplify read members' posts); the PO team reverses a post found deleted. On: a post converts only once LinkedIn showed it, or a PO cleared it.";
 
 /** Under the point values when approval plus the featured extra is over the most one rule can award. */
 export const FEATURED_TOTAL_ERROR = `Own post approved plus the featured extra can't be more than ${MAX_RULE_POINTS.toLocaleString("en-US")}.`;
@@ -201,11 +206,12 @@ const SYNC_CARDS: readonly { title: string; fields: readonly ExtraField[] }[] = 
   {
     title: "Check before Coins",
     fields: [
+      { key: COIN_VERIFICATION_ENABLED, kind: "switch", label: "Check posts on LinkedIn before Coins", help: VERIFICATION_HELP },
       {
         key: COIN_VERIFY_MAX_AGE,
         kind: "number",
         label: "A post converts if LinkedIn showed it within",
-        help: "Older than this, it waits for the next check or a PO.",
+        help: "When the check is on. Older than this, it waits for the next check or a PO.",
         unit: "hours",
       },
       { key: COIN_VERIFY_BUDGET, kind: "number", label: "LinkedIn calls a day for the check", unit: "calls" },
@@ -363,7 +369,7 @@ const VALUE_FIELDS = [
   { key: "REPOST_COMMENTARY", label: "Repost with your own thoughts" },
   { key: "REACTION", label: "Reaction on LinkedIn" },
   { key: "COMMENT", label: "Comment on LinkedIn" },
-  { key: "OWN_POST", label: "Own post approved" },
+  { key: "OWN_POST", label: "Own post" },
   { key: "FEATURED_EXTRA", label: "Own post featured (extra)" },
   { key: "CHALLENGE_WINNER", label: "Challenge winner" },
 ] as const;
@@ -901,7 +907,7 @@ function AdminForm({
                   : "Points: a whole number from 1 to 10,000. Coins: 0.01 to 1,000, with at most 2 decimal places."}
               </Typography>
             )}
-            <Row label="Convert automatically" help="No approval step: verified points convert on this schedule.">
+            <Row label="Convert automatically" help="No approval step: points convert on this schedule.">
               <TextField
                 select
                 size="small"
@@ -992,7 +998,10 @@ function AdminForm({
         <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "repeat(2, minmax(0, 1fr))" }, columnGap: 5 }}>
           {valuesNotice}
           {!valuesNotice &&
-            VALUE_FIELDS.filter(({ key }) => key !== "CHALLENGE_WINNER" || savedValues.CHALLENGE_WINNER !== undefined).map(({ key: k, label }) => {
+            // "Own post featured" went with the review screen (one-wso2 #781): nothing awards it any more.
+            VALUE_FIELDS.filter(
+              ({ key }) => key !== "FEATURED_EXTRA" && (key !== "CHALLENGE_WINNER" || savedValues.CHALLENGE_WINNER !== undefined),
+            ).map(({ key: k, label }) => {
             const t = valueTexts[k];
             const bad = t.trim() !== "" && parseRulePoints(t) === null;
             return (

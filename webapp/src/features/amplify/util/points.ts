@@ -127,3 +127,8 @@ export function correctionReasonText(reason: string, note: string): string {
   const text = note.trim().slice(0, Math.max(0, correctionNoteMaxLength(reason))).trim();
   return text ? `${reason}${CORRECTION_SEPARATOR}${text}` : reason;
 }
+
+/** A signed change with its unit: "+1 point", "−2 points". */
+export function signedPointsText(points: number): string {
+  return `${signedPoints(points)} ${Math.abs(points) === 1 ? "point" : "points"}`;
+}

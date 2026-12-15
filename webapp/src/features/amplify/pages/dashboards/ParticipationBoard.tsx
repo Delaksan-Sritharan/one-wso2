@@ -22,16 +22,7 @@ import type { DashboardParticipation, GroupBoard, GroupSort, SortDir } from "../
 import { useDashboardExport, useDashboardParticipation, useGroupBoard } from "../../api/useAmplifyDashboards";
 import AmplifyShell from "../../components/AmplifyShell";
 import { Bar, Block, BoardState, Empty } from "../../components/DashboardParts";
-import {
-  exportRange,
-  exportRangeProblem,
-  nextSort,
-  updatedStamp,
-  num,
-  percentOf,
-  rate,
-  type ExportPeriod,
-} from "../../util/dashboardFormat";
+import { exportRange, exportRangeProblem, nextSort, num, percentOf, rankLabel, rate, type ExportPeriod, updatedStamp } from "../../util/dashboardFormat";
 import { isAmplifyPhase3Enabled } from "../../util/phase3";
 
 /**
@@ -188,7 +179,7 @@ function GroupTable({
             <TableBody>
               {board.entries.map((e) => (
                 <TableRow key={e.key}>
-                  <TableCell>{e.rank}</TableCell>
+                  <TableCell>{rankLabel(e.rank, e.points)}</TableCell>
                   <TableCell>{e.name}</TableCell>
                   <TableCell align="right">{num(e.points)}</TableCell>
                   <TableCell align="right">{num(e.participants)}</TableCell>
