@@ -32,6 +32,25 @@ export const CONTROL_STATUS_LABELS: Record<ControlStatus, string> = {
   COMPLETE:                      "Complete",
 };
 
+// Team that holds the next action for each status (mirrors statusRoutes in
+// the backend reminder job). Shown in front of the status on the dashboard.
+export type ResponsibleTeam = "Internal" | "Compliance" | "External";
+
+export const STATUS_RESPONSIBLE_TEAM: Record<ControlStatus, ResponsibleTeam> = {
+  POPULATION_PENDING:            "Internal",
+  POPULATION_NEED_CLARIFICATION: "Internal",
+  POPULATION_INTERNAL_REVIEW:    "Compliance",
+  POPULATION_UNDER_VALIDATION:   "External",
+  POPULATION_COMPLETE:           "External",
+  AWAITING_SAMPLE:               "External",
+  SUBMITTED_SAMPLE:              "Compliance",
+  EVIDENCE_PENDING:              "Internal",
+  EVIDENCE_NEED_CLARIFICATION:   "Internal",
+  EVIDENCE_INTERNAL_REVIEW:      "Compliance",
+  EVIDENCE_UNDER_VALIDATION:     "External",
+  COMPLETE:                      "Compliance",
+};
+
 // Round status (distinct from the control's status) — tells a rejected round
 // apart from the resubmission that replaced it. Typed against RoundStatus so a
 // new status is a compile error here, not a chip that silently never renders.
