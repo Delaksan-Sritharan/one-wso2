@@ -910,8 +910,7 @@ describe("InfluenceBoard", () => {
     namedColleague: 21,
     channels: [
       { channel: "COLLEAGUE", count: 21, pct: 58.3 },
-      { channel: "NOVERA", count: 7, pct: 19.4 },
-      { channel: "GOOGLE_CHAT", count: 4, pct: 11.1 },
+      { channel: "NOVERA", count: 11, pct: 30.6 },
       { channel: "MANAGER", count: 3, pct: 8.3 },
       { channel: "OTHER", count: 1, pct: 2.8 },
     ],
@@ -923,7 +922,7 @@ describe("InfluenceBoard", () => {
     expect(screen.getByRole("region", { name: "New Amplify users" }).textContent).toContain("48");
     expect(screen.getByRole("region", { name: "Answered the question" }).textContent).toContain("4 skipped");
     expect(screen.getByRole("img", { name: "A colleague: 21 of 36" })).toBeTruthy();
-    expect(screen.getByRole("img", { name: "Novera notification: 7 of 36" })).toBeTruthy();
+    expect(screen.getByRole("img", { name: "Novera notification: 11 of 36" })).toBeTruthy();
     const row = screen.getByRole("row", { name: /Jordan Lee/ });
     expect(within(row).getByText("Marketing")).toBeTruthy();
     expect(within(row).getByText("6")).toBeTruthy();
