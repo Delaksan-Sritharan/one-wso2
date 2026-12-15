@@ -34,20 +34,20 @@ export const CONTROL_STATUS_LABELS: Record<ControlStatus, string> = {
 
 // Team that holds the next action for each status (mirrors statusRoutes in
 // the backend reminder job). Shown in front of the status on the dashboard.
-export type ResponsibleTeam = "Internal" | "Compliance" | "External";
+export type ResponsibleTeam = "Internal" | "Compliance" | "External Auditor";
 
 export const STATUS_RESPONSIBLE_TEAM: Record<ControlStatus, ResponsibleTeam> = {
   POPULATION_PENDING:            "Internal",
   POPULATION_NEED_CLARIFICATION: "Internal",
   POPULATION_INTERNAL_REVIEW:    "Compliance",
-  POPULATION_UNDER_VALIDATION:   "External",
-  POPULATION_COMPLETE:           "External",
-  AWAITING_SAMPLE:               "External",
+  POPULATION_UNDER_VALIDATION:   "External Auditor",
+  POPULATION_COMPLETE:           "External Auditor",
+  AWAITING_SAMPLE:               "External Auditor",
   SUBMITTED_SAMPLE:              "Compliance",
   EVIDENCE_PENDING:              "Internal",
   EVIDENCE_NEED_CLARIFICATION:   "Internal",
   EVIDENCE_INTERNAL_REVIEW:      "Compliance",
-  EVIDENCE_UNDER_VALIDATION:     "External",
+  EVIDENCE_UNDER_VALIDATION:     "External Auditor",
   COMPLETE:                      "Compliance",
 };
 
