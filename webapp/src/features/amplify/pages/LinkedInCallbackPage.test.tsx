@@ -65,12 +65,12 @@ describe("LinkedInCallbackPage", () => {
     expect(h.completePage).not.toHaveBeenCalled();
   });
 
-  it("completes the page connection this tab started, then returns to Amplify Admin", async () => {
+  it("completes the page connection this tab started, then returns to Settings' Amplify settings", async () => {
     rememberPageConnect(STATE);
     h.completePage.mockResolvedValue({ connected: true });
     render(<LinkedInCallbackPage />);
     expect(screen.getByText("Connecting the Choreo Labs page…")).toBeTruthy();
-    await waitFor(() => expect(h.navigate).toHaveBeenCalledWith("/amplify/admin", { replace: true }));
+    await waitFor(() => expect(h.navigate).toHaveBeenCalledWith("/settings#amplify-admin", { replace: true }));
     expect(h.completePage).toHaveBeenCalledWith({ code: "code-1", state: STATE, redirectUri });
     expect(h.completeMember).not.toHaveBeenCalled();
     expect(h.showSuccess).toHaveBeenCalledWith(PAGE_CONNECTED_MESSAGE);
@@ -78,7 +78,7 @@ describe("LinkedInCallbackPage", () => {
     expect(isPageConnectState(STATE)).toBe(false);
   });
 
-  it("explains a page admin check that failed, with a way back to Amplify Admin", async () => {
+  it("explains a page admin check that failed, with a way back to Settings", async () => {
     rememberPageConnect(STATE);
     h.completePage.mockRejectedValue(new HttpError("/x", 403, JSON.stringify({ status: 403, code: "NOT_PAGE_ADMIN" })));
     render(<LinkedInCallbackPage />);
@@ -87,21 +87,21 @@ describe("LinkedInCallbackPage", () => {
         "Your LinkedIn account isn't an administrator of the Choreo Labs page. Ask a page admin to connect it.",
       ),
     ).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Back to Amplify Admin" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Back to Settings" })).toBeTruthy();
   });
 
-  it("says an expired page sign-in starts again from Amplify Admin", async () => {
+  it("says an expired page sign-in starts again from Settings", async () => {
     rememberPageConnect(STATE);
     h.completePage.mockRejectedValue(new HttpError("/x", 409, JSON.stringify({ status: 409, code: "OAUTH_STATE_INVALID" })));
     render(<LinkedInCallbackPage />);
-    expect(await screen.findByText("That LinkedIn sign-in expired or was already used. Start again from Amplify Admin.")).toBeTruthy();
+    expect(await screen.findByText("That LinkedIn sign-in expired or was already used. Start again from Settings → Amplify settings.")).toBeTruthy();
   });
 
   it("says the page wasn't connected when the admin cancels at LinkedIn", () => {
     rememberPageConnect(STATE);
     h.params = new URLSearchParams({ error: "user_cancelled_authorize", state: STATE });
     render(<LinkedInCallbackPage />);
-    expect(screen.getByText("The Choreo Labs page wasn't connected. You can try again from Amplify Admin.")).toBeTruthy();
+    expect(screen.getByText("The Choreo Labs page wasn't connected. You can try again from Settings → Amplify settings.")).toBeTruthy();
     expect(h.completePage).not.toHaveBeenCalled();
   });
 

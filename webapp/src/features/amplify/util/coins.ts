@@ -27,7 +27,7 @@ export const SCHEDULE_PHRASES: Readonly<Record<CoinSchedule, string>> = {
   DAILY: "every day",
 };
 
-/** Each schedule as Amplify Admin offers it, in order. */
+/** Each schedule as the Amplify settings offers it, in order. */
 export const SCHEDULE_LABELS: Readonly<Record<CoinSchedule, string>> = {
   MONTHLY: "Monthly, on the 1st",
   WEEKLY: "Weekly, on Mondays",
@@ -89,14 +89,14 @@ export function conversionSentence(blockPoints: number, blockCoins: number, sche
 }
 
 /**
- * The points Amplify Admin's worked example converts: twelve blocks and four tenths of one, so the example always
+ * The points the Amplify settings' worked example converts: twelve blocks and four tenths of one, so the example always
  * shows both Coins and a carry-over (1,240 at 100 points a block).
  */
 export function examplePoints(blockPoints: number): number {
   return blockPoints * 12 + Math.floor(blockPoints * 0.4);
 }
 
-/** Amplify Admin's worked example for a rate: the points, the Coins they become and the points carried over. */
+/** the Amplify settings' worked example for a rate: the points, the Coins they become and the points carried over. */
 export interface RateExample {
   points: number;
   coins: number;
@@ -104,7 +104,7 @@ export interface RateExample {
 }
 
 /**
- * Amplify Admin's worked example for a rate, e.g. 1,240 points → 120 Coins, 40 points carried over. Null for a rate
+ * the Amplify settings' worked example for a rate, e.g. 1,240 points → 120 Coins, 40 points carried over. Null for a rate
  * that can't be used (a block below one).
  */
 export function rateExample(blockPoints: number, blockCoins: number): RateExample | null {
@@ -168,7 +168,7 @@ export function walletLine(wallet: CoinWallet | null | undefined, check: WalletC
   return null;
 }
 
-/** Beside Send Coins to wallets on Amplify Admin when the WSO2 Coins service isn't set up. */
+/** Beside Send Coins to wallets on the Amplify settings when the WSO2 Coins service isn't set up. */
 export const COINS_NOT_CONNECTED = "Coins service not connected";
 /** After "Off · Coins service not connected" when the switch is on: what happens once the service is set up. */
 export const WALLETS_ON_WHEN_CONNECTED = "sends once it's connected";

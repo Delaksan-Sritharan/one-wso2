@@ -118,7 +118,7 @@ export const NEW_ACTIVITY_ONLY_NOTE = "New values apply to new activity; points 
 /** The help text under Amplify posting. */
 export const POSTING_HELP = "Turn off to stop all posting at once. Repost on LinkedIn still works.";
 
-/** The posting limits Amplify Admin edits as plain numbers, in the order design 07 draws them. */
+/** The posting limits the Amplify settings edits as plain numbers, in the order design 07 draws them. */
 const POSTING_LIMITS = [MAX_POSTS_PER_DAY, MAX_POSTS_PER_HOUR, PUBLISH_GAP_MINUTES] as const;
 type PostingLimit = (typeof POSTING_LIMITS)[number];
 
@@ -175,7 +175,7 @@ export const SYNC_HELP =
 /** The help under the reach switch. */
 export const REACH_HELP = "Reads the impressions on employees' reposts, for everyone who turned Reach on.";
 
-/** The admin-only cards edited through the shared field list, in the order Amplify Admin shows them. */
+/** The admin-only cards edited through the shared field list, in the order the Amplify settings shows them. */
 const SYNC_CARDS: readonly { title: string; fields: readonly ExtraField[] }[] = [
   {
     title: "Engagement sync",
@@ -358,7 +358,7 @@ export const PARTLY_SAVED_MESSAGE = "Some changes were saved; the ones still sho
 const SCHEDULES = Object.keys(SCHEDULE_LABELS) as CoinSchedule[];
 
 /**
- * The point values, in the order Amplify Admin draws them (two columns). The own-post "featured" extra
+ * The point values, in the order the Amplify settings draws them (two columns). The own-post "featured" extra
  * (`OWN_POST_AMPLIFIED`) is not offered: nothing awards it since own posts stopped being reviewed.
  */
 const VALUE_FIELDS = [
@@ -431,11 +431,11 @@ export function pointValueChanges(
   return changes;
 }
 
-/** A section of Amplify Admin: a bordered card with a title. */
+/** A section of the Amplify settings: a bordered card with a title (h3, under Settings' "Amplify settings"). */
 function Card({ title, icon, children }: { title: string; icon?: ReactNode; children: ReactNode }) {
   return (
     <Box component="section" aria-label={title} sx={{ border: "1px solid", borderColor: "divider", borderRadius: AMPLIFY_RADIUS, p: 2.5, mb: 2.5 }}>
-      <Typography component="h2" sx={{ fontWeight: 700, fontSize: 19, display: "flex", alignItems: "center", gap: 1.25, mb: 1.5 }}>
+      <Typography component="h3" sx={{ fontWeight: 700, fontSize: 19, display: "flex", alignItems: "center", gap: 1.25, mb: 1.5 }}>
         {icon}
         {title}
       </Typography>
@@ -506,7 +506,7 @@ function NumberBox({
 }
 
 /**
- * Amplify Admin's settings: Coins (with the per-run Coins limits, admins only), Point values and the own-post daily
+ * the Amplify settings' settings: Coins (with the per-run Coins limits, admins only), Point values and the own-post daily
  * limit, and for admins the LinkedIn page connection (its own Connect and Disconnect) and the Amplify posting switch
  * (`sharing.enabled`), with one Discard and one Save changes for the settings. Coins and the own-post limit show to
  * `CAN_POINT_RULES` or `CAN_ADMIN`, through `/admin/settings` for an admin and `/po/settings` otherwise (the PO team

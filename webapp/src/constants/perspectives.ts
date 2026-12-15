@@ -688,14 +688,14 @@ export const AMPLIFY_DASHBOARD_ITEM_IDS: ReadonlySet<string> = new Set([
   AMPLIFY_DASHBOARD_INFLUENCE_ID,
 ]);
 
-// The PO team's screens, each behind its own amplify-api grant (GET /me) — see
-// useAmplifyPointsAccess, useAmplifyAdminAccess and AmplifyGrantRoute. Points &
-// corrections needs CAN_ADJUST_POINTS, and Amplify Admin CAN_POINT_RULES or
-// CAN_ADMIN (each of its sections checks its own).
+// Points & corrections, the PO team's screen behind CAN_ADJUST_POINTS (GET /me) —
+// see useAmplifyPointsAccess and AmplifyGrantRoute.
 export const AMPLIFY_POINTS_PATH = "/amplify/points";
-export const AMPLIFY_ADMIN_PATH = "/amplify/admin";
 export const AMPLIFY_POINTS_ITEM_ID = "amplify-points";
-export const AMPLIFY_ADMIN_ITEM_ID = "amplify-admin";
+// Amplify's settings (Coins, point values, posting, page connection) live on the
+// Settings page for CAN_POINT_RULES or CAN_ADMIN, not on a rail row of their own.
+// The old /amplify/admin address redirects here.
+export const AMPLIFY_SETTINGS_PATH = "/settings#amplify-admin";
 
 // The phase 2-4 rows, held behind the `amplifyPhase3` preview flag until their
 // go-live: without it Amplify's rail is phase 1's. App.tsx holds their routes
@@ -735,7 +735,6 @@ const AMPLIFY_SECTIONS: PerspectiveSection[] = [
     alwaysGroup: true,
     children: AMPLIFY_DASHBOARD_SECTIONS,
   },
-  ...amplifyPhase3Rows([{ id: AMPLIFY_ADMIN_ITEM_ID, label: "Amplify Admin", icon: SettingsIcon, path: AMPLIFY_ADMIN_PATH }]),
 ];
 
 // Swag Store's shop rows: flat leaves, open to every employee. Categories are

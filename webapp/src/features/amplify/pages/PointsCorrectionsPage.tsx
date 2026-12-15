@@ -70,7 +70,7 @@ export const HISTORY_PAGE_SIZE = 25;
 export const OWN_POINTS_NOTE = "These are your own points. Another PO team member can correct them.";
 
 /** The line under the page. */
-export const POINT_VALUES_NOTE = "Point values are changed in Amplify Admin.";
+export const POINT_VALUES_NOTE = "Point values are changed in Settings → Amplify settings.";
 
 function matchLabel(p: AmplifyPersonMatch): string {
   return p.displayName?.trim() || p.email;
