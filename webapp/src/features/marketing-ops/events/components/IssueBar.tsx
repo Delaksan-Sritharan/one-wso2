@@ -46,6 +46,7 @@ export default function IssueBar({
   onReviewTitles,
   reviewValues,
   onReviewValues,
+  onReviewStates,
 }: {
   groups: FieldIssues[];
   editable: boolean;
@@ -59,6 +60,8 @@ export default function IssueBar({
   /** Multi-select columns with values not on the list, which open ValueDialog. */
   reviewValues?: string[];
   onReviewValues?: (field: string) => void;
+  /** States not on their country's list, which open the state dialog. */
+  onReviewStates?: () => void;
 }) {
   const tones = useToneColors();
 
@@ -90,9 +93,11 @@ export default function IssueBar({
         // Values not on a multi-select list have no one suggestion to take in bulk; the
         // dialog goes through each distinct one (ValueDialog).
         const values = !!onReviewValues && !!reviewValues?.includes(g.field);
-        const inBulk = titles
-          ? g.suggested.filter((c) => !g.translations.some((t) => t.row_id === c.row_id))
-          : g.suggested;
+        // A state the model guessed is answered one at a time too (StateDialog); a
+        // spelling fix from Salesforce's own list still goes in bulk.
+        const states = !!onReviewStates && g.states.length > 0;
+        const oneByOne = [...(titles ? g.translations : []), ...(states ? g.aiStates : [])];
+        const inBulk = g.suggested.filter((c) => !oneByOne.some((t) => t.row_id === c.row_id));
         const canFix = inBulk.length > 0;
         const n = inBulk.length;
         const acceptLabel = `Accept all ${n} on ${g.label}`;
@@ -195,6 +200,25 @@ export default function IssueBar({
                     type="button"
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => onReviewValues?.(g.field)}
+                    sx={{ ...action, width: "auto", px: 0.9, gap: 0.5, color: tones.accepted, fontFamily: "inherit" }}
+                  >
+                    <ListChecks size={12} />
+                    <Typography component="span" sx={{ fontSize: 11, fontWeight: 700, color: "inherit" }}>
+                      Review
+                    </Typography>
+                  </Box>
+                </Tooltip>
+              </>
+            )}
+            {editable && states && (
+              <>
+                <Box sx={{ width: "1px", bgcolor: tint(colour, 0.25), flexShrink: 0 }} />
+                <Tooltip title="Go through each state: use the suggestion, or pick one" arrow>
+                  <Box
+                    component="button"
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => onReviewStates?.()}
                     sx={{ ...action, width: "auto", px: 0.9, gap: 0.5, color: tones.accepted, fontFamily: "inherit" }}
                   >
                     <ListChecks size={12} />

@@ -86,6 +86,8 @@ import {
   fillField,
   fromPayload,
   pendingTitles,
+  pendingStates,
+  answerState,
   pendingValues,
   answerValue,
   reject,
@@ -124,6 +126,7 @@ import { issuesByField } from "../lib/issueGroups";
 import { ChangeListButton } from "./ChangeList";
 import FillDialog, { type FillTarget } from "./FillDialog";
 import TitleDialog from "./TitleDialog";
+import StateDialog from "./StateDialog";
 import ValueDialog from "./ValueDialog";
 import PushPanel from "./PushPanel";
 import {
@@ -361,6 +364,8 @@ function Workspace({
   const [filling, setFilling] = useState<FillTarget | null>(null);
   /** The job-title dialog (TitleDialog). */
   const [reviewingTitles, setReviewingTitles] = useState(false);
+  /** The state dialog (StateDialog). */
+  const [reviewingStates, setReviewingStates] = useState(false);
   /** The multi-select column whose values not on the list are being gone through
    *  (ValueDialog), or null. */
   const [reviewingValues, setReviewingValues] = useState<Field | null>(null);
@@ -829,6 +834,19 @@ function Workspace({
     [model, ref, config, apply],
   );
   const titlesLeft = useMemo(() => (model ? pendingTitles(model) : []), [model]);
+
+  /** One state answered on every row that holds it for that country — one undo step per
+   *  answer. */
+  const onAnswerState = useCallback(
+    (key: string, state: string) => {
+      if (!model) return;
+      const next = answerState(model, key, state, ref, config);
+      // An answer that changed nothing is no undo step and no save.
+      if (next !== model) apply(next);
+    },
+    [model, ref, config, apply],
+  );
+  const statesLeft = useMemo(() => (model ? pendingStates(model) : []), [model]);
 
   /** One value not on a multi-select list answered on every row that holds it — one undo
    *  step per answer. */
@@ -1540,6 +1558,7 @@ function Workspace({
                         onReviewTitles={() => setReviewingTitles(true)}
                         reviewValues={reviewValues}
                         onReviewValues={(field) => setReviewingValues(field)}
+                        onReviewStates={() => setReviewingStates(true)}
                         onJump={(field) => {
                           const off = jumpTo?.field === field;
                           setJumpTo(off ? null : { field, nonce: (jumpTo?.nonce ?? 0) + 1 });
@@ -1701,6 +1720,13 @@ function Workspace({
         pending={valuesLeft}
         onAnswer={onAnswerValue}
         onClose={() => setReviewingValues(null)}
+      />
+
+      <StateDialog
+        open={reviewingStates}
+        pending={statesLeft}
+        onAnswer={onAnswerState}
+        onClose={() => setReviewingStates(false)}
       />
 
       <TitleDialog
