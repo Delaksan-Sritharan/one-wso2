@@ -34,6 +34,7 @@ vi.mock("../api/useMentions", () => ({
 }));
 vi.mock("../api/useAmplifyData", () => ({
   useNativeRepostEnabled: () => native.enabled,
+  useMyOwnPosts: () => ({ data: { items: [], rules: { maxMentions: 7 } } }),
   usePointValues: () => ({ data: { REPOST: 2, REPOST_COMMENTARY: 5 } }),
   useAmplifyConfig: () => ({ linkedinOrgUrn: "urn:li:organization:1", privacyNoticeUrl: "https://example.test/privacy", campaignLinkOrigins: ["https://www.linkedin.com", "https://linkedin.com"] }),
 }));

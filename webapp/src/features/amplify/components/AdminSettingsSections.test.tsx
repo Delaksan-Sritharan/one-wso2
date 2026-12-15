@@ -425,6 +425,35 @@ describe("Own posts", () => {
   });
 });
 
+describe("Tagging", () => {
+  const withTags = () => [...poSettings(), setting("mention.max_per_post", 5, 2)];
+
+  it("shows the most people one post can tag, and saves a change with its version", async () => {
+    load(withTags());
+    render(<AdminSettingsForm />);
+    expect(field("Most people one post can tag").value).toBe("5");
+    fireEvent.change(field("Most people one post can tag"), { target: { value: "10" } });
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(h.saveSettings).toHaveBeenCalled());
+    expect(h.saveSettings.mock.calls.at(-1)?.[0].changes).toEqual([{ key: "mention.max_per_post", value: 10, version: 2 }]);
+  });
+
+  it("won't save 0 or more than 20", () => {
+    load(withTags());
+    render(<AdminSettingsForm />);
+    for (const bad of ["0", "21"]) {
+      fireEvent.change(field("Most people one post can tag"), { target: { value: bad } });
+      expect(saveButton().disabled).toBe(true);
+      expect(screen.getByText("Use a whole number from 1 to 20.")).toBeTruthy();
+    }
+  });
+
+  it("leaves the card out when the server doesn't list the setting", () => {
+    render(<AdminSettingsForm />);
+    expect(screen.queryByText("Most people one post can tag")).toBeNull();
+  });
+});
+
 describe("Save changes and Discard", () => {
   it("are off until something changes", () => {
     render(<AdminSettingsForm />);

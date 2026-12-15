@@ -659,6 +659,8 @@ export interface OwnPostRules {
   requiredText?: string | null;
   /** Most photos one post may carry (`own_post.max_photos`); 0 = photos are off. */
   maxPhotos?: number;
+  /** Most people or pages one post or one repost's thoughts may tag (`mention.max_per_post`); absent = 5. */
+  maxMentions?: number;
   /** Largest photo, bytes. */
   photoMaxBytes?: number;
   /** Photo types accepted. */
