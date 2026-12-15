@@ -482,8 +482,11 @@ export interface MentionSuggestion {
   team?: string | null;
 }
 
-/** How someone heard about Amplify (#2576). SKIPPED is an answer too, so the question isn't asked again. */
-export type ReferralChannel = "COLLEAGUE" | "NOVERA" | "GOOGLE_CHAT" | "MANAGER" | "OTHER" | "SKIPPED";
+/**
+ * How someone heard about Amplify (#2576). SKIPPED is an answer too, so the question isn't asked again. No Google Chat
+ * answer: Novera is Amplify's one Chat channel (#2596).
+ */
+export type ReferralChannel = "COLLEAGUE" | "NOVERA" | "MANAGER" | "OTHER" | "SKIPPED";
 
 /** GET/PUT /me/referral. `answered` false: ask once, after the caller's next Amplify. */
 export interface ReferralAnswer {

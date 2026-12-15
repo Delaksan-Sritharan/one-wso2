@@ -69,8 +69,9 @@ describe("ReferralQuestionDialog", () => {
   it("says the repost was queued, then asks the question with every answer", () => {
     open();
     expect(screen.getByText("Queued for LinkedIn.")).toBeTruthy();
-    for (const label of ["A colleague", "Novera notification", "Google Chat announcement", "My manager or team lead", "Other"])
+    for (const label of ["A colleague", "Novera notification", "My manager or team lead", "Other"])
       expect(screen.getByRole("radio", { name: label })).toBeTruthy();
+    expect(screen.queryByRole("radio", { name: /Google Chat/ })).toBeNull();
     expect(screen.getByText(/Only people with access to Amplify dashboards see who you named/)).toBeTruthy();
   });
 

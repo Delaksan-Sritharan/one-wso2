@@ -27,13 +27,12 @@ export const COLLEAGUE_SEARCH_MAX_LENGTH = 50;
 export const REFERRAL_LABELS: Record<Exclude<ReferralChannel, "SKIPPED">, string> = {
   COLLEAGUE: "A colleague",
   NOVERA: "Novera notification",
-  GOOGLE_CHAT: "Google Chat announcement",
   MANAGER: "My manager or team lead",
   OTHER: "Other",
 };
 
 /** The answers, in the order the question lists them. Skip is the dialog's button, not an option. */
-export const REFERRAL_ORDER: Exclude<ReferralChannel, "SKIPPED">[] = ["COLLEAGUE", "NOVERA", "GOOGLE_CHAT", "MANAGER", "OTHER"];
+export const REFERRAL_ORDER: Exclude<ReferralChannel, "SKIPPED">[] = ["COLLEAGUE", "NOVERA", "MANAGER", "OTHER"];
 
 /** The body Submit sends, or null while the answer is incomplete (no option, or A colleague with nobody picked). */
 export function referralBody(
