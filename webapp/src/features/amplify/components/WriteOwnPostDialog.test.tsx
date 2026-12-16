@@ -14,8 +14,8 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render as rtlRender, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render as rtlRender, screen, waitFor } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { MemoryRouter } from "react-router";
 import type { OwnPostRules } from "../api/amplifyTypes";
@@ -39,6 +39,8 @@ vi.mock("../api/useAmplifyData", () => ({
 }));
 vi.mock("../api/useAmplifyPeople", () => ({ useAmplifyPeople: () => new Map() }));
 
+import { setDraftPhotoFilesForTests, type DraftPhotoFiles } from "../util/ownPostDraftPhotos";
+import { OWN_POST_DRAFT_PHOTOS_KEY } from "../util/ownPostDraft";
 import WriteOwnPostDialog, { DRAFT_KEPT_NOTE, HASHTAG_HINT, POSTS_AS_YOU_NOTE } from "./WriteOwnPostDialog";
 import { OWN_POST_DRAFT_KEY } from "../util/ownPostDraft";
 
@@ -339,5 +341,48 @@ describe("WriteOwnPostDialog", () => {
   it("marks the post box as required", () => {
     render(<WriteOwnPostDialog open onClose={() => {}} />);
     expect(box().getAttribute("aria-required")).toBe("true");
+  });
+});
+
+describe("WriteOwnPostDialog, photos kept with the draft", () => {
+  const stored = new Map<string, Blob>();
+  const files: DraftPhotoFiles = {
+    put: async (key, file) => void stored.set(key, file),
+    get: async (key) => stored.get(key),
+    remove: async (keys) => keys.forEach((k) => stored.delete(k)),
+    clear: async () => stored.clear(),
+  };
+  beforeEach(() => {
+    window.sessionStorage.clear();
+    stored.clear();
+    setDraftPhotoFilesForTests(files);
+    h.rules = { ...RULES, maxPhotos: 5 };
+    h.isPending = false;
+    mutate.mockReset();
+  });
+  afterEach(() => setDraftPhotoFilesForTests(undefined));
+
+  it("brings the photos and their alt text back in a new dialog (another page, or after a reload)", async () => {
+    const first = render(<WriteOwnPostDialog open onClose={() => {}} />);
+    fireEvent.change(box(), { target: { value: GOOD } });
+    pick(png(1000, "a.png"), png(1000, "b.png"));
+    fireEvent.change(screen.getByLabelText("Alt text 1"), { target: { value: "Our team" } });
+    await waitFor(() => expect(stored.size).toBe(2));
+    first.unmount();
+
+    render(<WriteOwnPostDialog open onClose={() => {}} />);
+    expect(await screen.findByRole("button", { name: "Add a photo (2/5)" })).toBeTruthy();
+    expect((screen.getByLabelText("Alt text 1") as HTMLInputElement).value).toBe("Our team");
+    expect(box().value).toBe(GOOD);
+  });
+
+  it("forgets the kept photos when the draft is discarded", async () => {
+    render(<WriteOwnPostDialog open onClose={() => {}} />);
+    fireEvent.change(box(), { target: { value: GOOD } });
+    pick(png(1000, "a.png"));
+    await waitFor(() => expect(stored.size).toBe(1));
+    fireEvent.click(screen.getByRole("button", { name: "Discard draft" }));
+    await waitFor(() => expect(stored.size).toBe(0));
+    expect(window.sessionStorage.getItem(OWN_POST_DRAFT_PHOTOS_KEY)).toBeNull();
   });
 });

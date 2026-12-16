@@ -55,6 +55,7 @@ import {
 import { ClosableDialogTitle } from "./ShareDialog";
 import { amplifyRadiusSx } from "../util/radius";
 import { readOwnPostDraft, writeOwnPostDraft } from "../util/ownPostDraft";
+import { keepDraftPhotos, readDraftPhotoList, readDraftPhotos } from "../util/ownPostDraftPhotos";
 
 /** Under the composer: whose name the post goes out under. */
 export const POSTS_AS_YOU_NOTE = "Amplify posts this on your LinkedIn, as you, for everyone to see.";
@@ -118,11 +119,29 @@ export default function WriteOwnPostDialog({ open, onClose }: { open: boolean; o
   // effect: StrictMode re-runs effects, which would revoke a URL a preview still shows.
   const [photos, setPhotos] = useState<DraftPhoto[]>([]);
   const photosRef = useRef<DraftPhoto[]>([]);
+  // Every change is kept with the draft (files in IndexedDB, order and alt text with the text), so the photos come
+  // back on another page or after a reload.
   const keepPhotos = (next: DraftPhoto[]) => {
     photosRef.current = next;
     setPhotos(next);
+    void keepDraftPhotos(next.map((p) => ({ key: p.key, name: p.file.name, type: p.file.type, alt: p.alt, file: p.file })));
   };
   useEffect(() => () => photosRef.current.forEach((p) => release(p.url)), []);
+  // Opening with no photos in memory (another page, a reload) brings back the draft's kept photos. A photo added
+  // while they load wins: the kept ones are only used if the draft still has none.
+  useEffect(() => {
+    if (!open || photosRef.current.length > 0 || readDraftPhotoList().length === 0) return;
+    let current = true;
+    void readDraftPhotos().then((kept) => {
+      if (!current || photosRef.current.length > 0 || kept.length === 0) return;
+      const restored = kept.map((p) => ({ key: p.key, file: p.file, url: previewOf(p.file), alt: p.alt }));
+      photosRef.current = restored;
+      setPhotos(restored);
+    });
+    return () => {
+      current = false;
+    };
+  }, [open]);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [showSupport, setShowSupport] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -159,7 +178,7 @@ export default function WriteOwnPostDialog({ open, onClose }: { open: boolean; o
     keepPhotos(photosRef.current.map((p) => (p.key === key ? { ...p, alt } : p)));
 
   // A new draft gets a new request id; a retry of the same draft keeps it.
-  // Close keeps the draft (text, tags and photos while the page is open); Discard and a successful post clear it.
+  // Close keeps the draft (text, tags and photos); Discard and a successful post clear it.
   const close = () => {
     setTouched(false);
     setPhotoError(null);
