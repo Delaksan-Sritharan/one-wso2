@@ -16,6 +16,8 @@
 
 import { describe, expect, it } from "vitest";
 import {
+  coinsReady,
+  readyWhen,
   COINS_NOT_CONNECTED,
   WALLETS_ON_WHEN_CONNECTED,
   walletsStatusText,
@@ -178,5 +180,22 @@ describe("walletsStatusText", () => {
     expect(walletsStatusText(true, false)).toBe("On");
     expect(walletsStatusText(false, false)).toBe("Off");
     expect(walletsStatusText(null, false)).toBe("Checking…");
+  });
+});
+
+describe("coinsReady", () => {
+  const rate = { blockPoints: 10, blockCoins: 1 };
+  it("counts whole blocks in the held points and the carry", () => {
+    expect(coinsReady({ ...rate, heldPoints: 10, carryPoints: 0 })).toBe(1);
+    expect(coinsReady({ ...rate, heldPoints: 7, carryPoints: 5 })).toBe(1);
+    expect(coinsReady({ ...rate, heldPoints: 9, carryPoints: 0 })).toBe(0);
+  });
+  it("is 0 for points below zero (reversals) or a rate without a block", () => {
+    expect(coinsReady({ ...rate, heldPoints: -20, carryPoints: 0 })).toBe(0);
+    expect(coinsReady({ blockPoints: 0, blockCoins: 1, heldPoints: 50, carryPoints: 0 })).toBe(0);
+  });
+  it("says when the ready Coins are sent", () => {
+    expect(readyWhen(true)).toBe("Sent at the next conversion");
+    expect(readyWhen(false)).toBe("Sent once Coins go to wallets");
   });
 });

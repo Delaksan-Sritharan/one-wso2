@@ -21,6 +21,7 @@ import { HttpError } from "@api/http";
 import type { CoinWallet, ExternalShare, LedgerEntry } from "../api/amplifyTypes";
 
 const h = vi.hoisted(() => ({
+  heldPoints: 0,
   convertedPoints: undefined as number | undefined,
   myId: "e-1" as string | undefined,
   activityIds: [] as unknown[],
@@ -63,7 +64,7 @@ vi.mock("../api/useAmplifyData", () => ({
         blockPoints: 100,
         blockCoins: 10,
         schedule: "WEEKLY",
-        heldPoints: 0,
+        heldPoints: h.heldPoints,
         carryPoints: 40,
         pointsTowardNext: 40,
         coinsReceived: 120,
@@ -510,5 +511,13 @@ describe("the activity list", () => {
     render(<MyPointsPage />);
     expect(screen.getByText(/Couldn't load the own posts you sent for review/)).toBeTruthy();
     expect(items()).toHaveLength(history.length);
+  });
+
+  it("shows the Coins ready for the next conversion when the points fill whole blocks", () => {
+    h.heldPoints = 160;
+    render(<MyPointsPage />);
+    expect(screen.getByText(/^20 Coins ready/)).toBeTruthy();
+    expect(screen.getByText(/40 of 100 points toward more/)).toBeTruthy();
+    h.heldPoints = 0;
   });
 });
