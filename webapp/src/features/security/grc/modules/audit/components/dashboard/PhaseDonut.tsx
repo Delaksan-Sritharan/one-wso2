@@ -154,7 +154,12 @@ export default function PhaseDonut({ data, onPhaseClick }: PhaseDonutProps): JSX
                     {entry.label}
                   </Typography>
                   {entry.team && (
-                    <Typography variant="caption" color="text.secondary" sx={{ display: "block", lineHeight: 1.2 }} noWrap>
+                    <Typography
+                      variant="caption"
+                      color="text.secondary"
+                      sx={{ display: "block", lineHeight: 1.2 }}
+                      noWrap
+                    >
                       {entry.team}
                     </Typography>
                   )}
