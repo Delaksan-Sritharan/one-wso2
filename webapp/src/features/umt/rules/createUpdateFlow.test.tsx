@@ -206,7 +206,7 @@ describe("a new hotfix", () => {
         productName: "wso2is",
         branchType: "ProductBranch",
         productVersion: "7.0.0.0",
-        jiraId: "SUPPORT-123",
+        jiraId: "SUPPORT",
         wso2CaseId: "CS0012345",
       },
     });
