@@ -19,7 +19,7 @@ import { Link as RouterLink } from "react-router";
 import { Box, LinearProgress, Link, Skeleton, Typography } from "@wso2/oxygen-ui";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { useMyPoints } from "../api/useAmplifyData";
-import { WALLETS_OFF_NOTE, coinNum, coinsText, progressFraction } from "../util/coins";
+import { WALLETS_OFF_NOTE, coinNum, coinsReady, coinsText, progressFraction, readyWhen } from "../util/coins";
 import { num } from "../util/dashboardFormat";
 import { CoinMark, warmSurfaceSx } from "./AmplifyTone";
 import { SectionLabel } from "./DashboardParts";
@@ -131,6 +131,8 @@ export default function PointsTiles({ historyTo }: { historyTo?: string }) {
   const { coins } = all.data;
   const rank = month.data.standing.rank;
   const toGo = Math.max(0, coins.blockPoints - coins.pointsTowardNext);
+  // Points that fill whole blocks are Coins waiting for the conversion, not "0 / 10".
+  const ready = coinsReady(coins);
   return (
     <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: TILE_COLUMNS, mb: 3 }}>
       <Tile
@@ -153,12 +155,16 @@ export default function PointsTiles({ historyTo }: { historyTo?: string }) {
         label="Next Coins"
         value={
           <Typography component="p" sx={{ fontWeight: 700, mt: 1 }}>
-            {num(coins.pointsTowardNext)} / {num(coins.blockPoints)} points
+            {ready > 0
+              ? `${coinsText(ready)} ready`
+              : `${num(coins.pointsTowardNext)} / ${num(coins.blockPoints)} points`}
           </Typography>
         }
         detail={
           <>
-            {num(toGo)} more for {coinsText(coins.blockCoins)}
+            {ready > 0
+              ? `${readyWhen(coins.walletsEnabled)} · ${num(coins.pointsTowardNext)} / ${num(coins.blockPoints)} toward more`
+              : `${num(toGo)} more for ${coinsText(coins.blockCoins)}`}
             {historyTo && (
               <>
                 {" · "}

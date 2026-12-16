@@ -72,6 +72,20 @@ export function convertPoints(points: number, blockPoints: number, blockCoins: n
   return { coins: Math.round(blocks * blockCoins * 100) / 100, carried: held - blocks * blockPoints };
 }
 
+/**
+ * The Coins the caller's points already make for the next conversion: whole blocks in the held points plus the carry.
+ * `pointsTowardNext` is only what is left after those blocks, so 10 held points at 10 a block is 0 toward the next
+ * block but 1 Coin ready. A per-run limit can still hold some back; the conversion decides.
+ */
+export function coinsReady(coins: { heldPoints: number; carryPoints: number; blockPoints: number; blockCoins: number }): number {
+  return convertPoints(coins.heldPoints + coins.carryPoints, coins.blockPoints, coins.blockCoins).coins;
+}
+
+/** When ready Coins are sent: at the next conversion, or once Coins go to wallets. */
+export function readyWhen(walletsEnabled: boolean): string {
+  return walletsEnabled ? "Sent at the next conversion" : "Sent once Coins go to wallets";
+}
+
 /** Progress to the next Coins, 0 to 1. Zero for a rate without a positive block. */
 export function progressFraction(pointsTowardNext: number, blockPoints: number): number {
   if (!(blockPoints > 0)) return 0;

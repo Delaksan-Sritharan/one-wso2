@@ -58,13 +58,15 @@ import {
 import { amplifyProblemCode } from "../util/amplifyError";
 import {
   WALLETS_OFF_NOTE,
+  coinsReady,
   coinsText,
   convertedPoints,
   nextConversion,
   progressFraction,
   rateSentence,
-  walletLine,
+  readyWhen,
   type WalletCheck,
+  walletLine,
 } from "../util/coins";
 import { localShortDate, num, shortDate } from "../util/dashboardFormat";
 import { isAllowedLink } from "../util/linkedinPost";
@@ -184,8 +186,14 @@ function CoinsBand({ walletCheck }: { walletCheck: WalletCheck }) {
         </Box>
       </Box>
       <Box>
-        <Typography sx={{ fontWeight: 700, mb: 1 }}>
-          {num(coins.pointsTowardNext)} of {num(coins.blockPoints)} points toward your next {coinsText(coins.blockCoins)}
+        {coinsReady(coins) > 0 && (
+          <Typography sx={{ fontWeight: 700, mb: 0.5 }}>
+            {coinsText(coinsReady(coins))} ready · {readyWhen(coins.walletsEnabled).toLowerCase()}
+          </Typography>
+        )}
+        <Typography sx={{ fontWeight: coinsReady(coins) > 0 ? 400 : 700, mb: 1 }}>
+          {num(coins.pointsTowardNext)} of {num(coins.blockPoints)} points toward{" "}
+          {coinsReady(coins) > 0 ? "more" : `your next ${coinsText(coins.blockCoins)}`}
         </Typography>
         <LinearProgress
           variant="determinate"

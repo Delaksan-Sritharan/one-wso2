@@ -48,7 +48,7 @@ const coins = {
   blockPoints: 100,
   blockCoins: 10,
   schedule: "MONTHLY" as const,
-  heldPoints: 240,
+  heldPoints: 40,
   carryPoints: 0,
   pointsTowardNext: 40,
   coinsReceived: 120,
@@ -131,5 +131,28 @@ describe("PointsTiles", () => {
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(h.all.refetch).toHaveBeenCalled();
     expect(h.month.refetch).toHaveBeenCalled();
+  });
+
+  it("shows Coins ready, not 0 / 10, when the points fill whole blocks", () => {
+    const on = loaded("ALL", 10, 12);
+    h.all = {
+      ...on,
+      data: {
+        ...on.data!,
+        coins: { ...coins, walletsEnabled: true, blockPoints: 10, blockCoins: 1, heldPoints: 10, pointsTowardNext: 0 },
+      },
+    };
+    render(<PointsTiles />);
+    expect(tile("Next Coins").textContent).toContain("1 Coin ready");
+    expect(tile("Next Coins").textContent).toContain("Sent at the next conversion · 0 / 10 toward more");
+    expect(tile("Next Coins").textContent).not.toContain("more for");
+  });
+
+  it("counts the carry and says when ready Coins wait for wallets", () => {
+    const off = loaded("ALL", 240, 12);
+    h.all = { ...off, data: { ...off.data!, coins: { ...coins, heldPoints: 230, carryPoints: 10, pointsTowardNext: 40 } } };
+    render(<PointsTiles />);
+    expect(tile("Next Coins").textContent).toContain("20 Coins ready");
+    expect(tile("Next Coins").textContent).toContain("Sent once Coins go to wallets · 40 / 100 toward more");
   });
 });
