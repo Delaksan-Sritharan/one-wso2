@@ -149,13 +149,12 @@ import ParticipationPage from "@features/amplify/pages/dashboards/ParticipationB
 import ScorecardPage from "@features/amplify/pages/dashboards/ScorecardBoard";
 import InfluencePage from "@features/amplify/pages/dashboards/InfluenceBoard";
 import {
-  AmplifyAdminRoute,
   AmplifyCanAdminRoute,
   AmplifyPointsRoute,
 } from "@components/route-guards/AmplifyGrantRoute";
 import PointsCorrectionsPage from "@features/amplify/pages/PointsCorrectionsPage";
-import AmplifyAdminPage from "@features/amplify/pages/AmplifyAdminPage";
 import { isAmplifyPhase3Enabled, isAmplifyReferralEnabled } from "@features/amplify/util/phase3";
+import { AMPLIFY_SETTINGS_PATH } from "@constants/perspectives";
 import MasterDataRoute from "@components/route-guards/MasterDataRoute";
 import AdCampaignsAnalyticsPage from "@features/marketing-ops/ad-campaigns/pages/AdCampaignsAnalyticsPage";
 import CampaignTrackerPage from "@features/marketing-ops/ad-campaigns/pages/CampaignTrackerPage";
@@ -1523,9 +1522,10 @@ export default function App() {
                 />
               ))}
               {/* The PO team's screens, each on its own grant (GET /me):
-                  Points & corrections CAN_ADJUST_POINTS, Amplify Admin
-                  CAN_POINT_RULES or CAN_ADMIN. Each guard sends everyone else
-                  to Celebrate. Phase 3, behind the `amplifyPhase3` preview
+                  Points & corrections CAN_ADJUST_POINTS; its guard sends
+                  everyone else to Celebrate. Amplify's settings moved to
+                  Settings (shown by grant), so the old Amplify Admin address
+                  goes there. Phase 3, behind the `amplifyPhase3` preview
                   flag: without it these paths are unknown routes. */}
               {isAmplifyPhase3Enabled() && (
                 <>
@@ -1537,14 +1537,7 @@ export default function App() {
                       </AmplifyPointsRoute>
                     }
                   />
-                  <Route
-                    path="amplify/admin"
-                    element={
-                      <AmplifyAdminRoute>
-                        <AmplifyAdminPage />
-                      </AmplifyAdminRoute>
-                    }
-                  />
+                  <Route path="amplify/admin" element={<Navigate to={AMPLIFY_SETTINGS_PATH} replace />} />
                 </>
               )}
               <Route path="amplify/connect/callback" element={<LinkedInCallbackPage />} />

@@ -18,7 +18,7 @@ import { useEffect, useRef, useState } from "react";
 import { Box, Button, CircularProgress, Typography } from "@wso2/oxygen-ui";
 import { useNavigate, useSearchParams } from "react-router";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
-import { AMPLIFY_ADMIN_PATH, AMPLIFY_CELEBRATE_PATH, AMPLIFY_MY_POINTS_PATH } from "@constants/perspectives";
+import { AMPLIFY_CELEBRATE_PATH, AMPLIFY_MY_POINTS_PATH, AMPLIFY_SETTINGS_PATH } from "@constants/perspectives";
 import { useNotifications } from "@context/notifications/NotificationsContext";
 import {
   useCompleteLinkedInConnect,
@@ -28,7 +28,7 @@ import {
 import { PAGE_CONNECTION_MESSAGES, REACH_MESSAGES, describeAmplifyError } from "../util/amplifyError";
 import { forgetPageConnect, isPageConnectState, isReachState } from "../util/pageConnect";
 
-/** The toast on Amplify Admin after the company page is connected. */
+/** The toast on Settings' Amplify settings after the company page is connected. */
 export const PAGE_CONNECTED_MESSAGE = "Connected to the Choreo Labs page.";
 
 /** The toast on My points & Coins after the employee allows Reach. */
@@ -57,9 +57,9 @@ const COPY: Record<Flow, FlowCopy> = {
     working: "Linking your LinkedIn account…",
   },
   page: {
-    backTo: AMPLIFY_ADMIN_PATH,
-    backLabel: "Back to Amplify Admin",
-    denied: "The Choreo Labs page wasn't connected. You can try again from Amplify Admin.",
+    backTo: AMPLIFY_SETTINGS_PATH,
+    backLabel: "Back to Settings",
+    denied: "The Choreo Labs page wasn't connected. You can try again from Settings → Amplify settings.",
     unfinished: "The page connection didn't finish, try again.",
     working: "Connecting the Choreo Labs page…",
     messages: PAGE_CONNECTION_MESSAGES,
@@ -84,8 +84,8 @@ function safeReturnTo(value: string | null | undefined): string {
  * Where LinkedIn sends the browser after consent (no rail row), for the three flows that come back here:
  *  - an employee linking their own account: posts the code and state to amplify-api, then returns to where the
  *    Amplify click started, which reopens that post's share dialog;
- *  - an admin connecting the company page from Amplify Admin (the state this tab remembered when it started):
- *    completes the page connection, then returns to Amplify Admin;
+ *  - an admin connecting the company page from Settings' Amplify settings (the state this tab remembered when it started):
+ *    completes the page connection, then returns there;
  *  - an employee allowing Reach (a state that starts `reach-`): completes it, then returns to My points & Coins.
  *
  * Open item D4: confirm the Asgardeo SDK doesn't read `?code=&state=` on this
@@ -130,7 +130,7 @@ export default function LinkedInCallbackPage() {
       completePageConnect({ code, state, redirectUri })
         .then(() => {
           showSuccess(PAGE_CONNECTED_MESSAGE);
-          navigate(AMPLIFY_ADMIN_PATH, { replace: true });
+          navigate(AMPLIFY_SETTINGS_PATH, { replace: true });
         })
         .catch(setFailure);
       return;

@@ -94,9 +94,9 @@ const MESSAGES: Record<string, string> = {
   MENTION_NOT_ALLOWED: "Someone you tagged can't be tagged any more. Remove that tag and try again.",
 };
 
-/** What the page connection's failures mean on Amplify Admin, checked before the shared messages. */
+/** What the page connection's failures mean on the Amplify settings, checked before the shared messages. */
 export const PAGE_CONNECTION_MESSAGES: Readonly<Record<string, string>> = {
-  OAUTH_STATE_INVALID: "That LinkedIn sign-in expired or was already used. Start again from Amplify Admin.",
+  OAUTH_STATE_INVALID: "That LinkedIn sign-in expired or was already used. Start again from Settings → Amplify settings.",
   DEPENDENCY_UNAVAILABLE: "LinkedIn couldn't be reached. Try again shortly.",
 };
 
@@ -133,7 +133,7 @@ export const REMOVAL_MESSAGES: Readonly<Record<string, string>> = {
 /** What `SELF_REVIEW` means on Points & corrections, where the refused change is to the caller's own points. */
 export const SELF_CORRECTION_MESSAGE = "You can't correct your own points.";
 
-/** What `VERSION_CONFLICT` means on Amplify Admin's settings, which show the latest values once it happens. */
+/** What `VERSION_CONFLICT` means on the Amplify settings' settings, which show the latest values once it happens. */
 export const SETTINGS_CONFLICT_MESSAGE =
   "Someone else changed these settings just now. The latest values are shown; check them and save again.";
 
