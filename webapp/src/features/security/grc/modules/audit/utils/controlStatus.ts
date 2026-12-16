@@ -32,23 +32,23 @@ export const CONTROL_STATUS_LABELS: Record<ControlStatus, string> = {
   COMPLETE:                      "Complete",
 };
 
-// Team that holds the next action for each status (mirrors statusRoutes in
-// the backend reminder job). Shown in front of the status on the dashboard.
+/** A group that can hold the next action on a control. */
 export type ResponsibleTeam = "Internal" | "Compliance" | "External Auditor";
 
-export const STATUS_RESPONSIBLE_TEAM: Record<ControlStatus, ResponsibleTeam> = {
+/** Team that holds the next action for each status; null when no action remains. */
+export const STATUS_RESPONSIBLE_TEAM: Record<ControlStatus, ResponsibleTeam | null> = {
   POPULATION_PENDING:            "Internal",
   POPULATION_NEED_CLARIFICATION: "Internal",
   POPULATION_INTERNAL_REVIEW:    "Compliance",
   POPULATION_UNDER_VALIDATION:   "External Auditor",
   POPULATION_COMPLETE:           "External Auditor",
   AWAITING_SAMPLE:               "External Auditor",
-  SUBMITTED_SAMPLE:              "Compliance",
+  SUBMITTED_SAMPLE:              "Internal",
   EVIDENCE_PENDING:              "Internal",
   EVIDENCE_NEED_CLARIFICATION:   "Internal",
   EVIDENCE_INTERNAL_REVIEW:      "Compliance",
   EVIDENCE_UNDER_VALIDATION:     "External Auditor",
-  COMPLETE:                      "Compliance",
+  COMPLETE:                      null,
 };
 
 // Round status (distinct from the control's status) — tells a rejected round

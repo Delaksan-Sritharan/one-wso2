@@ -62,7 +62,7 @@ function toDetailedSlices(data: StatusCount[]): Slice[] {
       label: CONTROL_STATUS_LABELS[status],
       color: CONTROL_STATUS_COLORS[status],
       value: countMap[status] ?? 0,
-      team: STATUS_RESPONSIBLE_TEAM[status],
+      team: STATUS_RESPONSIBLE_TEAM[status] ?? undefined,
     }))
     .filter((s) => s.value > 0);
 }
