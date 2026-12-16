@@ -15,6 +15,7 @@
 // under the License.
 
 import { useQuery } from "@tanstack/react-query";
+import { HttpError } from "@api/http";
 import { securityBackendUrl } from "@config/apiConfig";
 import { useAuthApiClient } from "@features/security/grc/shim/useAuthApiClient";
 
@@ -23,23 +24,19 @@ interface RiskProcedureUrlResponse {
 }
 
 // The GRC Platform Risk Procedure document link, served by GRC_RISK_PROCEDURE_URL on the GRC
-// backend (GET /api/v1/meta/risk-procedure-url) rather than frontend config —
-// changing or unsetting it is then an env var edit on that backend, not a
-// webapp redeploy. `url` is "" when unset; SideRail hides the row then.
+// backend (GET /api/v1/meta/risk-procedure-url) rather than frontend config.
 //
-// `enabled` should be `active.key === "security"`, same as every other
-// perspective-scoped gate in usePerspectiveVisibility — fetched once the
-// Security and Compliance perspective opens, not on click, so the "Risk
-// Procedure" row can open its tab synchronously within the click handler rather
-// than after an await (which browsers treat as an unsolicited popup and block).
+// `enabled` gates the fetch. The data is `{ url }`, where `url` is "" when the
+// backend has none configured.
 export function useRiskProcedureUrl(enabled: boolean) {
   const authFetch = useAuthApiClient();
 
   return useQuery({
     queryKey: ["security", "risk-procedure-url"],
     queryFn: async (): Promise<RiskProcedureUrlResponse> => {
-      const res = await authFetch(`${securityBackendUrl}/api/v1/meta/risk-procedure-url`);
-      if (!res.ok) throw new Error(`Failed to load the Risk Procedure document URL (${res.status})`);
+      const url = `${securityBackendUrl}/api/v1/meta/risk-procedure-url`;
+      const res = await authFetch(url);
+      if (!res.ok) throw new HttpError(url, res.status, await res.text().catch(() => ""));
       return res.json() as Promise<RiskProcedureUrlResponse>;
     },
     enabled,

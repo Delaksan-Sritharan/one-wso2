@@ -17,7 +17,13 @@
 import { useMemo, useState, type JSX, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Badge, Box, GlobalStyles, Link, List, Sidebar, Typography, useSidebar } from "@wso2/oxygen-ui";
-import { ArrowUpRightIcon, BookOpenIcon, ClipboardListIcon, ExternalLinkIcon, SettingsIcon } from "@wso2/oxygen-ui-icons-react";
+import {
+  ArrowUpRightIcon,
+  BookOpenIcon,
+  ClipboardListIcon,
+  ExternalLinkIcon,
+  SettingsIcon,
+} from "@wso2/oxygen-ui-icons-react";
 import { Link as RouterLink, matchPath, useLocation, useNavigate } from "react-router";
 import ScreenBadgeLabel from "@components/screen-badge/ScreenBadgeLabel";
 import { screenBadgePillSx, VISUALLY_HIDDEN_SX } from "@components/screen-badge/screenBadgeSx";
@@ -170,6 +176,9 @@ function NoveraSideRail({ collapsed }: SideRailProps): JSX.Element {
 }
 
 /** The left rail of the active perspective: its overview, its sections with their badges, and Settings. */
+// Top-level rows drawn as new-tab anchors (see LeafItem `href`).
+const OUTBOUND_LEAF_IDS: ReadonlySet<string> = new Set(["security-user-guide", "security-risk-procedure"]);
+
 function PerspectiveRail({ collapsed, novera }: SideRailProps & { novera?: NoveraRail }): JSX.Element {
   const active = useActivePerspective();
   const navigate = useNavigate();
@@ -326,6 +335,9 @@ function PerspectiveRail({ collapsed, novera }: SideRailProps & { novera?: Nover
       return;
     }
     if (id === OVERVIEW_ID) return;
+    // A top-level outbound row: its anchor already opened the new tab, and
+    // falling through would scroll-navigate this tab to the perspective root.
+    if (OUTBOUND_LEAF_IDS.has(id)) return;
     // A link row in the expanded rail: its own anchor opened the site, so
     // running the action too would open it twice. The collapsed rail's flyout
     // draws the row without the link, so there the action is what opens it.
@@ -423,7 +435,12 @@ function PerspectiveRail({ collapsed, novera }: SideRailProps & { novera?: Nover
               <LeafItem id="security-user-guide" label="User Guide" icon={BookOpenIcon} href={userGuide.data.url} />
             )}
             {riskProcedure.data?.url && (
-              <LeafItem id="security-risk-procedure" label="Risk Procedure" icon={ClipboardListIcon} href={riskProcedure.data.url} />
+              <LeafItem
+                id="security-risk-procedure"
+                label="Risk Procedure"
+                icon={ClipboardListIcon}
+                href={riskProcedure.data.url}
+              />
             )}
           </Sidebar.Category>
         )}

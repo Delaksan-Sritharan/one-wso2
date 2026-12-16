@@ -15,8 +15,8 @@
 // under the License.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter, useLocation } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ShieldAlertIcon } from "@wso2/oxygen-ui-icons-react";
 
@@ -49,12 +49,17 @@ vi.mock("./usePerspectiveVisibility", () => ({
 
 import SideRail from "./SideRail";
 
-function renderSideRail() {
+function LocationProbe() {
+  return <div data-testid="location">{useLocation().pathname}</div>;
+}
+
+function renderSideRail(initialPath = "/") {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[initialPath]}>
         <SideRail collapsed={false} />
+        <LocationProbe />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -88,7 +93,9 @@ describe("SideRail's User Guide row", () => {
 
   it("shows the Risk Procedure row next to it when that URL is configured", async () => {
     authFetch.mockImplementation((url: string) =>
-      jsonOnce({ url: url.includes("risk-procedure") ? "https://example.com/risk-procedure" : "https://example.com/user-guide" }),
+      jsonOnce({
+        url: url.includes("risk-procedure") ? "https://example.com/risk-procedure" : "https://example.com/user-guide",
+      }),
     );
     renderSideRail();
 
@@ -96,6 +103,15 @@ describe("SideRail's User Guide row", () => {
     expect(link.getAttribute("href")).toBe("https://example.com/risk-procedure");
     expect(link.getAttribute("target")).toBe("_blank");
     expect(screen.getByRole("link", { name: /User Guide/i })).toBeTruthy();
+  });
+
+  it.each(["User Guide", "Risk Procedure"])("clicking %s leaves the current route alone", async (name) => {
+    authFetch.mockImplementation(() => jsonOnce({ url: "https://example.com/doc" }));
+    renderSideRail("/security/risk/add");
+
+    fireEvent.click(await screen.findByRole("link", { name: new RegExp(name, "i") }));
+
+    expect(screen.getByTestId("location").textContent).toBe("/security/risk/add");
   });
 
   it("stays hidden when the backend has no URL configured", async () => {
