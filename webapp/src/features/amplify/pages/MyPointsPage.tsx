@@ -40,6 +40,7 @@ import FilterChips from "../components/FilterChips";
 import { OwnPostLink } from "../components/OwnPostParts";
 import MyOwnPostsPanel from "../components/MyOwnPostsPanel";
 import WriteOwnPostDialog from "../components/WriteOwnPostDialog";
+import { useOwnPostDraft } from "../util/ownPostDraft";
 import {
   ACTIVITY_FILTERS,
   ACTIVITY_STATUS_LABELS,
@@ -82,6 +83,7 @@ export const ACTIVITY_FOOTNOTE = "Something look wrong? Ask the PO team. Reactio
  */
 export default function MyPointsPage() {
   const [writing, setWriting] = useState(false);
+  const draft = useOwnPostDraft();
   const walletCheck = useWalletCheckOnVisit();
   return (
     <AmplifyShell
@@ -89,7 +91,7 @@ export default function MyPointsPage() {
       subtitle="Everything you've done, the points it earned, and the Coins those points became."
       action={
         <Button variant="outlined" onClick={() => setWriting(true)}>
-          Write a post
+          {draft ? "Continue draft" : "Write a post"}
         </Button>
       }
     >
