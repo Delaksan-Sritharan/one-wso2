@@ -118,9 +118,21 @@ describe("umtBranchCreationPayload", () => {
       umtBranchCreationPayload(request, {
         id: 1,
         isHotfix: true,
-        jiraId: "https://support.wso2.com/jira/browse/ABCSUB-123",
+        jiraId: "https://jira.example.com/browse/ABCSUB-123",
       }),
     ).toMatchObject({ jiraId: "ABCSUB" });
+  });
+
+  it.each([
+    ["a trailing slash", "https://jira.example.com/browse/ABCSUB-123/"],
+    ["a query", "https://jira.example.com/browse/ABCSUB-123?focusedCommentId=1"],
+    ["a fragment after a slash", "https://jira.example.com/browse/ABCSUB-123/#comment"],
+    ["blanks around a pasted id", "  ABCSUB-123 "],
+  ])("takes the project key from a Jira id with %s", (_, jiraId) => {
+    expect(umtBranchCreationPayload(request, { id: 1, isHotfix: true, jiraId, wso2CaseId: " ABCSUB-9 " })).toMatchObject({
+      jiraId: "ABCSUB",
+      wso2CaseId: "ABCSUB",
+    });
   });
 
   it("sends empty strings for a hotfix's missing ids", () => {

@@ -24,9 +24,15 @@ export function isUmtBranchInProgress(branch: UmtUpdateBranch): boolean {
 }
 
 // The project key of a Jira id, a link to one, or a WSO2 case id: the id
-// without its ticket number, so "ABCSUB-123" gives "ABCSUB".
+// without its ticket number, so "ABCSUB-123" gives "ABCSUB". A pasted id may
+// carry blanks, and a link a query, a fragment or a trailing slash; none of
+// them is part of the key.
 function umtProjectKey(issueId: string): string {
-  const ticketId = issueId.slice(issueId.lastIndexOf("/") + 1);
+  const path = issueId
+    .trim()
+    .replace(/[?#].*$/, "")
+    .replace(/\/+$/, "");
+  const ticketId = path.slice(path.lastIndexOf("/") + 1);
   return ticketId.split("-")[0];
 }
 
