@@ -51,10 +51,16 @@ describe("PaymentTermsExceptions (D202)", () => {
     expect(add).toBeDisabled();
 
     await user.type(dialog.getByRole("combobox", { name: "Account" }), "Acme");
-    await user.click(await screen.findByRole("option", { name: "Acme Holdings" }));
+    await user.click(await screen.findByRole("option", { name: /^Acme Holdings/ }));
     const days = dialog.getByLabelText("Up to Net (days)");
     await user.type(days, "45");
     expect(dialog.getByText("Enter a number of days above 45 and at most 365")).toBeInTheDocument();
+    for (const typed of ["6.0", "-60", "60.0"]) {
+      await user.clear(days);
+      await user.type(days, typed);
+      expect(days).toHaveValue(typed); // kept as typed, not turned into 60
+      expect(dialog.getByText("Enter a number of days above 45 and at most 365")).toBeInTheDocument();
+    }
     await user.clear(days);
     await user.type(days, "60");
     await user.type(dialog.getByLabelText("Valid until (optional)"), "2027-12-31");
@@ -68,13 +74,36 @@ describe("PaymentTermsExceptions (D202)", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("tells same-named accounts apart by region and Salesforce ID", async () => {
+    const user = userEvent.setup();
+    render(<PaymentTermsExceptions exceptions={[]} limitDays={45} onChange={vi.fn()} />);
+    await user.click(screen.getByRole("button", { name: "Add exception" }));
+    await user.type(within(screen.getByRole("dialog")).getByRole("combobox", { name: "Account" }), "Acme");
+    expect(await screen.findByText("EU · 001A0000001abcd")).toBeInTheDocument();
+    expect(screen.getByText("EU · 001A0000001wxyz")).toBeInTheDocument();
+  });
+
+  it("won't save an edit into another row when the exception was removed meanwhile", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const other: PaymentTermsException = { ...acme, accountId: "001A0000001wxyzAAA", accountName: "Acme Holdings" };
+    const { rerender } = render(<PaymentTermsExceptions exceptions={[acme, other]} limitDays={45} onChange={onChange} />);
+    await user.click(screen.getByRole("button", { name: "Edit the exception for Acme Ltd" }));
+    // The matrix refreshes while the dialog is open: Acme Ltd is gone, Acme Holdings now first.
+    rerender(<PaymentTermsExceptions exceptions={[other]} limitDays={45} onChange={onChange} />);
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByText("This exception was removed from the matrix while you were editing it. Cancel, then check the list.")).toBeInTheDocument();
+    expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it("refuses a second exception for the same account", async () => {
     const user = userEvent.setup();
     render(<PaymentTermsExceptions exceptions={[acme]} limitDays={45} onChange={vi.fn()} />);
     await user.click(screen.getByRole("button", { name: "Add exception" }));
     const dialog = within(screen.getByRole("dialog"));
     await user.type(dialog.getByRole("combobox", { name: "Account" }), "Acme");
-    await user.click(await screen.findByRole("option", { name: "Acme Ltd" }));
+    await user.click(await screen.findByRole("option", { name: /^Acme Ltd/ }));
     expect(dialog.getByText("This account already has an exception")).toBeInTheDocument();
   });
 

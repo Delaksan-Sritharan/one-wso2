@@ -52,15 +52,24 @@ function today(): string {
 /** Two Salesforce IDs name the same record: the first 15 characters, case-sensitive. */
 const sameAccount = (a: string, b: string) => a.slice(0, 15) === b.slice(0, 15);
 
+/** An exception the limit for everyone has caught up with: it changes nothing, and the backend refuses to save it. */
+const belowLimit = (x: PaymentTermsException, limitDays: number) => x.maxDays <= limitDays;
+
+/** What tells two same-named accounts apart in the search: region, sub-region and the Salesforce ID. */
+const detailOf = (a: Account) => [a.salesRegion, a.subRegion, a.id.slice(0, 15)].filter(Boolean).join(" · ");
+
 /**
  * The payment-terms exceptions (D202), inside the Payment terms card: accounts
  * whose contract allows longer payment terms. Up to an entry's limit, the
  * account that pays Choreo Labs needs Deal Desk, not the CFO. Saved with the matrix.
  */
 export default function PaymentTermsExceptions({ exceptions, limitDays, onChange }: PaymentTermsExceptionsProps): JSX.Element {
-  // The row being edited (its index), "new", or null when the dialog is closed.
-  const [editing, setEditing] = useState<number | "new" | null>(null);
+  // The exception being edited, as it was when the dialog opened, "new", or null when the
+  // dialog is closed. Kept by account, not by row position: the matrix can refresh meanwhile.
+  const [editing, setEditing] = useState<PaymentTermsException | "new" | null>(null);
   const now = today();
+  const isEdited = (x: PaymentTermsException) => editing !== null && editing !== "new" && sameAccount(x.accountId, editing.accountId);
+  const stale = exceptions.filter((x) => belowLimit(x, limitDays));
 
   return (
     // Indented under the Payment terms rule, with a rule line on the left: a sub-section of it.
@@ -85,8 +94,9 @@ export default function PaymentTermsExceptions({ exceptions, limitDays, onChange
             </Box>
           </Box>
           <Box component="tbody">
-            {exceptions.map((x, i) => {
+            {exceptions.map((x) => {
               const ended = x.validUntil !== null && x.validUntil < now;
+              const below = belowLimit(x, limitDays);
               return (
                 <Box
                   component="tr"
@@ -94,7 +104,12 @@ export default function PaymentTermsExceptions({ exceptions, limitDays, onChange
                   sx={{ opacity: ended ? 0.55 : 1, "& td": { py: 0.75, pr: 2, typography: "body2", borderTop: 1, borderColor: "divider" } }}
                 >
                   <td>{x.accountName}</td>
-                  <td>Net {x.maxDays}</td>
+                  <td>
+                    <Stack direction="row" spacing={1} alignItems="center">
+                      <span>Net {x.maxDays}</span>
+                      {below ? <Chip size="small" color="warning" label="Below the limit" /> : null}
+                    </Stack>
+                  </td>
                   <td>
                     <Stack direction="row" spacing={1} alignItems="center">
                       <span>{x.validUntil ? formatDate(x.validUntil) : "No end date"}</span>
@@ -103,13 +118,13 @@ export default function PaymentTermsExceptions({ exceptions, limitDays, onChange
                   </td>
                   <td>{x.reference}</td>
                   <Box component="td" sx={{ whiteSpace: "nowrap", textAlign: "right" }}>
-                    <IconButton size="small" aria-label={`Edit the exception for ${x.accountName}`} onClick={() => setEditing(i)}>
+                    <IconButton size="small" aria-label={`Edit the exception for ${x.accountName}`} onClick={() => setEditing(x)}>
                       <PencilIcon size={16} />
                     </IconButton>
                     <IconButton
                       size="small"
                       aria-label={`Remove the exception for ${x.accountName}`}
-                      onClick={() => onChange(exceptions.filter((_, j) => j !== i))}
+                      onClick={() => onChange(exceptions.filter((y) => !sameAccount(y.accountId, x.accountId)))}
                     >
                       <Trash2Icon size={16} />
                     </IconButton>
@@ -124,17 +139,25 @@ export default function PaymentTermsExceptions({ exceptions, limitDays, onChange
           No exceptions yet. For every account, payment terms above Net {limitDays} need the CFO.
         </Typography>
       )}
+      {stale.length ? (
+        <Typography variant="body2" color="warning.main" sx={{ mb: 1 }}>
+          {stale.length === 1 ? "One exception is" : `${stale.length} exceptions are`} at or below Net {limitDays}, the limit for
+          everyone, so {stale.length === 1 ? "it changes" : "they change"} nothing. Raise {stale.length === 1 ? "it" : "them"} above
+          Net {limitDays} or remove {stale.length === 1 ? "it" : "them"} before saving.
+        </Typography>
+      ) : null}
       <Button size="small" startIcon={<PlusIcon size={16} />} onClick={() => setEditing("new")}>
         Add exception
       </Button>
       {editing !== null ? (
         <ExceptionDialog
-          initial={editing === "new" ? null : exceptions[editing]}
+          initial={editing === "new" ? null : editing}
+          gone={editing !== "new" && !exceptions.some(isEdited)}
           limitDays={limitDays}
-          taken={exceptions.filter((_, i) => i !== editing).map((x) => x.accountId)}
+          taken={exceptions.filter((x) => !isEdited(x)).map((x) => x.accountId)}
           onCancel={() => setEditing(null)}
           onSave={(x) => {
-            onChange(editing === "new" ? [...exceptions, x] : exceptions.map((y, i) => (i === editing ? x : y)));
+            onChange(editing === "new" ? [...exceptions, x] : exceptions.map((y) => (isEdited(y) ? x : y)));
             setEditing(null);
           }}
         />
@@ -145,12 +168,15 @@ export default function PaymentTermsExceptions({ exceptions, limitDays, onChange
 
 function ExceptionDialog({
   initial,
+  gone,
   limitDays,
   taken,
   onCancel,
   onSave,
 }: {
   initial: PaymentTermsException | null;
+  /** The exception being edited is no longer in the matrix (it refreshed meanwhile): nothing to save into. */
+  gone: boolean;
   limitDays: number;
   /** The other exceptions' accounts: one exception per account. */
   taken: readonly string[];
@@ -170,21 +196,40 @@ function ExceptionDialog({
   const duplicate = account !== null && taken.some((id) => sameAccount(id, account.id));
   const errors = {
     account: duplicate ? "This account already has an exception" : "",
-    days: days !== "" && (!Number.isInteger(n) || n <= limitDays || n > 365) ? `Enter a number of days above ${limitDays} and at most 365` : "",
+    days: days !== "" && (!/^\d+$/.test(days) || n <= limitDays || n > 365) ? `Enter a number of days above ${limitDays} and at most 365` : "",
+    // YYYY-MM-DD, as the backend expects; a date field can let through a year of 5 digits.
+    validUntil: validUntil !== "" && !/^\d{4}-\d{2}-\d{2}$/.test(validUntil) ? "Enter a date up to 31 Dec 9999" : "",
   };
-  const ready = account !== null && !duplicate && days !== "" && !errors.days && reference.trim() !== "";
+  const ready =
+    !gone && account !== null && !duplicate && days !== "" && !errors.days && !errors.validUntil && reference.trim() !== "";
 
   return (
     <Dialog open onClose={onCancel} fullWidth maxWidth="sm" aria-labelledby="payment-terms-exception-title">
       <DialogTitle id="payment-terms-exception-title">{initial ? "Edit exception" : "Add exception"}</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
+          {gone ? (
+            <Typography variant="body2" color="error">
+              This exception was removed from the matrix while you were editing it. Cancel, then check the list.
+            </Typography>
+          ) : null}
           {initial ? (
             <TextField size="small" label="Account" value={initial.accountName} disabled helperText="To use another account, remove this exception and add a new one." />
           ) : (
             <Autocomplete
               options={accounts.data ?? []}
               getOptionLabel={(a: Account) => a.name ?? a.id}
+              getOptionKey={(a: Account) => a.id}
+              renderOption={({ key, ...props }, a: Account) => (
+                <li key={key} {...props}>
+                  <Box>
+                    <Typography variant="body2">{a.name ?? a.id}</Typography>
+                    <Typography variant="caption" color="text.secondary">
+                      {detailOf(a)}
+                    </Typography>
+                  </Box>
+                </li>
+              )}
               isOptionEqualToValue={(a, b) => a.id === b.id}
               filterOptions={(x) => x}
               loading={accounts.isFetching}
@@ -208,7 +253,7 @@ function ExceptionDialog({
             size="small"
             label="Up to Net (days)"
             value={days}
-            onChange={(e) => setDays(e.target.value.replace(/\D/g, ""))}
+            onChange={(e) => setDays(e.target.value.trim())}
             error={Boolean(errors.days)}
             helperText={errors.days || `Above Net ${limitDays}, the limit for everyone. Above this, the CFO approves as usual.`}
             slotProps={{ htmlInput: { inputMode: "numeric" } }}
@@ -219,8 +264,9 @@ function ExceptionDialog({
             label="Valid until (optional)"
             value={validUntil}
             onChange={(e) => setValidUntil(e.target.value)}
-            helperText="The contract's last day. Leave empty for no end date."
-            slotProps={{ inputLabel: { shrink: true } }}
+            error={Boolean(errors.validUntil)}
+            helperText={errors.validUntil || "The contract's last day. Leave empty for no end date."}
+            slotProps={{ inputLabel: { shrink: true }, htmlInput: { max: "9999-12-31" } }}
           />
           <TextField
             size="small"

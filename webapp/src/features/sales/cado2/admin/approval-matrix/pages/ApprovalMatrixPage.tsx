@@ -98,6 +98,9 @@ export default function ApprovalMatrixPage(): JSX.Element {
   const dirty = JSON.stringify(draft) !== JSON.stringify(loaded.data);
   const problems = problemOf(save.error)?.issues ?? [];
   const update = (m: Partial<ApprovalMatrix>) => setDraft({ ...draft, ...m });
+  // An exception the limit has caught up with changes nothing, and the backend refuses it:
+  // the Payment terms card says which, and Save waits until it's raised or removed (D202).
+  const staleException = (draft.settings.paymentTermsExceptions ?? []).some((x) => x.maxDays <= draft.settings.paymentTermsDays);
 
   const check = () => save.mutate({ matrix: draft, confirm: false }, { onSuccess: (res) => setInFlight(res.inFlight) });
   const confirm = () =>
@@ -120,7 +123,7 @@ export default function ApprovalMatrixPage(): JSX.Element {
             <Button disabled={!dirty || save.isPending} onClick={() => setDraft(loaded.data ?? null)}>
               Discard changes
             </Button>
-            <Button variant="contained" size="large" disabled={!dirty || save.isPending} onClick={check}>
+            <Button variant="contained" size="large" disabled={!dirty || staleException || save.isPending} onClick={check}>
               {save.isPending && inFlight === null ? "Checking…" : "Save changes"}
             </Button>
           </>

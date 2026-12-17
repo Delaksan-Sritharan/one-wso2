@@ -186,11 +186,6 @@ export function useMatrixChanges() {
   });
 }
 
-/**
- * Salesforce's active products, for the product mapping (D117): picking
- * products for a list, and counting what a pattern or rule matches. The
- * backend reuses its copy for 5 minutes; so does this.
- */
 /** Salesforce accounts whose name contains `term`, for a payment-terms exception (Admin, D202; off below 3 characters). */
 export function useMatrixAccountSearch(term: string) {
   const { getToken, ready, key } = useCado2Basis();
@@ -204,6 +199,11 @@ export function useMatrixAccountSearch(term: string) {
   });
 }
 
+/**
+ * Salesforce's active products, for the product mapping (D117): picking
+ * products for a list, and counting what a pattern or rule matches. The
+ * backend reuses its copy for 5 minutes; so does this.
+ */
 export function useMatrixProducts(enabled: boolean) {
   const { getToken, ready, key } = useCado2Basis();
   return useQuery<CatalogProduct[], Error>({

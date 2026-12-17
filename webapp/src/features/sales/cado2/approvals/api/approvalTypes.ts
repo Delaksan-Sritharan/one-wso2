@@ -274,7 +274,7 @@ export interface ApprovalSettings {
 
 /**
  * One account's contractual payment terms (D202): up to maxDays, the account
- * that pays WSO2 (the customer on a direct deal, the partner on a partner
+ * that pays Choreo Labs (the customer on a direct deal, the partner on a partner
  * deal) needs Deal Desk, not the CFO, until validUntil (YYYY-MM-DD; null = no end).
  */
 export interface PaymentTermsException {
