@@ -123,6 +123,16 @@ async function fillAssessment(u: ReturnType<typeof userEvent.setup>) {
   fireEvent.change(screen.getByLabelText("Reassessment Date *"), { target: { value: "2031-06-01" } });
 }
 
+describe("ReassessmentDialog reassessment date", () => {
+  it("defaults to today", () => {
+    renderDialog(true);
+    const d = new Date();
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const today = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    expect((screen.getByLabelText("Reassessment Date *") as HTMLInputElement).value).toBe(today);
+  });
+});
+
 describe("ReassessmentDialog risk details", () => {
   it("lets the assigner change owner, approver and implementation date, sending only what changed", async () => {
     const u = userEvent.setup();
