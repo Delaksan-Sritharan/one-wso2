@@ -36,6 +36,7 @@ import {
   emptyAddress,
   emptyContact,
   parseDateString,
+  salesforceLegalName,
   type DraftFormValues,
 } from "@features/sales/cado2/quotes/form/draftForm";
 import SalesforceFindings, { type Finding } from "@features/sales/cado2/quotes/components/SalesforceFindings";
@@ -155,6 +156,32 @@ function dealFindings(v: DraftFormValues, o: Opportunity | undefined, contacts: 
       warning: true,
     });
   }
+  // The order form's legal entities, pre-filled from Salesforce (D189). Plain
+  // information, also when missing: not a problem only Salesforce can fix,
+  // the AM types it on Commercials (D192). Without a primary partner there's
+  // no partner bill-to: Channel says so.
+  if (v.dealType) {
+    const entities =
+      v.dealType === "PARTNER"
+        ? [
+            ...(v.partner?.id
+              ? [{ key: "billToEntity", label: "Bill-to legal entity", name: v.billTo.companyName, address: "billTo" as const }]
+              : []),
+            { key: "shipToEntity", label: "Ship-to legal entity", name: v.shipTo.companyName, address: "shipTo" as const },
+          ]
+        : v.shipToSameAsBillTo
+          ? [{ key: "legalEntity", label: "Legal entity", name: v.billTo.companyName, address: "billTo" as const }]
+          : // Shipped elsewhere, the ship-to has its own, editable (D192).
+            [
+              { key: "billToEntity", label: "Bill-to legal entity", name: v.billTo.companyName, address: "billTo" as const },
+              { key: "shipToEntity", label: "Ship-to legal entity", name: v.shipTo.companyName, address: "shipTo" as const },
+            ];
+    for (const e of entities) {
+      // "In Salesforce" only when it has none; one the AM emptied is just missing.
+      const missing = `${salesforceLegalName(o, v.dealType, e.address) === "" ? "Not set in Salesforce" : "Not set"}. Enter it on the Commercials step.`;
+      out.push({ key: e.key, label: e.label, value: e.name.trim() ? e.name : missing });
+    }
+  }
   // The subscription it covers (2026-10-09), not its pipeline stage.
   if (o) {
     out.push({
@@ -263,9 +290,11 @@ export default function OverviewStep({ locked, quoteId = null }: OverviewStepPro
     const start = o.subsStartDate && parseDateString(o.subsStartDate) ? o.subsStartDate : "";
     setValue("startDate", start, { shouldDirty: true });
     // Pre-fill addresses: partner deals bill the partner and ship
-    // to the customer; direct deals bill and ship to the customer.
+    // to the customer; direct deals bill and ship to the customer. The
+    // legal entities from Salesforce's Invoiced to Legal Name (D189), editable (D192).
     const v = getValues();
-    const customer = addressFrom(v.accountId, v.accountName, v.accountAddress);
+    const customerLegalName = o.customerLegalName?.trim() ?? "";
+    const customer = addressFrom(v.accountId, customerLegalName, v.accountAddress);
     // Currency and price book from the opportunity: its products all
     // come from one book. What it lacks, the AM chooses on Products &
     // Pricing (D142), which also drops a book with no active products.
@@ -273,14 +302,15 @@ export default function OverviewStep({ locked, quoteId = null }: OverviewStepPro
     setValue("defaultPricebookId", o.pricebook?.id ?? "", { shouldDirty: true });
     setValue("defaultPricebookName", o.pricebook?.name ?? "", { shouldDirty: true });
     if (o.dealType === "PARTNER" && o.partner?.id) {
-      setValue("billTo", addressFrom(o.partner.id, o.partner.name ?? "", o.partner.billingAddress), {
+      setValue("billTo", addressFrom(o.partner.id, o.partner.legalName?.trim() ?? "", o.partner.billingAddress), {
         shouldDirty: true,
       });
       setValue("shipTo", customer, { shouldDirty: true });
       setValue("shipToSameAsBillTo", false, { shouldDirty: true });
     } else {
       setValue("billTo", customer, { shouldDirty: true });
-      setValue("shipTo", { ...emptyAddress }, { shouldDirty: true });
+      // Another ship-to address is still the customer's (D189).
+      setValue("shipTo", { ...emptyAddress, sfAccountId: v.accountId, companyName: customerLegalName }, { shouldDirty: true });
       setValue("shipToSameAsBillTo", true, { shouldDirty: true });
     }
   };

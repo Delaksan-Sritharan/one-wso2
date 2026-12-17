@@ -82,9 +82,15 @@ export interface MemberStatus {
   /** The Salesforce campaign member status this lead type's leads are added to the
    *  campaign as, e.g. "Booth Scan"; null until an admin sets it. */
   sf_member_status?: string | null;
+  /** How these leads reached WSO2, one of Salesforce's values (useTouchSources): a new lead's first and last
+   *  touch in Salesforce, an existing lead's last. Set in Settings → Events. */
+  touch_source?: string;
 }
 
-export type MemberStatusInput = Pick<MemberStatus, "name" | "score" | "enabled" | "sf_member_status">;
+export type MemberStatusInput = Pick<
+  MemberStatus,
+  "name" | "score" | "enabled" | "sf_member_status" | "touch_source"
+>;
 
 export type Status = "Draft" | "Submitted" | "ChangesRequested" | "Approved" | "Imported";
 
@@ -103,10 +109,12 @@ export interface SubmissionSummary {
   event_name: string;
   event_date?: string | null;
   sf_campaign_url?: string | null;
-  /** Who owns the new leads in Salesforce (Lead Owner); required to pass automatic review. */
+  /** Who owns the new leads in Salesforce (Lead Owner); required to pass automatic review.
+   *  Uploaders know them as the SDR owner. */
   lead_owner_email?: string | null;
-  /** The SDR who follows up these leads. Optional, kept on the list only. */
-  sdr_owner_email?: string | null;
+  /** Every Lead Owner and their share of the new leads in percent; lead_owner_email is the
+   *  first of them. */
+  lead_owners?: { email: string; percent: number }[];
   /** Read out of sf_campaign_url by the server; null when the URL holds none. */
   campaign_id?: string | null;
   owner_email?: string | null;
@@ -230,7 +238,8 @@ export interface PushResult {
   finished_at: string | null;
   /** Counts: leads, leads_created, leads_found, contacts_found (added as the contact
    *  they already are), members_added, members_updated, status_kept (updated, but kept
-   *  a higher status), failed, merged (a second row for the same email), and
+   *  a higher status), last_touch_updated (existing leads whose Most Recent Lead Source
+   *  is now this list), failed, merged (a second row for the same email), and
    *  owner_found (whether the Lead Owner is a Salesforce user, so new leads got them as
    *  owner). */
   summary: Partial<Record<
@@ -241,6 +250,7 @@ export interface PushResult {
     | "members_added"
     | "members_updated"
     | "status_kept"
+    | "last_touch_updated"
     | "failed"
     | "merged",
     number

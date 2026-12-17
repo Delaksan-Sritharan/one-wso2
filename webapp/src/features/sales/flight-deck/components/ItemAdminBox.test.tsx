@@ -22,11 +22,14 @@ import type { ContentRow } from "../insights/insightsTypes";
 vi.setConfig({ testTimeout: 30_000 });
 
 const ok = <T,>(data: T) => ({ data, isPending: false, isError: false, isFetching: false, error: null, refetch: vi.fn() });
+const usage = vi.hoisted(() => ({ now: { isPending: false, isError: false, data: [] as string[] } }));
+vi.mock("../admin/useHomeUsage", () => ({ useHomeUsage: () => usage.now }));
 const mocks = vi.hoisted(() => ({
   row: {} as Record<string, unknown>,
   perf: {} as Record<string, unknown>,
   update: vi.fn(),
   remove: vi.fn(),
+  mustRead: vi.fn(),
   updating: false,
   removing: false,
 }));
@@ -35,6 +38,7 @@ vi.mock("../admin/useAdminContent", () => ({
   useAdminContentRow: () => mocks.row,
   useUpdateContent: () => ({ mutateAsync: mocks.update, isPending: mocks.updating }),
   useDeleteContent: () => ({ mutateAsync: mocks.remove, isPending: mocks.removing }),
+  useSetMustRead: () => ({ mutateAsync: mocks.mustRead, isPending: false }),
 }));
 vi.mock("../insights/useInsights", () => ({ useContentPerformance: () => mocks.perf }));
 vi.mock("../admin/ContentEditorDialog", () => ({
@@ -43,6 +47,16 @@ vi.mock("../admin/ContentEditorDialog", () => ({
       <span>Editing {row.description}</span>
       <button onClick={() => onDone("Saved your changes.")}>Save it</button>
       <button onClick={onClose}>Close editor</button>
+    </div>
+  ),
+}));
+
+vi.mock("../admin/ButtonsDialog", () => ({
+  default: ({ contentId, title, onClose, onDone }: { contentId: number; title: string; onClose: () => void; onDone: (m: string) => void }) => (
+    <div role="dialog" aria-label="Buttons editor">
+      <span>{`Buttons of ${title} (${contentId})`}</span>
+      <button onClick={() => onDone("Buttons saved.")}>Save buttons</button>
+      <button onClick={onClose}>Close buttons</button>
     </div>
   ),
 }));
@@ -58,6 +72,7 @@ const adminRow = (over: Partial<AdminContentRow> = {}): AdminContentRow => ({
 const content = (over: Partial<ContentRow> = {}): ContentRow => ({ contentId: 7, title: "Product deck", previewClicks: 5, outlinkClicks: 2, totalViews: 1234, uniqueViews: 3, visitors: [{ email: "cy@x.com", name: "Cy Dee" }], ...over });
 
 beforeEach(() => {
+  usage.now = { isPending: false, isError: false, data: [] as string[] };
   // Only the date is pinned: the clicks below still run in real time.
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-11-26T12:00:00Z"));
@@ -65,6 +80,7 @@ beforeEach(() => {
   mocks.perf = ok(content());
   mocks.update.mockReset().mockResolvedValue(undefined);
   mocks.remove.mockReset().mockResolvedValue(undefined);
+  mocks.mustRead.mockReset().mockResolvedValue(undefined);
   mocks.updating = false;
   mocks.removing = false;
 });
@@ -211,6 +227,25 @@ describe("Delete", () => {
     expect(screen.getByRole("button", { name: "Delete Product deck" })).toBeInTheDocument();
   });
 
+  it("keeps Delete it off while it checks what Home shows from it", async () => {
+    const user = userEvent.setup();
+    usage.now = { isPending: true, isError: false, data: [] };
+    renderBox();
+    await user.click(screen.getByRole("button", { name: "Delete Product deck" }));
+    expect(screen.getByRole("button", { name: "Delete it" })).toBeDisabled();
+  });
+
+  it("lists the Home cards that go with it", async () => {
+    const user = userEvent.setup();
+    usage.now = { isPending: false, isError: false, data: ["Card: Product deck"] };
+    renderBox();
+    expect(screen.queryByText("These will also be removed from Home:")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Delete Product deck" }));
+    expect(screen.getByText("These will also be removed from Home:")).toBeInTheDocument();
+    expect(screen.getByText("Card: Product deck")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Delete it" })).toBeEnabled();
+  });
+
   it("deletes it, says so, and takes the tools away", async () => {
     const user = userEvent.setup();
     renderBox();
@@ -328,3 +363,179 @@ describe("Performance", () => {
     expect(screen.getByText(/aren't counted for retired content/)).toBeInTheDocument();
   });
 });
+
+describe("the buttons of a content", () => {
+  it("are edited from the box: it opens the buttons editor of this content, says so when saved, and closes", async () => {
+    const user = userEvent.setup();
+    render(<ItemAdminBox item={item()} />);
+    await user.click(screen.getByRole("button", { name: "Buttons of Product deck" }));
+    expect(screen.getByText("Buttons of Product deck (7)")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save buttons" }));
+    expect(screen.getByText("Buttons saved.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Close buttons" }));
+    expect(screen.queryByRole("dialog", { name: "Buttons editor" })).not.toBeInTheDocument();
+  });
+
+  it("are not offered for a link tile of a page, which has no buttons", () => {
+    render(<ItemAdminBox item={item({ contentType: "route_content" })} />);
+    expect(screen.queryByRole("button", { name: /Buttons of/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Edit Product deck" })).toBeInTheDocument();
+  });
+});
+
+describe("the must-read mark of a content", () => {
+  it("is put on from the box, and says so", async () => {
+    const user = userEvent.setup();
+    render(<ItemAdminBox item={item()} />);
+    await user.click(screen.getByRole("button", { name: "Mark Product deck as a must-read" }));
+    expect(mocks.mustRead).toHaveBeenCalledWith({ contentId: 7, mark: true });
+    expect(await screen.findByText("Marked as a must-read. It shows on Home.")).toBeInTheDocument();
+  });
+
+  it("is taken off from the box when it is on, and says so", async () => {
+    const user = userEvent.setup();
+    mocks.row = ok(adminRow({ mustReadSince: "2026-11-20 09:00:00.000000" }));
+    render(<ItemAdminBox item={item()} />);
+    await user.click(screen.getByRole("button", { name: "Take Product deck off the must-reads" }));
+    expect(mocks.mustRead).toHaveBeenCalledWith({ contentId: 7, mark: false });
+    expect(await screen.findByText("Taken off the must-reads.")).toBeInTheDocument();
+  });
+
+  it("says why when it can't be changed", async () => {
+    const user = userEvent.setup();
+    mocks.mustRead.mockRejectedValueOnce(new Error("nope"));
+    render(<ItemAdminBox item={item()} />);
+    await user.click(screen.getByRole("button", { name: "Mark Product deck as a must-read" }));
+    expect(await screen.findByText("Couldn't mark it as a must-read. Try again.")).toBeInTheDocument();
+  });
+
+  it("is not offered for a retired content, unless it is a must-read and can be taken off, nor for a link tile", () => {
+    mocks.row = ok(adminRow({ isVisible: false }));
+    const { unmount } = render(<ItemAdminBox item={item({ isVisible: false })} />);
+    expect(screen.queryByRole("button", { name: /must-read/i })).not.toBeInTheDocument();
+    unmount();
+    mocks.row = ok(adminRow({ isVisible: false, mustReadSince: "2026-11-20 09:00:00.000000" }));
+    const second = render(<ItemAdminBox item={item({ isVisible: false })} />);
+    expect(screen.getByRole("button", { name: "Take Product deck off the must-reads" })).toBeInTheDocument();
+    second.unmount();
+    mocks.row = ok(adminRow());
+    render(<ItemAdminBox item={item({ contentType: "route_content" })} />);
+    expect(screen.queryByRole("button", { name: /must-read/i })).not.toBeInTheDocument();
+  });
+
+  it("shows the accepted change even when reading the row again fails, so the button does not repeat the old action", async () => {
+    const user = userEvent.setup();
+    render(<ItemAdminBox item={item()} />);
+    await user.click(screen.getByRole("button", { name: "Mark Product deck as a must-read" }));
+    // The row still says it is not a must-read (the refresh did not arrive), but the mark was accepted.
+    expect(await screen.findByRole("button", { name: "Take Product deck off the must-reads" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Take Product deck off the must-reads" }));
+    expect(mocks.mustRead).toHaveBeenLastCalledWith({ contentId: 7, mark: false });
+  });
+
+  it("keeps the old state when the change was refused", async () => {
+    const user = userEvent.setup();
+    mocks.mustRead.mockRejectedValueOnce(new Error("nope"));
+    render(<ItemAdminBox item={item()} />);
+    await user.click(screen.getByRole("button", { name: "Mark Product deck as a must-read" }));
+    await screen.findByText("Couldn't mark it as a must-read. Try again.");
+    expect(screen.getByRole("button", { name: "Mark Product deck as a must-read" })).toBeInTheDocument();
+  });
+
+  it("goes back to what the row says once the row has caught up and then changes", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<ItemAdminBox item={item()} />);
+    await user.click(screen.getByRole("button", { name: "Mark Product deck as a must-read" }));
+    mocks.row = ok(adminRow({ mustReadSince: "2026-11-26 12:00:00.000000" }));
+    rerender(<ItemAdminBox item={item()} />);
+    expect(screen.getByRole("button", { name: "Take Product deck off the must-reads" })).toBeInTheDocument();
+    // Someone else takes it off: the row says so, and that is what shows.
+    mocks.row = ok(adminRow({ mustReadSince: null }));
+    rerender(<ItemAdminBox item={item()} />);
+    expect(screen.getByRole("button", { name: "Mark Product deck as a must-read" })).toBeInTheDocument();
+  });
+
+  it("shows a mark someone else put on again after this one was taken off, even though the row said marked both times", async () => {
+    const user = userEvent.setup();
+    mocks.row = ok(adminRow({ mustReadSince: "2026-11-20 09:00:00.000000" }));
+    const { rerender } = render(<ItemAdminBox item={item()} />);
+    await user.click(screen.getByRole("button", { name: "Take Product deck off the must-reads" }));
+    // The removal is accepted, so the box shows it as taken off even though the row has not caught up.
+    expect(await screen.findByRole("button", { name: "Mark Product deck as a must-read" })).toBeInTheDocument();
+    // Another admin marked it again: the row now says marked, on a new date.
+    mocks.row = ok(adminRow({ mustReadSince: "2026-11-26 11:00:00.000000" }));
+    rerender(<ItemAdminBox item={item()} />);
+    expect(screen.getByRole("button", { name: "Take Product deck off the must-reads" })).toBeInTheDocument();
+  });
+
+  it("uses what the row says when a request finishes, not what it said at the click: the first refresh may arrive during the second request", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<ItemAdminBox item={item()} />);
+    await user.click(screen.getByRole("button", { name: "Mark Product deck as a must-read" }));
+    await screen.findByRole("button", { name: "Take Product deck off the must-reads" });
+    // The removal is on its way; before it finishes, the refresh of the first change arrives and says marked.
+    let finish: () => void = () => undefined;
+    mocks.mustRead.mockReturnValueOnce(new Promise<void>((resolve) => { finish = resolve; }));
+    await user.click(screen.getByRole("button", { name: "Take Product deck off the must-reads" }));
+    mocks.row = ok(adminRow({ mustReadSince: "2026-11-26 12:00:00.000000" }));
+    rerender(<ItemAdminBox item={item()} />);
+    finish();
+    // The removal went through: the box shows it as not a must-read, and does not flip back to marked.
+    expect(await screen.findByRole("button", { name: "Mark Product deck as a must-read" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Take Product deck off the must-reads" })).not.toBeInTheDocument();
+  });
+
+  it("waits until the content's own details are known, since they say whether it is on", () => {
+    mocks.row = { data: undefined, isPending: true, isError: false, isFetching: true, error: null, refetch: vi.fn() };
+    render(<ItemAdminBox item={item()} />);
+    expect(screen.getByRole("button", { name: "Mark Product deck as a must-read" })).toBeDisabled();
+  });
+});
+
+describe("what a retire, delete or must-read came to after the box was closed", () => {
+  it("is said by the screen, when the request fails after the dialog holding the box was closed", async () => {
+    const user = userEvent.setup();
+    const late = vi.fn();
+    let fail: (e: Error) => void = () => undefined;
+    mocks.update.mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
+    const { unmount } = render(<ItemAdminBox item={item()} onLateNotice={late} />);
+    await user.click(screen.getByRole("button", { name: "Retire Product deck" }));
+    await user.click(screen.getByRole("button", { name: "Retire it" }));
+    unmount();
+    fail(new Error("nope"));
+    await vi.waitFor(() => expect(late).toHaveBeenCalledWith("Couldn't retire it. Try again.", "error"));
+  });
+
+  it("stays in the box while the box is still open, and the screen is not told", async () => {
+    const user = userEvent.setup();
+    const late = vi.fn();
+    mocks.update.mockRejectedValueOnce(new Error("nope"));
+    render(<ItemAdminBox item={item()} onLateNotice={late} />);
+    await user.click(screen.getByRole("button", { name: "Retire Product deck" }));
+    await user.click(screen.getByRole("button", { name: "Retire it" }));
+    expect(await screen.findByText("Couldn't retire it. Try again.")).toBeInTheDocument();
+    expect(late).not.toHaveBeenCalled();
+  });
+
+  it("tells the screen that a delete went through, since the box closes at once", async () => {
+    const user = userEvent.setup();
+    const late = vi.fn();
+    render(<ItemAdminBox item={item()} onLateNotice={late} onDeleted={vi.fn()} />);
+    await user.click(screen.getByRole("button", { name: "Delete Product deck" }));
+    await user.click(screen.getByRole("button", { name: "Delete it" }));
+    await vi.waitFor(() => expect(late).toHaveBeenCalledWith("Deleted. It is gone for good, and no longer in any list.", "success"));
+  });
+
+  it("is said by the screen for a must-read too, when it fails after the box was closed", async () => {
+    const user = userEvent.setup();
+    const late = vi.fn();
+    let fail: (e: Error) => void = () => undefined;
+    mocks.mustRead.mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
+    const { unmount } = render(<ItemAdminBox item={item()} onLateNotice={late} />);
+    await user.click(screen.getByRole("button", { name: "Mark Product deck as a must-read" }));
+    unmount();
+    fail(new Error("nope"));
+    await vi.waitFor(() => expect(late).toHaveBeenCalledWith("Couldn't mark it as a must-read. Try again.", "error"));
+  });
+});
+

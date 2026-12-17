@@ -18,6 +18,7 @@ import { Box, Chip, Skeleton, Typography } from "@wso2/oxygen-ui";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { HttpError } from "@api/http";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
+import { AMPLIFY_RADIUS } from "../util/radius";
 
 /**
  * Loading, 403 and error states shared by every board. A 403 is an expected
@@ -92,7 +93,7 @@ export function StatCard({
     <Box
       component="section"
       aria-label={label}
-      sx={{ border: "1px solid", borderColor: "divider", borderRadius: 2, p: 2, minWidth: 0 }}
+      sx={{ border: "1px solid", borderColor: "divider", borderRadius: AMPLIFY_RADIUS, p: 2, minWidth: 0 }}
     >
       {action ? (
         <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1, flexWrap: "wrap" }}>
@@ -115,7 +116,7 @@ export function StatCard({
 /** A bordered block for a table or chart. */
 export function Block({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
   return (
-    <Box component="section" aria-label={title} sx={{ border: "1px solid", borderColor: "divider", borderRadius: 2, p: 2, minWidth: 0 }}>
+    <Box component="section" aria-label={title} sx={{ border: "1px solid", borderColor: "divider", borderRadius: AMPLIFY_RADIUS, p: 2, minWidth: 0 }}>
       <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1.5, flexWrap: "wrap" }}>
         <Box sx={{ flexGrow: 1 }}>
           <SectionLabel>{title}</SectionLabel>
@@ -197,12 +198,14 @@ const MEDALS: Record<number, { bg: string; fg: string; name: string }> = {
  * A rank as a medal: gold with a crown, silver, bronze, the number inside. Text colours are picked for
  * contrast on each metal (all above 7:1). Any other rank is the plain number.
  */
-export function MedalRank({ rank }: { rank: number }) {
-  const medal = MEDALS[rank];
+export function MedalRank({ rank, points }: { rank: number; points?: number }) {
+  // Nobody with no points gets a medal or a rank: "–", as on the other leaderboards.
+  const unranked = points !== undefined && points <= 0;
+  const medal = unranked ? undefined : MEDALS[rank];
   if (!medal) {
     return (
       <Box component="span" sx={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: MEDAL_W, height: MEDAL_H, color: "text.secondary", fontWeight: 600, fontSize: 13 }}>
-        {rank}
+        {unranked ? "–" : rank}
       </Box>
     );
   }

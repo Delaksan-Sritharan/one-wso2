@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { JSX } from "react";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -68,6 +68,9 @@ const plans = {
   updatedAt: null,
 };
 const quoteSettings: { supportPlans: unknown; error: Error | null } = { supportPlans: null, error: null };
+/** GET /feature-flags (D193): the multi-year notice, off unless a test turns it on. */
+const featureFlags = { on: false };
+const MULTI_YEAR_NOTICE = { title: "Multi-year deal", message: "For now, please contact RevOps and Deal Desk before creating or submitting a multi-year deal, as additional coordination is required." };
 const supportProducts = {
   data: [
     supportProduct("01tENT", "WSO2 Enterprise Support Plan", "SU-E"),
@@ -89,6 +92,7 @@ vi.mock("@features/sales/cado2/quotes/api/useQuoteApi", () => ({
   usePricingFormulas: () => empty,
   // The product dialog's live ceiling (D169): nothing priced in these tests.
   usePricingPreview: () => ({ data: undefined, isPlaceholderData: false }),
+  useFeatureFlags: () => ({ ...empty, data: { multiYearNotice: featureFlags.on ? MULTI_YEAR_NOTICE : null } }),
   useQuoteSettings: () =>
     quoteSettings.error
       ? { ...empty, data: undefined, error: quoteSettings.error }
@@ -423,6 +427,47 @@ describe("ProductsStep (Products & Pricing)", () => {
     await user.click(year2.getByRole("button", { name: "Delete Year 2" }));
     expect(screen.queryByRole("region", { name: "Year 2" })).toBeNull();
     expect(screen.getByRole("button", { name: "Add Year 2" })).toBeEnabled();
+  });
+
+  // 2026-12-08 (D193): between Year 1 and Year 2, while the CPQ backend has it on.
+  describe("multi-year notice", () => {
+    const notices = () => screen.queryAllByRole("alert", { name: "Multi-year deal" });
+    const setNotice = (on: boolean) => {
+      featureFlags.on = on;
+    };
+    afterEach(() => setNotice(false));
+
+    it("shows once before Year 2, stays with the years folded, and goes with Year 2", async () => {
+      setNotice(true);
+      const user = userEvent.setup();
+      render(<Harness values={{ lines: [{ ...line("WSO2 Gateway", "SUBSCRIPTION"), recurring: true }] }} />);
+      expect(notices()).toHaveLength(0);
+
+      await user.click(screen.getByRole("button", { name: "Add Year 2" }));
+      expect(notices()).toHaveLength(1);
+      const [notice] = notices();
+      const year2Toggle = screen.getByRole("button", { name: /^Year 2, (fold|unfold)$/ });
+      expect(notice.compareDocumentPosition(year2Toggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(notice.compareDocumentPosition(screen.getByRole("button", { name: /^Year 1, (fold|unfold)$/ })) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+
+      await user.click(screen.getByRole("button", { name: "Year 1, fold" }));
+      await user.click(screen.getByRole("button", { name: "Year 2, fold" }));
+      expect(screen.getByRole("button", { name: "Year 1, unfold" })).toBeInTheDocument();
+      expect(notices()).toHaveLength(1);
+
+      await user.click(screen.getByRole("button", { name: "Delete Year 2" }));
+      expect(screen.queryByRole("region", { name: "Year 2" })).toBeNull();
+      expect(notices()).toHaveLength(0);
+    });
+
+    it("shows nothing while the setting is off", async () => {
+      setNotice(false);
+      const user = userEvent.setup();
+      render(<Harness values={{ lines: [{ ...line("WSO2 Gateway", "SUBSCRIPTION"), recurring: true }] }} />);
+      await user.click(screen.getByRole("button", { name: "Add Year 2" }));
+      expect(screen.getByRole("region", { name: "Year 2" })).toBeInTheDocument();
+      expect(notices()).toHaveLength(0);
+    });
   });
 
   // A quote always has Year 1: the only year can't be deleted, empty or not.

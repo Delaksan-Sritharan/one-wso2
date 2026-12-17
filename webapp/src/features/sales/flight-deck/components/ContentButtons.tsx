@@ -17,6 +17,7 @@ import { Box, Button, Tooltip } from "@wso2/oxygen-ui";
 import { DownloadIcon } from "@wso2/oxygen-ui-icons-react";
 import { useContentButtons } from "../api/useContentButtons";
 import type { FlightDeckCustomButton } from "../api/flightDeckTypes";
+import { ADMIN_INK, ADMIN_LINE, ADMIN_PANEL } from "../admin/adminLook";
 import { BUTTON_ICON, downloadUrlOf, webLinkOf } from "../util/buttonActions";
 
 export function runButton(button: FlightDeckCustomButton): void {
@@ -46,13 +47,13 @@ export default function ContentButtons({ contentId, compact = false }: { content
   const shown = (buttons.data ?? []).filter((b) => b.isVisible && webLinkOf(b.actionValue) !== null && (b.label.trim() !== "" || BUTTON_ICON[b.icon ?? "none"]));
   if (shown.length === 0) return null;
   return (
-    <Box role="group" aria-label="Buttons" sx={{ display: "flex", gap: compact ? 0.75 : 1, flexWrap: "wrap", mb: compact ? 0 : 2, ...(compact ? { px: 1.75, pt: 1.25 } : {}) }}>
+    <Box role="group" aria-label="Buttons" sx={{ display: "flex", gap: compact ? 0.75 : 1, flexWrap: "wrap", mb: compact ? 0 : 2, ...(compact ? { px: 1.75, pt: 0.5, pb: 1.75, mt: "auto" } : {}) }}>
       {shown.map((b) => {
         const Icon = BUTTON_ICON[b.icon ?? "none"] ?? (b.action === "download" ? DownloadIcon : null);
         const name = b.label.trim() || (b.action === "download" ? "Download" : "Open link");
         return (
           <Tooltip key={b.id} title={b.action === "download" ? `${name} (download)` : name}>
-            <Button variant="outlined" size="small" aria-label={name} startIcon={Icon ? <Icon size={compact ? 13 : 15} aria-hidden /> : undefined} onClick={() => runButton(b)} sx={{ minWidth: 0, ...(compact ? { fontSize: 12, py: 0.25, px: 1, borderRadius: 8 } : {}) }}>
+            <Button variant="outlined" size="small" aria-label={name} startIcon={Icon ? <Icon size={compact ? 13 : 15} aria-hidden /> : undefined} onClick={() => runButton(b)} sx={{ "&&&": { minWidth: 0, minHeight: compact ? 32 : 40, px: compact ? 1.5 : 2, py: 0, borderRadius: "999px", fontSize: compact ? 12 : 13, fontWeight: 500, textTransform: "none", letterSpacing: "normal", boxShadow: "none", border: `1px solid ${ADMIN_LINE}`, color: ADMIN_INK, background: ADMIN_PANEL, "&:hover": { background: "var(--fd-panel-hover)", borderColor: "var(--fd-line-strong)" } } }}>
               {b.label.trim()}
             </Button>
           </Tooltip>

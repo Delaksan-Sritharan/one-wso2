@@ -190,7 +190,7 @@ export function TeamLeaderboardPanel({ board, people }: { board: Leaderboard; pe
                   selected={entry.isMe}
                   sx={entry.isMe ? { "& td": { fontWeight: 700 } } : undefined}
                 >
-                  <TableCell>{entry.teamRank}</TableCell>
+                  <TableCell>{entry.points > 0 ? entry.teamRank : "–"}</TableCell>
                   <TableCell>
                     <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
                       <PersonAvatar email={entry.email} fallbackName={entry.displayName} people={people} size={24} />

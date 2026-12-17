@@ -15,7 +15,7 @@
 // under the License.
 
 import { describe, expect, it } from "vitest";
-import { canAddCard, CARD_LABEL, cardLive, CARDS_MAX, DEFAULT_HOME_LAYOUT, freshCardId, isCalendarDay, isPagePath, layoutPayload, layoutsEqual, localToday, moved, newCard, QUICK_EXTRA_MAX, readLayout, scheduleLabel, withCards, withQuickExtra, type HomeCard, type HomeLayout } from "./homeLayout";
+import { canAddCard, CARD_LABEL, cardLive, CARDS_MAX, DEFAULT_HOME_LAYOUT, freshCardId, isBannerAddress, isCalendarDay, isPagePath, layoutPayload, layoutsEqual, localToday, materialHidden, moved, newCard, QUICK_EXTRA_MAX, readLayout, scheduleLabel, withCards, withQuickExtra, type HomeCard, type HomeLayout } from "./homeLayout";
 
 const base = (over: Partial<HomeLayout> = {}): unknown => ({ ...DEFAULT_HOME_LAYOUT, ...over });
 const card = (over: Record<string, unknown> = {}) => ({ id: "c1", type: "featured", visible: true, size: "small", ...over });
@@ -70,6 +70,17 @@ describe("readLayout", () => {
     expect(layout.today[0]).not.toHaveProperty("pagePath");
     expect(layout.today[1]).not.toHaveProperty("material");
     expect(layout.today[2].material).toEqual({ contentId: 5, title: "Deck", link: "https://example.com/d", type: "slides" });
+  });
+
+  it("remembers that a material is hidden only when the backend says so", () => {
+    const mat = { contentId: 5, title: "Deck", link: "https://example.com/d", type: "slides" };
+    const layout = readLayout(base({ today: [card({ id: "a", type: "material", material: { ...mat, available: false } }), card({ id: "b", type: "material", material: { ...mat, available: true } }), card({ id: "c", type: "material", material: mat })] as never }));
+    expect(layout.today[0].material?.available).toBe(false);
+    expect(layout.today[1].material).not.toHaveProperty("available");
+    expect(layout.today[2].material).not.toHaveProperty("available");
+    expect(materialHidden(layout.today[0])).toBe(true);
+    expect(materialHidden(layout.today[1])).toBe(false);
+    expect(materialHidden({})).toBe(false);
   });
 
   it("treats only an explicit false as hidden", () => {
@@ -192,6 +203,12 @@ describe("cardLive", () => {
     expect(live({}, "2026-11-15")).toBe(true);
   });
 
+  it("is not shown when its material is hidden, and still shown when only the material is known", () => {
+    const mat = { contentId: 5, title: "Deck", link: "https://example.com/d", type: "slides" };
+    expect(live({ type: "material", material: { ...mat, available: false } }, "2026-11-15")).toBe(false);
+    expect(live({ type: "material", material: mat }, "2026-11-15")).toBe(true);
+  });
+
   it("is never shown when switched off", () => {
     expect(live({ visible: false }, "2026-11-15")).toBe(false);
     expect(live({ visible: false, showFrom: "2026-11-01", showUntil: "2026-11-30" }, "2026-11-15")).toBe(false);
@@ -240,7 +257,7 @@ describe("what the layout editor says about each kind of card", () => {
     expect(CARD_LABEL.mustReads.hint).not.toMatch(/coming soon/i);
   });
 
-  it("still says the Sales journey card is coming, as it is not built yet", () => {
+  it("still says the Sales journey card is coming, as it is until the AI Sales Journey is switched on", () => {
     expect(CARD_LABEL.journey.hint).toBe("Coming soon");
   });
 
@@ -250,4 +267,47 @@ describe("what the layout editor says about each kind of card", () => {
       expect(CARD_LABEL[type].hint.length).toBeGreaterThan(0);
     }
   });
+});
+
+describe("the hero banner", () => {
+  const raw = (banner: unknown) => ({ ...DEFAULT_HOME_LAYOUT, banner });
+  it("is read for each kind of link", () => {
+    expect(readLayout(raw({ visible: true, text: " Hi ", kind: "external", url: "https://example.com/a" })).banner).toEqual({ visible: true, text: "Hi", kind: "external", url: "https://example.com/a" });
+    expect(readLayout(raw({ visible: true, tag: "New", text: "Hi", kind: "page", pagePath: "/products" })).banner?.pagePath).toBe("/products");
+    expect(readLayout(raw({ visible: true, text: "Hi", kind: "material", material: { contentId: 3, title: "T", link: "https://example.com/y", type: "pdf" } })).banner?.material?.contentId).toBe(3);
+  });
+  it("is dropped when its link is not usable", () => {
+    expect(readLayout(raw({ visible: true, text: "Hi", kind: "external", url: "javascript:alert(1)" })).banner).toBeUndefined();
+    expect(readLayout(raw({ visible: true, text: "Hi", kind: "external", url: "http://example.com" })).banner).toBeUndefined();
+    expect(readLayout(raw({ visible: true, text: "", kind: "page", pagePath: "/products" })).banner).toBeUndefined();
+    expect(readLayout(raw({ visible: true, text: "Hi", kind: "page", pagePath: "//evil.com" })).banner).toBeUndefined();
+  });
+});
+
+describe("isBannerAddress", () => {
+  it.each([
+    "https://example.com",
+    "https://example.com/a/b?x=1#top",
+    "https://example.com?q=1",
+    "https://example.com:8443/x",
+    "https://example.com:65535",
+  ])("accepts %s", (url) => expect(isBannerAddress(url)).toBe(true));
+
+  it.each([
+    "http://example.com",
+    "example.com",
+    "javascript:alert(1)",
+    "https://user:pass@example.com",
+    "https://example.com/a b",
+    "https://example.com/<b>",
+    "https://example.com:65536",
+    "https://example.com:0",
+    "https://-example.com",
+    "https://example.com/\u202Eevil",
+    "https://999.999.999.999/news",
+    "HTTPS://example.com/news",
+    `https://example.com/${"a".repeat(500)}`,
+  ])("refuses %s", (url) => expect(isBannerAddress(url)).toBe(false));
+
+  it("refuses what is not text", () => expect(isBannerAddress(undefined)).toBe(false));
 });

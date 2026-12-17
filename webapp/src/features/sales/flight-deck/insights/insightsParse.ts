@@ -13,7 +13,7 @@
 // KIND, either express or implied.  See the License for the
 // specific language governing permissions and limitations
 
-import type { ContentRow, DailyTrend, HeatCell, LeaderRow, PeakRow, RegionRow, RouteRow, SearchRow, Totals, Visitor } from "./insightsTypes";
+import type { ContentRow, DailyTrend, LeaderRow, PeakRow, RegionRow, RouteRow, SearchRow, Totals, Visitor } from "./insightsTypes";
 
 // A bad number or list is an error with a Retry, never a zero: on this page zero means "nobody did".
 
@@ -134,24 +134,6 @@ export const parsePeaks = (raw: unknown): PeakRow[] =>
     if (!Number.isInteger(hour) || hour < 0 || hour > 23) throw new UnexpectedAnswer("a peak hour");
     return { peakHour: hour, dayOfWeek: str(r.dayOfWeek), visitCount: num(r.visitCount, "views") };
   });
-
-const DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-
-/** A bad day or hour is an error, not a cell to drop. The same weekday and hour twice are added together. */
-export function parseHeatmap(raw: unknown): HeatCell[] {
-  const merged = new Map<string, HeatCell>();
-  for (const r of list(raw, "the heat map")) {
-    const day = DAY_NAMES.find((d) => d.toLowerCase() === str(r.dayOfWeek).trim().toLowerCase());
-    const hour = num(r.hourOfDay, "an hour");
-    const count = num(r.visitCount, "views");
-    if (!day || !Number.isInteger(hour) || hour < 0 || hour > 23 || count < 0) throw new UnexpectedAnswer("the heat map");
-    const key = `${day}#${hour}`;
-    const seen = merged.get(key);
-    if (seen) seen.count += count;
-    else merged.set(key, { dayOfWeek: day, hour, count });
-  }
-  return [...merged.values()];
-}
 
 /** Flat page rows as GET /analytics/routes sends them; a row without a path can't be filtered on and is left out. */
 export function parseRoutes(raw: unknown): RouteRow[] {

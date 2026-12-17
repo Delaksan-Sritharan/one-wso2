@@ -26,11 +26,13 @@
 // comparison over a few hundred rows) and means a stale "all clear" can never survive
 // an edit that broke something.
 
-import { COMPUTED_FIELDS, MULTI_SEPARATOR, isMultiPicklist, picklistOf, type EventsConfig, type Field,
-         type Tab } from './schema'
+import { COMPUTED_FIELDS, EMPTIED_BY_PERSON, LIST_CLEARED, LIST_FILLED, LIST_FILLED_FIELDS, LIST_MARKS,
+         MULTI_SEPARATOR, fromListKey, isMultiPicklist, picklistOf, type EventsConfig, type Field,
+         type ListFill, type Tab } from './schema'
 import type { Reference } from './reference'
-import { deriveAll, guessValues, multiParts, tidyMulti, validateRows, type EventContext, type Issue,
-         type Row } from './validate'
+import { UNKNOWN_STATE, countryOfContext, deriveAll, guessValues, multiParts, tidyMulti, validateRows,
+         type EventContext, type Issue, type Row } from './validate'
+import { isAnswerable } from './suggest'
 import { NOT_ENGLISH, TITLE_FIELD, titleIssue, titleKey, type Translation } from './titles'
 
 export interface GridRow {
@@ -48,6 +50,16 @@ export interface GridRow {
   original: Row
 }
 
+/** A server answer, and how it was reached: a close spelling ("fuzzy") or the model's
+ *  guess ("llm"). The state dialog takes the model's guesses one at a time; a spelling
+ *  fix goes with accept-all. */
+export interface Suggestion {
+  /** The answer: one of the values the finding allows. */
+  value: string
+  /** How the server reached it. */
+  source: 'fuzzy' | 'llm'
+}
+
 export interface Model {
   tabs: Record<string, GridRow[]>
   /** Suggestions the server worked out, keyed by what they are ABOUT rather than where
@@ -59,7 +71,7 @@ export interface Model {
    *
    *  Keying by value rather than position also means one answer covers every cell that
    *  says the same thing, and survives edits and row deletions. */
-  suggestions: Record<string, string>
+  suggestions: Record<string, Suggestion>
   /** Suggestions the user rejected, as "Tab|rowIndex|field".
    *
    *  Keyed by POSITION rather than row id because ids are session-local: a rejection
@@ -74,6 +86,9 @@ export interface Model {
    *  written: never flagged or asked about again on this list. Stored with the list
    *  (`own_titles`), where automatic review reads it too. */
   ownTitles?: Set<string>
+  /** What the list gives rows the file left without a value (EventContext.fill): its
+   *  opt-in status and areas of interest. Stored with the list (`list_fill`). */
+  listFill?: ListFill
 }
 
 export interface Payload {
@@ -89,6 +104,8 @@ export interface Payload {
   changes?: StoredChange[]
   /** See Model.ownTitles. */
   own_titles?: string[]
+  /** See Model.listFill. */
+  list_fill?: ListFill
 }
 
 /** One cell someone changed, as stored. */
@@ -125,7 +142,7 @@ const newId = () => `r${++nextId}`
 /** Build a working copy from parsed or loaded rows, deriving and validating as we go. */
 export function build(rowsByTab: Record<string, Row[]>, event: EventContext,
                       ref: Reference, config: EventsConfig, dismissed = new Set<string>(),
-                      suggestions: Record<string, string> = {},
+                      suggestions: Record<string, Suggestion> = {},
                       changes: StoredChange[] = []): Model {
   const state: Findings = { dismissed, suggestions, translations: {} }
   const tabs: Record<string, GridRow[]> = {}
@@ -181,7 +198,10 @@ export function changesOf(model: Model): Change[] {
     rows.forEach((r, index) => {
       const fields = new Set([...Object.keys(r.original), ...Object.keys(r.data)])
       for (const field of fields) {
-        if (mine.has(field)) continue
+        if (mine.has(field) || LIST_MARKS.has(field)) continue
+        // A value the list filled in, or cleared, is the list's choice, not an edit.
+        const mark = LIST_FILLED_FIELDS.includes(field) ? r.data[fromListKey(field)] : undefined
+        if (mark === LIST_FILLED || mark === LIST_CLEARED) continue
         const from = r.original[field] ?? ''
         const to = r.data[field] ?? ''
         if (from === to) continue
@@ -222,7 +242,7 @@ function withIssues(rows: GridRow[], tab: Tab, ref: Reference, config: EventsCon
       // Re-attach whatever the server told us about this value. Without this, every
       // local change wiped the answers and the user had to ask again.
       const remembered = suggestions[suggestionKey(issue.field, issue.value, issue.context)]
-      return remembered ? { ...issue, suggestion: remembered, source: 'llm' as const } : issue
+      return remembered ? { ...issue, suggestion: remembered.value, source: remembered.source } : issue
     })),
   }))
 }
@@ -248,7 +268,7 @@ function revalidate(model: Model, ref: Reference, config: EventsConfig): Model {
  *  user still accepts or rejects each one — and remembered so a later edit elsewhere
  *  does not discard them. */
 export function applySuggestions(model: Model, answers: {
-  key: string; value?: string | null
+  key: string; value?: string | null; source?: string | null
 }[], ref: Reference, config: EventsConfig): Model {
   if (!answers.length) return model
   const suggestions = { ...model.suggestions }
@@ -259,9 +279,15 @@ export function applySuggestions(model: Model, answers: {
     // suggestion can be stored against its value rather than its position.
     const [tab, rowId, field] = answer.key.split('|')
     const row = model.tabs[tab]?.find(r => r.id === rowId)
-    const issue = row?.issues.find(i => i.field === field)
+    // The finding that was asked about, not just the cell's first: a pattern finding can
+    // come before the state's.
+    const issue = row?.issues.find(i => i.field === field && isAnswerable(i))
     if (!issue) continue
-    suggestions[suggestionKey(field, issue.value, issue.context)] = answer.value
+    // Anything not marked a spelling fix is treated as the model's guess, so it is read
+    // before it is used.
+    suggestions[suggestionKey(field, issue.value, issue.context)] = {
+      value: answer.value, source: answer.source === 'fuzzy' ? 'fuzzy' : 'llm',
+    }
   }
   return revalidate({ ...model, suggestions }, ref, config)
 }
@@ -308,7 +334,7 @@ export function accept(model: Model, cells: { tab: Tab; rowId: string; field: Fi
     }
 
     next.tabs[tab] = rows.map((r, i) =>
-      i === index ? { ...r, data: { ...r.data, [field]: suggestion } } : r)
+      i === index ? { ...r, data: setCell(r.data, field, suggestion) } : r)
     // Accepting settles the cell, so any earlier rejection of it is moot.
     next.dismissed.delete(dismissKey(tab, index, field))
   }
@@ -439,6 +465,75 @@ export function answerValue(model: Model, field: Field, key: string, replacement
   return changed ? revalidate({ ...model, tabs, dismissed }, ref, config) : model
 }
 
+/** A state that isn't one of Salesforce's states for its country: one per distinct state
+ *  and country, whatever tab or row it is on. "TN" in India and "TN" in the US are two. */
+export interface PendingState {
+  /** The state as written (case aside) and its country: "TN" in India and "TN" in the
+   *  US are two keys. */
+  key: string
+  /** As first written in the list. */
+  value: string
+  /** The row's country, as the reference spells it. */
+  country: string
+  /** What it probably is: a spelling fix, or the model's answer. Absent when neither
+   *  knows. */
+  suggestion?: string
+  /** The country's states, the only answers there are. */
+  options: string[]
+  /** How many rows hold it, across every tab. */
+  rows: number
+}
+
+/** The key a state finding is answered by: the state as written, and its country. */
+const stateKey = (issue: Issue): string => suggestionKey(issue.field, issue.value, issue.context)
+
+/** A suggestion as the list spells it, or nothing if it isn't on the list: answerState
+ *  takes only the list's own states, so anything else would be a button that does
+ *  nothing. */
+const onList = (suggestion: string | undefined, options: string[]): string | undefined =>
+  suggestion ? options.find(o => o.toLowerCase() === suggestion.toLowerCase()) : undefined
+
+/** Every state still to be answered, in the order the list first mentions them. */
+export function pendingStates(model: Model): PendingState[] {
+  const out = new Map<string, PendingState>()
+  for (const rows of Object.values(model.tabs)) {
+    for (const r of rows) {
+      const issue = r.issues.find(i => i.code === UNKNOWN_STATE)
+      if (!issue?.value.trim() || !issue.options?.length) continue
+      const key = stateKey(issue)
+      const suggestion = onList(issue.suggestion, issue.options)
+      const seen = out.get(key)
+      if (seen) {
+        seen.rows++
+        seen.suggestion ??= suggestion
+      } else {
+        out.set(key, { key, value: issue.value.trim(), country: countryOfContext(issue.context),
+                       suggestion, options: issue.options, rows: 1 })
+      }
+    }
+  }
+  return [...out.values()]
+}
+
+/** Set one state, on every row that holds it for that country, in every tab, to one of
+ *  the country's states. Anything off that list changes nothing. */
+export function answerState(model: Model, key: string, state: string,
+                            ref: Reference, config: EventsConfig): Model {
+  const tabs = { ...model.tabs }
+  const dismissed = new Set(model.dismissed)
+  let changed = false
+  for (const [tab, rows] of Object.entries(tabs)) {
+    tabs[tab] = rows.map((r, i) => {
+      const issue = r.issues.find(x => x.code === UNKNOWN_STATE)
+      if (!issue || stateKey(issue) !== key || !issue.options?.includes(state)) return r
+      changed = true
+      dismissed.delete(dismissKey(tab, i, issue.field))
+      return { ...r, data: setCell(r.data, issue.field, state) }
+    })
+  }
+  return changed ? revalidate({ ...model, tabs, dismissed }, ref, config) : model
+}
+
 /** Dismiss the suggestions on these cells. The value is untouched, so the cell stays
  *  flagged and keeps blocking submission.
  *
@@ -478,6 +573,29 @@ export const rejectedCount = (model: Model): number => model.dismissed.size
 
 /** Edit cells directly. Answering a cell yourself clears any rejection on it — the old
  *  proposal no longer refers to anything, and the new value deserves a fresh look. */
+/** A row with one cell set by a person. What they set is theirs: it no longer follows the
+ *  list's choice (LIST_FILLED_FIELDS), and a cell they empty stays empty. */
+function setCell(data: Row, field: Field, value: string): Row {
+  const next = { ...data, [field]: value }
+  if (LIST_FILLED_FIELDS.includes(field)) {
+    if (value.trim()) delete next[fromListKey(field)]
+    else next[fromListKey(field)] = EMPTIED_BY_PERSON
+  }
+  return next
+}
+
+/** `base` with `change` applied: a value sets its field, an empty one removes it. Undefined
+ *  when nothing is left. */
+function mergeFill(base: ListFill | undefined,
+                   change: Record<Field, string | null | undefined> | undefined): ListFill | undefined {
+  const out: ListFill = { ...(base ?? {}) }
+  for (const [field, value] of Object.entries(change ?? {})) {
+    if ((value ?? '').trim()) out[field] = (value ?? '').trim()
+    else delete out[field]
+  }
+  return Object.keys(out).length ? out : undefined
+}
+
 export function edit(model: Model, tab: Tab,
                      edits: { rowId: string; field: Field; value: string }[],
                      ref: Reference, config: EventsConfig): Model {
@@ -489,9 +607,9 @@ export function edit(model: Model, tab: Tab,
   next.tabs[tab] = rows.map((r, i) => {
     const mine = edits.filter(e => e.rowId === r.id)
     if (!mine.length) return r
-    const data = { ...r.data }
+    let data = { ...r.data }
     for (const e of mine) {
-      data[e.field] = e.value
+      data = setCell(data, e.field, e.value)
       next.dismissed.delete(dismissKey(tab, i, e.field))
     }
     return { ...r, data }
@@ -554,12 +672,15 @@ export function removeRows(model: Model, tab: Tab, rowIds: string[], ref: Refere
 /** Re-derive every row — after the event name or date changes. */
 export function rederive(model: Model, event: EventContext, ref: Reference,
                          config: EventsConfig): Model {
+  // The list's own values are the model's, changed where the caller says.
+  const fill = mergeFill(model.listFill, event.fill)
+  const ev = { ...event, fill }
   const tabs: Record<string, GridRow[]> = {}
   for (const tab of Object.keys(model.tabs)) {
-    tabs[tab] = deriveAll(model.tabs[tab].map(r => r.data), tab, event, config)
+    tabs[tab] = deriveAll(model.tabs[tab].map(r => r.data), tab, ev, config)
       .map((data, i) => ({ ...model.tabs[tab][i], data }))
   }
-  return revalidate({ ...model, tabs }, ref, config)
+  return revalidate({ ...model, tabs, listFill: fill }, ref, config)
 }
 
 // ---- counts and payload -------------------------------------------------------------------
@@ -612,13 +733,16 @@ export function toPayload(model: Model): Payload {
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     changes: changesOf(model).map(({ rowId, who, ...stored }) => stored),
     ...(model.ownTitles?.size ? { own_titles: [...model.ownTitles] } : {}),
+    ...(model.listFill ? { list_fill: model.listFill } : {}),
   }
 }
 
 export function fromPayload(payload: Payload | undefined, event: EventContext,
                             ref: Reference, config: EventsConfig): Model {
-  const model = build(payload?.tabs ?? {}, event, ref, config, new Set(payload?.dismissed ?? []),
-                      {}, payload?.changes ?? [])
+  const fill = mergeFill(payload?.list_fill, event.fill)
+  const built = build(payload?.tabs ?? {}, { ...event, fill }, ref, config,
+                      new Set(payload?.dismissed ?? []), {}, payload?.changes ?? [])
+  const model = fill ? { ...built, listFill: fill } : built
   const own = (payload?.own_titles ?? []).map(titleKey).filter(Boolean)
   return own.length ? { ...model, ownTitles: new Set(own) } : model
 }

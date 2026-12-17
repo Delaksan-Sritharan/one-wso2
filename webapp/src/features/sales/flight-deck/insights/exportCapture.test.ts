@@ -53,8 +53,8 @@ describe("a table that would be cut off", () => {
 
 describe("the numbers on the cards", () => {
   it("count from 1 in page order, with time spent only when it is shown", () => {
-    expect(markerNumbers(false)).toMatchObject({ views: 1, visitors: 2, actions: 3, average: 4, trend: 5, content: 6, leaders: 7, regions: 8, heatmap: 9, peak: 10, searches: 11 });
-    expect(markerNumbers(true)).toMatchObject({ views: 1, visitors: 2, time: 3, actions: 4, searches: 12 });
+    expect(markerNumbers(false)).toMatchObject({ views: 1, visitors: 2, actions: 3, average: 4, trend: 5, content: 6, leaders: 7, regions: 8, peak: 9, searches: 10 });
+    expect(markerNumbers(true)).toMatchObject({ views: 1, visitors: 2, time: 3, actions: 4, searches: 11 });
   });
 });
 

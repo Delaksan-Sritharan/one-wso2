@@ -14,10 +14,14 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const user = vi.hoisted(() => ({ ready: true, givenName: "Alex" as string | undefined }));
+vi.mock("../components/QuotesSection", () => ({
+  default: ({ now }: { now: Date }) => <div>my quotes {now.getDate()}</div>,
+}));
+vi.mock("../components/ApprovalFlowSection", () => ({ default: () => <div>approval flow</div> }));
 vi.mock("@hooks/useAsgardeoUser", () => ({
   useAsgardeoUser: () => ({ ready: user.ready, givenName: user.givenName, initials: "A" }),
 }));
@@ -25,6 +29,10 @@ vi.mock("@hooks/useAsgardeoUser", () => ({
 // Each section shows the day it was given, so a test can see that it follows the page's clock.
 vi.mock("../components/MyDealsSection", () => ({
   default: ({ now }: { now: Date }) => <div>my deals {now.getDate()}</div>,
+}));
+vi.mock("../components/TeamDealsSection", () => ({
+  RegionDealsSection: ({ now }: { now: Date }) => <div>region deals {now.getDate()}</div>,
+  GlobalDealsSection: ({ now }: { now: Date }) => <div>global deals {now.getDate()}</div>,
 }));
 vi.mock("../components/MyCallsSection", () => ({
   default: ({ now }: { now: Date }) => <div>my calls {now.getDate()}</div>,
@@ -101,5 +109,20 @@ describe("SalesOverviewPage", () => {
     render(<SalesOverviewPage />);
     expect(screen.getByText(/^my deals \d+$/)).toBeInTheDocument();
     expect(screen.getByText(/^my calls \d+$/)).toBeInTheDocument();
+  });
+
+  it("switches between the person's deals, their region and everyone, keeping the calls to the first", () => {
+    render(<SalesOverviewPage />);
+    fireEvent.click(screen.getByRole("button", { name: "My region" }));
+    expect(screen.getByText(/^region deals \d+$/)).toBeInTheDocument();
+    expect(screen.queryByText(/^my deals \d+$/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^my calls \d+$/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^my quotes \d+$/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Global" }));
+    expect(screen.getByText(/^global deals \d+$/)).toBeInTheDocument();
+    expect(screen.getByText("approval flow")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "My deals" }));
+    expect(screen.getByText(/^my calls \d+$/)).toBeInTheDocument();
+    expect(screen.getByText(/^my quotes \d+$/)).toBeInTheDocument();
   });
 });

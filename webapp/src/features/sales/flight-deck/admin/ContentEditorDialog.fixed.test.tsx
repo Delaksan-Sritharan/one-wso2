@@ -52,7 +52,7 @@ describe("adding to a fixed place", () => {
     expect(screen.queryByLabelText("Page")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Section")).not.toBeInTheDocument();
     expect(mocks.sections).toHaveBeenCalledWith(null);
-    expect(screen.queryByText(/A tile on the page itself/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Redirection link/)).not.toBeInTheDocument();
   });
 
   it("saves into the Essentials section with what was typed, says so, and closes", async () => {

@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 
 import { ANALYTICS_LAUNCH_DATE, dayFromYmd, periodDates, ymd, type Period } from "./insightsFilters";
-import type { DailyTrend, HeatCell, PeakRow } from "./insightsTypes";
+import type { DailyTrend, PeakRow } from "./insightsTypes";
 
 // Nothing is counted twice, and nothing missing is shown as zero.
 
@@ -197,34 +197,3 @@ export function peakDays(rows: readonly PeakRow[]): PeakDay[] {
   const extras = rows.filter((r) => !WEEKDAYS.some((d) => d.toLowerCase() === r.dayOfWeek.trim().toLowerCase()));
   return [...week, ...extras.map((r) => ({ day: r.dayOfWeek, peak: r }))];
 }
-
-export interface HeatGrid {
-  counts: number[][];
-  max: number;
-  total: number;
-  busiest: { day: string; hour: number; count: number } | null;
-}
-
-export function heatGrid(cells: readonly HeatCell[]): HeatGrid {
-  const counts = WEEKDAYS.map(() => Array.from({ length: 24 }, () => 0));
-  for (const c of cells) {
-    const d = WEEKDAYS.findIndex((w) => w.toLowerCase() === c.dayOfWeek.trim().toLowerCase());
-    if (d < 0 || !Number.isInteger(c.hour) || c.hour < 0 || c.hour > 23) throw new Error(`Not a slot of the week: ${c.dayOfWeek} ${c.hour}`);
-    counts[d][c.hour] += c.count;
-  }
-  let max = 0;
-  let total = 0;
-  let busiest: HeatGrid["busiest"] = null;
-  counts.forEach((row, d) =>
-    row.forEach((n, h) => {
-      total += n;
-      if (n > max) {
-        max = n;
-        busiest = { day: WEEKDAYS[d], hour: h, count: n };
-      }
-    }),
-  );
-  return { counts, max, total, busiest };
-}
-
-export const heatStrength = (count: number, max: number): number => (count <= 0 || max <= 0 ? 0 : 0.15 + 0.85 * Math.min(1, count / max));

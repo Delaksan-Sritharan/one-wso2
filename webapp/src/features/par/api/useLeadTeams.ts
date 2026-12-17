@@ -24,6 +24,7 @@ import { digiopsHeaders } from "@features/my/util/digiopsHeaders";
 import type { ParTeamDetails, ParTeamSummary } from "./types";
 import { useParIsTeamLead } from "./useParData";
 import { useParLeadEmployees } from "./useLeadHistory";
+import { REFETCH_WHEN_STALE } from "./refreshParViews";
 
 // GET the teams this lead owns for one cycle — LeadOngoingPanel.tsx's own
 // first fetch (fetchTeams). A lead with exactly one team skips straight to
@@ -34,6 +35,7 @@ export function useParTeams(parCycleId: number | undefined, leadEmail: string | 
   const backendConfigured = Boolean(parBackendUrl);
   return useQuery<ParTeamSummary[]>({
     queryKey: ["par-teams", parCycleId, leadEmail],
+    ...REFETCH_WHEN_STALE,
     enabled: isSignedIn && backendConfigured && Boolean(parCycleId) && Boolean(leadEmail),
     queryFn: async () => {
       const accessToken = await getAccessToken();
@@ -56,6 +58,7 @@ function teamDetailsQuery(
 ) {
   return queryOptions<ParTeamDetails>({
     queryKey: ["par-team-details", parCycleId, parTeamId],
+    ...REFETCH_WHEN_STALE,
     enabled: enabled && Boolean(parBackendUrl) && Boolean(parCycleId) && Boolean(parTeamId),
     queryFn: async () => {
       const accessToken = await getAccessToken();

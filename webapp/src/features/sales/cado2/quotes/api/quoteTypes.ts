@@ -67,6 +67,8 @@ export interface Account {
 export interface Partner {
   readonly id: string | null;
   readonly name: string | null;
+  /** The partner's Invoiced to Legal Name in Salesforce: a partner deal's bill-to legal entity (D189). */
+  readonly legalName?: string | null;
   readonly role: string | null;
   readonly recordType: string | null;
   readonly billingAddress: Address | null;
@@ -85,6 +87,8 @@ export interface Opportunity {
   readonly directChannel: string | null;
   readonly dealType: DealType | null;
   readonly partner: Partner | null;
+  /** The account's Invoiced to Legal Name in Salesforce: the customer's legal entity on the order form (D189). */
+  readonly customerLegalName?: string | null;
   /** Salesforce RecordType.Name, e.g. "Renewal". */
   readonly recordTypeName: string | null;
   /** What the record type means for the quote and its approvals. */
@@ -815,6 +819,16 @@ export interface QuoteView {
   readonly isPrimary: boolean;
   /** The caller may "Sync to Salesforce": sync on, primary, may change it (D77). */
   readonly canSync?: boolean;
+  /**
+   * D189 (temporary): multi-year quotes aren't synced to Salesforce for now; a primary quote
+   * with more than one year isn't written, and Deal Desk and RevOps are emailed instead (D194).
+   */
+  readonly multiYearSyncOff?: boolean;
+  /**
+   * D198: with multiYearSyncOff, a multi-year quote whose contract starts on or after this
+   * day (YYYY-MM-DD) is synced all the same; absent, every multi-year quote is held.
+   */
+  readonly multiYearSyncFrom?: string;
   /** An Admin switched the Salesforce sync on (D84): shown greyed on a non-primary draft (D137). */
   readonly syncSwitchOn?: boolean;
   /** The last sync to Salesforce (D77); null until the first. */
@@ -919,6 +933,21 @@ export interface AuditEvent {
   readonly toStatus: string | null;
   readonly comment: string | null;
   readonly metadata: Record<string, unknown> | null;
+}
+
+/** GET /feature-flags: temporary switches set on the CPQ backend per environment (D193). */
+export interface FeatureFlags {
+  /**
+   * The notice on a quote of two or more years (CPQ_MULTI_YEAR_NOTICE), worded
+   * on the backend (CPQ_MULTI_YEAR_NOTICE_TEXT); null while it is off.
+   */
+  readonly multiYearNotice: Notice | null;
+}
+
+/** A notice's wording from the backend: a bold title ("" for none) and its message. */
+export interface Notice {
+  readonly title: string;
+  readonly message: string;
 }
 
 /** GET /quote-settings. */

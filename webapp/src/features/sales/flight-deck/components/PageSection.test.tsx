@@ -16,14 +16,13 @@
 
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { FlightDeckSection } from "../api/flightDeckTypes";
 
 vi.mock("../api/useContentActions", () => ({ useContentActions: () => ({}) }));
 vi.mock("../api/useFlightDeckHome", () => ({ usePinnedIds: () => ({ data: [] }), BOARD_PAGE_SIZE: 12 }));
-const mocks = vi.hoisted(() => ({ contents: {} as Record<string, unknown>, fetchNextPage: vi.fn(), refetch: vi.fn(), crop: vi.fn() }));
-vi.mock("../util/cropImage", () => ({ croppedImageUrl: mocks.crop }));
+const mocks = vi.hoisted(() => ({ contents: {} as Record<string, unknown>, fetchNextPage: vi.fn(), refetch: vi.fn() }));
 vi.mock("../api/useFlightDeckPages", () => ({ useSectionContents: () => mocks.contents }));
 vi.mock("./ContentCard", () => ({ default: () => null }));
 
@@ -38,8 +37,6 @@ beforeEach(() => {
   mocks.contents = { data: undefined, isPending: true, isError: false };
   mocks.fetchNextPage.mockReset();
   mocks.refetch.mockReset();
-  mocks.crop.mockReset();
-  mocks.crop.mockResolvedValue("data:image/jpeg;base64,CUT");
 });
 
 describe("a banner whose picture fails", () => {
@@ -84,24 +81,57 @@ describe("a section of contents whose list couldn't be loaded in full", () => {
 });
 
 describe("a banner whose picture is cropped", () => {
-  const withCrop = (crop?: { x: number; y: number; width: number; height: number }): FlightDeckSection => ({ sectionId: 3, title: "Banner", sectionType: "image", sectionOrder: 3, imageUrl: "https://example.com/a.jpg", customSectionTheme: crop ? { cropSizing: crop } : {} });
+  type Crop = { x: number; y: number; width: number; height: number };
+  const withCrop = (crop?: Crop): FlightDeckSection => ({ sectionId: 3, title: "Banner", sectionType: "image", sectionOrder: 3, imageUrl: "https://example.com/a.jpg", customSectionTheme: crop ? { cropSizing: crop } : null });
   const view = (section: FlightDeckSection) => <PageSection section={section} onOpen={vi.fn()} onProblem={vi.fn()} />;
+  const load = (container: HTMLElement, width: number, height: number) => {
+    const img = picture(container) as HTMLImageElement;
+    Object.defineProperty(img, "naturalWidth", { value: width, configurable: true });
+    Object.defineProperty(img, "naturalHeight", { value: height, configurable: true });
+    fireEvent.load(img);
+    return img;
+  };
 
-  it("shows the cut picture, and the original again when the crop is taken away", async () => {
-    const { container, rerender } = render(view(withCrop({ x: 1, y: 2, width: 30, height: 20 })));
-    await waitFor(() => expect(picture(container)?.getAttribute("src")).toBe("data:image/jpeg;base64,CUT"));
-    rerender(view(withCrop()));
-    expect(picture(container)?.getAttribute("src")).toBe("https://example.com/a.jpg");
+  it("shows the picture itself, the original address, cut by the layout to exactly the cropped part", () => {
+    const { container } = render(view(withCrop({ x: 200, y: 100, width: 600, height: 150 })));
+    const img = load(container, 1200, 800);
+    expect(img.getAttribute("src")).toBe("https://example.com/a.jpg");
+    expect(img.style.width).toBe("200%");
+    expect(img.style.left).toBe("-33.33333333333333%");
+    expect(img.style.top).toBe("-66.66666666666666%");
+    expect(img.style.visibility).toBe("visible");
   });
 
-  it("shows the original, not the old cut, until the new crop has been cut", async () => {
-    let finish: (url: string) => void = () => undefined;
-    const { container, rerender } = render(view(withCrop({ x: 1, y: 2, width: 30, height: 20 })));
-    await waitFor(() => expect(picture(container)?.getAttribute("src")).toBe("data:image/jpeg;base64,CUT"));
-    mocks.crop.mockReturnValueOnce(new Promise<string>((resolve) => { finish = resolve; }));
-    rerender(view(withCrop({ x: 5, y: 5, width: 40, height: 20 })));
-    expect(picture(container)?.getAttribute("src")).toBe("https://example.com/a.jpg");
-    finish("data:image/jpeg;base64,NEWCUT");
-    await waitFor(() => expect(picture(container)?.getAttribute("src")).toBe("data:image/jpeg;base64,NEWCUT"));
+  it("keeps the picture out of sight until its size is known, so the uncropped picture never shows for a moment", () => {
+    const { container } = render(view(withCrop({ x: 0, y: 0, width: 600, height: 150 })));
+    expect((picture(container) as HTMLImageElement).style.visibility).toBe("hidden");
+  });
+
+  it("shows the whole picture when there is no crop, and when the crop does not fit the picture", () => {
+    const { container, rerender } = render(view(withCrop()));
+    const img = load(container, 1200, 800);
+    expect(img.style.position).toBe("");
+    rerender(view(withCrop({ x: 1000, y: 0, width: 600, height: 150 })));
+    expect((picture(container) as HTMLImageElement).style.position).toBe("");
+  });
+
+  it("shows the whole picture when the picture's own size is unknown (a picture with no size of its own)", () => {
+    const { container } = render(view(withCrop({ x: 0, y: 0, width: 600, height: 150 })));
+    load(container, 0, 0);
+    // The picture leaves the cropping frame, so it is a new element.
+    const img = picture(container) as HTMLImageElement;
+    expect(img.style.visibility).toBe("");
+    expect(img.style.position).toBe("");
+  });
+
+  it("follows a new crop, and the whole picture again when the crop is taken away", () => {
+    const { container, rerender } = render(view(withCrop({ x: 0, y: 0, width: 600, height: 150 })));
+    load(container, 1200, 800);
+    expect((picture(container) as HTMLImageElement).style.width).toBe("200%");
+    rerender(view(withCrop({ x: 0, y: 0, width: 400, height: 100 })));
+    expect((picture(container) as HTMLImageElement).style.width).toBe("300%");
+    rerender(view(withCrop()));
+    expect((picture(container) as HTMLImageElement).style.position).toBe("");
   });
 });
+

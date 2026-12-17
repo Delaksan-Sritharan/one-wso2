@@ -14,14 +14,16 @@
 // specific language governing permissions and limitations
 // under the License.
 
+import type { ReactNode } from "react";
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle } from "@wso2/oxygen-ui";
 
-export default function ConfirmDelete({ title, text, busy, disabled, problem, onConfirm, onCancel }: { title: string; text: string; busy: boolean; /** Nothing is left to delete, so Delete is off. */ disabled?: boolean; problem: string | null; onConfirm: () => void; onCancel: () => void }) {
+export default function ConfirmDelete({ title, text, busy, disabled, extra, problem, onConfirm, onCancel }: { title: string; text: string; busy: boolean; /** Nothing is left to delete, so Delete is off. */ disabled?: boolean; /** More to read under the text, such as what else goes with it. */ extra?: ReactNode; problem: string | null; onConfirm: () => void; onCancel: () => void }) {
   return (
     <Dialog open onClose={busy ? undefined : onCancel}>
       <DialogTitle>{title}</DialogTitle>
       <DialogContent>
         <DialogContentText>{text}</DialogContentText>
+        {extra}
         {problem && <Alert severity="error" sx={{ mt: 2 }}>{problem}</Alert>}
       </DialogContent>
       <DialogActions>

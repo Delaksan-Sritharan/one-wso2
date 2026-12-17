@@ -20,6 +20,7 @@ import { authedGet, authedPost, authedPut, defaultQueryRetry, HttpError } from "
 import { useAccessToken } from "@hooks/useAccessToken";
 import { parBackendUrl, parServiceUrls } from "@config/apiConfig";
 import { digiopsHeaders } from "@features/my/util/digiopsHeaders";
+import { REFETCH_WHEN_STALE, refreshPars } from "./refreshParViews";
 import type { SelfReview, SelfReviewAnswers } from "./selfReviewTypes";
 
 // A cycle's guided self-review, or null for a cycle that still uses the
@@ -29,6 +30,7 @@ export function useSelfReview(parCycleId: number | undefined, workEmail: string 
   const getAccessToken = useAccessToken();
   return useQuery<SelfReview | null>({
     queryKey: ["par-self-review", parCycleId, workEmail],
+    ...REFETCH_WHEN_STALE,
     enabled: enabled && isSignedIn && Boolean(parBackendUrl) && Boolean(parCycleId) && Boolean(workEmail),
     queryFn: async () => {
       const accessToken = await getAccessToken();
@@ -82,10 +84,11 @@ export function useShareSelfReview(parCycleId: number | undefined, workEmail: st
       const accessToken = await getAccessToken();
       await authedPost<void>(parServiceUrls.parSelfReviewShare(parCycleId, workEmail), accessToken, {}, digiopsHeaders());
     },
+    // Sharing fails without an email, so there is one by the time it succeeds.
     onSuccess: async () => {
       await Promise.all([
-        qc.invalidateQueries({ queryKey: ["par-rating", parCycleId, workEmail] }),
         qc.invalidateQueries({ queryKey: ["par-self-review", parCycleId, workEmail] }),
+        refreshPars(qc, parCycleId, [workEmail!]),
       ]);
     },
   });

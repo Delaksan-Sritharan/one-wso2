@@ -64,28 +64,28 @@ export function TopContentCard({ scope }: { scope: CardScope }) {
   return (
     <SectionCard
       exportId="content"
-      title="Most viewed content"
+      title="Top performing content breakdown"
       subtitle="Top 10"
       ownFilter={scope.own ? <OwnFilterChip onReset={() => scope.setOwn(null)} /> : undefined}
       action={
         <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-          <SortToggle label="Rank by" value={sort} onChange={setSort} options={[{ id: "totalViews", label: "By views" }, { id: "uniqueViews", label: "By people" }]} />
-          <CardFilterButton scope={scope} name="Most viewed content" />
+          <SortToggle label="Rank by" value={sort} onChange={setSort} options={[{ id: "totalViews", label: "By total views" }, { id: "uniqueViews", label: "By unique views" }]} />
+          <CardFilterButton scope={scope} name="Top performing content breakdown" />
         </Stack>
       }
     >
       <CardBody query={q} isEmpty={(d) => d.length === 0} empty="No content was opened for these filters in this period.">
         {(rows) => (
           <Box data-export-expand sx={{ overflowX: "auto" }}>
-            <Table size="small" aria-label="Most viewed content">
+            <Table size="small" aria-label="Top performing content breakdown">
               <TableHead>
                 <TableRow>
                   <TableCell>#</TableCell>
-                  <TableCell>Content</TableCell>
-                  <TableCell align="right">{head("Previews", "Opened in the preview and watched for at least 10 seconds. Content that couldn't be shown in the preview isn't counted here.")}</TableCell>
-                  <TableCell align="right">{head("Links", "Opened in a new tab, including from the Open in New Window button.")}</TableCell>
-                  <TableCell align="right">{head("Views", "Times this content was opened. A preview that was also opened in a new tab is still one view.", sort === "totalViews")}</TableCell>
-                  <TableCell align="right">{head("People", "Different people who opened it. Click a number to see who.", sort === "uniqueViews")}</TableCell>
+                  <TableCell>Content title</TableCell>
+                  <TableCell align="right">{head("Preview clicks", "Opened in the preview and watched for at least 10 seconds. Content that couldn't be shown in the preview isn't counted here.")}</TableCell>
+                  <TableCell align="right">{head("Outlinks", "Opened in a new tab, including from the Open in New Window button.")}</TableCell>
+                  <TableCell align="right">{head("Total views", "Times this content was opened. A preview that was also opened in a new tab is still one view.", sort === "totalViews")}</TableCell>
+                  <TableCell align="right">{head("Unique views", "Different people who opened it. Click a number to see who.", sort === "uniqueViews")}</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -117,31 +117,31 @@ export function LeaderboardCard({ scope }: { scope: CardScope }) {
   const sort: LeaderSort = !scope.showTime && chosen === "avgTimeSpentSeconds" ? "actions" : chosen;
   const q = useLeaderboard(scope.filters, sort);
   useReportView("leaders", sort);
-  const options: { id: LeaderSort; label: string }[] = [{ id: "actions", label: "By actions" }, { id: "visits", label: "By visits" }, ...(scope.showTime ? [{ id: "avgTimeSpentSeconds" as const, label: "By time" }] : [])];
+  const options: { id: LeaderSort; label: string }[] = [{ id: "actions", label: "By actions" }, { id: "visits", label: "By visits" }, ...(scope.showTime ? [{ id: "avgTimeSpentSeconds" as const, label: "By avg time spent" }] : [])];
   return (
     <SectionCard
       exportId="leaders"
-      title="Most active people"
+      title="User activity leaderboard"
       subtitle="Top 10"
       ownFilter={scope.own ? <OwnFilterChip onReset={() => scope.setOwn(null)} /> : undefined}
       action={
         <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
           <SortToggle label="Rank by" value={sort} onChange={setChosen} options={options} />
-          <CardFilterButton scope={scope} name="Most active people" />
+          <CardFilterButton scope={scope} name="User activity leaderboard" />
         </Stack>
       }
     >
       <CardBody query={q} isEmpty={(d) => d.length === 0} empty="No one else was active for these filters in this period.">
         {(rows) => (
           <Box data-export-expand sx={{ overflowX: "auto" }}>
-            <Table size="small" aria-label="Most active people">
+            <Table size="small" aria-label="User activity leaderboard">
               <TableHead>
                 <TableRow>
                   <TableCell>#</TableCell>
-                  <TableCell>Person</TableCell>
+                  <TableCell>User</TableCell>
                   <TableCell align="right" sx={{ fontWeight: sort === "visits" ? 700 : undefined }}>Visits</TableCell>
                   <TableCell align="right" sx={{ fontWeight: sort === "actions" ? 700 : undefined }}>Actions</TableCell>
-                  {scope.showTime && <TableCell align="right" sx={{ fontWeight: sort === "avgTimeSpentSeconds" ? 700 : undefined }}>Time per visit</TableCell>}
+                  {scope.showTime && <TableCell align="right" sx={{ fontWeight: sort === "avgTimeSpentSeconds" ? 700 : undefined }}>Avg time spent</TableCell>}
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -162,7 +162,7 @@ export function LeaderboardCard({ scope }: { scope: CardScope }) {
           </Box>
         )}
       </CardBody>
-      <Footnote>Admins and the analytics viewer group are not counted in this list, though their activity is in the other cards. It shows use of Flight Deck, not sales results.</Footnote>
+      <Footnote>Admins and the analytics viewer group are not counted. It shows use of Flight Deck, not sales results.</Footnote>
     </SectionCard>
   );
 }
@@ -173,31 +173,31 @@ export function RegionalCard({ scope }: { scope: CardScope }) {
   const q = useRegional(scope.filters, sort);
   useReportView("regions", sort);
   const [who, setWho] = useState<WhoOpen | null>(null);
-  const options: { id: RegionSort; label: string }[] = [{ id: "totalVisits", label: "By visits" }, { id: "uniqueVisits", label: "By people" }, { id: "actions", label: "By actions" }, ...(scope.showTime ? [{ id: "avgTimeSpentSeconds" as const, label: "By time" }] : [])];
+  const options: { id: RegionSort; label: string }[] = [{ id: "totalVisits", label: "By total visits" }, { id: "uniqueVisits", label: "By unique visitors" }, { id: "actions", label: "By actions" }, ...(scope.showTime ? [{ id: "avgTimeSpentSeconds" as const, label: "By avg time spent" }] : [])];
   return (
     <SectionCard
       exportId="regions"
-      title="Teams and regions"
+      title="Global team performance"
       subtitle="Every team and region with activity"
       ownFilter={scope.own ? <OwnFilterChip onReset={() => scope.setOwn(null)} /> : undefined}
       action={
         <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
           <SortToggle label="Rank by" value={sort} onChange={setChosen} options={options} />
-          <CardFilterButton scope={scope} name="Teams and regions" />
+          <CardFilterButton scope={scope} name="Global team performance" />
         </Stack>
       }
     >
       <CardBody query={q} isEmpty={(d) => d.length === 0} empty="No team or region had activity for these filters in this period.">
         {(rows) => (
           <Box data-export-expand sx={{ overflowX: "auto" }}>
-            <Table size="small" aria-label="Teams and regions">
+            <Table size="small" aria-label="Global team performance">
               <TableHead>
                 <TableRow>
-                  <TableCell>Team or region</TableCell>
-                  <TableCell align="right" sx={{ fontWeight: sort === "uniqueVisits" ? 700 : undefined }}>People</TableCell>
-                  <TableCell align="right" sx={{ fontWeight: sort === "totalVisits" ? 700 : undefined }}>Visits</TableCell>
+                  <TableCell>Region / Team</TableCell>
+                  <TableCell align="right" sx={{ fontWeight: sort === "uniqueVisits" ? 700 : undefined }}>Unique visitors</TableCell>
+                  <TableCell align="right" sx={{ fontWeight: sort === "totalVisits" ? 700 : undefined }}>Total visits</TableCell>
                   <TableCell align="right" sx={{ fontWeight: sort === "actions" ? 700 : undefined }}>Actions</TableCell>
-                  {scope.showTime && <TableCell align="right" sx={{ fontWeight: sort === "avgTimeSpentSeconds" ? 700 : undefined }}>Time per visit</TableCell>}
+                  {scope.showTime && <TableCell align="right" sx={{ fontWeight: sort === "avgTimeSpentSeconds" ? 700 : undefined }}>Avg time spent</TableCell>}
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -230,17 +230,17 @@ export function PeakCard({ scope }: { scope: CardScope }) {
   return (
     <SectionCard
       exportId="peak"
-      title="Busiest hour of each weekday"
+      title="Peak activity windows"
       subtitle="By content views"
       ownFilter={scope.own ? <OwnFilterChip onReset={() => scope.setOwn(null)} /> : undefined}
-      action={<CardFilterButton scope={scope} name="Busiest hour of each weekday" />}
+      action={<CardFilterButton scope={scope} name="Peak activity windows" />}
     >
       <CardBody query={q} isEmpty={(d) => d.length === 0} empty="No content was viewed for these filters in this period.">
         {(rows) => {
           const week = peakDays(rows);
           const max = Math.max(1, ...week.map((d) => d.peak?.visitCount ?? 0));
           return (
-            <Stack spacing={1} role="list" aria-label="Busiest hour of each weekday">
+            <Stack spacing={1} role="list" aria-label="Peak activity windows">
               {week.map(({ day, peak }) => (
                 <Stack key={day} role="listitem" direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
                   <Typography variant="body2" sx={{ width: { xs: 84, sm: 92 }, flexShrink: 0, fontWeight: 600 }}>{day}</Typography>
@@ -270,16 +270,16 @@ export function SearchesCard({ scope }: { scope: CardScope }) {
   return (
     <SectionCard
       exportId="searches"
-      title="Most searched tags"
+      title="Most searched terms"
       subtitle="Top 10"
       ownFilter={scope.own ? <OwnFilterChip onReset={() => scope.setOwn(null)} /> : undefined}
-      action={<CardFilterButton scope={scope} name="Most searched tags" />}
+      action={<CardFilterButton scope={scope} name="Most searched terms" />}
     >
       <CardBody query={q} isEmpty={(d) => d.length === 0} empty="No searches matched a tag for these filters in this period.">
         {(rows) => {
           const max = Math.max(1, ...rows.map((r) => r.searchCount));
           return (
-            <Stack spacing={1.5} role="list" aria-label="Most searched tags">
+            <Stack spacing={1.5} role="list" aria-label="Most searched terms">
               {rows.map((r) => (
                 <Box key={r.searchTerm} role="listitem">
                   <Stack direction="row" spacing={1} sx={{ justifyContent: "space-between", alignItems: "baseline" }}>

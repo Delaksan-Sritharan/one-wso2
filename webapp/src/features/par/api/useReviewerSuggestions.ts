@@ -21,6 +21,7 @@ import { useAccessToken } from "@hooks/useAccessToken";
 import { parBackendUrl, parServiceUrls } from "@config/apiConfig";
 import { digiopsHeaders } from "@features/my/util/digiopsHeaders";
 import type { ReviewerSuggestions } from "./review360Types";
+import { REFETCH_WHEN_STALE } from "./refreshParViews";
 
 // People for an employee to ask for 360° feedback, from their calendar. Not
 // retried: when the calendar can't be read, the picker simply goes without.
@@ -29,6 +30,7 @@ export function useReviewerSuggestions(parCycleId: number | undefined, employeeE
   const getAccessToken = useAccessToken();
   return useQuery<ReviewerSuggestions>({
     queryKey: ["par-reviewer-suggestions", parCycleId, employeeEmail],
+    ...REFETCH_WHEN_STALE,
     enabled: enabled && isSignedIn && Boolean(parBackendUrl) && parCycleId !== undefined && Boolean(employeeEmail),
     queryFn: async () => {
       const accessToken = await getAccessToken();

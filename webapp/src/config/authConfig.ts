@@ -81,8 +81,8 @@ declare global {
       // and no requests.
       ONE_WSO2_ENGAGEMENT_APP_BACKEND_URL?: string;
       // Base URL for the Procurement backend, version segment included.
-      // Optional — when absent (and the `procurement` preview flag is on)
-      // Me → Procurement shows a not-connected state and makes no requests.
+      // Optional — when absent Me → Procurement shows a not-connected state
+      // and makes no requests.
       ONE_WSO2_PROCUREMENT_BACKEND_URL?: string;
       // Base URL for the Flight Deck backend that serves Smart Search, version
       // segment included. Optional — when absent Sales → Library shows a
@@ -197,6 +197,9 @@ declare global {
       // from Ask Novera search, and opened in a new tab.
       // Optional — an app with no http(s) address is left out.
       ONE_WSO2_OTHER_APP_URLS?: Record<string, string>;
+      // The Asgardeo groups that may see each of those apps, keyed by app id.
+      // Optional — an app with no groups is shown to everyone. See apiConfig.ts.
+      ONE_WSO2_OTHER_APP_GROUPS?: Record<string, string[]>;
 
       // URL of the remoteEntry.js served by the CSM deployment. Optional —
       // when set, /csm renders CSM inside this app. See apiConfig.ts.

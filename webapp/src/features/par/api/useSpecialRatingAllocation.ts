@@ -21,6 +21,7 @@ import { useAccessToken } from "@hooks/useAccessToken";
 import { parBackendUrl, parServiceUrls } from "@config/apiConfig";
 import { digiopsHeaders } from "@features/my/util/digiopsHeaders";
 import type { ParSpecialRatingAllocation } from "./types";
+import { REFETCH_WHEN_STALE } from "./refreshParViews";
 
 // SpecialRatingAllocationView's own fetchQuotaGroupRatings, lead-scoped
 // (isAdminView=false: leadEmail is always the caller's own email, never
@@ -31,6 +32,7 @@ export function useParSpecialRatingAllocations(parCycleId: number | undefined, l
   const backendConfigured = Boolean(parBackendUrl);
   return useQuery<ParSpecialRatingAllocation[]>({
     queryKey: ["par-special-rating-allocations", parCycleId, leadEmail],
+    ...REFETCH_WHEN_STALE,
     enabled: isSignedIn && backendConfigured && Boolean(parCycleId) && Boolean(leadEmail),
     queryFn: async () => {
       const accessToken = await getAccessToken();

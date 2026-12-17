@@ -60,7 +60,7 @@ import type { Status, SubmissionSummary, Tab } from "../eventsTypes";
 import AttendeeGrid from "./AttendeeGrid";
 import PushPanel from "./PushPanel";
 import { fromPayloadReadOnly } from "../rules/model";
-import type { EventsConfig } from "../rules/schema";
+import { listTouches, tabsWithRows, type EventsConfig } from "../rules/schema";
 import {
   ConfirmDialog,
   Empty,
@@ -289,6 +289,18 @@ export function ReviewDetail({ id, onBack }: { id: string; onBack: () => void })
     () => ({ statuses: statuses.data ?? [], fields: fields.data ?? {} }),
     [statuses.data, fields.data],
   );
+  // What Salesforce gets as these leads' Source, from each lead type's setting: not the
+  // file's own source columns, which only go to the Pardot import.
+  const touches = useMemo(
+    () =>
+      model && statuses.data
+        ? listTouches(config, tabsWithRows(model.tabs))
+        : "",
+    [model, config, statuses.data],
+  );
+  // Until the lead types load the source isn't known; say so rather than guess.
+  const touchLabel =
+    touches || (!model ? "" : statuses.isError ? "Unavailable" : !statuses.data ? "Loading…" : "");
 
   const busy =
     approve.isPending || sendBack.isPending || markImported.isPending;
@@ -309,7 +321,14 @@ export function ReviewDetail({ id, onBack }: { id: string; onBack: () => void })
   }
 
   if (submission.isError) {
-    return <Alert severity="error">Could not open that submission. {describeError(submission.error)}</Alert>;
+    // A list opened from a link has no queue behind it in history, so the way back is
+    // kept here too.
+    return (
+      <Box>
+        <WorkspaceHead title="Submission" onBack={onBack} backLabel="Queue" />
+        <Alert severity="error">Could not open that submission. {describeError(submission.error)}</Alert>
+      </Box>
+    );
   }
   if (!sub) return <EventsLoading messages={EVENTS_LOADING.list} />;
 
@@ -428,18 +447,22 @@ export function ReviewDetail({ id, onBack }: { id: string; onBack: () => void })
             Not provided — ask the submitter before importing.
           </Typography>
         )}
-        <Typography sx={{ ...ownerCaption, ml: { sm: 2 } }}>Lead Owner</Typography>
-        {sub.lead_owner_email ? (
-          <Typography sx={{ fontSize: 13, fontWeight: 600 }}>{sub.lead_owner_email}</Typography>
+        <Typography sx={{ ...ownerCaption, ml: { sm: 2 } }}>Lead Owner (SDR owner)</Typography>
+        {sub.lead_owners?.length || sub.lead_owner_email ? (
+          <Typography sx={{ fontSize: 13, fontWeight: 600 }}>
+            {sub.lead_owners?.length ? sub.lead_owners.map((o) => o.email).join(", ") : sub.lead_owner_email}
+          </Typography>
         ) : (
           <Typography sx={{ fontSize: 13, color: "warning.main", fontWeight: 600 }}>
             Not provided
           </Typography>
         )}
-        <Typography sx={{ ...ownerCaption, ml: { sm: 2 } }}>SDR owner</Typography>
-        <Typography sx={{ fontSize: 13, fontWeight: 600, color: sub.sdr_owner_email ? "text.primary" : "text.disabled" }}>
-          {sub.sdr_owner_email || "None"}
-        </Typography>
+        {touchLabel && (
+          <>
+            <Typography sx={{ ...ownerCaption, ml: { sm: 2 } }}>Salesforce Source</Typography>
+            <Typography sx={{ fontSize: 13, fontWeight: 600 }}>{touchLabel}</Typography>
+          </>
+        )}
       </Panel>
 
       {/* Export is review-only BY DESIGN: submitters must never obtain the Pardot file. */}

@@ -51,6 +51,8 @@ import { typeName } from "./contentForm";
 import { serverReason } from "./serverReason";
 import PageDrill from "./PageDrill";
 import { verificationOf } from "./verification";
+import { HomeUsageNote } from "./HomeUsage";
+import { useHomeUsage } from "./useHomeUsage";
 import { ADMIN_PAGE_SIZE, useAdminContents, useDeleteContent, useSetMustRead, useUpdateContent, type AdminContentQuery } from "./useAdminContent";
 
 type Status = AdminContentQuery["status"];
@@ -69,6 +71,7 @@ export default function AdminLibraryTab({ onMessage }: { onMessage: (message: st
   const [page, setPage] = useState(0);
   const [editing, setEditing] = useState<AdminContentRow | "new" | null>(null);
   const [deleting, setDeleting] = useState<AdminContentRow | null>(null);
+  const homeUsage = useHomeUsage(deleting ? { kind: "contentId", id: deleting.contentId } : null);
   const [buttonsFor, setButtonsFor] = useState<AdminContentRow | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [now] = useState(() => Date.now());
@@ -176,11 +179,11 @@ export default function AdminLibraryTab({ onMessage }: { onMessage: (message: st
       {list.isError && !data ? (
         <Alert severity="warning" action={<Button color="inherit" size="small" onClick={() => void list.refetch()}>Retry</Button>}>Couldn&apos;t load the contents.</Alert>
       ) : !data ? (
-        <Box aria-busy="true" aria-label="Loading the contents">{[0, 1, 2, 3, 4].map((k) => <Skeleton key={k} variant="rectangular" height={56} sx={{ mb: 1, borderRadius: 1 }} />)}</Box>
+        <Box aria-busy="true" aria-label="Loading the contents">{[0, 1, 2, 3, 4].map((k) => <Skeleton key={k} variant="rectangular" height={56} sx={{ mb: 1, borderRadius: "12px" }} />)}</Box>
       ) : (
         <>
           {list.isError && <Alert severity="warning" sx={{ mb: 1.5 }} action={<Button color="inherit" size="small" onClick={() => void list.refetch()}>Retry</Button>}>Couldn&apos;t refresh the list, so this may be out of date.</Alert>}
-          <TableContainer sx={{ border: 1, borderColor: "divider", borderRadius: 1.5, opacity: list.isPlaceholderData ? 0.6 : 1, transition: "opacity 150ms ease" }}>
+          <TableContainer sx={{ border: 1, borderColor: "divider", borderRadius: "14px", opacity: list.isPlaceholderData ? 0.6 : 1, transition: "opacity 150ms ease" }}>
             <Table size="small" aria-label="Contents">
               <TableHead>
                 <TableRow>
@@ -263,10 +266,11 @@ export default function AdminLibraryTab({ onMessage }: { onMessage: (message: st
           <DialogContentText>
             “{deleting?.description?.trim() || "(No title)"}” will be deleted and never shown again, in the Library, search or any list. Retiring it instead keeps it here, ready to restore.
           </DialogContentText>
+          {deleting && <HomeUsageNote usage={homeUsage} />}
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setDeleting(null)} disabled={remove.isPending}>Cancel</Button>
-          <Button color="error" variant="contained" onClick={() => void confirmDelete()} disabled={remove.isPending}>{remove.isPending ? "Deleting…" : "Delete"}</Button>
+          <Button color="error" variant="contained" onClick={() => void confirmDelete()} disabled={remove.isPending || homeUsage.isPending}>{remove.isPending ? "Deleting…" : "Delete"}</Button>
         </DialogActions>
       </Dialog>
     </Box>

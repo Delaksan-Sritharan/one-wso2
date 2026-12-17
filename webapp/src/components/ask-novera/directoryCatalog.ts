@@ -35,7 +35,9 @@ import {
   LandmarkIcon,
   LayoutDashboardIcon,
   LifeBuoyIcon,
+  ListChecksIcon,
   ListIcon,
+  ListTreeIcon,
   MegaphoneIcon,
   NetworkIcon,
   PackageIcon,
@@ -72,8 +74,9 @@ import {
   isIsacConfigured,
   otherAppUrls,
 } from "@config/apiConfig";
-import { OTHER_APP_CATEGORY, OTHER_APPS, VPN_ONLY_SUFFIX } from "@constants/otherApps";
+import { OTHER_APP_CATEGORY, OTHER_APPS, VPN_ONLY_SUFFIX, otherAppItemId } from "@constants/otherApps";
 import { SMART_SEARCH_LIBRARY_PATH } from "@features/sales/smartSearch/smartSearchPaths";
+import { PROCUREMENT_PATH } from "@features/procurement/procurementPaths";
 
 /** What the Sales content hub is called in search: Flight Deck while its flag is on, Sales Pitstop otherwise. */
 const SALES_CONTENT_NAME = isPreviewEnabled("flightDeck") ? "Flight Deck" : "Sales Pitstop";
@@ -109,6 +112,9 @@ export interface DirectoryEntry {
   /** Search keywords and synonyms */
   keywords: string[];
 }
+
+/** The CSM Portal's own search entry. It stands for the "csm" other app, whose groups also decide it. */
+export const CSM_DIRECTORY_ENTRY_ID = "csm-portal";
 
 // Declared before DIRECTORY_CATALOG, whose initializer reads them through
 // otherAppDirectoryEntries.
@@ -625,10 +631,9 @@ export const DIRECTORY_CATALOG: readonly DirectoryEntry[] = [
     title: "Procurement",
     label: "Open Procurement",
     hint: "Raise purchase requests and track equipment, vendor, or hardware orders",
-    href: "/finance/procurement/requests",
+    href: PROCUREMENT_PATH,
     icon: ShoppingCartIcon,
     category: "Finance",
-    previewFlag: "procurement",
     tags: ["Procurement", "Purchase Request", "Hardware", "Vendor", "Equipment"],
     hasWebApp: true,
     keywords: [
@@ -739,7 +744,7 @@ export const DIRECTORY_CATALOG: readonly DirectoryEntry[] = [
     title: "Sales Overview",
     label: "Open Sales Overview",
     hint: "Where Sales opens",
-    href: "/sales/dashboard",
+    href: "/sales/overview",
     icon: LayoutDashboardIcon,
     previewFlag: "salesDashboard",
     category: "Sales",
@@ -1487,10 +1492,66 @@ export const DIRECTORY_CATALOG: readonly DirectoryEntry[] = [
       "coin claims",
     ],
   },
+  {
+    id: "rewards-approvals",
+    title: "Rewards Approvals",
+    label: "Open Rewards Approvals",
+    hint: "Review the Rewards claims waiting for you",
+    href: "/people-ops/rewards/approvals",
+    icon: ListChecksIcon,
+    category: "Rewards",
+    previewFlag: "rewards",
+    tags: ["Rewards", "Approvals", "Claims", "Coins", "People Ops"],
+    hasWebApp: true,
+    keywords: [
+      "rewards approvals",
+      "reject rewards claim",
+      "claims waiting for me",
+    ],
+  },
+  {
+    id: "rewards-payments",
+    title: "Rewards Payments",
+    label: "Open Rewards Payments",
+    hint: "See failed and pending coin payments, retry them, and check the treasury",
+    href: "/people-ops/rewards/payments",
+    icon: WalletIcon,
+    category: "Rewards",
+    previewFlag: "rewards",
+    tags: ["Rewards", "Payments", "Coins", "Treasury", "People Ops"],
+    hasWebApp: true,
+    keywords: [
+      "rewards payments",
+      "failed payments",
+      "retry payment",
+      "treasury balance",
+      "coin payout",
+    ],
+  },
+  {
+    id: "rewards-catalog",
+    title: "Rewards Catalog",
+    label: "Open Rewards Catalog",
+    hint: "Add, edit, order and retire the activities that earn coins",
+    href: "/people-ops/rewards/catalog",
+    icon: ListTreeIcon,
+    category: "Rewards",
+    previewFlag: "rewards",
+    tags: ["Rewards", "Catalog", "Activities", "Coins", "People Ops"],
+    hasWebApp: true,
+    keywords: [
+      "rewards catalog",
+      "manage activities",
+      "add activity",
+      "edit activity",
+      "retire activity",
+      "coin values",
+    ],
+  },
 
   // --- Customer Success & Support ---
   {
-    id: "csm-portal",
+    id: CSM_DIRECTORY_ENTRY_ID,
     title: "Customer Success Management (CSM)",
     label: "Open CSM",
     hint: "Access enterprise customer support tickets, SLA tracking, and accounts",
@@ -1628,7 +1689,7 @@ export function otherAppDirectoryEntries(
     const name = app.inOwnGroup ? app.marketplaceName : app.label;
     return [
       {
-        id: `other-app-${app.id}`,
+        id: otherAppItemId(app.id),
         title: app.vpnOnly ? `${name}${VPN_ONLY_SUFFIX}` : name,
         label: `Open ${name}`,
         hint: `${app.hint}. ${opens}.`,
@@ -1655,7 +1716,7 @@ export function isDirectoryEntryPermitted(
   entry: DirectoryEntry,
   userCaps?: Set<Capability>,
 ): boolean {
-  if (entry.id === "csm-portal" && !isCsmConfigured() && !isCsmRemoteConfigured()) {
+  if (entry.id === CSM_DIRECTORY_ENTRY_ID && !isCsmConfigured() && !isCsmRemoteConfigured()) {
     return false;
   }
   if (entry.id === "mops-isac" && !isIsacConfigured()) {

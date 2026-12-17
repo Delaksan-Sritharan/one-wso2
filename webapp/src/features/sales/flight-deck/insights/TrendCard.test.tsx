@@ -71,15 +71,15 @@ describe("the chart's table", () => {
   it("leaves time out of it until time is shown, then has it in full", async () => {
     const { unmount } = render(<TrendCard scope={scope()} />);
     await openTable();
-    expect(within(screen.getByRole("table")).queryByText("Time spent")).not.toBeInTheDocument();
+    expect(within(screen.getByRole("table")).queryByText("Time spent on platform")).not.toBeInTheDocument();
     await userEvent.setup().click(screen.getByRole("button", { name: "Choose metrics" }));
-    expect(screen.queryByRole("checkbox", { name: "Time spent" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: "Time spent on platform" })).not.toBeInTheDocument();
     unmount();
     render(<TrendCard scope={scope({ showTime: true })} />);
     await openTable();
     expect(within(screen.getByRole("table")).getByText("2m 30s")).toBeInTheDocument();
     await userEvent.setup().click(screen.getByRole("button", { name: "Choose metrics" }));
-    expect(screen.getByRole("checkbox", { name: "Time spent" })).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Time spent on platform" })).toBeInTheDocument();
   });
 });
 
@@ -153,9 +153,9 @@ describe("choosing the metrics drawn together", () => {
     expect(drawn()).toEqual(["Total views", "Unique visitors"]);
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Choose metrics" }));
-    await user.click(screen.getByRole("checkbox", { name: "Total actions" }));
+    await user.click(screen.getByRole("checkbox", { name: "Total actions taken" }));
     await user.keyboard("{Escape}");
-    expect(drawn()).toEqual(["Total views", "Unique visitors", "Total actions"]);
+    expect(drawn()).toEqual(["Total views", "Unique visitors", "Total actions taken"]);
   });
 
   it("keeps at least one metric: unticking the last one does nothing", async () => {
@@ -172,10 +172,10 @@ describe("choosing the metrics drawn together", () => {
     const { rerender } = render(<TrendCard scope={scope({ showTime: true })} />);
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Choose metrics" }));
-    await user.click(screen.getByRole("checkbox", { name: "Time spent" }));
+    await user.click(screen.getByRole("checkbox", { name: "Time spent on platform" }));
     await user.click(screen.getByRole("checkbox", { name: "Total views" }));
     await user.click(screen.getByRole("checkbox", { name: "Unique visitors" }));
-    expect(drawn()).toEqual(["Time spent"]);
+    expect(drawn()).toEqual(["Time spent on platform"]);
     rerender(<TrendCard scope={scope({ showTime: false })} />);
     expect(drawn()).toEqual(["Total views", "Unique visitors"]);
   });

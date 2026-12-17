@@ -33,6 +33,7 @@ const mocks = vi.hoisted(() => ({
   recent: {} as Record<string, unknown>,
   must: {} as Record<string, unknown>,
   publish: vi.fn(),
+  basedOn: undefined as unknown,
   refetch: vi.fn(),
   list: vi.fn(),
   hasNext: false,
@@ -43,7 +44,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("../api/useContentButtons", () => ({ useContentButtons: () => ({ data: [] }) }));
 vi.mock("../api/useLinkCheck", () => ({ useBlockedFrames: () => ({ data: [] }), useLinkCheck: () => ({ isPending: false, data: undefined }) }));
 
-vi.mock("../api/useHomeLayout", () => ({ useHomeLayout: () => mocks.published, usePublishHomeLayout: () => ({ mutateAsync: mocks.publish, isPending: false }) }));
+vi.mock("../api/useHomeLayout", () => ({ useHomeLayout: () => mocks.published, usePublishHomeLayout: (basedOn: string | null) => { mocks.basedOn = basedOn; return { mutateAsync: mocks.publish, isPending: false }; } }));
 vi.mock("../api/useFlightDeckPages", () => ({ useRoutes: () => mocks.routes }));
 vi.mock("../api/useFlightDeckHome", () => ({ useRecentlyViewed: () => mocks.recent, useMustReadsCard: () => mocks.must, useTrackView: () => vi.fn() }));
 vi.mock("./useAdminContent", () => ({
@@ -56,6 +57,10 @@ vi.mock("./useAdminContent", () => ({
 }));
 
 import FlightDeckLayoutTab from "./FlightDeckLayoutTab";
+import { aiJourneyOn, restoreFlags, setAiJourney } from "../testFlags";
+
+beforeEach(aiJourneyOn);
+afterEach(restoreFlags);
 
 const route = (routeId: number, path: string, menuItem: string, over: Partial<FlightDeckRoute> = {}): FlightDeckRoute => ({ routeId, path, menuItem, routeOrder: routeId, children: [], isRouteVisible: true, ...over });
 const row = (contentId: number, over: Partial<AdminContentRow> = {}): AdminContentRow => ({
@@ -84,6 +89,8 @@ const row = (contentId: number, over: Partial<AdminContentRow> = {}): AdminConte
 const q = (over: Record<string, unknown>) => ({ data: undefined, isPending: false, isError: false, refetch: mocks.refetch, ...over });
 const published = (layout: HomeLayout, by: string | null = "admin@example.com") => q({ data: { layout, publishedBy: by, publishedAt: by ? "2026-11-20 10:00:00.000000" : null } });
 
+const newerLayout = () => ({ layout: SIX_CARD_LAYOUT, publishedBy: "someone@example.com", publishedAt: "2026-11-21 09:00:00.000000" });
+
 const onMessage = vi.fn();
 const renderTab = () => render(<MemoryRouter><FlightDeckLayoutTab onMessage={onMessage} /></MemoryRouter>);
 const publishButton = () => screen.getByRole("button", { name: "Publish" });
@@ -107,6 +114,7 @@ beforeEach(() => {
   [mocks.publish, mocks.refetch, mocks.list, mocks.fetchNext, onMessage].forEach((m) => m.mockReset());
   mocks.hasNext = false;
   mocks.publish.mockResolvedValue(undefined);
+  mocks.refetch.mockResolvedValue({ isError: false, data: newerLayout() });
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -146,6 +154,26 @@ describe("the layout tab", () => {
     expect(screen.getByText(/Always shown, first/)).toBeInTheDocument();
     expect(screen.getByText(/Always shown, last/)).toBeInTheDocument();
     expect(screen.getAllByText("Products").length).toBeGreaterThan(0);
+  });
+
+  it("keeps the Sales journey card and the Sales journeys quick link in the editor while the AI Sales Journey is switched off, as coming soon", async () => {
+    setAiJourney(false);
+    const user = userEvent.setup();
+    renderTab();
+    expect(screen.getByText("Always shown, last. Coming soon.")).toBeInTheDocument();
+    expect(screen.getByText("The tiles under the Ask bar. My Board and Sales journeys are always there.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Delete Sales journey" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Add card/ }));
+    expect(screen.getByRole("menuitem", { name: /Sales journey/ })).toHaveTextContent("Already on the briefing");
+  });
+
+  it("says what the Sales journey card and tile do while the AI Sales Journey is switched on", async () => {
+    const user = userEvent.setup();
+    renderTab();
+    expect(screen.getByText("Always shown, last. Opens the Sales journeys.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Delete Sales journey" }));
+    await user.click(screen.getByRole("button", { name: /Add card/ }));
+    expect(screen.getByRole("menuitem", { name: /Sales journey/ })).toHaveTextContent("A path for each product");
   });
 });
 
@@ -663,6 +691,72 @@ describe("publishing", () => {
     expect(publishButton()).toBeEnabled();
   });
 
+  it("publishes on top of the layout it started from, so a newer one made by someone else isn't overwritten", () => {
+    renderTab();
+    expect(mocks.basedOn).toBe("2026-11-20 10:00:00.000000");
+  });
+
+  it("says it started from nothing when no layout was published yet", () => {
+    mocks.published = published(SIX_CARD_LAYOUT, null);
+    renderTab();
+    expect(mocks.basedOn).toBeNull();
+  });
+
+  it("explains a refused publish: someone else published first", async () => {
+    const user = userEvent.setup();
+    mocks.publish.mockRejectedValueOnce(new HttpError("u", 409, JSON.stringify({ message: "Someone else published a newer Home layout. Load it again, then make your changes again." })));
+    renderTab();
+    await user.click(screen.getByLabelText("Show Content feed"));
+    await user.click(publishButton());
+    expect(mocks.refetch).toHaveBeenCalledTimes(1);
+    expect(onMessage).toHaveBeenCalledWith("Someone else published a newer Home layout. It is loaded now, so make your changes again.", "error");
+  });
+
+  it("does not say the newer layout is loaded when reading it again failed", async () => {
+    const user = userEvent.setup();
+    mocks.publish.mockRejectedValueOnce(new HttpError("u", 409, ""));
+    mocks.refetch.mockResolvedValue({ isError: true, data: { layout: SIX_CARD_LAYOUT, publishedBy: "admin@example.com", publishedAt: "2026-11-20 10:00:00.000000" } });
+    renderTab();
+    await user.click(screen.getByLabelText("Show Content feed"));
+    await user.click(publishButton());
+    expect(onMessage).toHaveBeenCalledWith("Someone else published a newer Home layout, but it couldn't be loaded. Use Reload above, then make your changes again.", "error");
+    expect(onMessage).not.toHaveBeenCalledWith(expect.stringContaining("It is loaded now"), "error");
+  });
+
+  it("says the newer layout is loaded when an earlier read already brought it in, even though this read failed", async () => {
+    const user = userEvent.setup();
+    mocks.publish.mockRejectedValueOnce(new HttpError("u", 409, ""));
+    mocks.refetch.mockResolvedValue({ isError: true, data: newerLayout() });
+    renderTab();
+    await user.click(screen.getByLabelText("Show Content feed"));
+    await user.click(publishButton());
+    expect(onMessage).toHaveBeenCalledWith("Someone else published a newer Home layout. It is loaded now, so make your changes again.", "error");
+  });
+
+  it("does not say it is loaded when nothing was read at all", async () => {
+    const user = userEvent.setup();
+    mocks.publish.mockRejectedValueOnce(new HttpError("u", 409, ""));
+    mocks.refetch.mockResolvedValue({ isError: true, data: undefined });
+    renderTab();
+    await user.click(screen.getByLabelText("Show Content feed"));
+    await user.click(publishButton());
+    expect(onMessage).toHaveBeenCalledWith("Someone else published a newer Home layout, but it couldn't be loaded. Use Reload above, then make your changes again.", "error");
+  });
+
+  it("offers a Reload above the editor while the newest layout could not be read, and reads it again from there", async () => {
+    const user = userEvent.setup();
+    mocks.published = { ...published(SIX_CARD_LAYOUT), isError: true };
+    renderTab();
+    expect(screen.getByText(/Couldn't load the newest Home layout, so what you see may be out of date/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Reload" }));
+    expect(mocks.refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows no such notice when the layout was read fine", () => {
+    renderTab();
+    expect(screen.queryByText(/Couldn't load the newest Home layout/)).not.toBeInTheDocument();
+  });
+
   it("falls back to plain words when the failure has no message", async () => {
     const user = userEvent.setup();
     mocks.publish.mockRejectedValueOnce(new Error("network"));
@@ -679,8 +773,8 @@ describe("the preview of Home", () => {
 
   it("is the real Home: the Ask bar, then the sections in the layout's order", () => {
     renderTab();
-    expect(within(preview()).getByText("Ask Sales")).toBeInTheDocument();
-    expect(within(preview()).getByLabelText("Ask Flight Deck")).toBeInTheDocument();
+    expect(within(preview()).getByText("AI Wingman on standby")).toBeInTheDocument();
+    expect(within(preview()).getByLabelText("Ask your Wingman anything")).toBeInTheDocument();
     const ids = Array.from(preview().querySelectorAll("[data-testid^='preview-']")).map((e) => e.getAttribute("data-testid"));
     expect(ids).toEqual(["preview-quick", "preview-today", "preview-feed", "preview-spotlight"]);
   });
@@ -777,5 +871,141 @@ describe("choosing the page of a page card", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     await user.click(publishButton());
     expect((mocks.publish.mock.calls[0][0] as HomeLayout).today.at(-1)).toMatchObject({ type: "featured", pagePath: "/events" });
+  });
+});
+
+describe("the hero banner", () => {
+  const sentLayout = () => mocks.publish.mock.calls[0][0] as HomeLayout;
+
+  it("is off until an admin adds one, then is a draft that shows in the preview and is sent when published", async () => {
+    const user = userEvent.setup();
+    renderTab();
+    expect(screen.getByText("No banner.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Add a banner" }));
+    const dialog = screen.getByRole("dialog");
+    await user.type(within(dialog).getByLabelText("Tag"), "New");
+    await user.type(within(dialog).getByLabelText("Message"), "PQC is here");
+    await user.click(within(dialog).getByRole("combobox", { name: "The link opens" }));
+    await user.click(await screen.findByRole("option", { name: "A web address" }));
+    await user.type(within(dialog).getByLabelText("Web address"), "https://example.com/pqc");
+    await user.click(within(dialog).getByRole("button", { name: "Done" }));
+    expect(publishButton()).toBeEnabled();
+    expect(within(screen.getByTestId("home-preview")).getByText("PQC is here")).toBeInTheDocument();
+    await user.click(publishButton());
+    expect(sentLayout().banner).toEqual({ visible: true, tag: "New", text: "PQC is here", kind: "external", url: "https://example.com/pqc" });
+  });
+
+  it("won't take a message with nothing in it, nor a web address that isn't https", async () => {
+    const user = userEvent.setup();
+    renderTab();
+    await user.click(screen.getByRole("button", { name: "Add a banner" }));
+    const dialog = screen.getByRole("dialog");
+    await user.click(within(dialog).getByRole("combobox", { name: "The link opens" }));
+    await user.click(await screen.findByRole("option", { name: "A web address" }));
+    await user.type(within(dialog).getByLabelText("Web address"), "http://example.com");
+    await user.click(within(dialog).getByRole("button", { name: "Done" }));
+    expect(within(dialog).getByText("Write the message.")).toBeInTheDocument();
+    expect(within(dialog).getByText("Use a full address that starts with https://")).toBeInTheDocument();
+    expect(screen.getByText("No banner.")).toBeInTheDocument();
+  });
+
+  it.each(["http://example.com", "javascript:alert(1)"])("keeps the dialog open and adds nothing for a message with the address %s", async (address) => {
+    const user = userEvent.setup();
+    renderTab();
+    await user.click(screen.getByRole("button", { name: "Add a banner" }));
+    const dialog = screen.getByRole("dialog");
+    await user.type(within(dialog).getByLabelText("Message"), "PQC is here");
+    await user.click(within(dialog).getByRole("combobox", { name: "The link opens" }));
+    await user.click(await screen.findByRole("option", { name: "A web address" }));
+    await user.type(within(dialog).getByLabelText("Web address"), address);
+    await user.click(within(dialog).getByRole("button", { name: "Done" }));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(within(dialog).getByText("Use a full address that starts with https://")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.getByText("No banner.")).toBeInTheDocument();
+    expect(publishButton()).toBeDisabled();
+  });
+
+  it("keeps the message on one line, whatever was typed or pasted", async () => {
+    const user = userEvent.setup();
+    renderTab();
+    await user.click(screen.getByRole("button", { name: "Add a banner" }));
+    const dialog = screen.getByRole("dialog");
+    await user.type(within(dialog).getByLabelText("Message"), "one{Enter}two");
+    expect(within(dialog).getByLabelText("Message")).toHaveValue("one two");
+  });
+
+  it.each([["U+200E", "\u200E"], ["U+200F", "\u200F"], ["U+061C", "\u061C"], ["U+202E", "\u202E"]])("drops the reading-direction character %s from a pasted tag, message and link words", async (_name, mark) => {
+    const user = userEvent.setup();
+    renderTab();
+    await user.click(screen.getByRole("button", { name: "Add a banner" }));
+    const dialog = screen.getByRole("dialog");
+    for (const label of ["Tag", "Message", "Link words"]) {
+      await user.click(within(dialog).getByLabelText(label));
+      await user.paste(`New${mark}release`);
+      expect(within(dialog).getByLabelText(label)).toHaveValue("Newrelease");
+    }
+  });
+
+  it("can be switched off, and removed, as a draft", async () => {
+    const user = userEvent.setup();
+    mocks.published = published({ ...SIX_CARD_LAYOUT, banner: { visible: true, text: "Hello", kind: "page", pagePath: "/products" } });
+    renderTab();
+    await user.click(screen.getByLabelText("Show the banner"));
+    await user.click(publishButton());
+    expect(sentLayout().banner?.visible).toBe(false);
+    mocks.publish.mockClear();
+    await user.click(screen.getByRole("button", { name: "Remove" }));
+    await user.click(publishButton());
+    expect(sentLayout().banner).toBeUndefined();
+  });
+
+  describe("editing a banner whose page is gone or hidden", () => {
+    const GONE = "What it opens is gone or hidden, so it isn't shown.";
+    const goneBanner = () => {
+      mocks.published = published({ ...SIX_CARD_LAYOUT, banner: { visible: true, text: "Hello", kind: "page", pagePath: "/products", available: false } });
+    };
+
+    it("keeps saying so when only the message is changed", async () => {
+      const user = userEvent.setup();
+      goneBanner();
+      renderTab();
+      await user.click(screen.getByRole("button", { name: "Edit" }));
+      const dialog = screen.getByRole("dialog");
+      await user.type(within(dialog).getByLabelText("Message"), " again");
+      await user.click(within(dialog).getByRole("button", { name: "Done" }));
+      expect(screen.getByText(GONE)).toBeInTheDocument();
+    });
+
+    it("keeps saying so when Done is pressed with nothing changed, and does not turn Publish on", async () => {
+      const user = userEvent.setup();
+      goneBanner();
+      renderTab();
+      await user.click(screen.getByRole("button", { name: "Edit" }));
+      await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Done" }));
+      expect(screen.getByText(GONE)).toBeInTheDocument();
+      expect(publishButton()).toBeDisabled();
+    });
+
+    it("stops saying so once a different page is chosen", async () => {
+      const user = userEvent.setup();
+      goneBanner();
+      renderTab();
+      await user.click(screen.getByRole("button", { name: "Edit" }));
+      const dialog = screen.getByRole("dialog");
+      const box = within(dialog).getByRole("combobox", { name: "Page or folder" });
+      await user.clear(box);
+      await user.type(box, "events");
+      await user.click(await screen.findByRole("option", { name: "Events" }));
+      await user.click(within(dialog).getByRole("button", { name: "Done" }));
+      expect(screen.queryByText(GONE)).not.toBeInTheDocument();
+      expect(screen.getByText("Opens a page")).toBeInTheDocument();
+    });
+  });
+
+  it("says when what the banner opens is gone, so Home leaves it out", () => {
+    mocks.published = published({ ...SIX_CARD_LAYOUT, banner: { visible: true, text: "Hello", kind: "page", pagePath: "/gone", available: false } });
+    renderTab();
+    expect(screen.getByText("What it opens is gone or hidden, so it isn't shown.")).toBeInTheDocument();
   });
 });

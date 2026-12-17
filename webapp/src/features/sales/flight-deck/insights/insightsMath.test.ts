@@ -15,7 +15,7 @@
 
 import { describe, expect, it } from "vitest";
 import { DEFAULT_PERIOD, type Period } from "./insightsFilters";
-import { buildTrend, formatAverage, formatCount, formatDuration, heatGrid, heatStrength, hourWindow, peakDays, suggestGranularity, trendHasActivity, trendWindow } from "./insightsMath";
+import { buildTrend, formatAverage, formatCount, formatDuration, hourWindow, peakDays, suggestGranularity, trendHasActivity, trendWindow } from "./insightsMath";
 import type { DailyTrend } from "./insightsTypes";
 
 const today = new Date(2026, 11, 1, 12);
@@ -207,51 +207,5 @@ describe("peak days", () => {
 describe("the default period", () => {
   it("is the last 30 days", () => {
     expect(DEFAULT_PERIOD.kind).toBe("30d");
-  });
-});
-
-describe("the heat map grid", () => {
-  const cells = [
-    { dayOfWeek: "Tuesday", hour: 9, count: 40 },
-    { dayOfWeek: "Tuesday", hour: 15, count: 40 },
-    { dayOfWeek: "Sunday", hour: 23, count: 3 },
-    { dayOfWeek: "Monday", hour: 0, count: 1 },
-  ];
-
-  it("is seven weekdays by twenty-four hours with every slot there, Monday first, and zero where nothing was sent", () => {
-    const g = heatGrid(cells);
-    expect(g.counts).toHaveLength(7);
-    expect(g.counts.every((row) => row.length === 24)).toBe(true);
-    expect(g.counts[1][9]).toBe(40);
-    expect(g.counts[6][23]).toBe(3);
-    expect(g.counts[0][0]).toBe(1);
-    expect(g.counts[3].every((n) => n === 0)).toBe(true);
-    expect(g.total).toBe(84);
-    expect(g.max).toBe(40);
-  });
-
-  it("names the busiest slot, taking the earliest day and then hour among equals", () => {
-    expect(heatGrid(cells).busiest).toEqual({ day: "Tuesday", hour: 9, count: 40 });
-    expect(heatGrid([{ dayOfWeek: "Sunday", hour: 1, count: 5 }, { dayOfWeek: "Monday", hour: 20, count: 5 }]).busiest).toEqual({ day: "Monday", hour: 20, count: 5 });
-  });
-
-  it("has no busiest slot and a zero maximum when there are no views", () => {
-    expect(heatGrid([])).toMatchObject({ max: 0, total: 0, busiest: null });
-  });
-
-  it("adds slots that repeat, and refuses a slot that isn't one", () => {
-    expect(heatGrid([{ dayOfWeek: "monday", hour: 3, count: 2 }, { dayOfWeek: "Monday", hour: 3, count: 4 }]).counts[0][3]).toBe(6);
-    expect(() => heatGrid([{ dayOfWeek: "Funday", hour: 3, count: 2 }])).toThrow();
-    expect(() => heatGrid([{ dayOfWeek: "Monday", hour: 24, count: 2 }])).toThrow();
-  });
-
-  it("shades from a faint tint to full strength, and nothing for no views", () => {
-    expect(heatStrength(0, 40)).toBe(0);
-    expect(heatStrength(5, 0)).toBe(0);
-    expect(heatStrength(40, 40)).toBe(1);
-    expect(heatStrength(1, 1000)).toBeGreaterThan(0.15);
-    expect(heatStrength(1, 1000)).toBeLessThan(0.16);
-    expect(heatStrength(500, 40)).toBe(1);
-    expect(heatStrength(20, 40)).toBeLessThan(heatStrength(30, 40));
   });
 });

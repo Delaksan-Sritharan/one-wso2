@@ -19,6 +19,7 @@ import { authedPatch, authedPost, authedPut } from "@api/http";
 import { useAccessToken } from "@hooks/useAccessToken";
 import { parServiceUrls } from "@config/apiConfig";
 import { digiopsHeaders } from "@features/my/util/digiopsHeaders";
+import { refresh360Requests, refreshCycles, refreshPars, refreshQuotas, refreshSyncedEmployee } from "./refreshParViews";
 import type {
   Leadership360CalendarSuggestions,
   Leadership360RequestBatchItem,
@@ -55,8 +56,9 @@ export function useSaveParRating(parCycleId: number | undefined, workEmail: stri
         digiopsHeaders(),
       );
     },
+    // The save fails without an email, so there is one by the time it succeeds.
     onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ["par-rating", parCycleId, workEmail] });
+      await refreshPars(qc, parCycleId, [workEmail!]);
     },
   });
 }
@@ -72,7 +74,7 @@ export function useCreateParCycle() {
       return authedPost<ParCycle>(parServiceUrls.parCycleCreate(), accessToken, payload, digiopsHeaders());
     },
     onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ["par-admin-cycles"] });
+      await refreshCycles(qc);
     },
   });
 }
@@ -89,7 +91,7 @@ export function useUpdateParCycle(parCycleId: number | undefined) {
       return authedPatch<ParCycle>(parServiceUrls.parCycleModify(parCycleId), accessToken, payload, digiopsHeaders());
     },
     onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ["par-admin-cycles"] });
+      await refreshCycles(qc);
     },
   });
 }
@@ -116,8 +118,7 @@ export function usePostAdminQuotaGroups(parCycleId: number | undefined) {
       await authedPost<void>(parServiceUrls.parAdminQuotaGroups(parCycleId), accessToken, payload, digiopsHeaders());
     },
     onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ["par-admin-special-rating-groups", parCycleId] });
-      await qc.invalidateQueries({ queryKey: ["par-admin-quota-groups", parCycleId] });
+      await refreshQuotas(qc, parCycleId);
     },
   });
 }
@@ -139,7 +140,7 @@ export function useRestoreRejectedReview(parCycleId: number | undefined) {
       );
     },
     onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ["par-admin-rejected-reviews", parCycleId] });
+      await refresh360Requests(qc, parCycleId);
     },
   });
 }
@@ -185,10 +186,7 @@ export function useSendLeadership360Requests(parCycleId: number | undefined) {
       }
     },
     onSettled: async () => {
-      await Promise.all([
-        qc.invalidateQueries({ queryKey: ["par-admin-l360-requests", parCycleId] }),
-        qc.invalidateQueries({ queryKey: ["par-360-reviewers", parCycleId] }),
-      ]);
+      await refresh360Requests(qc, parCycleId);
     },
   });
 }
@@ -215,11 +213,8 @@ export function useSyncEmployee(parCycleId: number | undefined) {
       const accessToken = await getAccessToken();
       await authedPost<void>(parServiceUrls.parSyncEmployee(parCycleId, workEmail), accessToken, {}, digiopsHeaders());
     },
-    onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ["par-admin-teams", parCycleId] });
-      await qc.invalidateQueries({ queryKey: ["par-admin-participants", parCycleId] });
-      await qc.invalidateQueries({ queryKey: ["par-teams", parCycleId] });
-      await qc.invalidateQueries({ queryKey: ["par-team-details", parCycleId] });
+    onSuccess: async (_data, workEmail) => {
+      await refreshSyncedEmployee(qc, parCycleId, workEmail);
     },
   });
 }

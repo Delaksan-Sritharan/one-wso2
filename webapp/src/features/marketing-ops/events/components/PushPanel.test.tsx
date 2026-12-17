@@ -141,7 +141,7 @@ describe("PushPanel", () => {
     expect(screen.getByText(/Couldn't reach Salesforce\./)).toBeTruthy();
   });
 
-  it("notes when new leads couldn't be given to the SDR owner", () => {
+  it("notes when new leads couldn't be given to the Lead Owner", () => {
     result = { ...base, status: "pushed", summary: { leads_created: 3, members_added: 3, owner_found: false } };
     render(<PushPanel id="s1" approved={false} />);
     expect(screen.getByText(/kept Salesforce's default owner/)).toBeTruthy();

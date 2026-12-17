@@ -113,6 +113,11 @@ describe("usableContents", () => {
     expect(list.map((c) => c.contentId)).toEqual([3, 4]);
   });
 
+  it("keeps a retired content when asked, for the sections of a page where an admin sees it, but still drops page links and repeats", () => {
+    const list = usableContents([item({ contentId: 1, contentType: "route_content" }), item({ contentId: 2, isVisible: false }), item({ contentId: 3, isVisible: true }), item({ contentId: 2 })], true);
+    expect(list.map((c) => c.contentId)).toEqual([2, 3]);
+  });
+
   it("copes with a missing list and with entries that aren't items", () => {
     expect(usableContents(undefined)).toEqual([]);
     const messy = [null, { contentId: "7" }, { contentId: 8 }, item({ contentId: 9 })] as unknown as FlightDeckContent[];

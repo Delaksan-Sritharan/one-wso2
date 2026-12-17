@@ -13,10 +13,12 @@
 // KIND, either express or implied.  See the License for the
 // specific language governing permissions and limitations
 
-import { useState } from "react";
-import { Link, useSearchParams } from "react-router";
-import { Alert, Box, Button, Skeleton, Snackbar, Typography } from "@wso2/oxygen-ui";
-import { ArrowLeftIcon, FolderIcon, LinkIcon } from "@wso2/oxygen-ui-icons-react";
+import { isPreviewEnabled } from "@config/previewFeatures";
+import { Fragment, useEffect, useRef, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router";
+import { Alert, Box, Button, Divider, Snackbar, Typography } from "@wso2/oxygen-ui";
+import { ArrowLeftIcon, ExternalLinkIcon } from "@wso2/oxygen-ui-icons-react";
+import PageAdminBar from "../admin/PageAdminBar";
 import { useFlightDeckAdminGate } from "../admin/useFlightDeckAdminGate";
 import { useOpenContent } from "../api/useContentActions";
 import { useFlightDeckBasis } from "../api/useFlightDeckHome";
@@ -25,15 +27,24 @@ import { useLinkedContent, usePageDetails, usePageSections, useRoutes } from "..
 import type { FlightDeckContent } from "../api/flightDeckTypes";
 import ItemPanel from "../components/ItemPanel";
 import PageSection from "../components/PageSection";
-import { sceneFor } from "../flight/art";
+import TileAdminButton from "../components/TileAdminButton";
+import { FlightScene, sceneFor } from "../flight/art";
+import { pictureOfValue } from "../util/contentPicture";
 import ScrollToTop from "../components/ScrollToTop";
+import BrandBar from "../components/BrandBar";
+import PageSkeleton, { SectionSkeleton } from "../components/PageSkeleton";
 import { HudBoot, NIGHT_CANVAS_SX } from "../flight/bold";
-import { FlightHero, QuickTile, SectionTitle } from "../flight/kit";
-import { pagePathFrom, flightDeckPagePath, SALES_FLIGHT_DECK_LIBRARY_PATH } from "../flightDeckPaths";
+import FallbackImage from "../components/FallbackImage";
+import AssetTile from "../components/AssetTile";
+import { useBalancedRow } from "../util/useBalancedRow";
+import { HeroFrame } from "../components/WingmanHero";
+import ProductViewToggle from "../components/ProductViewToggle";
+import { pagePathFrom, flightDeckPagePath, journeyPath, SALES_FLIGHT_DECK_LIBRARY_PATH } from "../flightDeckPaths";
 import { openTargetOf } from "../util/contentLook";
 import { deepLinkFrom } from "../util/deepLink";
 import { cssOf, hasStyle } from "../util/pageStyle";
-import { findRoute, visibleChildren } from "../util/routeTree";
+import { findRoute, flattenRoutes, isProductPage, normalPath, visibleChildren } from "../util/routeTree";
+import { withFlightScope } from "../flight/FlightScope";
 
 function Unavailable({ text }: { text: string }) {
   return (
@@ -46,7 +57,7 @@ function Unavailable({ text }: { text: string }) {
 }
 
 /** One address, one screen: the page, the item a link names and what was closed are all forgotten when the address changes. */
-export default function FlightDeckPagePage() {
+function FlightDeckPagePage() {
   const [params] = useSearchParams();
   return <PageScreen key={params.toString()} />;
 }
@@ -62,8 +73,25 @@ function PageScreen() {
   const openLink = useOpenContent("page");
   const [chosen, setSelected] = useState<FlightDeckContent | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const admin = gate.isAdmin ? { onNotice: (message: string, severity: "success" | "error") => (severity === "success" ? setNotice(message) : setProblem(message)) } : null;
 
   const route = path ? findRoute(routes.data, path) : undefined;
+  // Renaming or moving a page changes its address, so the page this screen was showing may no longer be at the address in the browser:
+  // it is looked up again by its id, and the screen follows it, even if another page has since taken the old address. The page
+  // is the one this screen opened (a new address makes a new screen), so its id is kept. A page that is really gone is not followed.
+  const navigate = useNavigate();
+  const seenRouteId = useRef<number | null>(null);
+  useEffect(() => {
+    if (route && seenRouteId.current === null) seenRouteId.current = route.routeId;
+  }, [route]);
+  useEffect(() => {
+    const id = seenRouteId.current;
+    if (!routes.data || id === null || path === null) return;
+    const moved = flattenRoutes(routes.data).find((o) => o.routeId === id);
+    // Compared the way an address is looked up (case, a closing slash), so an address typed another way is not "moved".
+    if (moved && normalPath(moved.path) !== normalPath(path)) void navigate(flightDeckPagePath(moved.path), { replace: true });
+  }, [routes.data, path, navigate]);
   // Whether a page is hidden is read from the page tree, so nothing of a page is shown until the tree has loaded.
   const routesFailed = routes.isError && !routes.data;
   const routesLoading = !routes.data && !routesFailed;
@@ -90,8 +118,13 @@ function PageScreen() {
   const showTiles = details.data?.isVisible !== false;
   const children = showTiles ? visibleChildren(route) : [];
   const links = (showTiles ? details.data?.routeContents ?? [] : []).filter((c) => c && typeof c.contentId === "number" && typeof c.description === "string" && openTargetOf(c) !== null);
+  const { attach: rowRef, sx: rowSx } = useBalancedRow(links.length, 200, 320, 12, "start", true, "start");
+  // The sub pages are drawn like the main pages of the Library (a folder tile), so they are not mistaken for contents.
+  const { attach: pagesRef, sx: pagesSx } = useBalancedRow(children.length, 200, 320, 12, "start", true, "start");
   const title = details.data?.title?.trim() || route?.menuItem || path || "";
   const titleStyle = details.data?.customPageTheme?.title;
+  // The picture an admin chose for the page, else one picked from its address.
+  const heroPicture = pictureOfValue(details.data?.thumbnail);
 
   let body: React.ReactNode;
   if (!configured) {
@@ -107,7 +140,7 @@ function PageScreen() {
   } else if (routesFailed) {
     body = <Alert severity="warning" action={<Button color="inherit" size="small" onClick={() => void routes.refetch()}>Retry</Button>}>Couldn&apos;t load the pages, so this page can&apos;t open yet.</Alert>;
   } else if (routesLoading) {
-    body = <Box aria-busy="true" aria-label="Loading the page"><Skeleton variant="rectangular" height={240} sx={{ borderRadius: "20px" }} /></Box>;
+    body = <PageSkeleton admin={gate.isAdmin} />;
   } else if (!route) {
     body = <Unavailable text="This page doesn't exist, or it isn't open to you." />;
   } else if (details.isError) {
@@ -115,11 +148,11 @@ function PageScreen() {
   } else if (details.data === null) {
     body = <Unavailable text="This page doesn't exist, or it isn't open to you." />;
   } else if (hidden && gate.isResolving) {
-    body = <Box aria-busy="true" aria-label="Loading the page"><Skeleton variant="rectangular" height={240} sx={{ borderRadius: "20px" }} /></Box>;
+    body = <PageSkeleton admin={gate.isAdmin} />;
   } else if (hidden && !gate.isAdmin) {
     body = <Unavailable text="This page is currently hidden." />;
   } else if (details.isPending) {
-    body = <Box aria-busy="true" aria-label="Loading the page"><Skeleton variant="rectangular" height={240} sx={{ borderRadius: "20px" }} /></Box>;
+    body = <PageSkeleton admin={gate.isAdmin} />;
   } else {
     reveal = true;
     body = (
@@ -132,14 +165,25 @@ function PageScreen() {
             {lookup.isError ? "Couldn't open the item from the link. Try the link again." : "The item in that link isn't on this page any more. It may have been moved, retired or deleted."}
           </Alert>
         )}
+        {admin && route && <PageAdminBar route={route} onNotice={admin.onNotice} />}
         {(children.length > 0 || links.length > 0) && (
           <Box component="section" aria-label="In this page" sx={{ mb: 5 }}>
-            <Box role="list" sx={{ display: "grid", gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", md: "repeat(3, minmax(0, 1fr))", lg: "repeat(4, minmax(0, 1fr))" }, gap: 2 }}>
-              {children.map((c, n) => (
-                <Box key={`route-${c.routeId}`} role="listitem"><QuickTile row index={n} label={c.menuItem} icon={FolderIcon} tint="#FF7300" to={flightDeckPagePath(c.path)} /></Box>
-              ))}
-              {links.map((c, n) => (
-                <Box key={`link-${c.contentId}`} role="listitem"><QuickTile row index={children.length + n} label={c.description} icon={LinkIcon} tint="#0284C7" onClick={() => openLink(c)} /></Box>
+            {children.length > 0 && (
+              <Box ref={pagesRef} role="list" aria-label="Pages in this page" sx={{ ...pagesSx, mb: links.length > 0 ? 3 : 0 }}>
+                {children.map((c) => (
+                  <Box key={`route-${c.routeId}`} role="listitem" sx={{ height: "100%" }}><AssetTile label={c.menuItem} to={flightDeckPagePath(c.path)} /></Box>
+                ))}
+              </Box>
+            )}
+            <Box ref={rowRef} role="list" sx={rowSx}>
+              {links.map((c) => (
+                <Box key={`link-${c.contentId}`} role="listitem" sx={{ position: "relative" }}>
+                  {/* A retired tile (only admins are sent one) is dimmed like a retired card; the admin button sits beside it, so it stays clear. */}
+                  <Box sx={{ height: "100%", ...(c.isVisible === false ? { opacity: 0.75 } : {}) }}>
+                    <AssetTile label={c.description} icon={<ExternalLinkIcon size={22} />} onClick={() => openLink(c)} reserve={admin ? { right: 20, bottom: c.isVisible === false ? 14 : 0 } : undefined} />
+                  </Box>
+                  {admin && <TileAdminButton item={c} onNotice={admin.onNotice} />}
+                </Box>
               ))}
             </Box>
           </Box>
@@ -147,9 +191,15 @@ function PageScreen() {
         {sections.isError ? (
           <Alert severity="warning" action={<Button color="inherit" size="small" onClick={() => void sections.refetch()}>Retry</Button>}>Couldn&apos;t load this page&apos;s sections.</Alert>
         ) : sections.isPending ? (
-          <Box aria-busy="true" aria-label="Loading sections"><SectionTitle title="Loading…" /><Skeleton variant="rectangular" height={200} sx={{ borderRadius: "20px" }} /></Box>
+          <SectionSkeleton label="Loading sections" />
         ) : (
-          (sections.data ?? []).map((s) => <PageSection key={s.sectionId} section={s} onOpen={setSelected} onProblem={setProblem} />)
+          (sections.data ?? []).map((s, i) => (
+            <Fragment key={s.sectionId}>
+              {/* A line between sections, so a banner after a list of contents is plainly a section of its own. */}
+              {i > 0 && <Divider aria-hidden sx={{ mb: 5, borderColor: "var(--fd-line)" }} />}
+              <PageSection section={s} onOpen={setSelected} onProblem={setProblem} admin={admin && route ? { routeId: route.routeId, pageName: route.menuItem, onNotice: admin.onNotice } : undefined} />
+            </Fragment>
+          ))
         )}
         {!sections.isPending && !sections.isError && (sections.data ?? []).length === 0 && children.length === 0 && links.length === 0 && (
           <Typography color="text.secondary">Nothing on this page yet.</Typography>
@@ -164,14 +214,38 @@ function PageScreen() {
   return (
     <Box sx={{ position: "relative", flex: "1 0 auto", m: -3, p: 3, pb: 6, minWidth: 0, overflowX: "clip", ...NIGHT_CANVAS_SX }}>
       <ScrollToTop />
+      <BrandBar />
       <Button component={Link} to={SALES_FLIGHT_DECK_LIBRARY_PATH} startIcon={<ArrowLeftIcon size={16} />} sx={{ mb: 1.5 }}>Library</Button>
       {reveal && path !== null && title && (
-        <FlightHero eyebrow="Flight Deck" title={hasStyle(titleStyle) ? <span style={cssOf(titleStyle)}>{title}</span> : title} scene={sceneFor(path)} variant="panel">
+        <HeroFrame
+          label={title}
+          image=""
+          objectPosition="center"
+          minHeight={380}
+          eyebrow="Flight Deck"
+          title={hasStyle(titleStyle) ? <span style={cssOf(titleStyle)}>{title}</span> : title}
+          titleSize={{ xs: 40, md: 56 }}
+          compass={["030", "060", "E", "120", "150"]}
+          bottomGap="24px"
+          background={
+            heroPicture.kind === "image" ? (
+              <Box sx={{ position: "absolute", inset: 0 }}>
+                <FallbackImage src={heroPicture.url} lazy={false} fallback={<FlightScene scene={sceneFor(path)} />} />
+              </Box>
+            ) : (
+              <Box sx={{ position: "absolute", inset: 0 }}><FlightScene scene={heroPicture.kind === "scene" ? heroPicture.scene : sceneFor(path)} /></Box>
+            )
+          }
+        >
+          {isPreviewEnabled("aiSalesJourney") && route && isProductPage(routes.data, route.routeId) && <ProductViewToggle active="content" journeyTo={journeyPath(route.path)} contentTo={flightDeckPagePath(route.path)} />}
           {details.data?.description?.trim() && <Typography sx={{ maxWidth: 560, color: "rgba(226,232,240,.82)", overflowWrap: "anywhere" }} style={cssOf(details.data.customPageTheme?.description)}>{details.data.description.trim()}</Typography>}
-        </FlightHero>
+        </HeroFrame>
       )}
       {body}
       <ItemPanel surface="page" item={selected} onClose={() => { setSelected(null); setLinkClosed(true); }} onSelect={setSelected} onProblem={setProblem} />
+      <Snackbar open={notice !== null} autoHideDuration={5000} onClose={() => setNotice(null)} anchorOrigin={{ vertical: "bottom", horizontal: "center" }}>
+        <Alert severity="success" variant="filled" onClose={() => setNotice(null)}>{notice}</Alert>
+      </Snackbar>
       <Snackbar open={problem !== null} autoHideDuration={5000} onClose={() => setProblem(null)} anchorOrigin={{ vertical: "bottom", horizontal: "center" }}>
         <Alert severity="error" variant="filled" onClose={() => setProblem(null)}>{problem}</Alert>
       </Snackbar>
@@ -179,3 +253,5 @@ function PageScreen() {
     </Box>
   );
 }
+
+export default withFlightScope(FlightDeckPagePage);

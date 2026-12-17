@@ -14,12 +14,12 @@
 // specific language governing permissions and limitations
 
 import { describeFilters, type InsightsFilters } from "./insightsFilters";
-import { buildTrend, formatAverage, formatCount, formatDuration, heatGrid, suggestGranularity, trendWindow, type Granularity } from "./insightsMath";
-import type { ContentRow, ContentSort, DailyTrend, HeatCell, LeaderRow, LeaderSort, PeakRow, RegionRow, RegionSort, RouteRow, SearchRow, Totals, Visitor } from "./insightsTypes";
+import { buildTrend, formatAverage, formatCount, formatDuration, suggestGranularity, trendWindow, type Granularity } from "./insightsMath";
+import type { ContentRow, ContentSort, DailyTrend, LeaderRow, LeaderSort, PeakRow, RegionRow, RegionSort, RouteRow, SearchRow, Totals, Visitor } from "./insightsTypes";
 import { markerNumbers, type ExportView } from "./exportView";
 import { METRICS, DEFAULT_METRICS } from "./trendMetrics";
 
-export type ExportCardId = "trend" | "content" | "leaders" | "regions" | "peak" | "heatmap" | "searches";
+export type ExportCardId = "trend" | "content" | "leaders" | "regions" | "peak" | "searches";
 
 export interface ExportSorts {
   content?: ContentSort;
@@ -34,8 +34,6 @@ export interface ExportData {
   leaders: LeaderRow[];
   regions: RegionRow[];
   peaks: PeakRow[];
-  /** Null when the backend has no heat map yet, which the file says. */
-  heatmap: HeatCell[] | null;
   searches: SearchRow[];
 }
 
@@ -88,13 +86,13 @@ export const KPI_LINES = {
   views: "Page visits: each time someone spent time on a Flight Deck page counts once, however long they stayed.",
   visitors: "The people who spent time on at least one Flight Deck page in this period.",
   time: "Active time on Flight Deck pages, added up. Time with the tab hidden, or after 5 minutes without activity, is not counted.",
-  actions: "Everything people did besides spending time on a page: opening content, searching, and opening a link in a new tab. Opening a content and then opening it in a new tab counts as 2.",
+  actions: "Everything people did besides spending time on a page: opening previews, clicking external outlinks, and searching. Opening a preview and then clicking its outlink counts as 2 actions.",
   average: "Total actions divided by visits. A visit ends after 30 minutes without any activity.",
 } as const;
 
-const CONTENT_RANK: Record<ContentSort, string> = { totalViews: "views", uniqueViews: "people" };
-const LEADER_RANK: Record<LeaderSort, string> = { actions: "actions", visits: "visits", avgTimeSpentSeconds: "time per visit" };
-const REGION_RANK: Record<RegionSort, string> = { totalVisits: "visits", uniqueVisits: "people", actions: "actions", avgTimeSpentSeconds: "time per visit" };
+const CONTENT_RANK: Record<ContentSort, string> = { totalViews: "total views", uniqueViews: "unique views" };
+const LEADER_RANK: Record<LeaderSort, string> = { actions: "actions", visits: "visits", avgTimeSpentSeconds: "avg time spent" };
+const REGION_RANK: Record<RegionSort, string> = { totalVisits: "total visits", uniqueVisits: "unique visitors", actions: "actions", avgTimeSpentSeconds: "avg time spent" };
 const GROUPED: Record<Granularity, string> = { daily: "Daily", weekly: "Weekly", monthly: "Monthly", quarterly: "Quarterly" };
 
 export const filterLines = (filters: InsightsFilters, today: Date, routes: readonly RouteRow[]): string[] => describeFilters(filters, today, routes);
@@ -127,12 +125,12 @@ export function buildExportModel(input: ExportInput): ExportModel {
   blocks.push({ kind: "table", head: ["Name", "Email"], rows: people(totals.visitors).length ? people(totals.visitors) : [["No names to show", ""]] });
 
   if (showTime) {
-    section(null, n.time, "Time spent");
+    section(null, n.time, "Time spent on platform");
     blocks.push({ kind: "text", text: `${formatDuration(totals.timeSpentSeconds)}. ${KPI_LINES.time}` });
   }
-  section(null, n.actions, "Total actions");
+  section(null, n.actions, "Total actions taken");
   blocks.push({ kind: "text", text: `${formatCount(totals.actions)}. ${KPI_LINES.actions}` });
-  section(null, n.average, "Actions per visit");
+  section(null, n.average, "Avg actions per visit");
   blocks.push({ kind: "text", text: `${formatAverage(totals.avgActionsPerVisit)}. ${KPI_LINES.average}` });
 
   section("trend", n.trend, "Metrics over time");
@@ -151,12 +149,12 @@ export function buildExportModel(input: ExportInput): ExportModel {
     blocks.push({ kind: "table", head: ["Period", ...metrics.map((m) => m.label)], rows: points.map((p) => [p.title, ...metrics.map((m) => { const v = m.pick(p); return v === null ? "—" : m.show(v); })]), right: metrics.map((_, i) => i + 1) });
   }
 
-  section("content", n.content, "Most viewed content");
+  section("content", n.content, "Top performing content breakdown");
   blocks.push({ kind: "text", text: "Top 10. Content that has been removed or hidden isn't listed." });
-  blocks.push({ kind: "text", text: "Previews: opened in the preview and viewed for at least 10 seconds. A link that couldn't be shown in the preview is not counted here." });
-  blocks.push({ kind: "text", text: "Links: opened in a new tab, including \"Open in New Window\" on a preview that couldn't be shown." });
-  blocks.push({ kind: "text", text: "Views: times the content was opened. Opening the preview counts once, even if its link is also opened from there." });
-  blocks.push({ kind: "text", text: "People: different people who viewed or opened it." });
+  blocks.push({ kind: "text", text: "Preview clicks: opened in the preview and viewed for at least 10 seconds. A link that couldn't be shown in the preview is not counted here." });
+  blocks.push({ kind: "text", text: "Outlinks: opened in a new tab, including \"Open in New Window\" on a preview that couldn't be shown." });
+  blocks.push({ kind: "text", text: "Total views: times the content was opened. Opening the preview counts once, even if its link is also opened from there." });
+  blocks.push({ kind: "text", text: "Unique views: different people who viewed or opened it." });
   blocks.push({ kind: "text", text: `Ranked by: ${CONTENT_RANK[view.content ?? "totalViews"]}.`, tone: "muted" });
   if (!data.content.length) blocks.push({ kind: "text", text: "No content was opened for these filters in this period." });
   else {
@@ -167,12 +165,12 @@ export function buildExportModel(input: ExportInput): ExportModel {
     });
   }
 
-  section("leaders", n.leaders, "Most active people");
+  section("leaders", n.leaders, "User activity leaderboard");
   blocks.push({ kind: "text", text: "Top 10 people for the filters, ranked by the measure chosen on the card." });
-  blocks.push({ kind: "text", text: "Admins and members of the analytics viewer group are not counted in this list.", tone: "warn" });
+  blocks.push({ kind: "text", text: "Admins and members of the analytics viewer group are not counted.", tone: "warn" });
   blocks.push({ kind: "text", text: `Ranked by: ${LEADER_RANK[view.leaders ?? "actions"]}.`, tone: "muted" });
 
-  section("regions", n.regions, "Teams and regions");
+  section("regions", n.regions, "Global team performance");
   blocks.push({ kind: "text", text: "Activity by team and region: people, visits and actions side by side. Every team and region with activity is listed." });
   blocks.push({ kind: "text", text: `Ranked by: ${REGION_RANK[view.regions ?? "totalVisits"]}.`, tone: "muted" });
   if (!data.regions.length) blocks.push({ kind: "text", text: "No team or region had activity for these filters in this period." });
@@ -184,21 +182,10 @@ export function buildExportModel(input: ExportInput): ExportModel {
     });
   }
 
-  section("heatmap", n.heatmap, "Activity by weekday and hour");
-  if (!data.heatmap) {
-    blocks.push({ kind: "text", text: "Not available: the Flight Deck backend doesn't have the heat map yet." });
-  } else if (!data.heatmap.length) {
-    blocks.push({ kind: "text", text: "No content was viewed for these filters in this period." });
-  } else {
-    const grid = heatGrid(data.heatmap);
-    blocks.push({ kind: "text", text: "Content views in each hour of each weekday, in the time zone of the person who exported this file. Each figure adds up every such weekday in the period; a dash is an hour with no views. The page shows these figures only on hover." });
-    blocks.push({ kind: "table", compact: true, head: ["", ...Array.from({ length: 24 }, (_, h) => pad(h))], rows: grid.counts.map((row, d) => [["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][d] ?? String(d), ...row.map((c) => (c ? formatCount(c) : "–"))]) });
-  }
-
-  section("peak", n.peak, "Busiest hour of each weekday");
+  section("peak", n.peak, "Peak activity windows");
   blocks.push({ kind: "text", text: "The hour with the most content views on that weekday, in the time zone of the person who exported this file. Counts add up every such weekday in the period." });
 
-  section("searches", n.searches, "Most searched tags");
+  section("searches", n.searches, "Most searched terms");
   blocks.push({ kind: "text", text: "Top 10. Only searches that match a tag name are counted, so free-text searches don't appear." });
 
   return { fileName: exportFileName(input.exportedAt), blocks };

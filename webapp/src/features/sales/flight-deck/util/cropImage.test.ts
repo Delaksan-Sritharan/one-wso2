@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clampView, cropOf, validCrop, viewOf, ZOOM_MAX, type Frame } from "./cropImage";
+import { clampView, cropOf, fractionOfCrop, frameHeightOf, isWholePicture, MIN_FRAME_ASPECT, validCrop, viewOf, ZOOM_MAX, type Frame } from "./cropImage";
 
 // A 1000 x 500 picture under a 400 x 200 frame: the picture is as wide as the frame at zoom 1 (one picture pixel is 0.4 on screen).
 const frame: Frame = { boxWidth: 400, boxHeight: 200, imageWidth: 1000, imageHeight: 500 };
@@ -45,5 +45,44 @@ describe("validCrop", () => {
     expect(validCrop({ x: 0, y: 0, width: 0, height: 500 }, 1000, 500)).toBe(false);
     expect(validCrop({ x: 0, y: 0, width: 1200, height: 500 }, 1000, 500)).toBe(false);
     expect(validCrop(undefined, 1000, 500)).toBe(false);
+  });
+});
+
+describe("the height of the frame", () => {
+  it("starts as the whole picture, and runs down to a thin strip", () => {
+    expect(frameHeightOf(600, 1200, 800, 1)).toBe(400);
+    expect(frameHeightOf(600, 1200, 800, 0)).toBeCloseTo(600 / MIN_FRAME_ASPECT, 5);
+    expect(frameHeightOf(600, 1200, 800, 0.5)).toBeCloseTo((400 + 100) / 2, 5);
+  });
+
+  it("is never taller than the whole picture, and a picture already thinner than a strip has only itself", () => {
+    expect(frameHeightOf(600, 3000, 300, 0)).toBe(60);
+    expect(frameHeightOf(600, 3000, 300, 1)).toBe(60);
+    expect(frameHeightOf(600, 1200, 800, 5)).toBe(400);
+    expect(frameHeightOf(600, 1200, 800, -3)).toBeCloseTo(100, 5);
+  });
+
+  it("is found again from a saved crop, so the editor opens as it was left, and is the whole picture with no crop", () => {
+    const crop = { x: 0, y: 100, width: 1200, height: 300 };
+    expect(frameHeightOf(600, 1200, 800, fractionOfCrop(crop, 600, 1200, 800))).toBeCloseTo(150, 5);
+    expect(fractionOfCrop(null, 600, 1200, 800)).toBe(1);
+    expect(fractionOfCrop({ x: 0, y: 0, width: 5000, height: 5 }, 600, 1200, 800)).toBe(1);
+    expect(fractionOfCrop(crop, 600, 3000, 300)).toBe(1);
+  });
+
+  it("calls a crop that keeps everything no crop", () => {
+    expect(isWholePicture({ x: 0, y: 0, width: 1200, height: 800 }, 1200, 800)).toBe(true);
+    expect(isWholePicture({ x: 0, y: 0, width: 1199, height: 799 }, 1200, 800)).toBe(true);
+    expect(isWholePicture({ x: 0, y: 0, width: 1200, height: 600 }, 1200, 800)).toBe(false);
+    expect(isWholePicture({ x: 10, y: 0, width: 1100, height: 800 }, 1200, 800)).toBe(false);
+  });
+
+  it("gives a crop of the frame's own shape at any zoom", () => {
+    const h = frameHeightOf(600, 1200, 800, 0.4);
+    const f: Frame = { boxWidth: 600, boxHeight: h, imageWidth: 1200, imageHeight: 800 };
+    for (const zoom of [1, 1.7, 3]) {
+      const c = cropOf(f, { zoom, dx: 0, dy: 0 });
+      expect(c.width / c.height).toBeCloseTo(600 / h, 1);
+    }
   });
 });

@@ -39,6 +39,8 @@ interface YearSectionsProps {
   readonly onToggle: (yearNumber: number) => void;
   /** Buttons on a year's header row (the wizard's add, clone and delete). */
   readonly yearActions?: (yearNumber: number) => ReactNode;
+  /** Shown above a year's header, after the year before it. */
+  readonly beforeYear?: (yearNumber: number) => ReactNode;
   /** Shown above a year's products, e.g. a problem with its dates. */
   readonly yearTop?: (yearNumber: number) => ReactNode;
   /** In place of a year's end date in its header, e.g. the last year's, clickable. */
@@ -74,6 +76,7 @@ export default function YearSections({
   collapsed,
   onToggle,
   yearActions,
+  beforeYear,
   yearTop,
   yearEnd,
   empty,
@@ -101,6 +104,7 @@ export default function YearSections({
             data-note-target={`year:${y.number}`}
             sx={{ borderBottom: 1, borderColor: "divider" }}
           >
+            {beforeYear?.(y.number)}
             {/* The row folds the year on a click; the toggle itself (keyboard,
                 screen readers) holds only its name, and the controls in the row
                 (a clickable end date, the actions) sit beside it, not inside a

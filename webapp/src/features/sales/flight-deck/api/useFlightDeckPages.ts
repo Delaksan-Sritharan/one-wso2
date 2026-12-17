@@ -46,7 +46,7 @@ export function useRoutes() {
   });
 }
 
-export type ProductEntry = { kind: "page"; key: string; label: string; path: string } | { kind: "link"; key: string; label: string; content: FlightDeckContent };
+export type ProductEntry = { kind: "page"; key: string; label: string; path: string; picture: string | null } | { kind: "link"; key: string; label: string; content: FlightDeckContent; picture: string | null };
 
 /** The products: the pages under the Products page, then its attached links. `undefined` until both are known. */
 export function useProducts() {
@@ -55,10 +55,10 @@ export function useProducts() {
   const details = usePageDetails(routes.data ? (route?.path ?? PRODUCTS_PATH) : null);
   if (routes.isError) return { products: undefined, isError: true, refetch: routes.refetch };
   if (!routes.data || (details.isPending && !details.isError)) return { products: undefined, isError: false, refetch: routes.refetch };
-  const pages: ProductEntry[] = visibleChildren(route).map((r) => ({ kind: "page", key: `page-${r.routeId}`, label: r.menuItem, path: r.path }));
+  const pages: ProductEntry[] = visibleChildren(route).map((r) => ({ kind: "page", key: `page-${r.routeId}`, label: r.menuItem, path: r.path, picture: r.thumbnail ?? null }));
   const links: ProductEntry[] = (details.data?.routeContents ?? [])
     .filter((c) => c && typeof c.contentId === "number" && typeof c.description === "string" && openTargetOf(c) !== null)
-    .map((c) => ({ kind: "link", key: `link-${c.contentId}`, label: c.description, content: c }));
+    .map((c) => ({ kind: "link", key: `link-${c.contentId}`, label: c.description, content: c, picture: c.thumbnail ?? null }));
   return { products: [...pages, ...links], isError: false, refetch: routes.refetch };
 }
 
@@ -144,7 +144,7 @@ export function useSectionContents(sectionId: number) {
       const token = await getAccessToken();
       // One more than a page, to know whether there is another.
       const raw = listOf<FlightDeckContent>(await authedGet<FlightDeckContent[]>(flightDeckServiceUrls.sectionPage(sectionId, SECTION_PAGE_SIZE + 1, pageParam), token));
-      return { items: usableContents(raw.slice(0, SECTION_PAGE_SIZE)), hasMore: raw.length > SECTION_PAGE_SIZE };
+      return { items: usableContents(raw.slice(0, SECTION_PAGE_SIZE), true), hasMore: raw.length > SECTION_PAGE_SIZE };
     },
     getNextPageParam: (last, _all, lastParam) => (last.hasMore ? lastParam + SECTION_PAGE_SIZE : undefined),
     staleTime: 30 * 1000,

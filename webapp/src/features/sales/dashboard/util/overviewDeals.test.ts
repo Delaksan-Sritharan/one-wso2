@@ -16,7 +16,19 @@
 
 import { describe, expect, it } from "vitest";
 import type { DealFlag, DealSummary } from "../../meddpicc/types";
-import { closingSoonDeals, dealsNeedingAttention, isoDate, isoDateAfter, summariseDeals } from "./overviewDeals";
+import {
+  closingSoonDeals,
+  dealsByOwner,
+  dealsByRegion,
+  dealsNeedingAttention,
+  filterDealsBy,
+  isoDate,
+  isoDateAfter,
+  mostCommonRegion,
+  parseDealShow,
+  summariseDeals,
+} from "./overviewDeals";
+import { opportunitiesPath } from "./dealListLayout";
 
 const NOW = new Date(2026, 11, 7, 10, 0);
 const flag = (code: DealFlag["code"]): DealFlag => ({ code, title: code, detail: "", nextStep: "" });
@@ -93,5 +105,110 @@ describe("summariseDeals", () => {
   });
   it("is all zeros for no deals", () => {
     expect(summariseDeals([], NOW)).toEqual({ open: 0, needingAttention: 0, withProposals: 0, closingSoon: 0 });
+  });
+});
+
+describe("mostCommonRegion", () => {
+  it("is the region of most open deals, ignoring closed deals and breaking ties alphabetically", () => {
+    const deals = [
+      deal("a", { salesRegion: "NA" }),
+      deal("b", { salesRegion: "EU" }),
+      deal("c", { salesRegion: "NA", isClosed: true }),
+      deal("d", { salesRegion: "NA", isClosed: true }),
+      deal("e"),
+    ];
+    expect(mostCommonRegion(deals)).toBe("EU");
+    expect(mostCommonRegion([deal("x", { salesRegion: "APAC" }), deal("y", { salesRegion: "APAC" }), ...deals])).toBe("APAC");
+  });
+  it("is null when no open deal has a region", () => {
+    expect(mostCommonRegion([deal("a"), deal("b", { salesRegion: "EU", isClosed: true })])).toBeNull();
+    expect(mostCommonRegion([])).toBeNull();
+  });
+});
+
+describe("dealsByOwner", () => {
+  it("counts each owner's open deals, flags, proposals, close dates, value per currency and latest call", () => {
+    const deals = [
+      deal("a", { ownerEmail: "Ann@x.com", ownerName: "Ann", amount: 100, currencyIsoCode: "USD", flags: [flag("GONE_QUIET")], pendingCount: 1, closeDate: "2026-12-15", lastCallAt: "2026-12-01T10:00:00Z" }),
+      deal("b", { ownerEmail: "ann@x.com", ownerName: "Ann", amount: 50, currencyIsoCode: "EUR", lastCallAt: "2026-12-05T10:00:00Z" }),
+      deal("c", { ownerEmail: "bob@x.com", ownerName: "Bob", amount: 25, currencyIsoCode: "USD" }),
+      deal("d", { ownerEmail: "bob@x.com", ownerName: "Bob", amount: 25, currencyIsoCode: "USD" }),
+      deal("e", { ownerEmail: "bob@x.com", ownerName: "Bob", isClosed: true }),
+      deal("f"),
+    ];
+    const rows = dealsByOwner(deals, NOW);
+    expect(rows.map((r) => [r.label, r.open])).toEqual([["Ann", 2], ["Bob", 2], ["No owner", 1]]);
+    expect(rows[0]).toMatchObject({ flagged: 1, withProposals: 1, closingSoon: 1, value: { USD: 100, EUR: 50 }, lastCallAt: "2026-12-05T10:00:00Z" });
+    expect(rows[1].value).toEqual({ USD: 50 });
+  });
+});
+
+describe("dealsByOwner without emails", () => {
+  it("keeps differently named owners with no email in separate rows", () => {
+    const rows = dealsByOwner(
+      [deal("a", { ownerName: "Cy", ownerEmail: null, amount: 10, currencyIsoCode: "USD" }), deal("b", { ownerName: "Di", ownerEmail: null, amount: 20, currencyIsoCode: "USD" })],
+      NOW,
+    );
+    expect(rows.map((r) => [r.label, r.open, r.value.USD]).sort()).toEqual([["Cy", 1, 10], ["Di", 1, 20]]);
+  });
+});
+
+describe("group filters", () => {
+  it("give an owner row its email and a region row its region, none for the ungrouped", () => {
+    const owners = dealsByOwner([deal("a", { ownerEmail: "Ann@x.com", ownerName: "Ann" }), deal("b", { ownerName: "Cy" })], NOW);
+    expect(owners.map((r) => [r.label, r.owner])).toEqual([["Ann", "Ann@x.com"], ["Cy", null]]);
+    const regions = dealsByRegion([deal("a", { salesRegion: "EU" }), deal("b")], NOW);
+    expect(regions.map((r) => [r.label, r.region])).toEqual([["EU", "EU"], ["No region", null]]);
+  });
+});
+
+describe("dealsByRegion", () => {
+  it("groups open deals by region with the deals that have none last by count", () => {
+    const deals = [
+      deal("a", { salesRegion: "EU" }),
+      deal("b", { salesRegion: "APAC" }),
+      deal("c", { salesRegion: "APAC" }),
+      deal("d"),
+      deal("e", { salesRegion: "EU", isClosed: true }),
+    ];
+    expect(dealsByRegion(deals, NOW).map((r) => [r.label, r.open])).toEqual([["APAC", 2], ["EU", 1], ["No region", 1]]);
+  });
+});
+
+describe("filterDealsBy", () => {
+  const deals = [
+    deal("flagged", { flags: [flag("GONE_QUIET")] }),
+    deal("proposal", { pendingCount: 1 }),
+    deal("soon", { closeDate: "2026-12-10" }),
+    deal("closed", { isClosed: true, pendingCount: 1, flags: [flag("GONE_QUIET")], closeDate: "2026-12-10" }),
+  ];
+  it("keeps the deals each Overview number counts, never closed ones", () => {
+    expect(filterDealsBy(deals, "attention", NOW).map((d) => d.name)).toEqual(["flagged"]);
+    expect(filterDealsBy(deals, "proposals", NOW).map((d) => d.name)).toEqual(["proposal"]);
+    expect(filterDealsBy(deals, "closing", NOW).map((d) => d.name)).toEqual(["soon"]);
+  });
+  it("agrees with summariseDeals", () => {
+    const summary = summariseDeals(deals, NOW);
+    expect(filterDealsBy(deals, "attention", NOW)).toHaveLength(summary.needingAttention);
+    expect(filterDealsBy(deals, "proposals", NOW)).toHaveLength(summary.withProposals);
+    expect(filterDealsBy(deals, "closing", NOW)).toHaveLength(summary.closingSoon);
+  });
+  it("leaves the list alone with no slice", () => {
+    expect(filterDealsBy(deals, null, NOW)).toBe(deals);
+  });
+  it("reads a slice from a query value, or null", () => {
+    expect(parseDealShow("closing")).toBe("closing");
+    expect(parseDealShow("nope")).toBeNull();
+    expect(parseDealShow(null)).toBeNull();
+  });
+});
+
+describe("opportunitiesPath", () => {
+  it("is the plain list with no filter, and carries each filter that is set", () => {
+    expect(opportunitiesPath()).toBe("/sales/deals");
+    expect(opportunitiesPath({ scope: "all", region: "EU", owner: "ann@x.com", show: "closing" })).toBe(
+      "/sales/deals?scope=all&region=EU&owner=ann%40x.com&show=closing",
+    );
+    expect(opportunitiesPath({ region: null, show: null })).toBe("/sales/deals");
   });
 });

@@ -15,6 +15,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
 import userEvent from "@testing-library/user-event";
 import { HttpError } from "@api/http";
 import type { AdminContentPage, AdminContentRow, FlightDeckRoute, FlightDeckSection } from "../api/flightDeckTypes";
@@ -40,6 +41,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("../api/useFlightDeckHome", () => ({ useFlightDeckBasis: () => mocks.basis }));
+vi.mock("../admin/useHomeUsage", () => ({ useHomeUsage: () => ({ isPending: false, isError: false, data: [] }) }));
 vi.mock("../admin/useFlightDeckAdminGate", () => ({ useFlightDeckAdminGate: () => mocks.gate }));
 vi.mock("../api/useFlightDeckPages", () => ({ useRoutes: () => mocks.routes, usePageSections: () => mocks.sections }));
 vi.mock("../admin/useStructureAdmin", () => ({ useCreateTag: () => ({ mutateAsync: mocks.createTag, isPending: false }), useDeleteTag: () => ({ mutateAsync: mocks.deleteTag, isPending: false }) }));
@@ -98,7 +100,7 @@ const section = (sectionId: number, title: string, sectionType = "section"): Fli
 
 const lastQuery = () => mocks.list.mock.calls[mocks.list.mock.calls.length - 1][0] as { search: string; status: string; area: string; page: number };
 const renderPage = () => {
-  const result = render(<FlightDeckAdminPage />);
+  const result = render(<MemoryRouter><FlightDeckAdminPage /></MemoryRouter>);
   const tab = screen.queryByRole("tab", { name: "Content" });
   if (tab) fireEvent.click(tab);
   return result;
@@ -129,6 +131,11 @@ afterEach(() => {
 });
 
 describe("who sees the screen", () => {
+  it("links an admin to the Smart Search Index from the editor", () => {
+    renderPage();
+    expect(screen.getByRole("link", { name: "Smart Search Index" })).toHaveAttribute("href", "/sales/admin-panel/smart-search-index");
+  });
+
   it("shows it to a Flight Deck admin", () => {
     renderPage();
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Flight Deck Editor");
@@ -138,7 +145,7 @@ describe("who sees the screen", () => {
 
   it("opens on the Flight Deck layout, and shows each tab's own screen", async () => {
     const user = userEvent.setup();
-    render(<FlightDeckAdminPage />);
+    render(<MemoryRouter><FlightDeckAdminPage /></MemoryRouter>);
     expect(screen.getByText("The layout tab")).toBeInTheDocument();
     for (const [tab, text] of [["Pages", "The pages tab"], ["Sections", "The sections tab"], ["Customer testimonials", "The testimonials tab"]]) {
       await user.click(screen.getByRole("tab", { name: tab }));
@@ -494,13 +501,13 @@ describe("adding a content", () => {
     await choose(user, dialog, "Page", "Products");
     await user.click(within(dialog).getByRole("combobox", { name: "Section" }));
     expect(screen.queryByRole("option", { name: "Banner" })).not.toBeInTheDocument();
-    expect(screen.getByRole("option", { name: "A tile on the page itself" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Redirection link" })).toBeInTheDocument();
   });
 
   it("adds a tile to the page, without type fields", async () => {
     const { user, dialog } = await openAdd();
     await choose(user, dialog, "Page", "Products");
-    await choose(user, dialog, "Section", "A tile on the page itself");
+    await choose(user, dialog, "Section", "Redirection link");
     expect(within(dialog).queryByRole("combobox", { name: "Type" })).not.toBeInTheDocument();
     await user.type(within(dialog).getByRole("textbox", { name: /title/i }), "Price list");
     await user.type(within(dialog).getByRole("textbox", { name: /link/i }), "https://example.com/prices");
@@ -587,7 +594,7 @@ describe("editing a content", () => {
 
   it("saves a flight picture as the content's picture", async () => {
     const { user, dialog } = await openEdit();
-    await user.click(within(dialog).getByRole("button", { name: "Flight picture" }));
+    await user.click(within(dialog).getByRole("button", { name: "Image library" }));
     await user.click(within(dialog).getByRole("radio", { name: "Radar" }));
     await user.click(within(dialog).getByRole("button", { name: "Save changes" }));
     expect(mocks.update).toHaveBeenCalledWith({ contentId: 1, payload: { thumbnail: "scene:radar" } });

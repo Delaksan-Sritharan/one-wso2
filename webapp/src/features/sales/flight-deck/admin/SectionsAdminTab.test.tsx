@@ -43,6 +43,8 @@ const drop = async (active: number, over: number) => {
 };
 
 // Mocked: the Asgardeo package does not resolve under vitest's ESM loader.
+const usage = vi.hoisted(() => ({ now: { isPending: false, isError: false, data: [] as string[] } }));
+vi.mock("./useHomeUsage", () => ({ useHomeUsage: () => usage.now }));
 const mocks = vi.hoisted(() => ({
   routes: {} as Record<string, unknown>,
   sections: {} as Record<string, unknown>,
@@ -96,6 +98,7 @@ const openPage = async () => {
 };
 
 beforeEach(() => {
+  usage.now = { isPending: false, isError: false, data: [] as string[] };
   mocks.routes = q({ data: [r(3, "/products", "Products", [r(4, "/products/api", "API Platform")]), r(2, "/essential", "Essential")] });
   mocks.sections = q({ data: [section(9, "Decks", { description: "Slide decks" }), section(10, "Banner", { sectionType: "image", imageUrl: "https://x.com/a.png", redirectUrl: "https://x.com" })] });
   mocks.details = q({ data: { title: "Products", routeContents: [] } });
@@ -306,6 +309,22 @@ describe("editing a section", () => {
 });
 
 describe("deleting a section", () => {
+  it("waits for the check of what Home shows from the section before Delete can be used", async () => {
+    usage.now = { isPending: true, isError: false, data: [] };
+    const user = await openPage();
+    await user.click(screen.getByRole("button", { name: "Delete Decks" }));
+    expect(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" })).toBeDisabled();
+  });
+
+  it("lists the Home cards that go with it", async () => {
+    usage.now = { isPending: false, isError: false, data: ["Card: Launch deck"] };
+    const user = await openPage();
+    await user.click(screen.getByRole("button", { name: "Delete Decks" }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText("These will also be removed from Home:")).toBeInTheDocument();
+    expect(within(dialog).getByText("Card: Launch deck")).toBeInTheDocument();
+  });
+
   it("asks first, saying its contents go too, then deletes", async () => {
     const user = await openPage();
     await user.click(screen.getByRole("button", { name: "Delete Decks" }));

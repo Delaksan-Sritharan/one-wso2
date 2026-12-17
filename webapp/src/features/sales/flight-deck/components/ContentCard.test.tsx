@@ -31,9 +31,9 @@ beforeEach(() => {
 const base = { contentId: 5, contentLink: "https://docs.google.com/presentation/d/abc123/edit", contentType: "slides", contentSubtype: null, description: "Deck", likesCount: 0, commentCount: 0, createdOn: "2026-01-01 00:00:00.000000", thumbnail: null } as unknown as FlightDeckContent;
 
 const onOpen = vi.fn();
-const show = (over: Partial<FlightDeckContent>) => {
+const show = (over: Partial<FlightDeckContent>, deck?: boolean) => {
   onOpen.mockReset();
-  return render(<ContentCard item={{ ...base, ...over }} pinned={false} onOpen={onOpen} onTogglePin={vi.fn()} onToggleLike={vi.fn()} />);
+  return render(<ContentCard deck={deck} item={{ ...base, ...over }} pinned={false} onOpen={onOpen} onTogglePin={vi.fn()} onToggleLike={vi.fn()} />);
 };
 
 describe("a card's cover", () => {
@@ -107,11 +107,18 @@ describe("what else a card shows", () => {
     expect(screen.getByTestId("card-note")).toHaveTextContent("Plain words");
   });
 
-  it("shows every tag but the first (which is on the cover), shortened to 12 characters", () => {
+  it("shows every tag on a deck card (which is the default), shortened to 12 characters", () => {
     show({ tags: ["APIM", "Banking", "A very long tag name", " "] });
+    expect(screen.getByText("APIM")).toBeInTheDocument();
     expect(screen.getByText("Banking")).toBeInTheDocument();
     expect(screen.getByTitle("A very long tag name")).toHaveTextContent("A very long …");
     expect(screen.queryByText(" ")).not.toBeInTheDocument();
+  });
+
+  it("shows a plain card's first tag on its cover, and only the rest below", () => {
+    show({ tags: ["APIM", "Banking"] }, false);
+    expect(screen.getByText("Banking")).toBeInTheDocument();
+    expect(screen.getAllByText("APIM")).toHaveLength(1);
   });
 
   it("shows the content's visible buttons, which open their address", async () => {
@@ -126,4 +133,29 @@ describe("what else a card shows", () => {
     expect(onOpen).not.toHaveBeenCalled();
     open.mockRestore();
   });
+
+  it("puts the buttons last, after the title, the date, the note and the tags", () => {
+    mocks.buttons = { data: [button(1)] };
+    show({ description: "Pricing guide", note: "A short note", tags: ["Main", "Extra"] });
+    const group = screen.getByRole("group", { name: "Buttons" });
+    for (const text of ["Pricing guide", "A short note", "Extra"]) {
+      expect(screen.getByText(text).compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  });
 });
+
+describe("a retired content, which only admins are sent", () => {
+  it("is marked as retired on its card, so an admin can tell", () => {
+    show({ isVisible: false });
+    expect(screen.getByText("Retired")).toBeInTheDocument();
+  });
+
+  it("is not marked when it is shown to people, or when nothing says either way", () => {
+    const { unmount } = show({ isVisible: true });
+    expect(screen.queryByText("Retired")).not.toBeInTheDocument();
+    unmount();
+    show({});
+    expect(screen.queryByText("Retired")).not.toBeInTheDocument();
+  });
+});
+

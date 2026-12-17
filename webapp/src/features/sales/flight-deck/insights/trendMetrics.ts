@@ -33,9 +33,9 @@ export interface Metric {
 export const METRICS: Metric[] = [
   { id: "views", label: "Total views", pick: (p) => p.views, show: formatCount, axis: formatCount, whole: true, slot: CHART_SERIES_1 },
   { id: "visitors", label: "Unique visitors", pick: (p) => p.visitors, show: formatCount, axis: formatCount, whole: true, slot: CHART_SERIES_2 },
-  { id: "time", label: "Time spent", pick: (p) => p.timeSeconds, show: formatDuration, axis: (n) => (n >= 3600 ? `${Math.round((n / 3600) * 10) / 10}h` : `${Math.round(n / 60)}m`), whole: false, slot: CHART_ENTITY_SERIES[1], right: true },
-  { id: "actions", label: "Total actions", pick: (p) => p.actions, show: formatCount, axis: formatCount, whole: true, slot: CHART_ENTITY_SERIES[0] },
-  { id: "average", label: "Actions per visit", pick: (p) => p.avgActions, show: (n) => formatAverage(n), axis: (n) => formatAverage(n), whole: false, slot: CHART_ENTITY_SERIES[2] },
+  { id: "time", label: "Time spent on platform", pick: (p) => p.timeSeconds, show: formatDuration, axis: (n) => (n >= 3600 ? `${Math.round((n / 3600) * 10) / 10}h` : `${Math.round(n / 60)}m`), whole: false, slot: CHART_ENTITY_SERIES[1], right: true },
+  { id: "actions", label: "Total actions taken", pick: (p) => p.actions, show: formatCount, axis: formatCount, whole: true, slot: CHART_ENTITY_SERIES[0] },
+  { id: "average", label: "Avg actions per visit", pick: (p) => p.avgActions, show: (n) => formatAverage(n), axis: (n) => formatAverage(n), whole: false, slot: CHART_ENTITY_SERIES[2] },
 ];
 
 export const DEFAULT_METRICS: MetricId[] = ["views", "visitors"];

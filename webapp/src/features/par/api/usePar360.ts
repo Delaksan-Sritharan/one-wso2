@@ -20,6 +20,7 @@ import { authedGet, authedPatch, authedPost, HttpError, defaultQueryRetry } from
 import { useAccessToken } from "@hooks/useAccessToken";
 import { parBackendUrl, parServiceUrls } from "@config/apiConfig";
 import { digiopsHeaders } from "@features/my/util/digiopsHeaders";
+import { REFETCH_WHEN_STALE, refresh360Requests } from "./refreshParViews";
 import type {
   Par360Review,
   Par360ReviewRequest,
@@ -37,6 +38,7 @@ export function useReviewers(parCycleId: number | undefined, workEmail: string |
   const backendConfigured = Boolean(parBackendUrl);
   return useQuery<Par360Reviewer[]>({
     queryKey: ["par-360-reviewers", parCycleId, workEmail],
+    ...REFETCH_WHEN_STALE,
     enabled: isSignedIn && backendConfigured && parCycleId !== undefined && Boolean(workEmail),
     queryFn: async () => {
       const accessToken = await getAccessToken();
@@ -68,7 +70,7 @@ export function useRequestReviewers(parCycleId: number | undefined, workEmail: s
       );
     },
     onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ["par-360-reviewers", parCycleId, workEmail] });
+      await refresh360Requests(qc, parCycleId);
     },
   });
 }
@@ -81,6 +83,7 @@ export function useReviewRequests(parCycleId: number | undefined, workEmail: str
   const backendConfigured = Boolean(parBackendUrl);
   return useQuery<Par360ReviewRequest[]>({
     queryKey: ["par-360-review-requests", parCycleId, workEmail],
+    ...REFETCH_WHEN_STALE,
     enabled: isSignedIn && backendConfigured && parCycleId !== undefined && Boolean(workEmail),
     queryFn: async () => {
       const accessToken = await getAccessToken();
@@ -103,6 +106,7 @@ export function useMyReview(parCycleId: number | undefined, employeeWorkEmail: s
   const backendConfigured = Boolean(parBackendUrl);
   return useQuery<Par360Review | null>({
     queryKey: ["par-360-review", parCycleId, employeeWorkEmail],
+    ...REFETCH_WHEN_STALE,
     enabled: enabled && isSignedIn && backendConfigured && parCycleId !== undefined && Boolean(employeeWorkEmail),
     queryFn: async () => {
       const accessToken = await getAccessToken();
@@ -138,17 +142,14 @@ export function useSubmitReview(parCycleId: number | undefined) {
         digiopsHeaders(),
       );
     },
-    onSuccess: async (_data, { employeeWorkEmail }) => {
+    onSuccess: async () => {
       await Promise.all([
-        qc.invalidateQueries({ queryKey: ["par-360-review", parCycleId, employeeWorkEmail] }),
-        // Wholesale, not the specific [parCycleId, reviewerWorkEmail] tuple
-        // useOfferToReview below invalidates: the reviewer's own email isn't
-        // one of this mutation's variables (only the employee being
-        // reviewed is), so there's no narrower key available to target here
-        // without threading it through as an extra hook argument.
+        // The reviewer's request lists in every cycle, not only this one: the side menu keeps its copy under cycle 0
+        // while the 360° window is closed.
         qc.invalidateQueries({ queryKey: ["par-360-review-requests"] }),
         // Declining a leader's request also deletes your Leadership 360° draft on them.
         qc.invalidateQueries({ queryKey: ["leadership360-my-feedback"] }),
+        refresh360Requests(qc, parCycleId),
       ]);
     },
   });
@@ -164,6 +165,7 @@ export function useParticipants(parCycleId: number | undefined, enabled = true) 
   const backendConfigured = Boolean(parBackendUrl);
   return useQuery<ParParticipant[]>({
     queryKey: ["par-360-participants", parCycleId],
+    ...REFETCH_WHEN_STALE,
     enabled: enabled && isSignedIn && backendConfigured && parCycleId !== undefined,
     queryFn: async () => {
       const accessToken = await getAccessToken();
@@ -196,7 +198,7 @@ export function useOfferToReview(parCycleId: number | undefined, reviewerEmail: 
       );
     },
     onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ["par-360-review-requests", parCycleId, reviewerEmail] });
+      await refresh360Requests(qc, parCycleId);
     },
   });
 }

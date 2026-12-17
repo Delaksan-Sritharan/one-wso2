@@ -15,13 +15,17 @@
 
 import { usePageTimeTracker } from "../api/usePageTimeTracker";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { useSyncExternalStore } from "react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, useNavigate } from "react-router";
+import { MemoryRouter, useLocation, useNavigate } from "react-router";
 import type { FlightDeckContent, FlightDeckPageDetails, FlightDeckRoute, FlightDeckSection } from "../api/flightDeckTypes";
 
 // Stand-ins for the data hooks: they pull Asgardeo in, which does not resolve under vitest's ESM loader.
 vi.setConfig({ testTimeout: 20_000 });
+
+// The page tree can change while a page is open, as it does when React Query refetches; a component only sees that through a subscription.
+const tree = vi.hoisted(() => ({ version: 0, listeners: new Set<() => void>() }));
 
 const mocks = vi.hoisted(() => ({
   admin: false,
@@ -40,6 +44,9 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("../api/usePageTimeTracker", () => ({ usePageTimeTracker: vi.fn() }));
 vi.mock("../admin/useFlightDeckAdminGate", () => ({ useFlightDeckAdminGate: () => ({ isAdmin: mocks.admin }) }));
+vi.mock("../admin/PageAdminBar", () => ({ default: ({ route: r }: { route: { menuItem: string } }) => <div>{`Page admin bar for ${r.menuItem}`}</div> }));
+vi.mock("../admin/SectionAdminRow", () => ({ default: ({ section: sec }: { section: { title: string } }) => <div>{`Section admin for ${sec.title}`}</div> }));
+vi.mock("../components/TileAdminButton", () => ({ default: ({ item }: { item: { description: string } }) => <button type="button">{`Manage tile ${item.description}`}</button> }));
 vi.mock("../api/useContentButtons", () => ({ useContentButtons: () => ({ data: [] }) }));
 vi.mock("../api/useLinkCheck", () => ({ useBlockedFrames: () => ({ data: [] }), useLinkCheck: () => ({ isPending: false, data: undefined }) }));
 
@@ -53,7 +60,10 @@ vi.mock("../api/useFlightDeckHome", () => ({
   useRelatedContents: () => ({ data: undefined, isPending: false, fetchStatus: "idle" }),
 }));
 vi.mock("../api/useFlightDeckPages", () => ({
-  useRoutes: () => mocks.routes,
+  useRoutes: () => {
+    useSyncExternalStore((listener) => { tree.listeners.add(listener); return () => { tree.listeners.delete(listener); }; }, () => tree.version);
+    return mocks.routes;
+  },
   usePageDetails: () => mocks.details,
   usePageSections: () => mocks.sections,
   useSectionContents: (id: number) => mocks.contents[id],
@@ -63,7 +73,14 @@ vi.mock("../api/useFlightDeckPages", () => ({
   },
 }));
 
+// A flight picture is shown as a marker with its name, so a test can tell which picture a place was given.
+vi.mock("../flight/art", async (original) => ({ ...(await original<typeof import("../flight/art")>()), FlightScene: ({ scene }: { scene: string }) => <i data-testid="scene" data-scene={scene} /> }));
+
 import FlightDeckPagePage from "./FlightDeckPagePage";
+import { aiJourneyOn, restoreFlags, setAiJourney } from "../testFlags";
+
+beforeEach(aiJourneyOn);
+afterEach(restoreFlags);
 
 const content = (id: number, over: Partial<FlightDeckContent> = {}): FlightDeckContent => ({
   contentId: id,
@@ -101,6 +118,41 @@ beforeEach(() => {
   [mocks.trackView, mocks.refetch, mocks.fetchNextPage, mocks.retryIdentity].forEach((m) => m.mockReset());
 });
 afterEach(() => vi.restoreAllMocks());
+
+describe("the Sales journey switch of a product page", () => {
+  it("opens that product's journey, on a page directly under Products", () => {
+    renderPage("/products/api");
+    expect(screen.getByRole("link", { name: "Sales journey" })).toHaveAttribute("href", "/sales/flight-deck/journeys/api");
+  });
+
+  it("is on a product that is hidden too, which only an admin can open", () => {
+    mocks.admin = true;
+    renderPage("/products/old");
+    expect(screen.getByRole("link", { name: "Sales journey" })).toHaveAttribute("href", "/sales/flight-deck/journeys/old");
+  });
+
+  it("is not there while the AI Sales Journey is switched off, on a product page or any other", () => {
+    setAiJourney(false);
+    mocks.admin = true;
+    renderPage("/products/api");
+    expect(screen.queryByRole("link", { name: "Sales journey" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "All content" })).not.toBeInTheDocument();
+  });
+
+  it("is not on the Products page itself", () => {
+    renderPage("/products");
+    expect(screen.queryByRole("link", { name: "Sales journey" })).not.toBeInTheDocument();
+  });
+
+  it("is not on a page under a product, or on a page that is not a product", () => {
+    mocks.routes = ready([route(3, "/products", { children: [route(31, "/products/api", { children: [route(311, "/products/api/deep")] })] }), route(4, "/essentials")]);
+    renderPage("/products/api/deep");
+    expect(screen.queryByRole("link", { name: "Sales journey" })).not.toBeInTheDocument();
+    cleanup();
+    renderPage("/essentials");
+    expect(screen.queryByRole("link", { name: "Sales journey" })).not.toBeInTheDocument();
+  });
+});
 
 describe("a page before the page tree is known", () => {
   it("shows nothing of the page while the tree loads, even when the page's own details have arrived", () => {
@@ -208,6 +260,24 @@ describe("a Flight Deck page", () => {
     const tile = screen.getByRole("link", { name: "WSO2 API Platform" });
     expect(tile).toHaveAttribute("href", "/sales/flight-deck/library/page?path=%2Fproducts%2Fapi");
     expect(screen.queryByText("Old version")).not.toBeInTheDocument();
+  });
+
+  it("keeps the pages under it in their own list, apart from the page's links", () => {
+    mocks.details = ready(details({ routeContents: [content(50, { description: "Price list", contentType: "external" })] }));
+    renderPage();
+    const list = screen.getByRole("list", { name: "Pages in this page" });
+    expect(within(list).getByRole("link", { name: "WSO2 API Platform" })).toBeInTheDocument();
+    expect(within(list).queryByText("Old version")).not.toBeInTheDocument();
+    expect(within(list).queryByRole("button", { name: "Price list" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Price list" })).toBeInTheDocument();
+  });
+
+  it("has no list of pages when there are none under it, and still shows the links", () => {
+    mocks.routes = ready([route(3, "/products")]);
+    mocks.details = ready(details({ routeContents: [content(50, { description: "Price list", contentType: "external" })] }));
+    renderPage();
+    expect(screen.queryByRole("list", { name: "Pages in this page" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Price list" })).toBeInTheDocument();
   });
 
   it("shows links attached to the page as tiles that open in a new tab, only when they are https", async () => {
@@ -513,5 +583,178 @@ describe("a link to one item", () => {
     renderPage();
     expect(screen.queryByText(/isn't on this page any more/)).not.toBeInTheDocument();
     expect(mocks.linkedCall).toHaveBeenLastCalledWith(null, null, false);
+  });
+});
+
+describe("an admin on a page", () => {
+  beforeEach(() => {
+    mocks.routes = ready([route(3, "/products", { menuItem: "Products" })]);
+    mocks.details = ready(details({ routeContents: [content(50, { description: "Price list", contentType: "external" })] }));
+  });
+
+  it("sees the page's admin bar, a row on each section and a button on each link tile", () => {
+    mocks.admin = true;
+    renderPage();
+    expect(screen.getByText("Page admin bar for Products")).toBeInTheDocument();
+    expect(screen.getByText("Section admin for Section 1")).toBeInTheDocument();
+    expect(screen.getByText("Section admin for Section 2")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Manage tile Price list" })).toBeInTheDocument();
+  });
+
+  it("shows none of it to anyone else", () => {
+    renderPage();
+    expect(screen.queryByText(/Page admin bar/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Section admin for/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Manage tile/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("sections on a page", () => {
+  it("are told apart by a line between them, none before the first or after the last", () => {
+    mocks.sections = ready([section(1), section(2), section(3)]);
+    mocks.contents = { 1: pages([content(11)]), 2: pages([]), 3: pages([]) };
+    const { container } = renderPage();
+    expect(container.querySelectorAll("hr")).toHaveLength(2);
+  });
+
+  it("have no line when there is only one", () => {
+    mocks.sections = ready([section(1)]);
+    mocks.contents = { 1: pages([content(11)]) };
+    const { container } = renderPage();
+    expect(container.querySelectorAll("hr")).toHaveLength(0);
+  });
+});
+
+describe("a page that is renamed or moved while it is open", () => {
+  const Where = () => <span data-testid="where">{decodeURIComponent(useLocation().search)}</span>;
+  const open = () => (
+    <MemoryRouter initialEntries={["/sales/flight-deck/library/page?path=%2Fproducts"]}>
+      <FlightDeckPagePage />
+      <Where />
+    </MemoryRouter>
+  );
+  const changeTree = (next: Record<string, unknown>) => {
+    act(() => {
+      mocks.routes = next;
+      tree.version += 1;
+      tree.listeners.forEach((listener) => listener());
+    });
+  };
+
+  it("is followed to its new address, found again by its id", async () => {
+    mocks.routes = ready([route(3, "/products", { menuItem: "Products" })]);
+    render(open());
+    expect(screen.getByTestId("where")).toHaveTextContent("?path=/products");
+    changeTree(ready([route(3, "/solutions/products", { menuItem: "Products" })]));
+    await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent("?path=/solutions/products"));
+    expect(screen.queryByText("Page not available")).not.toBeInTheDocument();
+  });
+
+  it("is followed even when another page has taken its old address", async () => {
+    mocks.routes = ready([route(3, "/products", { menuItem: "Products" })]);
+    render(open());
+    changeTree(ready([route(3, "/solutions/products", { menuItem: "Products" }), route(9, "/products", { menuItem: "Something else" })]));
+    await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent("?path=/solutions/products"));
+  });
+
+  it("is not moved when the address is only written another way (capitals, a closing slash)", () => {
+    mocks.routes = ready([route(3, "/products", { menuItem: "Products" })]);
+    render(
+      <MemoryRouter initialEntries={["/sales/flight-deck/library/page?path=%2FProducts%2F"]}>
+        <FlightDeckPagePage />
+        <Where />
+      </MemoryRouter>,
+    );
+    changeTree(ready([route(3, "/products", { menuItem: "Products" })]));
+    expect(screen.getByTestId("where")).toHaveTextContent("?path=/Products/");
+  });
+
+  it("is not followed when it is gone: it says so and stays where it is", () => {
+    mocks.routes = ready([route(3, "/products", { menuItem: "Products" })]);
+    render(open());
+    changeTree(ready([route(9, "/other")]));
+    expect(screen.getByText("Page not available")).toBeInTheDocument();
+    expect(screen.getByTestId("where")).toHaveTextContent("?path=/products");
+  });
+
+  it("is not looked for under another address when it never existed", () => {
+    mocks.routes = ready([route(9, "/other")]);
+    render(open());
+    expect(screen.getByText("Page not available")).toBeInTheDocument();
+    expect(screen.getByTestId("where")).toHaveTextContent("?path=/products");
+  });
+});
+
+describe("a retired link tile on a page", () => {
+  const tileFor = (text: string) => screen.getByText(text).closest('[role="listitem"]')?.firstElementChild as HTMLElement;
+  beforeEach(() => {
+    mocks.routes = ready([route(3, "/products", { menuItem: "Products" })]);
+  });
+
+  it("is dimmed, while a normal tile is not", () => {
+    mocks.details = ready(details({ routeContents: [content(50, { description: "Price list", contentType: "external", isVisible: false }), content(51, { description: "Battlecard", contentType: "external" })] }));
+    renderPage();
+    expect(getComputedStyle(tileFor("Price list")).opacity).toBe("0.75");
+    expect(getComputedStyle(tileFor("Battlecard")).opacity).not.toBe("0.75");
+  });
+
+  it("keeps its admin button at full strength, outside the dimmed part", () => {
+    mocks.admin = true;
+    mocks.details = ready(details({ routeContents: [content(50, { description: "Price list", contentType: "external", isVisible: false })] }));
+    renderPage();
+    const button = screen.getByRole("button", { name: "Manage tile Price list" });
+    expect(tileFor("Price list").contains(button)).toBe(false);
+  });
+});
+
+describe("the picture an admin chose for a page and its tiles", () => {
+  const IMAGE = "https://images.example.com/chosen.png";
+  const hero = () => screen.getByRole("region", { name: "Products" });
+  const withChildren = (picture?: string) => {
+    mocks.routes = ready([route(3, "/products", { children: [route(31, "/products/api", { menuItem: "WSO2 API Platform", routeOrder: 1, thumbnail: picture })] })]);
+  };
+
+  it("shows a chosen picture address in the hero and in a page tile", async () => {
+    mocks.details = ready(details({ thumbnail: IMAGE }));
+    withChildren(IMAGE);
+    renderPage();
+    await screen.findByRole("heading", { name: "Products" });
+    expect(hero().querySelector(`img[src="${IMAGE}"]`)).not.toBeNull();
+    expect(screen.getByRole("link", { name: "WSO2 API Platform" }).querySelector("img")).toBeNull();
+  });
+
+  it("shows a chosen flight picture in the hero and in a page tile, never as an address", async () => {
+    mocks.details = ready(details({ thumbnail: "scene:radar" }));
+    withChildren("scene:radar");
+    const { container } = renderPage();
+    await screen.findByRole("heading", { name: "Products" });
+    expect(within(hero()).getByTestId("scene")).toHaveAttribute("data-scene", "radar");
+    expect(container.querySelector('img[src^="scene:"]')).toBeNull();
+  });
+
+  it("falls back to a flight picture in the hero when the chosen address can't be loaded", async () => {
+    mocks.details = ready(details({ thumbnail: IMAGE }));
+    renderPage();
+    await screen.findByRole("heading", { name: "Products" });
+    const picture = hero().querySelector(`img[src="${IMAGE}"]`) as HTMLImageElement;
+    fireEvent.error(picture);
+    expect(hero().querySelector("img")).toBeNull();
+    expect(within(hero()).getByTestId("scene")).toBeInTheDocument();
+  });
+
+  it("shows a link as a plain tile, without a picture", async () => {
+    mocks.details = ready(details({ routeContents: [content(50, { description: "Price list", contentType: "external", thumbnail: IMAGE })] }));
+    renderPage();
+    await screen.findByRole("heading", { name: "Products" });
+    expect(screen.getByRole("button", { name: "Price list" }).querySelector("img")).toBeNull();
+  });
+
+  it("picks a flight picture itself when none was chosen, and never leaves a place without one", async () => {
+    mocks.details = ready(details({ routeContents: [content(50, { description: "Price list", contentType: "external" })] }));
+    withChildren(undefined);
+    renderPage();
+    await screen.findByRole("heading", { name: "Products" });
+    expect(hero().querySelector("img")).toBeNull();
+    expect(within(hero()).getByTestId("scene")).toBeInTheDocument();
   });
 });

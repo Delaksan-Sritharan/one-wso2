@@ -22,6 +22,7 @@ import { parBackendUrl, parServiceUrls } from "@config/apiConfig";
 import { digiopsHeaders } from "@features/my/util/digiopsHeaders";
 import type { ParCycle, ParEmployeeInfo, ParRating } from "./types";
 import { useParLeadEmployees } from "./useLeadHistory";
+import { REFETCH_WHEN_STALE } from "./refreshParViews";
 
 // GET par-app's own /employees/{workEmail} — carries `leadEmail`, the exact
 // field OngoingCycleView.tsx gates its tab set on. Not people-app's
@@ -33,6 +34,7 @@ export function useParEmployeeInfo(workEmail: string | undefined, enabled = true
   const backendConfigured = Boolean(parBackendUrl);
   return useQuery<ParEmployeeInfo>({
     queryKey: ["par-employee-info", workEmail],
+    ...REFETCH_WHEN_STALE,
     enabled: enabled && isSignedIn && backendConfigured && Boolean(workEmail),
     queryFn: async () => {
       const accessToken = await getAccessToken();
@@ -201,6 +203,7 @@ export function useActiveParCycle(workEmail: string | undefined) {
   const backendConfigured = Boolean(parBackendUrl);
   return useQuery<ParCycle[]>({
     queryKey: ["par-cycles-open", workEmail],
+    ...REFETCH_WHEN_STALE,
     enabled: isSignedIn && backendConfigured && Boolean(workEmail),
     queryFn: async () => {
       const accessToken = await getAccessToken();
@@ -232,6 +235,7 @@ export function useParRating(
   const backendConfigured = Boolean(parBackendUrl);
   return useQuery<ParRating | null>({
     queryKey: ["par-rating", parCycleId, workEmail],
+    ...REFETCH_WHEN_STALE,
     enabled:
       enabled && isSignedIn && backendConfigured && Boolean(parCycleId) && Boolean(workEmail),
     queryFn: async () => {
@@ -263,6 +267,7 @@ export function useClosedParCycles(workEmail: string | undefined, enabled: boole
   const backendConfigured = Boolean(parBackendUrl);
   return useQuery<ParCycle[]>({
     queryKey: ["par-cycles-closed", workEmail],
+    ...REFETCH_WHEN_STALE,
     enabled: enabled && isSignedIn && backendConfigured && Boolean(workEmail),
     queryFn: async () => {
       const accessToken = await getAccessToken();

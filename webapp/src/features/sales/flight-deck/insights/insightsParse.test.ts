@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 
 import { describe, expect, it } from "vitest";
-import { parseContent, parseHeatmap, parseLeaders, parsePeaks, parseRegions, parseRoutes, parseSearches, parseTotals, parseTrends, parseVisitors, routeOptions, UnexpectedAnswer } from "./insightsParse";
+import { parseContent, parseLeaders, parsePeaks, parseRegions, parseRoutes, parseSearches, parseTotals, parseTrends, parseVisitors, routeOptions, UnexpectedAnswer } from "./insightsParse";
 
 describe("totals", () => {
   const ok = { totalViews: 12, totalUniqueViews: 3, totalUniqueVisitorDetails: [{ email: "a@x.com", name: "Ann" }], totalTimeSpentSeconds: 600, totalEngagements: 20, avgActionsPerVisit: 2.5 };
@@ -122,27 +122,5 @@ describe("the page list", () => {
   it("keeps pages caught in a loop of parents, and doesn't loop forever", () => {
     const loop = [{ routeId: 10, parentId: 11, path: "/a", label: "A", order: 0 }, { routeId: 11, parentId: 10, path: "/b", label: "B", order: 0 }];
     expect(routeOptions(loop).map((o) => o.path).sort()).toEqual(["/a", "/b"]);
-  });
-});
-
-describe("the heat map", () => {
-  it("reads each slot, spelling a weekday the one way whatever the letter case", () => {
-    expect(parseHeatmap([{ dayOfWeek: " tuesday ", hourOfDay: 9, visitCount: 40 }, { dayOfWeek: "Sunday", hourOfDay: 23, visitCount: "3" }])).toEqual([
-      { dayOfWeek: "Tuesday", hour: 9, count: 40 },
-      { dayOfWeek: "Sunday", hour: 23, count: 3 },
-    ]);
-    expect(parseHeatmap([])).toEqual([]);
-  });
-
-  it("adds the same slot twice together rather than losing one", () => {
-    expect(parseHeatmap([{ dayOfWeek: "Monday", hourOfDay: 8, visitCount: 2 }, { dayOfWeek: "monday", hourOfDay: 8, visitCount: 5 }])).toEqual([{ dayOfWeek: "Monday", hour: 8, count: 7 }]);
-  });
-
-  it("refuses a slot that isn't one of the week, instead of dropping it", () => {
-    const ok = { dayOfWeek: "Monday", hourOfDay: 8, visitCount: 2 };
-    for (const bad of [{ ...ok, dayOfWeek: "Funday" }, { ...ok, dayOfWeek: null }, { ...ok, hourOfDay: 24 }, { ...ok, hourOfDay: -1 }, { ...ok, hourOfDay: 8.5 }, { ...ok, visitCount: -1 }, { ...ok, visitCount: "many" }, { dayOfWeek: "Monday" }]) {
-      expect(() => parseHeatmap([ok, bad])).toThrow(UnexpectedAnswer);
-    }
-    expect(() => parseHeatmap({})).toThrow(UnexpectedAnswer);
   });
 });

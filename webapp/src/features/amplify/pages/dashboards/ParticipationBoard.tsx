@@ -22,16 +22,47 @@ import type { DashboardParticipation, GroupBoard, GroupSort, SortDir } from "../
 import { useDashboardExport, useDashboardParticipation, useGroupBoard } from "../../api/useAmplifyDashboards";
 import AmplifyShell from "../../components/AmplifyShell";
 import { Bar, Block, BoardState, Empty } from "../../components/DashboardParts";
-import {
-  exportRange,
-  exportRangeProblem,
-  nextSort,
-  updatedStamp,
-  num,
-  percentOf,
-  rate,
-  type ExportPeriod,
-} from "../../util/dashboardFormat";
+import { exportRange, exportRangeProblem, nextSort, num, percentOf, rankLabel, rate, type ExportPeriod, updatedStamp } from "../../util/dashboardFormat";
+import { isAmplifyPhase3Enabled } from "../../util/phase3";
+
+/**
+ * Participation by work location (people directory), largest first and Other last: headcount, people who reposted
+ * at least once, and that as a share of the headcount. Locations under `minGroupSize` people are merged into Other.
+ */
+export function LocationTable({ data }: { data: DashboardParticipation }) {
+  const rows = data.byLocation ?? [];
+  if (rows.length === 0) return null;
+  return (
+    <Block title="Participation board · by location">
+      <Box sx={{ overflowX: "auto" }}>
+        <Table size="small" aria-label="Participation by location">
+          <TableHead>
+            <TableRow>
+              <TableCell>Location</TableCell>
+              <TableCell align="right">Headcount</TableCell>
+              <TableCell align="right">Participants</TableCell>
+              <TableCell align="right">Participation</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {rows.map((r) => (
+              <TableRow key={r.location}>
+                <TableCell>{r.location}</TableCell>
+                <TableCell align="right">{num(r.size)}</TableCell>
+                <TableCell align="right">{num(r.reposted)}</TableCell>
+                <TableCell align="right">{percentOf(r.reposted, r.size)}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </Box>
+      <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
+        Participants reposted at least once.
+        {data.minGroupSize ? ` Locations under ${num(data.minGroupSize)} people are grouped into Other.` : ""}
+      </Typography>
+    </Block>
+  );
+}
 
 /** Employees, connected, reposted, active: how many people are at each stage (separate counts, not a strict funnel). */
 export function Funnel({ data }: { data: DashboardParticipation }) {
@@ -148,7 +179,7 @@ function GroupTable({
             <TableBody>
               {board.entries.map((e) => (
                 <TableRow key={e.key}>
-                  <TableCell>{e.rank}</TableCell>
+                  <TableCell>{rankLabel(e.rank, e.points)}</TableCell>
                   <TableCell>{e.name}</TableCell>
                   <TableCell align="right">{num(e.points)}</TableCell>
                   <TableCell align="right">{num(e.participants)}</TableCell>
@@ -328,6 +359,7 @@ export default function ParticipationPage() {
               {updatedStamp(funnel.data.asOf)}
             </Typography>
             <Funnel data={funnel.data} />
+            {isAmplifyPhase3Enabled() && <LocationTable data={funnel.data} />}
             <BoardState queries={[teams]}>
               <TeamTable
                 board={teams.data}

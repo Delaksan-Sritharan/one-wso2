@@ -27,7 +27,6 @@ const data: ExportData = {
   leaders: [{ userEmail: "dan@x.com", userName: "Dan Fox", department: "SALES", region: "NA", visits: 7, actions: 30, avgTimeSpentSeconds: 125 }],
   regions: [{ region: "NA", uniqueVisits: 2, totalVisits: 9, actions: 20, avgTimeSpentSeconds: 70, visitors: [{ email: "eve@x.com", name: "Eve Gu" }] }],
   peaks: [{ peakHour: 9, dayOfWeek: "Tuesday", visitCount: 40 }],
-  heatmap: [{ dayOfWeek: "Tuesday", hour: 9, count: 40 }, { dayOfWeek: "Sunday", hour: 23, count: 3 }],
   searches: [{ searchTerm: "AI", searchCount: 14, uniqueSearchCount: 1 }],
 };
 const input = (over: Partial<ExportInput> = {}): ExportInput => ({ filters: { ...DEFAULT_FILTERS, period: { kind: "7d", start: "", end: "" } }, ownFilters: {}, showTime: false, routes: [], today, exportedAt, view: {}, data, ...over });
@@ -61,13 +60,13 @@ describe("the Details pages", () => {
     const t = texts(blocks);
     expect(t[0]).toBe("Details");
     const headings = blocks.filter((b) => b.kind === "heading").map((b) => b.text);
-    expect(headings).toEqual(["[1] Total views", "[2] Unique visitors", "[3] Total actions", "[4] Actions per visit", "[5] Metrics over time", "[6] Most viewed content", "[7] Most active people", "[8] Teams and regions", "[9] Activity by weekday and hour", "[10] Busiest hour of each weekday", "[11] Most searched tags"]);
+    expect(headings).toEqual(["[1] Total views", "[2] Unique visitors", "[3] Total actions taken", "[4] Avg actions per visit", "[5] Metrics over time", "[6] Top performing content breakdown", "[7] User activity leaderboard", "[8] Global team performance", "[9] Peak activity windows", "[10] Most searched terms"]);
   });
 
   it("counts time spent among the numbered cards only when it is shown", () => {
     const headings = buildExportModel(input({ showTime: true })).blocks.filter((b) => b.kind === "heading").map((b) => b.text);
-    expect(headings.slice(0, 4)).toEqual(["[1] Total views", "[2] Unique visitors", "[3] Time spent", "[4] Total actions"]);
-    expect(headings).toHaveLength(12);
+    expect(headings.slice(0, 4)).toEqual(["[1] Total views", "[2] Unique visitors", "[3] Time spent on platform", "[4] Total actions taken"]);
+    expect(headings).toHaveLength(11);
   });
 
   it("explains each headline number, and lists the visitors the page only shows on click", () => {
@@ -87,9 +86,9 @@ describe("the Details pages", () => {
     const blocks = buildExportModel(input({ view: { trend: { granularity: "daily", metrics: ["views", "actions"] } } })).blocks;
     const t = texts(blocks);
     expect(t).toContain("Grouped by: Daily. Weeks run Monday to Sunday; months and quarters follow the calendar. People are counted once across the days of a point, so a weekly total is not the sum of its days.");
-    expect(t).toContain("Metrics shown: Total views, Total actions.");
+    expect(t).toContain("Metrics shown: Total views, Total actions taken.");
     const chart = tables(blocks).find((tb) => tb.head[0] === "Period");
-    expect(chart?.head).toEqual(["Period", "Total views", "Total actions"]);
+    expect(chart?.head).toEqual(["Period", "Total views", "Total actions taken"]);
     expect(chart?.rows).toHaveLength(7);
     expect(chart?.rows[6]).toEqual(["Tuesday, December 1, 2026", "4", "6"]);
   });
@@ -102,7 +101,7 @@ describe("the Details pages", () => {
   it("names what the lists were ranked by, and the full title and people behind each content and region", () => {
     const blocks = buildExportModel(input({ view: { content: "uniqueViews", leaders: "visits", regions: "actions" } })).blocks;
     const t = texts(blocks);
-    expect(t).toContain("Ranked by: people.");
+    expect(t).toContain("Ranked by: unique views.");
     expect(t).toContain("Ranked by: visits.");
     expect(t).toContain("Ranked by: actions.");
     expect(t).toContain("1. Product deck – 1 unique visitor");
@@ -113,14 +112,14 @@ describe("the Details pages", () => {
 
   it("opens ranked as the page does when the cards said nothing", () => {
     const t = texts(buildExportModel(input()).blocks);
-    expect(t).toContain("Ranked by: views.");
+    expect(t).toContain("Ranked by: total views.");
     expect(t).toContain("Ranked by: actions.");
-    expect(t).toContain("Ranked by: visits.");
+    expect(t).toContain("Ranked by: total visits.");
   });
 
   it("says the most active people list leaves admins out, and does not repeat the lists the page already shows in full", () => {
     const blocks = buildExportModel(input()).blocks;
-    expect(texts(blocks)).toContain("Admins and members of the analytics viewer group are not counted in this list.");
+    expect(texts(blocks)).toContain("Admins and members of the analytics viewer group are not counted.");
     const all = JSON.stringify(blocks);
     expect(all).not.toContain("Dan Fox");
     expect(tables(blocks).some((tb) => tb.head[0] === "Weekday" || tb.head[0] === "Tag")).toBe(false);
@@ -129,7 +128,7 @@ describe("the Details pages", () => {
   it("names a card that used its own filters, with those filters, under that card", () => {
     const own = { ...DEFAULT_FILTERS, period: { kind: "30d" as const, start: "", end: "" }, regions: ["NA"] };
     const blocks = buildExportModel(input({ ownFilters: { content: own } })).blocks;
-    const i = blocks.findIndex((b) => b.kind === "heading" && b.text === "[6] Most viewed content");
+    const i = blocks.findIndex((b) => b.kind === "heading" && b.text === "[6] Top performing content breakdown");
     const after = blocks.slice(i + 1, i + 6);
     expect(after[0]).toMatchObject({ kind: "text", text: "This card uses its own filters", tone: "warn" });
     expect(after.map((b) => (b.kind === "text" ? b.text : ""))).toContain("Regions: NA");
@@ -149,21 +148,6 @@ describe("the Details pages", () => {
     expect(t).toContain("No content was opened for these filters in this period.");
     expect(t).toContain("No team or region had activity for these filters in this period.");
     expect(tables(blocks).some((tb) => tb.rows.length === 0)).toBe(false);
-  });
-});
-
-describe("the heat map in the Details", () => {
-  it("is a table of seven weekdays by twenty-four hours, with a dash for an hour with no views", () => {
-    const heat = tables(buildExportModel(input()).blocks).find((tb) => tb.compact);
-    expect(heat?.head).toHaveLength(25);
-    expect(heat?.rows.map((r) => r[0])).toEqual(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]);
-    expect(heat?.rows[1][1 + 9]).toBe("40");
-    expect(heat?.rows[6][1 + 23]).toBe("3");
-    expect(heat?.rows[0][1]).toBe("–");
-  });
-
-  it("says plainly that the backend lacks it, rather than leaving it out without a word", () => {
-    expect(texts(buildExportModel(input({ data: { ...data, heatmap: null } })).blocks)).toContain("Not available: the Flight Deck backend doesn't have the heat map yet.");
   });
 });
 
