@@ -41,6 +41,11 @@ const item = (id: number, over: Partial<IndexStatusItem> = {}): IndexStatusItem 
 const page = (over: Partial<IndexStatusPage> = {}): IndexStatusPage => ({ items: [item(1), item(2, { status: "failed", failureReason: "Not shared" })], page: 1, totalPages: 3, totalCount: 45, countIsApproximate: false, running: false, ...over });
 const q = (over: Record<string, unknown>) => ({ data: undefined, isPending: false, isError: false, isFetching: false, isPlaceholderData: false, dataUpdatedAt: 1000, error: null, ...over });
 const last = () => mocks.asked.mock.calls[mocks.asked.mock.calls.length - 1][0] as { contentType: string; contentSubtype: string; status: string; visibility: string; page: number; count: number };
+// The marks shown in the row with this title.
+const marksOf = (title: string): string[] => {
+  const row = within(screen.getByText(title).parentElement as HTMLElement);
+  return ["Hidden", "Page hidden"].filter((mark) => row.queryByText(mark) !== null);
+};
 const renderTab = () => render(<MemoryRouter><IndexExistingTab /></MemoryRouter>);
 const choose = async (user: ReturnType<typeof userEvent.setup>, label: string, option: string) => {
   await user.click(screen.getByRole("combobox", { name: label }));
@@ -58,8 +63,10 @@ describe("the status list", () => {
   it("marks a content that is hidden, and one whose page is hidden, and leaves the others plain", () => {
     mocks.status = q({ data: page({ items: [item(1), item(2, { contentHidden: true }), item(3, { pageHidden: true }), item(4, { contentHidden: true, pageHidden: true })] }) });
     renderTab();
-    expect(screen.getAllByText("Hidden")).toHaveLength(2);
-    expect(screen.getAllByText("Page hidden")).toHaveLength(2);
+    expect(marksOf("Content 1")).toEqual([]);
+    expect(marksOf("Content 2")).toEqual(["Hidden"]);
+    expect(marksOf("Content 3")).toEqual(["Page hidden"]);
+    expect(marksOf("Content 4")).toEqual(["Hidden", "Page hidden"]);
   });
 
   it("shows no hidden mark when nothing is hidden", () => {

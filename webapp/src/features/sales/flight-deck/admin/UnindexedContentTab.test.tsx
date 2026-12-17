@@ -35,6 +35,11 @@ import UnindexedContentTab from "./UnindexedContentTab";
 
 const entry = (id: number, over: Partial<IndexFailure> = {}): IndexFailure => ({ contentId: id, description: `Content ${id}`, contentLink: `https://example.com/${id}`, routePath: "/products/api", errorMessage: `Reason ${id}`, updatedOn: "2026-11-30 10:00:00", contentHidden: false, pageHidden: false, ...over });
 const q = (over: Record<string, unknown>) => ({ data: undefined, isPending: false, isError: false, isFetching: false, error: null, ...over });
+// The marks shown in the row with this title.
+const marksOf = (title: string): string[] => {
+  const row = within(screen.getByText(title).parentElement as HTMLElement);
+  return ["Hidden", "Page hidden"].filter((mark) => row.queryByText(mark) !== null);
+};
 const renderTab = () => render(<MemoryRouter><UnindexedContentTab /></MemoryRouter>);
 
 beforeEach(() => {
@@ -49,8 +54,10 @@ describe("the failures list", () => {
   it("marks a content that is hidden, and one whose page is hidden, and leaves the others plain", () => {
     mocks.failures = q({ data: [entry(1), entry(2, { contentHidden: true }), entry(3, { pageHidden: true }), entry(4, { contentHidden: true, pageHidden: true })] });
     renderTab();
-    expect(screen.getAllByText("Hidden")).toHaveLength(2);
-    expect(screen.getAllByText("Page hidden")).toHaveLength(2);
+    expect(marksOf("Content 1")).toEqual([]);
+    expect(marksOf("Content 2")).toEqual(["Hidden"]);
+    expect(marksOf("Content 3")).toEqual(["Page hidden"]);
+    expect(marksOf("Content 4")).toEqual(["Hidden", "Page hidden"]);
   });
 
   it("shows no hidden mark when nothing is hidden", () => {
