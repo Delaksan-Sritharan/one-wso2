@@ -192,11 +192,12 @@ function ExceptionDialog({
   const [term, setTerm] = useState("");
   const accounts = useMatrixAccountSearch(useDebouncedValue(term, 300));
 
-  const n = Number(days);
+  // Kept as typed; only spaces around the number are ignored, so "6 0" stays "6 0" and is refused.
+  const n = Number(days.trim());
   const duplicate = account !== null && taken.some((id) => sameAccount(id, account.id));
   const errors = {
     account: duplicate ? "This account already has an exception" : "",
-    days: days !== "" && (!/^\d+$/.test(days) || n <= limitDays || n > 365) ? `Enter a number of days above ${limitDays} and at most 365` : "",
+    days: days !== "" && (!/^\d+$/.test(days.trim()) || n <= limitDays || n > 365) ? `Enter a number of days above ${limitDays} and at most 365` : "",
     // YYYY-MM-DD, as the backend expects; a date field can let through a year of 5 digits.
     validUntil: validUntil !== "" && !/^\d{4}-\d{2}-\d{2}$/.test(validUntil) ? "Enter a date up to 31 Dec 9999" : "",
   };
@@ -253,7 +254,7 @@ function ExceptionDialog({
             size="small"
             label="Up to Net (days)"
             value={days}
-            onChange={(e) => setDays(e.target.value.trim())}
+            onChange={(e) => setDays(e.target.value)}
             error={Boolean(errors.days)}
             helperText={errors.days || `Above Net ${limitDays}, the limit for everyone. Above this, the CFO approves as usual.`}
             slotProps={{ htmlInput: { inputMode: "numeric" } }}

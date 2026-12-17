@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { PaymentTermsException } from "@features/sales/cado2/approvals/api/approvalTypes";
@@ -24,7 +24,8 @@ const accounts = [
   { id: "001A0000001abcdAAA", name: "Acme Ltd", billingAddress: null, salesRegion: "EU", subRegion: null },
   { id: "001A0000001wxyzAAA", name: "Acme Holdings", billingAddress: null, salesRegion: "EU", subRegion: null },
 ];
-const search = vi.fn((term: string) => ({ data: term.trim().length >= 3 ? accounts : [], isFetching: false, error: null }));
+const searchAccounts = (term: string) => ({ data: term.trim().length >= 3 ? accounts : [], isFetching: false, error: null });
+const search = vi.fn(searchAccounts);
 vi.mock("@features/sales/cado2/approvals/api/useApprovalApi", () => ({
   useMatrixAccountSearch: (term: string) => search(term),
 }));
@@ -39,6 +40,11 @@ const acme: PaymentTermsException = {
 };
 
 describe("PaymentTermsExceptions (D202)", () => {
+  // A test that changes the search results mustn't leave them for the next.
+  afterEach(() => {
+    search.mockImplementation(searchAccounts);
+  });
+
   it("adds an exception for a searched account, above the limit for everyone", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
@@ -55,7 +61,7 @@ describe("PaymentTermsExceptions (D202)", () => {
     const days = dialog.getByLabelText("Up to Net (days)");
     await user.type(days, "45");
     expect(dialog.getByText("Enter a number of days above 45 and at most 365")).toBeInTheDocument();
-    for (const typed of ["6.0", "-60", "60.0"]) {
+    for (const typed of ["6.0", "-60", "60.0", "6 0"]) {
       await user.clear(days);
       await user.type(days, typed);
       expect(days).toHaveValue(typed); // kept as typed, not turned into 60
@@ -74,13 +80,30 @@ describe("PaymentTermsExceptions (D202)", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("tells same-named accounts apart by region and Salesforce ID", async () => {
+  it("tells same-named accounts apart, and saves the one picked", async () => {
     const user = userEvent.setup();
-    render(<PaymentTermsExceptions exceptions={[]} limitDays={45} onChange={vi.fn()} />);
+    const onChange = vi.fn();
+    search.mockImplementation((term: string) => ({
+      data:
+        term.trim().length >= 3
+          ? [
+              { id: "001A0000001abcdAAA", name: "Acme Ltd", billingAddress: null, salesRegion: "EU", subRegion: null },
+              { id: "001A0000001wxyzAAA", name: "Acme Ltd", billingAddress: null, salesRegion: "APAC", subRegion: "South Asia" },
+            ]
+          : [],
+      isFetching: false,
+      error: null,
+    }));
+    render(<PaymentTermsExceptions exceptions={[]} limitDays={45} onChange={onChange} />);
     await user.click(screen.getByRole("button", { name: "Add exception" }));
-    await user.type(within(screen.getByRole("dialog")).getByRole("combobox", { name: "Account" }), "Acme");
+    const dialog = within(screen.getByRole("dialog"));
+    await user.type(dialog.getByRole("combobox", { name: "Account" }), "Acme");
     expect(await screen.findByText("EU · 001A0000001abcd")).toBeInTheDocument();
-    expect(screen.getByText("EU · 001A0000001wxyz")).toBeInTheDocument();
+    await user.click(screen.getByRole("option", { name: /APAC · South Asia · 001A0000001wxyz/ }));
+    await user.type(dialog.getByLabelText("Up to Net (days)"), "60");
+    await user.type(dialog.getByLabelText("Reference"), "Contract 42");
+    await user.click(dialog.getByRole("button", { name: "Add" }));
+    expect(onChange).toHaveBeenCalledWith([expect.objectContaining({ accountId: "001A0000001wxyzAAA", accountName: "Acme Ltd" })]);
   });
 
   it("won't save an edit into another row when the exception was removed meanwhile", async () => {
