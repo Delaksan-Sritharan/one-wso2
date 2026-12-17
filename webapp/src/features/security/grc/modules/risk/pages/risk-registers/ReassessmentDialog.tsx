@@ -105,6 +105,14 @@ interface ReassessmentDialogProps {
   onSubmit: (payload: CreateAssessmentPayload) => Promise<void>;
 }
 
+// Reassessment date defaults to today (local midnight, so it passes the
+// "not in the past" check).
+function startOfToday(): Date {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  return d;
+}
+
 export default function ReassessmentDialog({
   open,
   riskCode,
@@ -122,7 +130,7 @@ export default function ReassessmentDialog({
   const [likelihood, setLikelihood] = useState(0);
   const [impact, setImpact] = useState(0);
   const [progress, setProgress] = useState("");
-  const [reassessmentDate, setReassessmentDate] = useState<Date | null>(null);
+  const [reassessmentDate, setReassessmentDate] = useState<Date | null>(startOfToday);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
   const [apiError, setApiError] = useState("");
@@ -191,6 +199,13 @@ export default function ReassessmentDialog({
     setActionOwnerResolving(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reset only when the dialog opens on a risk; re-running when the users list arrives would wipe the user's unsaved picks
   }, [open, detail]);
+
+  // "Today" is re-read each time the dialog opens, so a page left open past
+  // midnight does not pre-fill yesterday. Depends on `open` only, so changes
+  // to `detail` never overwrite a date the user picked.
+  useEffect(() => {
+    if (open) setReassessmentDate(startOfToday());
+  }, [open]);
 
   // Fill in the current Action Owner's name if the users list lands after the
   // dialog opened, without touching a replacement the user already picked.
@@ -308,7 +323,7 @@ export default function ReassessmentDialog({
     setLikelihood(0);
     setImpact(0);
     setProgress("");
-    setReassessmentDate(null);
+    setReassessmentDate(startOfToday());
     setOwnerId(detail.owner_id);
     setManagementApproverId(detail.management_approver_id);
     setAssignerId(detail.assigner_id);

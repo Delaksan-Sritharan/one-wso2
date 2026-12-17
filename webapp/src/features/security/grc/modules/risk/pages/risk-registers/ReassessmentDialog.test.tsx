@@ -73,7 +73,11 @@ vi.mock("@wso2/oxygen-ui", async (importActual) => {
           <input
             aria-label={label}
             disabled={disabled}
-            defaultValue={value ? value.toISOString().slice(0, 10) : ""}
+            defaultValue={
+              value
+                ? `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`
+                : ""
+            }
             onChange={(e) => onChange(e.target.value ? new Date(`${e.target.value}T00:00:00`) : null)}
           />
           {slotProps?.textField?.helperText && <span>{slotProps.textField.helperText}</span>}
@@ -122,6 +126,44 @@ async function fillAssessment(u: ReturnType<typeof userEvent.setup>) {
   await u.type(screen.getByLabelText(/Progress/), "on track");
   fireEvent.change(screen.getByLabelText("Reassessment Date *"), { target: { value: "2031-06-01" } });
 }
+
+describe("ReassessmentDialog reassessment date", () => {
+  it("re-reads today when reopened after midnight", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date(2031, 5, 1, 23, 59));
+      const props = {
+        riskCode: "R-1",
+        detail: riskDetail({ implementation_date: "2035-01-01" }),
+        users: [],
+        canEditRiskDetails: true,
+        isRiskAssigner: true,
+        riskScores: [],
+        previousScore: null,
+        previousIsInitial: true,
+        onClose: vi.fn(),
+        onSubmit: vi.fn<(p: CreateAssessmentPayload) => Promise<void>>().mockResolvedValue(),
+      };
+      const { rerender } = render(<ReassessmentDialog open={false} {...props} />);
+
+      // The page stays open past midnight, then the dialog is opened.
+      vi.setSystemTime(new Date(2031, 5, 2, 0, 1));
+      rerender(<ReassessmentDialog open {...props} />);
+
+      expect((screen.getByLabelText("Reassessment Date *") as HTMLInputElement).value).toBe("2031-06-02");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("defaults to today", () => {
+    renderDialog(true);
+    const d = new Date();
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const today = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    expect((screen.getByLabelText("Reassessment Date *") as HTMLInputElement).value).toBe(today);
+  });
+});
 
 describe("ReassessmentDialog risk details", () => {
   it("lets the assigner change owner, approver and implementation date, sending only what changed", async () => {
