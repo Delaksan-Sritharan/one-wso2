@@ -561,7 +561,7 @@ export default function ReassessmentDialog({
                   }}
                 >
                   {/* A LOW/MEDIUM risk may have none; it cannot be re-picked once chosen. */}
-                  {!detail.management_approver_id && <MenuItem value={0}>None</MenuItem>}
+                  {!detail.management_approver_id && <MenuItem value={0}>N/A</MenuItem>}
                   {approverOptions.map((u) => <MenuItem key={u.id} value={u.id}>{u.display_name}</MenuItem>)}
                 </Select>
                 {(errors.approver || approverMissing) && (
