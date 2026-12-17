@@ -47,8 +47,8 @@ export function ParGridToolbar({ children }: { children?: ReactNode }) {
   );
 }
 
-// Same as above, plus Export — for the one admin grid, quota assignment,
-// where the legacy app itself offered it (AssignQuota.tsx's ExportToolbar).
+// Same as above, plus Export (CSV and Print) — for the admin grids that offer a
+// download: quota assignment and View Reports.
 export function ParGridToolbarWithExport() {
   return (
     <DataGrid.Toolbar>
