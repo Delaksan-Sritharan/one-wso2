@@ -91,8 +91,11 @@ describe("the status list", () => {
     renderTab();
     expect(last().visibility).toBe("");
     expect(screen.queryByText(/This filter only narrows the list/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    expect(last().page).toBe(2);
     await choose(user, "Visibility", "Hidden");
     expect(last()).toMatchObject({ visibility: "hidden", page: 1 });
+    expect(screen.getByRole("spinbutton", { name: "Page number" })).toHaveValue(1);
     expect(screen.getByText(/This filter only narrows the list/)).toBeInTheDocument();
     await choose(user, "Visibility", "Published");
     expect(last().visibility).toBe("published");
