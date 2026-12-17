@@ -18,13 +18,18 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { PaymentTermsException } from "@features/sales/cado2/approvals/api/approvalTypes";
+import type { Account } from "@features/sales/cado2/quotes/api/quoteTypes";
 import PaymentTermsExceptions from "./PaymentTermsExceptions";
 
-const accounts = [
+const accounts: Account[] = [
   { id: "001A0000001abcdAAA", name: "Acme Ltd", billingAddress: null, salesRegion: "EU", subRegion: null },
   { id: "001A0000001wxyzAAA", name: "Acme Holdings", billingAddress: null, salesRegion: "EU", subRegion: null },
 ];
-const searchAccounts = (term: string) => ({ data: term.trim().length >= 3 ? accounts : [], isFetching: false, error: null });
+const searchAccounts = (term: string): { data: Account[]; isFetching: boolean; error: Error | null } => ({
+  data: term.trim().length >= 3 ? accounts : [],
+  isFetching: false,
+  error: null,
+});
 const search = vi.fn(searchAccounts);
 vi.mock("@features/sales/cado2/approvals/api/useApprovalApi", () => ({
   useMatrixAccountSearch: (term: string) => search(term),
