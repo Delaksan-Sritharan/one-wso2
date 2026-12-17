@@ -52,6 +52,7 @@ import type {
 } from "@features/sales/cado2/approvals/api/approvalTypes";
 import ProductMappingTab from "@features/sales/cado2/admin/approval-matrix/components/ProductMappingTab";
 import MatrixTab from "@features/sales/cado2/admin/approval-matrix/components/MatrixTab";
+import PaymentTermsExceptions from "@features/sales/cado2/admin/approval-matrix/components/PaymentTermsExceptions";
 import { mappingLabel } from "@features/sales/cado2/admin/approval-matrix/model/productMapping";
 import { roleLabel } from "@features/sales/cado2/approvals/model/approvalText";
 import { BILLING_LABEL, BILLING_OPTIONS, formatDate } from "@features/sales/cado2/quotes/form/draftForm";
@@ -376,7 +377,7 @@ function SettingsEditor({
   const set = (patch: Partial<ApprovalSettings>) => onChange({ ...settings, ...patch });
   // The Account Manager approves by submitting, so has no steps (S3).
   const approverRoles = roles.filter((r) => r.code !== "ACCOUNT_MANAGER");
-  const rule = (title: string, chain: string, field: JSX.Element, note?: string) => (
+  const rule = (title: string, chain: string, field: JSX.Element, note?: string, below?: JSX.Element) => (
     <Paper variant="outlined" sx={{ p: 2, borderRadius: 2 }}>
       <Stack direction={{ xs: "column", md: "row" }} spacing={2} alignItems={{ md: "center" }}>
         <Box sx={{ flexGrow: 1, minWidth: 0 }}>
@@ -394,6 +395,7 @@ function SettingsEditor({
         </Box>
         <Box sx={{ width: { md: 240 } }}>{field}</Box>
       </Stack>
+      {below}
     </Paper>
   );
   const num = (label: string, value: string, on: (v: string) => void) => (
@@ -430,6 +432,12 @@ function SettingsEditor({
           value={String(settings.paymentTermsDays)}
           onChange={(e) => set({ paymentTermsDays: Number(e.target.value.replace(/\D/g, "")) || 0 })}
           slotProps={{ htmlInput: { inputMode: "numeric" } }}
+        />,
+        undefined,
+        <PaymentTermsExceptions
+          exceptions={settings.paymentTermsExceptions ?? []}
+          limitDays={settings.paymentTermsDays}
+          onChange={(paymentTermsExceptions) => set({ paymentTermsExceptions })}
         />,
       )}
       {rule(

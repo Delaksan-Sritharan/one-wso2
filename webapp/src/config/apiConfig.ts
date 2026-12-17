@@ -2763,6 +2763,9 @@ export const cado2ServiceUrls = {
   approvalMatrix: `${cado2BackendUrl}/admin/approval-matrix`,
   approvalMatrixChanges: `${cado2BackendUrl}/admin/approval-matrix/changes`,
   approvalMatrixProducts: `${cado2BackendUrl}/admin/approval-matrix/products`,
+  // The account search, for a payment-terms exception (Admin, D202).
+  approvalMatrixAccounts: (nameContains: string): string =>
+    `${cado2BackendUrl}/admin/approval-matrix/accounts?nameContains=${encodeSegment(nameContains)}&limit=20`,
   adminApprovalSlas: `${cado2BackendUrl}/admin/approval-slas`,
   adminApprovalSlaChanges: `${cado2BackendUrl}/admin/approval-slas/changes`,
   productClassifications: `${cado2BackendUrl}/admin/product-classifications`,

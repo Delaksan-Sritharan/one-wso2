@@ -33,6 +33,7 @@ import type {
   MatrixSaveResult,
   Review,
 } from "./approvalTypes";
+import type { Account } from "@features/sales/cado2/quotes/api/quoteTypes";
 
 // Approval data changes as soon as anyone decides: always re-fetched on open
 // (the "live" freshness of useQuoteApi).
@@ -190,6 +191,19 @@ export function useMatrixChanges() {
  * products for a list, and counting what a pattern or rule matches. The
  * backend reuses its copy for 5 minutes; so does this.
  */
+/** Salesforce accounts whose name contains `term`, for a payment-terms exception (Admin, D202; off below 3 characters). */
+export function useMatrixAccountSearch(term: string) {
+  const { getToken, ready, key } = useCado2Basis();
+  const t = term.trim();
+  return useQuery<Account[], Error>({
+    queryKey: key("approvals", "matrix-accounts", t),
+    queryFn: async () => authedGet<Account[]>(cado2ServiceUrls.approvalMatrixAccounts(t), await getToken()),
+    enabled: ready && t.length >= 3,
+    staleTime: 60_000,
+    retry: httpRetry,
+  });
+}
+
 export function useMatrixProducts(enabled: boolean) {
   const { getToken, ready, key } = useCado2Basis();
   return useQuery<CatalogProduct[], Error>({

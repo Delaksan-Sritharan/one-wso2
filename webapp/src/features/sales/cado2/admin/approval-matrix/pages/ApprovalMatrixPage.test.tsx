@@ -68,6 +68,7 @@ vi.mock("@features/sales/cado2/approvals/api/useApprovalApi", () => ({
   useMatrixChanges: () => ({ data: [], isPending: false, error: null, refetch: vi.fn() }),
   useSaveApprovalMatrix: () => ({ mutate, isPending: false, error: null }),
   useMatrixProducts: () => ({ data: [], isPending: false, error: null, refetch: vi.fn() }),
+  useMatrixAccountSearch: () => ({ data: [], isFetching: false, error: null }),
 }));
 
 describe("ApprovalMatrixPage", () => {
@@ -112,6 +113,33 @@ describe("ApprovalMatrixPage", () => {
     expect(screen.getByText("Short-term deals")).toBeInTheDocument();
     expect(screen.getByLabelText("Above Net (days)")).toHaveValue("45");
     expect(screen.queryByText(/pending Sales' approval/)).toBeNull();
+  });
+
+  // D202: the exceptions sit in the Payment terms card and save with the matrix.
+  it("removes a payment-terms exception and saves the rest of the matrix with it", async () => {
+    const user = userEvent.setup();
+    Object.assign(matrix.settings, {
+      paymentTermsExceptions: [{ accountId: "001A0000001abcdAAA", accountName: "Acme Ltd", maxDays: 60, validUntil: null, reference: "MSA 2026 §5" }],
+    });
+    render(
+      <MemoryRouter>
+        <ApprovalMatrixPage />
+      </MemoryRouter>,
+    );
+    await user.click(screen.getByRole("tab", { name: "Commercial rules" }));
+    const table = within(screen.getByRole("table", { name: "Payment terms exceptions" }));
+    expect(table.getByText("Acme Ltd")).toBeInTheDocument();
+    expect(table.getByText("Net 60")).toBeInTheDocument();
+    expect(table.getByText("No end date")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Remove the exception for Acme Ltd" }));
+    expect(screen.getByText("No exceptions yet. For every account, payment terms above Net 45 need the CFO.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(mutate).toHaveBeenLastCalledWith(
+      expect.objectContaining({ confirm: false, matrix: expect.objectContaining({ settings: expect.objectContaining({ paymentTermsExceptions: [] }) }) }),
+      expect.anything(),
+    );
+    Object.assign(matrix.settings, { paymentTermsExceptions: undefined });
   });
 
   // D89: the admin chooses which billing frequencies need the CFO.
