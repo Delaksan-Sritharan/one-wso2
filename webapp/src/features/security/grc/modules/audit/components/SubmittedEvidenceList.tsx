@@ -121,16 +121,22 @@ export default function SubmittedEvidenceList({
   // Downloads each ticked file on its own through the single-file endpoint, one
   // after another (browsers drop or prompt on a burst of simultaneous downloads).
   // A failure on one file doesn't stop the rest; the names that failed are reported.
+  // Fetches a file through its read endpoint and saves it; throws on a non-OK response.
+  async function fetchAndDownload(readUrl: string, fileName: string): Promise<void> {
+    const res = await authFetch(`${BACKEND_BASE_URL}${readUrl}`);
+    if (!res.ok) throw new Error(`Download failed (${res.status})`);
+    downloadBlob(await res.blob(), fileName);
+  }
+
   async function handleDownloadSelected(): Promise<void> {
     setDownloadError(null);
     setDownloadingSelected(true);
     const failed: { id: number; fileName: string }[] = [];
-    const picked = (data ?? []).flatMap((sub) => sub.files ?? []).filter((f) => f.readUrl && selected.has(f.id));
+    const picked = (data ?? []).flatMap((sub) => sub.files ?? []).filter((f) => selected.has(f.id));
     for (const f of picked) {
+      if (!f.readUrl) continue;
       try {
-        const res = await authFetch(`${BACKEND_BASE_URL}${f.readUrl as string}`);
-        if (!res.ok) throw new Error(`status ${res.status}`);
-        downloadBlob(await res.blob(), f.fileName);
+        await fetchAndDownload(f.readUrl, f.fileName);
       } catch {
         failed.push({ id: f.id, fileName: f.fileName });
       }
@@ -160,10 +166,7 @@ export default function SubmittedEvidenceList({
   async function handleDownload(readUrl: string, fileName: string): Promise<void> {
     setDownloadError(null);
     try {
-      const res = await authFetch(`${BACKEND_BASE_URL}${readUrl}`);
-      if (!res.ok) throw new Error(`Download failed (${res.status})`);
-      const blob = await res.blob();
-      downloadBlob(blob, fileName);
+      await fetchAndDownload(readUrl, fileName);
     } catch (err) {
       setDownloadError(err instanceof Error ? err.message : "Failed to download file");
     }

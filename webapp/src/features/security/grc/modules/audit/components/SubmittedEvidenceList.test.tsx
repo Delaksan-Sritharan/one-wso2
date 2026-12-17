@@ -39,7 +39,7 @@ const file = (id: number, name: string, createdBy: string) => ({
   fileName: name,
   fileType: null,
   fileSize: 1,
-  readUrl: null,
+  readUrl: null as string | null,
   createdBy,
   createdByName: createdBy,
   createdAt: "2026-01-01T00:00:00Z",
