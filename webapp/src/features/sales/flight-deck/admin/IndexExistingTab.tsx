@@ -22,6 +22,7 @@ import { isSmartSearchOff, useIndexStatus, useStartIndexAll } from "../api/useSm
 import { flightDeckPagePath, pagePathFrom } from "../flightDeckPaths";
 import { openTargetOf } from "../util/contentLook";
 import { CONTENT_TYPES, LINK_KINDS } from "./contentForm";
+import HiddenMarks from "./HiddenMarks";
 import { serverReason } from "./serverReason";
 import { indexEverythingMessage, positiveCount, previewWindow, STATUS_META, STATUS_ORDER, STATUS_PAGE_SIZE, type IndexStatus } from "./smartSearchAdmin";
 
@@ -34,6 +35,8 @@ export default function IndexExistingTab() {
   const [contentType, setContentType] = useState("");
   const [contentSubtype, setContentSubtype] = useState("");
   const [status, setStatus] = useState<IndexStatus | "">("");
+  // Narrows the list only: hidden means switched off or on a hidden page, published means neither.
+  const [visibility, setVisibility] = useState<"" | "hidden" | "published">("");
   const [pageSizeText, setPageSizeText] = useState("");
   const [limitText, setLimitText] = useState("");
   const [page, setPage] = useState(1);
@@ -48,7 +51,7 @@ export default function IndexExistingTab() {
   const retryingFailed = status === "failed";
   const previewing = limitText !== "";
   const pageSize = pageSizeText ? Number(pageSizeText) : STATUS_PAGE_SIZE;
-  const query = useIndexStatus({ contentType, contentSubtype, status: previewing && !retryingFailed ? "not_started" : status, page, count: pageSize });
+  const query = useIndexStatus({ contentType, contentSubtype, status: previewing && !retryingFailed ? "not_started" : status, visibility, page, count: pageSize });
   const raw = query.data;
   const data = raw ? (previewing ? previewWindow(raw, Number(limitText), pageSize) : raw) : undefined;
   const running = Boolean(data?.running) || (startedAfter !== null && query.dataUpdatedAt <= startedAfter);
@@ -109,8 +112,13 @@ export default function IndexExistingTab() {
             <MenuItem value="">All statuses</MenuItem>
             {STATUS_ORDER.map((s) => <MenuItem key={s} value={s}>{STATUS_META[s].label}</MenuItem>)}
           </TextField>
+          <TextField select size="small" label="Visibility" value={visibility} disabled={previewing} onChange={(e) => filtered(() => setVisibility(e.target.value as "" | "hidden" | "published"))} sx={{ minWidth: 160 }}>
+            <MenuItem value="">All</MenuItem>
+            <MenuItem value="hidden">Hidden</MenuItem>
+            <MenuItem value="published">Published</MenuItem>
+          </TextField>
           <TextField size="small" type="number" label="Items per page" placeholder={String(STATUS_PAGE_SIZE)} value={pageSizeText} onChange={(e) => filtered(() => setPageSizeText(positiveCount(e.target.value)))} sx={{ width: 140 }} slotProps={{ htmlInput: { min: 1 } }} />
-          <TextField size="small" type="number" label="Max to index (optional)" placeholder="All" value={limitText} onChange={(e) => filtered(() => setLimitText(positiveCount(e.target.value)))} sx={{ width: 190 }} slotProps={{ htmlInput: { min: 1 } }} />
+          <TextField size="small" type="number" label="Max to index (optional)" placeholder="All" disabled={visibility !== ""} value={limitText} onChange={(e) => filtered(() => setLimitText(positiveCount(e.target.value)))} sx={{ width: 190 }} slotProps={{ htmlInput: { min: 1 } }} />
           <Box sx={{ flex: 1 }} />
           <Button variant="outlined" startIcon={query.isFetching ? <CircularProgress size={16} color="inherit" /> : <RefreshCwIcon size={16} />} onClick={() => void query.refetch()} disabled={query.isFetching}>Refresh</Button>
           <Button variant="contained" startIcon={start.isPending ? <CircularProgress size={16} color="inherit" /> : <UploadIcon size={16} />} onClick={() => void indexEverything()} disabled={start.isPending || running || off}>{running ? "Indexing..." : "Index everything"}</Button>
@@ -123,6 +131,7 @@ export default function IndexExistingTab() {
       {message && <Alert severity="info" sx={{ mb: 2 }} onClose={() => setMessage(null)}>{message}</Alert>}
       {running && <Alert severity="info" icon={<CircularProgress size={18} />} sx={{ mb: 2 }}>Still indexing - click Refresh to check progress.</Alert>}
       {previewing && <Alert severity="info" sx={{ mb: 2 }}>{retryingFailed ? `Showing the first ${limitText} failed items - this is what "Index everything" will retry if you click it now.` : `Showing the next ${limitText} items that haven't been indexed yet - this is what "Index everything" will index if you click it now.`}</Alert>}
+      {visibility !== "" && <Alert severity="info" sx={{ mb: 2 }}>Hidden means the content is switched off, or the page it is on (or a page above it) is hidden. Published means neither. This filter only narrows the list: &quot;Index everything&quot; still indexes every item matching the type and subtype filters, hidden or not.</Alert>}
       {retryingFailed && !previewing && <Alert severity="info" sx={{ mb: 2 }}>&quot;Index everything&quot; will retry every failed item matching the type and subtype filters. Anything that still can&apos;t be indexed fails again with its reason.</Alert>}
 
       {query.isPending && !off ? (
@@ -153,6 +162,7 @@ export default function IndexExistingTab() {
                       <Stack direction="row" sx={{ gap: 0.75, flexWrap: "wrap", mt: 0.5 }}>
                         <Chip size="small" variant="outlined" label={typeLabel(item.contentType)} />
                         {item.contentSubtype && <Chip size="small" variant="outlined" label={item.contentSubtype} />}
+                        <HiddenMarks contentHidden={item.contentHidden} pageHidden={item.pageHidden} />
                       </Stack>
                       {item.status === "failed" && item.failureReason && <Typography variant="caption" color="error" sx={{ display: "block", mt: 0.5, overflowWrap: "anywhere" }}>{item.failureReason}</Typography>}
                     </Box>

@@ -38,7 +38,7 @@ export function useIndexFailures() {
       const raw = await authedGet<unknown[]>(flightDeckServiceUrls.smartSearchUnindexed(), token);
       return (Array.isArray(raw) ? raw : [])
         .filter((e): e is Record<string, unknown> => typeof e === "object" && e !== null && typeof (e as { contentId?: unknown }).contentId === "number")
-        .map((e) => ({ contentId: e.contentId as number, description: text(e.description), contentLink: text(e.contentLink), routePath: text(e.routePath), errorMessage: text(e.errorMessage), updatedOn: text(e.updatedOn) }));
+        .map((e) => ({ contentId: e.contentId as number, description: text(e.description), contentLink: text(e.contentLink), routePath: text(e.routePath), errorMessage: text(e.errorMessage), updatedOn: text(e.updatedOn), contentHidden: e.contentHidden === true, pageHidden: e.pageHidden === true }));
     },
     staleTime: 0,
     refetchOnMount: true,
@@ -62,6 +62,8 @@ export interface IndexStatusQuery {
   contentType: string;
   contentSubtype: string;
   status: string;
+  /** "hidden" (switched off, or on a hidden page), "published" (neither), or empty for all. */
+  visibility: string;
   page: number;
   count: number;
 }
@@ -86,6 +88,8 @@ export function useIndexStatus(query: IndexStatusQuery) {
           contentSubtype: typeof i.contentSubtype === "string" ? i.contentSubtype : null,
           contentLink: text(i.contentLink),
           routePath: text(i.routePath),
+          contentHidden: i.contentHidden === true,
+          pageHidden: i.pageHidden === true,
           status: asStatus(i.status),
           failureReason: typeof i.failureReason === "string" ? i.failureReason : null,
         }));

@@ -37,10 +37,10 @@ vi.mock("../api/useSmartSearchAdmin", async (original) => ({
 
 import IndexExistingTab from "./IndexExistingTab";
 
-const item = (id: number, over: Partial<IndexStatusItem> = {}): IndexStatusItem => ({ contentId: id, description: `Content ${id}`, contentType: "slides", contentSubtype: null, contentLink: `https://example.com/${id}`, routePath: "/products", status: "not_started", failureReason: null, ...over });
+const item = (id: number, over: Partial<IndexStatusItem> = {}): IndexStatusItem => ({ contentId: id, description: `Content ${id}`, contentType: "slides", contentSubtype: null, contentLink: `https://example.com/${id}`, routePath: "/products", contentHidden: false, pageHidden: false, status: "not_started", failureReason: null, ...over });
 const page = (over: Partial<IndexStatusPage> = {}): IndexStatusPage => ({ items: [item(1), item(2, { status: "failed", failureReason: "Not shared" })], page: 1, totalPages: 3, totalCount: 45, countIsApproximate: false, running: false, ...over });
 const q = (over: Record<string, unknown>) => ({ data: undefined, isPending: false, isError: false, isFetching: false, isPlaceholderData: false, dataUpdatedAt: 1000, error: null, ...over });
-const last = () => mocks.asked.mock.calls[mocks.asked.mock.calls.length - 1][0] as { contentType: string; contentSubtype: string; status: string; page: number; count: number };
+const last = () => mocks.asked.mock.calls[mocks.asked.mock.calls.length - 1][0] as { contentType: string; contentSubtype: string; status: string; visibility: string; page: number; count: number };
 const renderTab = () => render(<MemoryRouter><IndexExistingTab /></MemoryRouter>);
 const choose = async (user: ReturnType<typeof userEvent.setup>, label: string, option: string) => {
   await user.click(screen.getByRole("combobox", { name: label }));
@@ -55,6 +55,19 @@ beforeEach(() => {
 });
 
 describe("the status list", () => {
+  it("marks a content that is hidden, and one whose page is hidden, and leaves the others plain", () => {
+    mocks.status = q({ data: page({ items: [item(1), item(2, { contentHidden: true }), item(3, { pageHidden: true }), item(4, { contentHidden: true, pageHidden: true })] }) });
+    renderTab();
+    expect(screen.getAllByText("Hidden")).toHaveLength(2);
+    expect(screen.getAllByText("Page hidden")).toHaveLength(2);
+  });
+
+  it("shows no hidden mark when nothing is hidden", () => {
+    renderTab();
+    expect(screen.queryByText("Hidden")).not.toBeInTheDocument();
+    expect(screen.queryByText("Page hidden")).not.toBeInTheDocument();
+  });
+
   it("shows every content with its type, status, why it failed, and links", () => {
     renderTab();
     expect(screen.getByText("45 total")).toBeInTheDocument();
@@ -66,9 +79,33 @@ describe("the status list", () => {
     expect(screen.getAllByRole("link", { name: "Go to page" })[0]).toHaveAttribute("href", "/sales/flight-deck/library/page?path=%2Fproducts");
   });
 
+  it("narrows by visibility, goes back to the first page, and says it only narrows the list", async () => {
+    const user = userEvent.setup();
+    renderTab();
+    expect(last().visibility).toBe("");
+    expect(screen.queryByText(/This filter only narrows the list/)).not.toBeInTheDocument();
+    await choose(user, "Visibility", "Hidden");
+    expect(last()).toMatchObject({ visibility: "hidden", page: 1 });
+    expect(screen.getByText(/This filter only narrows the list/)).toBeInTheDocument();
+    await choose(user, "Visibility", "Published");
+    expect(last().visibility).toBe("published");
+    await choose(user, "Visibility", "All");
+    expect(last().visibility).toBe("");
+  });
+
+  it("does not offer a maximum while a visibility is chosen, and not a visibility while a maximum is set", async () => {
+    const user = userEvent.setup();
+    renderTab();
+    await choose(user, "Visibility", "Hidden");
+    expect(screen.getByLabelText("Max to index (optional)")).toBeDisabled();
+    await choose(user, "Visibility", "All");
+    await user.type(screen.getByLabelText("Max to index (optional)"), "5");
+    expect(screen.getByRole("combobox", { name: "Visibility" })).toHaveAttribute("aria-disabled", "true");
+  });
+
   it("asks for the first page, twenty to a page, with no filters", () => {
     renderTab();
-    expect(last()).toEqual({ contentType: "", contentSubtype: "", status: "", page: 1, count: 20 });
+    expect(last()).toEqual({ contentType: "", contentSubtype: "", status: "", visibility: "", page: 1, count: 20 });
   });
 
   it("marks a total that is only an upper bound with a plus", () => {
