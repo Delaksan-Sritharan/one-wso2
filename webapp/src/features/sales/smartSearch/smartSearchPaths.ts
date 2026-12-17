@@ -25,6 +25,13 @@ export const SMART_SEARCH_LIBRARY_PATH = isPreviewEnabled("flightDeck") ? SALES_
 /** What the search calls the content it searches. */
 export const SMART_SEARCH_SOURCE_NAME = isPreviewEnabled("flightDeck") ? "Flight Deck" : "Pitstop";
 
+/** What the search itself is called: AI Wingman inside Flight Deck, Ask Sales on its own. Read when used, so it follows the flag. */
+export const smartSearchProductName = (): string => (isPreviewEnabled("flightDeck") ? "AI Wingman" : "Ask Sales");
+
+/** The line under the title of the start page and of the not-connected page. */
+export const smartSearchIntro = (): string =>
+  `Ask a question in plain language. ${smartSearchProductName()} finds the exact page, slide, sheet or video moment in ${SMART_SEARCH_SOURCE_NAME} content that answers it.`;
+
 /** The query-string parameter that carries the question. */
 export const LIBRARY_QUERY_PARAM = "q";
 
