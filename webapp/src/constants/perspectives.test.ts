@@ -193,19 +193,26 @@ describe("CadO2's rail entries", () => {
   });
 });
 
-describe("the AI Wingman rail entry", () => {
+describe("the Ask Sales rail entry", () => {
   const salesIdsIn = (perspectives: Perspectives) =>
     (perspectives.findPerspectiveByKey("sales")?.sections ?? []).map((section) => section.id);
 
-  it("is an AI Wingman row in a Sales Pitstop group, after Echo, with no preview flags set", async () => {
+  it("is an Ask Sales row in a Sales Pitstop group, after Echo, with no preview flags set", async () => {
     const perspectives = await load({});
     const group = perspectives.findPerspectiveByKey("sales")?.sections?.find((s) => s.id === "sales-pitstop");
     expect(group?.label).toBe("Sales Pitstop");
     expect(group?.alwaysGroup).toBe(true);
     expect(group?.children?.map((c) => [c.id, c.label, c.path])).toEqual([
-      ["sales-library", "AI Wingman", "/sales/library"],
+      ["sales-library", "Ask Sales", "/sales/library"],
     ]);
     expect(salesIdsIn(perspectives)).toEqual(["sales-deals", "sales-echo", "sales-pitstop"]);
+  });
+
+  it("carries the Choreo Labs mark, not the Flight Deck mark, while Flight Deck is off", async () => {
+    for (const preview of [{ flightDeck: false }, {}]) {
+      const group = (await load(preview)).findPerspectiveByKey("sales")?.sections?.find((s) => s.id === "sales-pitstop");
+      expect(group?.icon?.name).toBe("ChoreoLabsLogoIcon");
+    }
   });
 
   it("stays the same when Flight Deck is switched off or never mentioned", async () => {
@@ -244,6 +251,7 @@ describe("Flight Deck in the Sales rail, behind its flag", () => {
     const sections = perspectives.findPerspectiveByKey("sales")?.sections ?? [];
     const group = sections.find((s) => s.id === "sales-flight-deck");
     expect(group?.label).toBe("Flight Deck");
+    expect(group?.icon?.name).toBe("SalesFlightDeckLogoIcon");
     expect(group?.alwaysGroup).toBe(true);
     expect(group?.children?.map((c) => [c.id, c.label, c.path])).toEqual([
       ["sales-flight-deck-home", "Home", "/sales/flight-deck"],

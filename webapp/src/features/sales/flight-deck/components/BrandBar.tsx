@@ -15,6 +15,7 @@
 // under the License.
 
 import { Box } from "@wso2/oxygen-ui";
+import { isPreviewEnabled } from "@config/previewFeatures";
 import { useLiveScheme } from "@components/charts/useLiveScheme";
 import FlightVars, { FD } from "../flight/palette";
 
@@ -23,9 +24,10 @@ const FONT = "'Sora Variable', Sora, Inter, Arial, sans-serif";
 const LOGO_ON_DARK = `${BASE}choreo-labs-logo.png`;
 const LOGO_ON_LIGHT = `${BASE}choreo-labs-logo-navy.png`;
 
-/** The top of every Flight Deck page: the Flight Deck mark and name on the left, and the Choreo Labs logo at the right edge. */
+/** The top of every Flight Deck page: the Flight Deck mark and name on the left, and the Choreo Labs logo at the right edge. With Flight Deck off (the Library on its own) there is no bar at all. */
 export default function BrandBar() {
   const dark = useLiveScheme() === "dark";
+  if (!isPreviewEnabled("flightDeck")) return null;
   return (
     <Box component="header" sx={{ WebkitFontSmoothing: "auto", MozOsxFontSmoothing: "auto", display: "flex", alignItems: "center", gap: 2, flexWrap: "wrap", pt: 0, pb: 0.5, mb: 0.5, fontFamily: FONT }}>
       <FlightVars />

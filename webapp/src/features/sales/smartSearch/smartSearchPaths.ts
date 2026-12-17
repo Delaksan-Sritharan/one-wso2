@@ -18,12 +18,20 @@ import { isPreviewEnabled } from "@config/previewFeatures";
 import { SALES_FLIGHT_DECK_SEARCH_PATH } from "../flight-deck/flightDeckPaths";
 
 // With Flight Deck on it is nested under /sales/flight-deck so the Sales rail stays around the page; otherwise it keeps its old address.
-// The question lives in ?q= so a search can be refreshed, pinned and shared.
+// The question lives in ?q= so a search can be refreshed, pinned and shared. The address is read once at load, like the routes and
+// the rail built from it; the names below are read when used.
 
 export const SMART_SEARCH_LIBRARY_PATH = isPreviewEnabled("flightDeck") ? SALES_FLIGHT_DECK_SEARCH_PATH : "/sales/library";
 
-/** What the search calls the content it searches. */
-export const SMART_SEARCH_SOURCE_NAME = isPreviewEnabled("flightDeck") ? "Flight Deck" : "Pitstop";
+/** What the search calls the content it searches. Read when used, so it follows the flag. */
+export const smartSearchSourceName = (): string => (isPreviewEnabled("flightDeck") ? "Flight Deck" : "Pitstop");
+
+/** What the search itself is called: AI Wingman inside Flight Deck, Ask Sales on its own. Read when used, so it follows the flag. */
+export const smartSearchProductName = (): string => (isPreviewEnabled("flightDeck") ? "AI Wingman" : "Ask Sales");
+
+/** The line under the title of the start page and of the not-connected page. */
+export const smartSearchIntro = (): string =>
+  `Ask a question in plain language. ${smartSearchProductName()} finds the exact page, slide, sheet or video moment in ${smartSearchSourceName()} content that answers it.`;
 
 /** The query-string parameter that carries the question. */
 export const LIBRARY_QUERY_PARAM = "q";

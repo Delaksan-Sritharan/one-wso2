@@ -108,6 +108,7 @@ import { SWAG_STORE_ADMIN_GROUP_ID, SWAG_STORE_ADMIN_SCREENS } from "@features/s
 import {
   Cado2LogoIcon,
   EchoLogoIcon,
+  ChoreoLabsLogoIcon,
   SalesFlightDeckLogoIcon,
   type RailIconProps,
 } from "@features/sales/components/SalesBrandIcons";
@@ -904,14 +905,14 @@ const SALES_FLIGHT_DECK_WITH_ADMIN: PerspectiveSection = {
   ],
 };
 
-// Sales Pitstop's Library, as it was before Flight Deck: AI Wingman in a group, with a row for the Sales Pitstop app when its address is set. Shown while the `flightDeck` flag is off.
+// Sales Pitstop's Library, as it was before Flight Deck: Ask Sales in a group, with a row for the Sales Pitstop app when its address is set. Shown while the `flightDeck` flag is off.
 const SALES_PITSTOP_SECTION: PerspectiveSection = {
   id: "sales-pitstop",
   label: "Sales Pitstop",
-  icon: SalesFlightDeckLogoIcon,
+  icon: ChoreoLabsLogoIcon,
   alwaysGroup: true,
   children: [
-    { id: "sales-library", label: "AI Wingman", icon: BookOpenIcon, path: SMART_SEARCH_LIBRARY_PATH },
+    { id: "sales-library", label: "Ask Sales", icon: BookOpenIcon, path: SMART_SEARCH_LIBRARY_PATH },
     ...otherAppRow("sales-pitstop"),
   ],
 };
