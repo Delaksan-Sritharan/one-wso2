@@ -89,6 +89,7 @@ vi.mock("../../api/useAmplifyDashboards", () => ({
     },
   }),
   useDashboardExport: () => vi.fn(),
+  useInfluenceExport: () => vi.fn(),
   useDashboardParticipation: vi.fn(),
   useGroupBoard: vi.fn(),
 }));
