@@ -289,6 +289,35 @@ describe("ReassessmentDialog risk details", () => {
     expect(payload).not.toHaveProperty("implementation_date");
   });
 
+  it("lets the assigner change the treatment strategy, sending it with the assessment", async () => {
+    const u = userEvent.setup();
+    const onSubmit = renderDialog(true);
+    await fillAssessment(u);
+
+    expect(screen.getByRole("combobox", { name: "Treatment Strategy" })).toHaveTextContent("To be Remediated");
+    await u.click(screen.getByRole("combobox", { name: "Treatment Strategy" }));
+    await u.click(within(await screen.findByRole("listbox")).getByText("Risk Accepted"));
+    await u.click(screen.getByRole("button", { name: "Save Assessment" }));
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ treatment_strategy: "ACCEPT" });
+  });
+
+  it("does not send the treatment strategy when it is left alone", async () => {
+    const u = userEvent.setup();
+    const onSubmit = renderDialog(true);
+    await fillAssessment(u);
+    await u.click(screen.getByRole("button", { name: "Save Assessment" }));
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    expect(onSubmit.mock.calls[0][0]).not.toHaveProperty("treatment_strategy");
+  });
+
+  it("shows the treatment strategy read-only to anyone who is not the assigner", () => {
+    renderDialog(false);
+    expect(screen.getByRole("combobox", { name: "Treatment Strategy" })).toHaveAttribute("aria-disabled", "true");
+  });
+
   it("shows them read-only to anyone who is not the assigner, and never fetches candidates", async () => {
     const u = userEvent.setup();
     const onSubmit = renderDialog(false);
