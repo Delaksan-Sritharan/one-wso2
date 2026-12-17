@@ -35,7 +35,13 @@ export const CONTROL_STATUS_LABELS: Record<ControlStatus, string> = {
 /** A group that can hold the next action on a control. */
 export type ResponsibleTeam = "Internal" | "Compliance" | "External Auditor";
 
-/** Team that holds the next action for each status; null when no action remains. */
+/**
+ * Team that holds the next action for each status; null when no action remains.
+ * Follows the base routing in the backend reminder job (statusRoutes). Its daily
+ * mode escalates SUBMITTED_SAMPLE reminders to Compliance (dailyRouteOverrides);
+ * that is a reminder rule, so this map keeps the owner ("Internal") who submits
+ * the evidence next.
+ */
 export const STATUS_RESPONSIBLE_TEAM: Record<ControlStatus, ResponsibleTeam | null> = {
   POPULATION_PENDING:            "Internal",
   POPULATION_NEED_CLARIFICATION: "Internal",
