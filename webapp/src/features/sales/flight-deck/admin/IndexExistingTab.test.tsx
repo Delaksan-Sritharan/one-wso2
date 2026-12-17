@@ -86,31 +86,31 @@ describe("the status list", () => {
     expect(screen.getAllByRole("link", { name: "Go to page" })[0]).toHaveAttribute("href", "/sales/flight-deck/library/page?path=%2Fproducts");
   });
 
-  it("narrows by visibility, goes back to the first page, and says it only narrows the list", async () => {
+  it("narrows by visibility, goes back to the first page, and says what Index everything acts on", async () => {
     const user = userEvent.setup();
     renderTab();
     expect(last().visibility).toBe("");
-    expect(screen.queryByText(/This filter only narrows the list/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/only acts on items with this visibility/)).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Next page" }));
     expect(last().page).toBe(2);
     await choose(user, "Visibility", "Hidden");
     expect(last()).toMatchObject({ visibility: "hidden", page: 1 });
     expect(screen.getByRole("spinbutton", { name: "Page number" })).toHaveValue(1);
-    expect(screen.getByText(/This filter only narrows the list/)).toBeInTheDocument();
+    expect(screen.getByText(/only acts on items with this visibility/)).toBeInTheDocument();
     await choose(user, "Visibility", "Published");
     expect(last().visibility).toBe("published");
     await choose(user, "Visibility", "All");
     expect(last().visibility).toBe("");
   });
 
-  it("does not offer a maximum while a visibility is chosen, and not a visibility while a maximum is set", async () => {
+  it("keeps the maximum and the visibility both available, and previews the unstarted ones of that visibility", async () => {
     const user = userEvent.setup();
     renderTab();
     await choose(user, "Visibility", "Hidden");
-    expect(screen.getByLabelText("Max to index (optional)")).toBeDisabled();
-    await choose(user, "Visibility", "All");
+    expect(screen.getByLabelText("Max to index (optional)")).toBeEnabled();
     await user.type(screen.getByLabelText("Max to index (optional)"), "5");
-    expect(screen.getByRole("combobox", { name: "Visibility" })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("combobox", { name: "Visibility" })).not.toHaveAttribute("aria-disabled", "true");
+    expect(last()).toMatchObject({ visibility: "hidden", status: "not_started" });
   });
 
   it("asks for the first page, twenty to a page, with no filters", () => {
@@ -214,9 +214,27 @@ describe("Index everything", () => {
     renderTab();
     await choose(user, "Content type", "Link");
     await user.click(screen.getByRole("button", { name: "Index everything" }));
-    expect(mocks.start).toHaveBeenCalledWith({ contentType: "external", contentSubtype: "", maxCount: undefined, retryFailed: false });
+    expect(mocks.start).toHaveBeenCalledWith({ contentType: "external", contentSubtype: "", maxCount: undefined, retryFailed: false, visibility: "" });
     expect(await screen.findByText(/Started! We'll index everything matching these filters/)).toBeInTheDocument();
     expect(last()).toMatchObject({ status: "in_progress", page: 1 });
+  });
+
+  it("starts it only for the visibility chosen", async () => {
+    const user = userEvent.setup();
+    renderTab();
+    await choose(user, "Visibility", "Published");
+    await user.click(screen.getByRole("button", { name: "Index everything" }));
+    expect(mocks.start).toHaveBeenLastCalledWith(expect.objectContaining({ visibility: "published", retryFailed: false }));
+  });
+
+  it("retries only the failed ones of the visibility chosen, and says so", async () => {
+    const user = userEvent.setup();
+    renderTab();
+    await choose(user, "Visibility", "Hidden");
+    await choose(user, "Status", "Failed");
+    expect(screen.getByText(/matching the type, subtype and visibility filters/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Index everything" }));
+    expect(mocks.start).toHaveBeenLastCalledWith(expect.objectContaining({ visibility: "hidden", retryFailed: true }));
   });
 
   it("says a run is already going when the backend says none started", async () => {
@@ -249,7 +267,7 @@ describe("Index everything", () => {
     const user = userEvent.setup();
     renderTab();
     await choose(user, "Status", "Failed");
-    expect(screen.getByText(/will retry every failed item matching the type and subtype filters/)).toBeInTheDocument();
+    expect(screen.getByText(/will retry every failed item matching the type, subtype and visibility filters/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Index everything" }));
     expect(mocks.start).toHaveBeenCalledWith(expect.objectContaining({ retryFailed: true }));
     expect(await screen.findByText(/retry every failed item/)).toBeInTheDocument();

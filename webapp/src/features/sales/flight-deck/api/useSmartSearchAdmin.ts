@@ -110,7 +110,7 @@ export function useIndexStatus(query: IndexStatusQuery) {
 
 export function useStartIndexAll() {
   const getAccessToken = useAccessToken();
-  return useMutation<boolean, Error, { contentType: string; contentSubtype: string; maxCount?: number; retryFailed: boolean }>({
+  return useMutation<boolean, Error, { contentType: string; contentSubtype: string; maxCount?: number; retryFailed: boolean; visibility: string }>({
     retry: false,
     mutationFn: async (vars) => {
       const token = await getAccessToken();

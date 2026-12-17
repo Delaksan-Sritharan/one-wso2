@@ -72,7 +72,7 @@ export default function IndexExistingTab() {
     setProblem(null);
     setMessage(null);
     try {
-      const started = await start.mutateAsync({ contentType, contentSubtype, maxCount: limitText ? Number(limitText) : undefined, retryFailed: retryingFailed });
+      const started = await start.mutateAsync({ contentType, contentSubtype, maxCount: limitText ? Number(limitText) : undefined, retryFailed: retryingFailed, visibility });
       setMessage(indexEverythingMessage(started, retryingFailed, limitText));
       // From previewing what is about to be indexed to watching what is happening: otherwise the list stays on "not started" and what was just sent drops out of it.
       const alreadyWatching = limitText === "" && status === "in_progress" && page === 1;
@@ -112,13 +112,13 @@ export default function IndexExistingTab() {
             <MenuItem value="">All statuses</MenuItem>
             {STATUS_ORDER.map((s) => <MenuItem key={s} value={s}>{STATUS_META[s].label}</MenuItem>)}
           </TextField>
-          <TextField select size="small" label="Visibility" value={visibility} disabled={previewing} onChange={(e) => filtered(() => setVisibility(e.target.value as "" | "hidden" | "published"))} sx={{ minWidth: 160 }}>
+          <TextField select size="small" label="Visibility" value={visibility} onChange={(e) => filtered(() => setVisibility(e.target.value as "" | "hidden" | "published"))} sx={{ minWidth: 160 }}>
             <MenuItem value="">All</MenuItem>
             <MenuItem value="hidden">Hidden</MenuItem>
             <MenuItem value="published">Published</MenuItem>
           </TextField>
           <TextField size="small" type="number" label="Items per page" placeholder={String(STATUS_PAGE_SIZE)} value={pageSizeText} onChange={(e) => filtered(() => setPageSizeText(positiveCount(e.target.value)))} sx={{ width: 140 }} slotProps={{ htmlInput: { min: 1 } }} />
-          <TextField size="small" type="number" label="Max to index (optional)" placeholder="All" disabled={visibility !== ""} value={limitText} onChange={(e) => filtered(() => setLimitText(positiveCount(e.target.value)))} sx={{ width: 190 }} slotProps={{ htmlInput: { min: 1 } }} />
+          <TextField size="small" type="number" label="Max to index (optional)" placeholder="All" value={limitText} onChange={(e) => filtered(() => setLimitText(positiveCount(e.target.value)))} sx={{ width: 190 }} slotProps={{ htmlInput: { min: 1 } }} />
           <Box sx={{ flex: 1 }} />
           <Button variant="outlined" startIcon={query.isFetching ? <CircularProgress size={16} color="inherit" /> : <RefreshCwIcon size={16} />} onClick={() => void query.refetch()} disabled={query.isFetching}>Refresh</Button>
           <Button variant="contained" startIcon={start.isPending ? <CircularProgress size={16} color="inherit" /> : <UploadIcon size={16} />} onClick={() => void indexEverything()} disabled={start.isPending || running || off}>{running ? "Indexing..." : "Index everything"}</Button>
@@ -131,8 +131,8 @@ export default function IndexExistingTab() {
       {message && <Alert severity="info" sx={{ mb: 2 }} onClose={() => setMessage(null)}>{message}</Alert>}
       {running && <Alert severity="info" icon={<CircularProgress size={18} />} sx={{ mb: 2 }}>Still indexing - click Refresh to check progress.</Alert>}
       {previewing && <Alert severity="info" sx={{ mb: 2 }}>{retryingFailed ? `Showing the first ${limitText} failed items - this is what "Index everything" will retry if you click it now.` : `Showing the next ${limitText} items that haven't been indexed yet - this is what "Index everything" will index if you click it now.`}</Alert>}
-      {visibility !== "" && <Alert severity="info" sx={{ mb: 2 }}>Hidden means the content is switched off, or the page it is on (or a page above it) is hidden. Published means neither. This filter only narrows the list: &quot;Index everything&quot; still indexes every item matching the type and subtype filters, hidden or not.</Alert>}
-      {retryingFailed && !previewing && <Alert severity="info" sx={{ mb: 2 }}>&quot;Index everything&quot; will retry every failed item matching the type and subtype filters. Anything that still can&apos;t be indexed fails again with its reason.</Alert>}
+      {visibility !== "" && <Alert severity="info" sx={{ mb: 2 }}>Hidden means the content is switched off, or the page it is on (or a page above it) is hidden. Published means neither. &quot;Index everything&quot; only acts on items with this visibility.</Alert>}
+      {retryingFailed && !previewing && <Alert severity="info" sx={{ mb: 2 }}>&quot;Index everything&quot; will retry every failed item matching the type, subtype and visibility filters. Anything that still can&apos;t be indexed fails again with its reason.</Alert>}
 
       {query.isPending && !off ? (
         <Box aria-busy="true" aria-label="Loading the list">{[0, 1, 2, 3].map((k) => <Skeleton key={k} variant="rectangular" height={64} sx={{ mb: 1, borderRadius: "14px" }} />)}</Box>

@@ -103,15 +103,15 @@ describe("the two that start something", () => {
     const { result } = renderHook(() => useStartIndexAll(), { wrapper: wrapper() });
     let started = false;
     await act(async () => {
-      started = await result.current.mutateAsync({ contentType: "external", contentSubtype: "pdf", maxCount: 30, retryFailed: true });
+      started = await result.current.mutateAsync({ contentType: "external", contentSubtype: "pdf", maxCount: 30, retryFailed: true, visibility: "hidden" });
     });
     expect(started).toBe(true);
     const url = http.post.mock.calls[http.post.mock.calls.length - 1][0] as string;
     expect(url).toMatch(/\/smart-search\/backfill-index-all\?/);
-    for (const part of ["contentType=external", "contentSubtype=pdf", "maxCount=30", "retryFailed=true"]) expect(url).toContain(part);
+    for (const part of ["contentType=external", "contentSubtype=pdf", "maxCount=30", "retryFailed=true", "visibility=hidden"]) expect(url).toContain(part);
     http.post.mockResolvedValue({ started: false });
     await act(async () => {
-      started = await result.current.mutateAsync({ contentType: "", contentSubtype: "", retryFailed: false });
+      started = await result.current.mutateAsync({ contentType: "", contentSubtype: "", retryFailed: false, visibility: "" });
     });
     expect(started).toBe(false);
     expect(http.post.mock.calls[http.post.mock.calls.length - 1][0]).toMatch(/backfill-index-all$/);
