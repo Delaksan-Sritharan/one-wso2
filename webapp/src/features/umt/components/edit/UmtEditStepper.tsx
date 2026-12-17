@@ -48,9 +48,10 @@ export default function UmtEditStepper({
                 {step.label}
               </StepButton>
             ) : tooltip ? (
-              // Focusable, so keyboard users can read why the step is shut.
+              // Focusable, and read as a disabled control, so keyboard and
+              // screen reader users learn why the step is shut.
               <Tooltip title={tooltip} describeChild>
-                <Box component="span" tabIndex={0} sx={{ display: "block" }}>
+                <Box component="span" role="button" aria-disabled="true" tabIndex={0} sx={{ display: "block" }}>
                   {label}
                 </Box>
               </Tooltip>

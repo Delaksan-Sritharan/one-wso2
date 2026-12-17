@@ -527,7 +527,10 @@ describe("the Testing step's demote while it waits", () => {
 describe("clicking an earlier step in the stepper", () => {
   const staging = (overrides: Partial<UmtUpdateSummary> = {}) =>
     makeUpdate({ lifecycleState: "Staging", promoteStages: ["UATStaging"], ...overrides });
-  const stepButton = (name: string) => screen.queryByRole("button", { name });
+  // A shut step is a disabled button, so only an enabled one can be clicked.
+  const stepButton = (name: string) =>
+    screen.queryAllByRole("button", { name }).find((button) => button.getAttribute("aria-disabled") !== "true") ??
+    null;
 
   it("opens Description and Instruction for editing in Staging, without a lifecycle change", async () => {
     renderTab(staging());
@@ -687,7 +690,10 @@ describe("clicking an earlier step in the stepper", () => {
 // back is to Staging.
 describe("clicking an earlier step in UATStaging", () => {
   const uatStaging = () => makeUpdate({ lifecycleState: "UATStaging", promoteStages: [] });
-  const stepButton = (name: string) => screen.queryByRole("button", { name });
+  // A shut step is a disabled button, so only an enabled one can be clicked.
+  const stepButton = (name: string) =>
+    screen.queryAllByRole("button", { name }).find((button) => button.getAttribute("aria-disabled") !== "true") ??
+    null;
 
   it("tells anyone but an admin why the steps can't be opened", async () => {
     renderTab(uatStaging());
@@ -763,7 +769,10 @@ describe("clicking an earlier step in UATStaging", () => {
 describe("clicking an earlier step on a hotfix", () => {
   const hotfix = (lifecycleState: UmtUpdateSummary["lifecycleState"]) =>
     makeUpdate({ isHotfix: true, lifecycle: "HotFixLifecycle", lifecycleState, promoteStages: [] });
-  const stepButton = (name: string) => screen.queryByRole("button", { name });
+  // A shut step is a disabled button, so only an enabled one can be clicked.
+  const stepButton = (name: string) =>
+    screen.queryAllByRole("button", { name }).find((button) => button.getAttribute("aria-disabled") !== "true") ??
+    null;
 
   it("opens Integration Tests for editing once the testing environment is up, without a lifecycle change", async () => {
     renderTab(hotfix("TestingEnvironmentCreated"));

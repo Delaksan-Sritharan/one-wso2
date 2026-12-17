@@ -276,14 +276,14 @@ export type UmtStepNavigation = "move" | "edit" | "demote" | "none";
 // Test PRs can all change; once a hotfix's testing environment exists, only
 // its Test PRs can. Nothing changes while staging or a testing environment is
 // being set up.
-const STEPS_EDITABLE_IN_STATE: Record<string, readonly UmtEditStepId[]> = {
+const STEPS_EDITABLE_IN_STATE: Partial<Record<UmtLifecycleState, readonly UmtEditStepId[]>> = {
   Staging: ["description-instruction", "security-advisory", "integration-tests"],
   TestingEnvironmentCreated: ["integration-tests"],
   TestingEnvironmentFailed: ["integration-tests"],
 };
 
 // The states from which Files Analysis is reached by demoting.
-const FILES_ANALYSIS_DEMOTE_STATES: readonly string[] = [
+const FILES_ANALYSIS_DEMOTE_STATES: readonly UmtLifecycleState[] = [
   "ProductAnalyzed",
   "Staging",
   "TestingEnvironmentCreated",
@@ -291,7 +291,7 @@ const FILES_ANALYSIS_DEMOTE_STATES: readonly string[] = [
 ];
 
 export function umtStepEditableInState(stepId: UmtEditStepId, lifecycleState: string | null | undefined): boolean {
-  return Boolean(lifecycleState && STEPS_EDITABLE_IN_STATE[lifecycleState]?.includes(stepId));
+  return Boolean(lifecycleState && STEPS_EDITABLE_IN_STATE[lifecycleState as UmtLifecycleState]?.includes(stepId));
 }
 
 // Why an earlier step that can't be opened in this state stays shut.
@@ -324,7 +324,7 @@ export function umtStepNavigation(
   if (LIFECYCLE_STATE_RUNS[lifecycleState]?.includes(step.id)) return "move";
   if (lifecycleState === "UATStaging") return "demote";
   if (umtStepEditableInState(step.id, lifecycleState)) return "edit";
-  if (step.id === "files-analysis" && FILES_ANALYSIS_DEMOTE_STATES.includes(lifecycleState)) return "demote";
+  if (step.id === "files-analysis" && FILES_ANALYSIS_DEMOTE_STATES.includes(lifecycleState as UmtLifecycleState)) return "demote";
   return "none";
 }
 

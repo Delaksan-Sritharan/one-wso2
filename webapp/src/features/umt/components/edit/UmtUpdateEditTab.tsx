@@ -193,7 +193,10 @@ export default function UmtUpdateEditTab({
   // Where the user goes once they agree to drop unsaved changes: a step they
   // clicked, or a demotion from the action bar.
   const [pendingStepIndex, setPendingStepIndex] = useState<number | null>(null);
-  const [pendingDemoteTarget, setPendingDemoteTarget] = useState<UmtLifecycleState | null>(null);
+  const [pendingDemote, setPendingDemote] = useState<{
+    target: UmtLifecycleState;
+    lifecycleState: typeof lifecycleState;
+  } | null>(null);
   const [stepDemoteRequest, setStepDemoteRequest] = useState<{
     index: number;
     lifecycleState: typeof lifecycleState;
@@ -268,9 +271,10 @@ export default function UmtUpdateEditTab({
   const isHotfixTesting = isTesting && Boolean(update.isHotfix);
   const isHotfixRelease = isHotfixTesting && update.lifecycleState === "TestingEnvironmentCreated";
   const advancesLocally = Boolean(currentStep.advancesLocallyToNextStep) && !isHotfixTesting;
-  // The step whose Proceed sends Staging → UATStaging, where the backend
-  // checks Test PRs and security advisories.
-  const movesToUatStaging = lifecycleState === "Staging" && !advancesLocally && (isValidate || isFileApproval);
+  // The step whose Proceed takes the update out of Staging towards UATStaging,
+  // where the backend checks Test PRs and security advisories. File Approval
+  // with manual files passes through WaitingFileApproval first.
+  const leavesStagingForUat = lifecycleState === "Staging" && !advancesLocally && (isValidate || isFileApproval);
   const hotfixTestsPassed = hotfixTestStatus.isSuccess && umtHotfixTestsPassed(hotfixTestStatus.data ?? null);
   // Only WaitingFileApproval is the approval itself. At Staging, File
   // Approval's Proceed is the developer's hand-off: with manual files it sends
@@ -303,14 +307,14 @@ export default function UmtUpdateEditTab({
   // state, not a sibling component's in-progress local edits — the same
   // simplification productAnalysisReady above already makes.
   const integrationTestsReady =
-    !(isIntegrationTests || movesToUatStaging) ||
+    !(isIntegrationTests || leavesStagingForUat) ||
     isIntegrationTestsComplete(update.products, update.isContainerizedUpdate ?? false);
   // A security update needs a saved advisory before Staging → UATStaging.
   // Security Advisory's Next waits for unsaved changes, which leaving the
   // step would discard.
   const securityAdvisoryReady =
     (update.lifecycle !== "SecurityUpdateLifecycle" ||
-      !movesToUatStaging ||
+      !leavesStagingForUat ||
       umtHasSecurityAdvisory(update.securityAdvisories)) &&
     !(isSecurityAdvisory && securityAdvisoryDirty);
   // Proceed here requires a two-part gate: the environment must have reached
@@ -361,6 +365,15 @@ export default function UmtUpdateEditTab({
   };
 
   const demoteActions = computeUmtDemoteActions(currentStep.id, lifecycleState, gate.isAdmin);
+  // Dropped if the update moves to another state while Unsaved Changes is
+  // open, so Discard Changes never sends a demotion picked in the old state.
+  if (
+    pendingDemote &&
+    (pendingDemote.lifecycleState !== lifecycleState ||
+      !demoteActions.some((action) => action.targetLifecycleState === pendingDemote.target))
+  ) {
+    setPendingDemote(null);
+  }
   const handleDemote = async (target: UmtLifecycleState): Promise<boolean> => {
     if (isLocked) return false;
     try {
@@ -564,7 +577,7 @@ export default function UmtUpdateEditTab({
                         ? "Save your security advisory changes before proceeding."
                         : "A security update needs at least one security advisory before UAT Staging. Add it in the Security Advisory step."
                       : !integrationTestsReady
-                        ? movesToUatStaging
+                        ? leavesStagingForUat
                           ? "Every product needs a Test PR or an ignore reason before UAT Staging (or a Helm Chart Tag for a containerized update). Add them in the Integration Tests step."
                           : "Every product needs a Test PR or an ignore reason before proceeding (or a Helm Chart Tag for a containerized update)."
                         : !testingReady
@@ -597,7 +610,7 @@ export default function UmtUpdateEditTab({
             disabled: isPromotionRunning,
             onClick: () =>
               isShownStepDirty
-                ? setPendingDemoteTarget(action.targetLifecycleState)
+                ? setPendingDemote({ target: action.targetLifecycleState, lifecycleState })
                 : void handleDemote(action.targetLifecycleState),
           }))}
           demoteLoading={transition.isPending}
@@ -618,18 +631,18 @@ export default function UmtUpdateEditTab({
         onConfirm={() => void handleProceed({ unanalyzed: true })}
       />
       <UmtStepConfirmDialog
-        open={pendingStepIndex !== null || pendingDemoteTarget !== null}
+        open={pendingStepIndex !== null || pendingDemote !== null}
         title="Unsaved Changes"
         message="This step has changes that haven't been saved. Leaving it discards them."
         confirmLabel="Discard Changes"
         onCancel={() => {
           setPendingStepIndex(null);
-          setPendingDemoteTarget(null);
+          setPendingDemote(null);
         }}
         onConfirm={() => {
-          if (pendingDemoteTarget) {
-            setPendingDemoteTarget(null);
-            void handleDemote(pendingDemoteTarget);
+          if (pendingDemote) {
+            setPendingDemote(null);
+            void handleDemote(pendingDemote.target);
           } else if (pendingStepIndex !== null) {
             goToStep(pendingStepIndex);
           }

@@ -478,6 +478,9 @@ describe("File Approval", () => {
 
 describe("while a demotion from Staging is in flight (DemoteStagingRequested)", () => {
   const demoting = () => makeUpdate({ lifecycleState: "DemoteStagingRequested", promoteStages: ["Development"] });
+  // A shut step is a disabled button, so only the enabled ones are actions.
+  const enabledButtons = () =>
+    screen.queryAllByRole("button").filter((button) => button.getAttribute("aria-disabled") !== "true");
 
   it("locks the update: a notice, no step body and no actions", () => {
     renderTab(demoting());
@@ -485,7 +488,7 @@ describe("while a demotion from Staging is in flight (DemoteStagingRequested)", 
     expect(screen.getByText(/being demoted from Staging to Development/)).toBeInTheDocument();
     expect(screen.queryByTestId("step-testing")).not.toBeInTheDocument();
     expect(screen.queryByTestId("step-files-analysis")).not.toBeInTheDocument();
-    expect(screen.queryAllByRole("button")).toHaveLength(0);
+    expect(enabledButtons()).toHaveLength(0);
   });
 
   it("stays locked even on a step pointer saved before the demotion", () => {
@@ -493,7 +496,7 @@ describe("while a demotion from Staging is in flight (DemoteStagingRequested)", 
     renderTab(demoting());
 
     expect(screen.queryByTestId("step-validate")).not.toBeInTheDocument();
-    expect(screen.queryAllByRole("button")).toHaveLength(0);
+    expect(enabledButtons()).toHaveLength(0);
   });
 
   it("leaves an update in any other state editable", () => {

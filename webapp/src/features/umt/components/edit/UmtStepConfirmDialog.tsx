@@ -36,13 +36,15 @@ export default function UmtStepConfirmDialog({
   onConfirm: () => void;
 }) {
   return (
-    <Dialog open={open} onClose={onCancel}>
+    <Dialog open={open} onClose={loading ? undefined : onCancel}>
       <DialogTitle>{title}</DialogTitle>
       <DialogContent>
         <DialogContentText>{message}</DialogContentText>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onCancel}>Cancel</Button>
+        <Button onClick={onCancel} disabled={loading}>
+          Cancel
+        </Button>
         <Button variant="contained" loading={loading} onClick={onConfirm}>
           {confirmLabel}
         </Button>
