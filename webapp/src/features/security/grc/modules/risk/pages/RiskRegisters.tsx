@@ -1409,9 +1409,11 @@ export default function RiskRegisters(): JSX.Element {
                         fontWeight={600}
                         underline="hover"
                         onClick={(e) => {
+                          // Never let the click reach the row, which would also open
+                          // the drawer here while the browser opens the new tab.
+                          e.stopPropagation();
                           if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
                           e.preventDefault();
-                          e.stopPropagation();
                           openDrawer(risk.id);
                         }}
                       >

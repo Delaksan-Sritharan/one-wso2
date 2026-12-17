@@ -14,13 +14,14 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, useLocation } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { bytesOf, captureDownloads } from "@/test/downloads";
 import type { RiskListItem } from "../api/riskApi";
 import RiskRegisters from "./RiskRegisters";
+import { riskDetail } from "./risk-registers/riskDetailFixture";
 
 // The page talks to the backend only through the shim's fetch, so a fake of it
 // stands in for the whole backend and records every request.
@@ -421,5 +422,68 @@ describe("Risk Registers — Import risks", () => {
     await user.click(await screen.findByRole("button", { name: "Import risks" }));
 
     expect(await screen.findByRole("dialog", { name: "Import risks from CSV" })).toBeInTheDocument();
+  });
+});
+
+describe("Risk Registers — copyable risk links", () => {
+  const Where = () => <div data-testid="where">{useLocation().search}</div>;
+  const renderLinked = (search = "") => {
+    const base = authFetch.getMockImplementation()!;
+    authFetch.mockImplementation(async (input: string) => {
+      if (new URL(String(input)).pathname === "/api/v1/risks/1") {
+        return new Response(JSON.stringify(riskDetail({ id: 1, risk_code: "2026-ASG-Q2-0001" })), { status: 200 });
+      }
+      return base(input);
+    });
+    return render(
+      <MemoryRouter initialEntries={[`/risk/registers${search}`]}>
+        <RiskRegisters />
+        <Where />
+      </MemoryRouter>,
+    );
+  };
+  const where = () => screen.getByTestId("where").textContent;
+
+  it("renders each risk code as a real link to that risk", async () => {
+    renderLinked();
+    const link = await screen.findByRole("link", { name: "2026-ASG-Q2-0001" });
+    expect(link).toHaveAttribute("href", "/security/risk/registers?riskId=1");
+  });
+
+  it("puts the risk in the URL while its drawer is open and removes it on close", async () => {
+    renderLinked();
+    await userEvent.click(await screen.findByRole("link", { name: "2026-ASG-Q2-0001" }));
+
+    expect(await screen.findByRole("button", { name: "Close risk details" })).toBeInTheDocument();
+    expect(where()).toBe("?riskId=1");
+
+    await userEvent.click(screen.getByRole("button", { name: "Close risk details" }));
+    await waitFor(() => expect(where()).toBe(""));
+  });
+
+  it("opens the risk from a copied URL and keeps it in the address bar", async () => {
+    renderLinked("?riskId=1");
+    expect(await screen.findByRole("button", { name: "Close risk details" })).toBeInTheDocument();
+    expect(where()).toBe("?riskId=1");
+  });
+
+  it("drops a riskId that is not a positive integer", async () => {
+    renderLinked("?riskId=abc");
+    await screen.findByText("2026-ASG-Q2-0001");
+    await waitFor(() => expect(where()).toBe(""));
+    expect(screen.queryByRole("button", { name: "Close risk details" })).not.toBeInTheDocument();
+  });
+
+  it("leaves a modifier-click to the browser instead of opening the drawer", async () => {
+    renderLinked();
+    const link = await screen.findByRole("link", { name: "2026-ASG-Q2-0001" });
+    // Stop jsdom from attempting a real navigation; React's handler has already run.
+    const swallow = (e: Event) => e.preventDefault();
+    document.addEventListener("click", swallow);
+    fireEvent.click(link, { metaKey: true });
+    document.removeEventListener("click", swallow);
+
+    expect(screen.queryByRole("button", { name: "Close risk details" })).not.toBeInTheDocument();
+    expect(where()).toBe("");
   });
 });
