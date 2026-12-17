@@ -52,6 +52,7 @@ import { Download, Eye, RefreshCw, Search, Upload, X } from "@wso2/oxygen-ui-ico
 import type { JSX } from "react";
 import type * as React from "react";
 import { useSearchParams } from "react-router";
+import { isPlainLeftClick } from "../isPlainLeftClick";
 import {
   approveRisk,
   cancelRisk,
@@ -1412,7 +1413,7 @@ export default function RiskRegisters(): JSX.Element {
                           // Never let the click reach the row, which would also open
                           // the drawer here while the browser opens the new tab.
                           e.stopPropagation();
-                          if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+                          if (!isPlainLeftClick(e)) return;
                           e.preventDefault();
                           openDrawer(risk.id);
                         }}
