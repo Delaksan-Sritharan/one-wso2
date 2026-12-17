@@ -2290,6 +2290,7 @@ export const amplifyServiceUrls = {
   dashboardGlance: `${amplifyBackendUrl}/dashboards/glance`,
   dashboardScorecard: `${amplifyBackendUrl}/dashboards/scorecard`,
   dashboardInfluence: `${amplifyBackendUrl}/dashboards/influence`,
+  dashboardInfluenceExport: `${amplifyBackendUrl}/dashboards/influence/export`,
   connectStart: `${amplifyBackendUrl}/connections/linkedin/start`,
   connectComplete: `${amplifyBackendUrl}/connections/linkedin/complete`,
   connectRemove: `${amplifyBackendUrl}/connections/linkedin`,

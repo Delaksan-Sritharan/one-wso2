@@ -140,6 +140,20 @@ export function useDashboardExport() {
   };
 }
 
+/**
+ * Every influencer for the last `days` days as CSV text (`GET /dashboards/influence/export`, `CAN_EXPORT`): rank,
+ * name, email, named_by, their_shares, in the board's order. The board itself shows only the top 10.
+ */
+export function useInfluenceExport() {
+  const { getAccessToken } = useAmplifyQueryBasis();
+  return async (days: number): Promise<Blob> => {
+    const url = `${amplifyServiceUrls.dashboardInfluenceExport}?${new URLSearchParams({ days: String(days) })}`;
+    const res = await fetchWithReauth(url, { headers: { Accept: "text/csv" } }, await getAccessToken());
+    if (!res.ok) throw new HttpError(url, res.status, await res.text().catch(() => ""));
+    return new Blob([await res.text()], { type: "text/csv;charset=utf-8" });
+  };
+}
+
 /** Influence (#2576): how people heard about Amplify in the last `days` days, and who brought colleagues in. */
 export function useDashboardInfluence(days = 30) {
   return useBoard<DashboardInfluence>("dashboard-influence", `${amplifyServiceUrls.dashboardInfluence}?days=${days}`, true, days);
