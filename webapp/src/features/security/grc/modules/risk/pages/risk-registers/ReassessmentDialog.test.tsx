@@ -73,7 +73,11 @@ vi.mock("@wso2/oxygen-ui", async (importActual) => {
           <input
             aria-label={label}
             disabled={disabled}
-            defaultValue={value ? value.toISOString().slice(0, 10) : ""}
+            defaultValue={
+              value
+                ? `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`
+                : ""
+            }
             onChange={(e) => onChange(e.target.value ? new Date(`${e.target.value}T00:00:00`) : null)}
           />
           {slotProps?.textField?.helperText && <span>{slotProps.textField.helperText}</span>}
