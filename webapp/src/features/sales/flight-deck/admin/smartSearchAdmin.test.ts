@@ -17,7 +17,7 @@
 import { describe, expect, it } from "vitest";
 import { describeRetryOutcome, indexEverythingMessage, positiveCount, previewWindow, STATUS_META, STATUS_ORDER, type IndexFailure, type IndexStatusPage } from "./smartSearchAdmin";
 
-const failure = (contentId: number, updatedOn: string, errorMessage = "Couldn't read it"): IndexFailure => ({ contentId, description: `C${contentId}`, contentLink: "https://x.com", routePath: "/p", errorMessage, updatedOn, contentHidden: false, pageHidden: false });
+const failure = (contentId: number, updatedOn: string, errorMessage = "Couldn't read it"): IndexFailure => ({ contentId, description: `C${contentId}`, contentLink: "https://example.com", routePath: "/p", errorMessage, updatedOn, contentHidden: false, pageHidden: false });
 
 describe("describeRetryOutcome", () => {
   it("says no failure so far when the content isn't in the list, which is an answer", () => {

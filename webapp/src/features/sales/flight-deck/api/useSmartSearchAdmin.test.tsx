@@ -45,12 +45,12 @@ describe("isSmartSearchOff", () => {
 
 describe("useIndexFailures", () => {
   it("reads the failures, leaving out anything that isn't one and filling what is missing", async () => {
-    http.get.mockResolvedValue([{ contentId: 1, description: "A", contentLink: "https://x.com", routePath: "/p", errorMessage: "Why", updatedOn: "2026-11-30 10:00:00", contentHidden: true, pageHidden: false }, { contentId: 2 }, null, { description: "no id" }, "x"]);
+    http.get.mockResolvedValue([{ contentId: 1, description: "A", contentLink: "https://example.com", routePath: "/p", errorMessage: "Why", updatedOn: "2026-11-30 10:00:00", contentHidden: true, pageHidden: false }, { contentId: 2 }, null, { description: "no id" }, "x"]);
     const { result } = renderHook(() => useIndexFailures(), { wrapper: wrapper() });
     await waitFor(() => expect(result.current.data).toBeDefined());
     expect(http.get).toHaveBeenCalledWith(expect.stringMatching(/\/smart-search\/unindexed$/), "token");
     expect(result.current.data).toEqual([
-      { contentId: 1, description: "A", contentLink: "https://x.com", routePath: "/p", errorMessage: "Why", updatedOn: "2026-11-30 10:00:00", contentHidden: true, pageHidden: false },
+      { contentId: 1, description: "A", contentLink: "https://example.com", routePath: "/p", errorMessage: "Why", updatedOn: "2026-11-30 10:00:00", contentHidden: true, pageHidden: false },
       { contentId: 2, description: "", contentLink: "", routePath: "", errorMessage: "", updatedOn: "", contentHidden: false, pageHidden: false },
     ]);
   });
@@ -64,7 +64,7 @@ describe("useIndexFailures", () => {
 
 describe("useIndexStatus", () => {
   it("asks with the filters and page, and reads the answer", async () => {
-    http.get.mockResolvedValue({ items: [{ contentId: 5, description: "A", contentType: "lms", contentSubtype: null, contentLink: "https://x.com", routePath: "", contentHidden: false, pageHidden: true, status: "failed", failureReason: "Why" }, { contentId: 6, status: "odd" }], page: 2, totalPages: 4, totalCount: 70, countIsApproximate: true, running: true });
+    http.get.mockResolvedValue({ items: [{ contentId: 5, description: "A", contentType: "lms", contentSubtype: null, contentLink: "https://example.com", routePath: "", contentHidden: false, pageHidden: true, status: "failed", failureReason: "Why" }, { contentId: 6, status: "odd" }], page: 2, totalPages: 4, totalCount: 70, countIsApproximate: true, running: true });
     const { result } = renderHook(() => useIndexStatus({ contentType: "external", contentSubtype: "pdf", status: "failed", visibility: "hidden", page: 2, count: 20 }), { wrapper: wrapper() });
     await waitFor(() => expect(result.current.data).toBeDefined());
     const url = http.get.mock.calls[http.get.mock.calls.length - 1][0] as string;
