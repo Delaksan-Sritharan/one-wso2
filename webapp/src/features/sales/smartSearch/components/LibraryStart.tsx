@@ -37,7 +37,7 @@ import { LIBRARY_TOPICS, type LibraryTopic } from "../util/libraryTopics";
 import { belongsToSomethingElse } from "../util/libraryKeys";
 import { rise } from "../util/libraryMotion";
 import { useRecentSearches } from "../util/useLibraryStorage";
-import { SMART_SEARCH_LIBRARY_PATH, SMART_SEARCH_SOURCE_NAME, smartSearchIntro, smartSearchProductName } from "../smartSearchPaths";
+import { SMART_SEARCH_LIBRARY_PATH, smartSearchIntro, smartSearchProductName, smartSearchSourceName } from "../smartSearchPaths";
 import SearchBox from "./SearchBox";
 import WelcomeCard from "./WelcomeCard";
 
@@ -107,7 +107,7 @@ export default function LibraryStart({ onSearch }: LibraryStartProps): JSX.Eleme
         <Stack direction="row" spacing={0.75} sx={{ alignItems: "center", mt: 1, ml: 1, color: "text.secondary" }}>
           <LockIcon size={13} />
           <Typography variant="caption">
-            Searches {SMART_SEARCH_SOURCE_NAME} content only, and shows only what you are allowed to see.
+            Searches {smartSearchSourceName()} content only, and shows only what you are allowed to see.
           </Typography>
         </Stack>
 

@@ -200,7 +200,7 @@ describe("the start screen", () => {
     try {
       renderAt("/sales/library");
       expect(screen.getByRole("heading", { name: "AI Wingman on standby" })).toBeInTheDocument();
-      expect(screen.getByText(/AI Wingman finds the exact page/)).toBeInTheDocument();
+      expect(screen.getByText("Ask a question in plain language. AI Wingman finds the exact page, slide, sheet or video moment in Flight Deck content that answers it.")).toBeInTheDocument();
       expect(screen.getByRole("img", { name: "Choreo Labs" })).toBeInTheDocument();
     } finally {
       window.config = original;
@@ -210,7 +210,7 @@ describe("the start screen", () => {
   it("offers the search box, the privacy line and five topics", () => {
     renderAt("/sales/library");
     expect(screen.getByRole("heading", { name: "Ask Sales" })).toBeInTheDocument();
-    expect(screen.getByText(/Ask Sales finds the exact page/)).toBeInTheDocument();
+    expect(screen.getByText("Ask a question in plain language. Ask Sales finds the exact page, slide, sheet or video moment in Pitstop content that answers it.")).toBeInTheDocument();
     expect(screen.queryByText(/AI Wingman/)).not.toBeInTheDocument();
     expect(screen.getByRole("search")).toBeInTheDocument();
     expect(screen.getByText(/Searches Pitstop content only/)).toBeInTheDocument();

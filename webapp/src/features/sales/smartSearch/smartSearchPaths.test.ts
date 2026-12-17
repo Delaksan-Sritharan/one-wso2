@@ -34,7 +34,8 @@ describe("Ask Sales' address and name", () => {
     for (const preview of [undefined, {}, { flightDeck: false }]) {
       const paths = await load(preview);
       expect(paths.SMART_SEARCH_LIBRARY_PATH).toBe("/sales/library");
-      expect(paths.SMART_SEARCH_SOURCE_NAME).toBe("Pitstop");
+      expect(paths.smartSearchSourceName()).toBe("Pitstop");
+      expect(paths.smartSearchProductName()).toBe("Ask Sales");
       expect(paths.libraryPath("pricing")).toBe("/sales/library?q=pricing");
     }
   });
@@ -42,7 +43,8 @@ describe("Ask Sales' address and name", () => {
   it("move under Flight Deck while it is on", async () => {
     const paths = await load({ flightDeck: true });
     expect(paths.SMART_SEARCH_LIBRARY_PATH).toBe("/sales/flight-deck/search");
-    expect(paths.SMART_SEARCH_SOURCE_NAME).toBe("Flight Deck");
+    expect(paths.smartSearchSourceName()).toBe("Flight Deck");
+    expect(paths.smartSearchProductName()).toBe("AI Wingman");
     expect(paths.libraryPath("pricing")).toBe("/sales/flight-deck/search?q=pricing");
   });
 
