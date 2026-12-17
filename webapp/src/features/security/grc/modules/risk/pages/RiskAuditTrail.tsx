@@ -271,10 +271,13 @@ export default function RiskAuditTrail(): JSX.Element {
                     <TableCell sx={{ whiteSpace: "nowrap" }}>{new Date(e.created_at).toLocaleString()}</TableCell>
                     <TableCell>
                       <Link
-                        component="button"
-                        type="button"
+                        href={`/security/risk/registers?riskId=${e.risk_id}`}
                         underline="hover"
-                        onClick={() => navigate(`/security/risk/registers?riskId=${e.risk_id}`)}
+                        onClick={(ev) => {
+                          if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.button !== 0) return;
+                          ev.preventDefault();
+                          navigate(`/security/risk/registers?riskId=${e.risk_id}`);
+                        }}
                         sx={{ textAlign: "left", fontWeight: 600 }}
                       >
                         {e.risk_code}

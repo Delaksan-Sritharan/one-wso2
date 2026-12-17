@@ -89,7 +89,12 @@ export default function HighRiskDetailModal({ risk, onClose }: HighRiskDetailMod
             <Button onClick={onClose}>Close</Button>
             <Button
               variant="contained"
-              onClick={() => navigate(`/security/risk/registers?riskId=${risk.id}`)}
+              href={`/security/risk/registers?riskId=${risk.id}`}
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+                e.preventDefault();
+                navigate(`/security/risk/registers?riskId=${risk.id}`);
+              }}
             >
               Open in Risk Registers
             </Button>

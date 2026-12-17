@@ -30,6 +30,7 @@ import {
   IconButton,
   InputAdornment,
   InputLabel,
+  Link,
   MenuItem,
   Paper,
   Select,
@@ -725,7 +726,21 @@ export default function RiskRegisters(): JSX.Element {
   // Promise.all'd together) so a failure in one doesn't hide the other — a
   // transient error fetching one plan's steps used to blank out the entire
   // drawer, discarding a risk detail that had already loaded fine.
-  const openDrawer = async (id: number) => {
+  const [searchParams, setSearchParams] = useSearchParams();
+  // syncUrl keeps ?riskId=N in the address bar while a drawer is open, so the
+  // URL can be copied and shared; the deep-link effect passes false because
+  // the param is already there.
+  const openDrawer = async (id: number, syncUrl = true) => {
+    if (syncUrl) {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.set("riskId", String(id));
+          return next;
+        },
+        { replace: true },
+      );
+    }
     setDrawerOpen(true);
     setDrawerDetail(null);
     setActionPlans([]);
@@ -766,6 +781,14 @@ export default function RiskRegisters(): JSX.Element {
   };
 
   const closeDrawer = () => {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete("riskId");
+        return next;
+      },
+      { replace: true },
+    );
     setDrawerOpen(false);
     setDrawerDetail(null);
     setActionPlans([]);
@@ -776,25 +799,25 @@ export default function RiskRegisters(): JSX.Element {
     setActionPlansError("");
   };
 
-  // Deep link from the dashboard's High Severity Open Risks table
-  // (?riskId=N): auto-open that risk's drawer once, then strip the param so
-  // it doesn't re-trigger on drawer close or refresh.
-  const [searchParams, setSearchParams] = useSearchParams();
+  // Deep link to a single risk (?riskId=N): opens that risk's drawer on load.
+  // The param stays in the URL while the drawer is open (openDrawer/closeDrawer
+  // keep it in sync) so the address bar is always a shareable link to the risk.
   useEffect(() => {
     const riskId = searchParams.get("riskId");
     if (!riskId) return;
     const id = Number(riskId);
     if (Number.isSafeInteger(id) && id > 0) {
-      openDrawer(id);
+      openDrawer(id, false);
+    } else {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.delete("riskId");
+          return next;
+        },
+        { replace: true },
+      );
     }
-    setSearchParams(
-      (prev) => {
-        const next = new URLSearchParams(prev);
-        next.delete("riskId");
-        return next;
-      },
-      { replace: true },
-    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -1377,9 +1400,23 @@ export default function RiskRegisters(): JSX.Element {
                     onClick={() => openDrawer(risk.id)}
                   >
                     <TableCell>
-                      <Typography variant="body2" fontWeight={600} color="primary">
+                      {/* A real anchor so the risk can be copied via right-click →
+                          Copy link, or opened in a new tab; a plain click still
+                          opens the drawer in place. */}
+                      <Link
+                        href={`/security/risk/registers?riskId=${risk.id}`}
+                        variant="body2"
+                        fontWeight={600}
+                        underline="hover"
+                        onClick={(e) => {
+                          if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+                          e.preventDefault();
+                          e.stopPropagation();
+                          openDrawer(risk.id);
+                        }}
+                      >
                         {risk.risk_code}
-                      </Typography>
+                      </Link>
                     </TableCell>
                     <TableCell sx={{ maxWidth: 220 }}>
                       <Typography
