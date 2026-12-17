@@ -20,6 +20,7 @@ import { Badge, Box, GlobalStyles, Link, List, Sidebar, Typography, useSidebar }
 import {
   ArrowUpRightIcon,
   BookOpenIcon,
+  CalendarDaysIcon,
   ClipboardListIcon,
   ExternalLinkIcon,
   SettingsIcon,
@@ -31,6 +32,7 @@ import { useActivePerspective } from "@context/perspective/PerspectiveContext";
 import type { PerspectiveSection } from "@constants/perspectives";
 import { useUserGuideUrl } from "@features/security/api/useUserGuideUrl";
 import { useRiskProcedureUrl } from "@features/security/api/useRiskProcedureUrl";
+import { useComplianceCalendarUrl } from "@features/security/api/useComplianceCalendarUrl";
 import { NOVERA_PERSPECTIVE_KEY, useNoveraRail, type NoveraRail } from "@features/novera/useNoveraRail";
 import {
   activeGroupIds as activeGroupIdsFor,
@@ -177,7 +179,11 @@ function NoveraSideRail({ collapsed }: SideRailProps): JSX.Element {
 
 /** The left rail of the active perspective: its overview, its sections with their badges, and Settings. */
 // Top-level rows drawn as new-tab anchors (see LeafItem `href`).
-const OUTBOUND_LEAF_IDS: ReadonlySet<string> = new Set(["security-user-guide", "security-risk-procedure"]);
+const OUTBOUND_LEAF_IDS: ReadonlySet<string> = new Set([
+  "security-user-guide",
+  "security-risk-procedure",
+  "security-compliance-calendar",
+]);
 
 function PerspectiveRail({ collapsed, novera }: SideRailProps & { novera?: NoveraRail }): JSX.Element {
   const active = useActivePerspective();
@@ -204,6 +210,17 @@ function PerspectiveRail({ collapsed, novera }: SideRailProps & { novera?: Nover
   const userGuide = useUserGuideUrl(active.key === "security");
   // Same backend-served, privilege-gated link as the user guide above.
   const riskProcedure = useRiskProcedureUrl(active.key === "security");
+  // Not gated on a GRC grant, unlike the two above — every internal employee
+  // gets it, so it shows even when the rest of the perspective is empty.
+  const complianceCalendar = useComplianceCalendarUrl(active.key === "security");
+  // The User Guide and Risk Procedure links come back empty for anyone with no
+  // GRC access, so "neither has a URL" is how the rail tells that person apart.
+  // Placement waits for both answers: deciding early would draw the calendar at
+  // the top and then jump it to the bottom for everyone who does have access.
+  const helpLinksSettled = !userGuide.isPending && !riskProcedure.isPending;
+  const hasHelpLinks = Boolean(userGuide.data?.url || riskProcedure.data?.url);
+  const calendarOnTop = helpLinksSettled && !hasHelpLinks;
+  const calendarPinned = helpLinksSettled && hasHelpLinks;
 
   // Manual open/close choices for groups the user has explicitly clicked.
   // These win: navigating into a group opens it, and closing it again is
@@ -402,6 +419,19 @@ function PerspectiveRail({ collapsed, novera }: SideRailProps & { novera?: Nover
             </Sidebar.Item>
           )}
 
+          {/* Compliance Calendar is open to every employee. Someone with no GRC
+              access has nothing else here, so it leads the list; someone with
+              access sees it pinned at the bottom beside the User Guide instead
+              (see below). */}
+          {active.key === "security" && complianceCalendar.data?.url && calendarOnTop && (
+            <LeafItem
+              id="security-compliance-calendar"
+              label="Compliance Calendar"
+              icon={CalendarDaysIcon}
+              href={complianceCalendar.data.url}
+            />
+          )}
+
           {sections.map((s) => (
             <SectionNode
               key={s.id}
@@ -429,7 +459,7 @@ function PerspectiveRail({ collapsed, novera }: SideRailProps & { novera?: Nover
             opening a gap from the groups above. showDividers is off, so no
             rule is drawn between the two; the gap alone is the separation.
             Only Security and Compliance has anything to put here today. */}
-        {active.key === "security" && (userGuide.data?.url || riskProcedure.data?.url) && (
+        {active.key === "security" && (hasHelpLinks || (calendarPinned && complianceCalendar.data?.url)) && (
           <Sidebar.Category sx={{ mt: "auto" }}>
             {userGuide.data?.url && (
               <LeafItem id="security-user-guide" label="User Guide" icon={BookOpenIcon} href={userGuide.data.url} />
@@ -440,6 +470,14 @@ function PerspectiveRail({ collapsed, novera }: SideRailProps & { novera?: Nover
                 label="Risk Procedure"
                 icon={ClipboardListIcon}
                 href={riskProcedure.data.url}
+              />
+            )}
+            {calendarPinned && complianceCalendar.data?.url && (
+              <LeafItem
+                id="security-compliance-calendar"
+                label="Compliance Calendar"
+                icon={CalendarDaysIcon}
+                href={complianceCalendar.data.url}
               />
             )}
           </Sidebar.Category>
