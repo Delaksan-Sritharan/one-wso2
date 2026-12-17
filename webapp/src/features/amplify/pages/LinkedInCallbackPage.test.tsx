@@ -15,7 +15,7 @@
 // under the License.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { HttpError } from "@api/http";
 
 const h = vi.hoisted(() => ({
@@ -30,6 +30,22 @@ vi.mock("react-router", () => ({
   useSearchParams: () => [h.params],
   useNavigate: () => h.navigate,
 }));
+const ref = vi.hoisted(() => ({
+  enabled: true,
+  refetch: vi.fn(),
+}));
+vi.mock("../util/phase3", () => ({ isAmplifyReferralEnabled: () => ref.enabled }));
+vi.mock("../api/useReferral", () => ({ useReferralAnswer: () => ({ refetch: ref.refetch }) }));
+vi.mock("../components/ReferralQuestionDialog", () => ({
+  default: ({ onClose, queuedMessage }: { onClose: () => void; queuedMessage: string }) => (
+    <div role="dialog" aria-label="referral question">
+      {queuedMessage}
+      <button type="button" onClick={onClose}>
+        answer
+      </button>
+    </div>
+  ),
+}));
 vi.mock("../api/useAmplifyMutations", () => ({
   useCompleteLinkedInConnect: () => ({ mutateAsync: h.completeMember }),
   useCompleteLinkedInPageConnect: () => ({ mutateAsync: h.completePage }),
@@ -39,7 +55,7 @@ vi.mock("@context/notifications/NotificationsContext", () => ({
   useNotifications: () => ({ showSuccess: h.showSuccess, showError: vi.fn() }),
 }));
 
-import LinkedInCallbackPage, { PAGE_CONNECTED_MESSAGE, REACH_ON_MESSAGE } from "./LinkedInCallbackPage";
+import LinkedInCallbackPage, { LINKED_MESSAGE, PAGE_CONNECTED_MESSAGE, REACH_ON_MESSAGE } from "./LinkedInCallbackPage";
 import { isPageConnectState, rememberPageConnect } from "../util/pageConnect";
 
 const STATE = "s".repeat(40);
@@ -51,6 +67,9 @@ beforeEach(() => {
   h.completePage.mockReset();
   h.completeReach.mockReset();
   h.showSuccess.mockReset();
+  ref.enabled = true;
+  ref.refetch.mockReset();
+  ref.refetch.mockResolvedValue({ data: { answered: true } });
   window.sessionStorage.clear();
   h.params = new URLSearchParams({ code: "code-1", state: STATE });
 });
@@ -137,5 +156,40 @@ describe("LinkedInCallbackPage", () => {
     h.params = new URLSearchParams({ error: "user_cancelled_authorize", state: "reach-x" });
     render(<LinkedInCallbackPage />);
     expect(screen.getByText("Reach wasn't turned on. You can allow it any time from My points & Coins.")).toBeTruthy();
+  });
+
+  describe("the referral question, newcomers only", () => {
+    it("asks a newcomer right after they link LinkedIn, then goes on to where they started", async () => {
+      h.completeMember.mockResolvedValue({ status: "ACTIVE", returnTo: "/amplify/celebrate?share=c-1" });
+      ref.refetch.mockResolvedValue({ data: { answered: false } });
+      render(<LinkedInCallbackPage />);
+      const dialog = await screen.findByRole("dialog", { name: "referral question" });
+      expect(dialog.textContent).toContain(LINKED_MESSAGE);
+      expect(h.navigate).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: "answer" }));
+      expect(h.navigate).toHaveBeenCalledWith("/amplify/celebrate?share=c-1", { replace: true });
+    });
+
+    it("doesn't ask someone who already answered, or who used Amplify before (answered true)", async () => {
+      h.completeMember.mockResolvedValue({ status: "ACTIVE", returnTo: "/amplify/celebrate" });
+      render(<LinkedInCallbackPage />);
+      await waitFor(() => expect(h.navigate).toHaveBeenCalledWith("/amplify/celebrate", { replace: true }));
+      expect(screen.queryByRole("dialog", { name: "referral question" })).toBeNull();
+    });
+
+    it("doesn't ask, or even check, while referral is off", async () => {
+      ref.enabled = false;
+      h.completeMember.mockResolvedValue({ status: "ACTIVE", returnTo: "/amplify/celebrate" });
+      render(<LinkedInCallbackPage />);
+      await waitFor(() => expect(h.navigate).toHaveBeenCalledWith("/amplify/celebrate", { replace: true }));
+      expect(ref.refetch).not.toHaveBeenCalled();
+    });
+
+    it("lets the person through when the check fails", async () => {
+      h.completeMember.mockResolvedValue({ status: "ACTIVE", returnTo: "/amplify/celebrate" });
+      ref.refetch.mockRejectedValue(new Error("down"));
+      render(<LinkedInCallbackPage />);
+      await waitFor(() => expect(h.navigate).toHaveBeenCalledWith("/amplify/celebrate", { replace: true }));
+    });
   });
 });
