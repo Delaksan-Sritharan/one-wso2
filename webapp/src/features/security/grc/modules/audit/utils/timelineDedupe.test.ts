@@ -18,7 +18,7 @@
 import { describe, expect, it } from "vitest";
 import { dropRejectionCommentCopies } from "./timelineDedupe";
 
-const ev = (tone: string, at: string, body?: string) => ({ tone, at, body });
+const ev = (tone: string, at: string, body?: string, authorId = "bob") => ({ tone, at, body, authorId });
 
 describe("dropRejectionCommentCopies", () => {
   it("drops the comment copy of a rejection reason", () => {
@@ -67,5 +67,19 @@ describe("dropRejectionCommentCopies", () => {
     ];
     expect(dropRejectionCommentCopies(events).map((e) => e.body)).toEqual(["First reason", "Second reason"]);
     expect(dropRejectionCommentCopies(events).every((e) => e.tone === "rejected")).toBe(true);
+  });
+
+  it("keeps another author's comment with the same text and drops only the copy", () => {
+    const alice = ev("comment", "2026-12-16T09:59:50Z", "Wrong file", "alice");
+    const rejection = ev("rejected", "2026-12-16T10:00:00Z", "Wrong file", "bob");
+    const copy = ev("comment", "2026-12-16T10:00:01Z", "Wrong file", "bob");
+    expect(dropRejectionCommentCopies([alice, rejection, copy])).toEqual([alice, rejection]);
+  });
+
+  it("drops at most one comment per rejection, the closest", () => {
+    const rejection = ev("rejected", "2026-12-16T10:00:00Z", "Wrong file");
+    const own = ev("comment", "2026-12-16T09:59:55Z", "Wrong file");
+    const copy = ev("comment", "2026-12-16T10:00:01Z", "Wrong file");
+    expect(dropRejectionCommentCopies([own, rejection, copy])).toEqual([own, rejection]);
   });
 });
