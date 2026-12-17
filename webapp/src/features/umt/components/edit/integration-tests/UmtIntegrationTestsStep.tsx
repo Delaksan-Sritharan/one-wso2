@@ -42,8 +42,14 @@ function seedIgnoreDrafts(products: ProductWithId[]): Record<string, boolean> {
   );
 }
 
+// While the major product's test is ignored, a product with no reason of its
+// own takes the major product's.
 function seedReasonDrafts(products: ProductWithId[]): Record<string, string> {
-  return Object.fromEntries(products.map((p) => [String(p.productId), p.ignoreTestReason ?? ""]));
+  const ignoredMajor = products.find((p) => umtIsMajorProduct(p) && seedIgnoreDrafts([p])[String(p.productId)]);
+  const majorReason = ignoredMajor?.ignoreTestReason ?? "";
+  return Object.fromEntries(
+    products.map((p) => [String(p.productId), p.ignoreTestReason?.trim() ? p.ignoreTestReason : majorReason]),
+  );
 }
 
 function seedHelmChartTagDrafts(products: ProductWithId[]): Record<string, string> {
