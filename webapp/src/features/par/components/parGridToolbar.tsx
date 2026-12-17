@@ -48,8 +48,10 @@ export function ParGridToolbar({ children }: { children?: ReactNode }) {
 }
 
 // Same as above, plus Export (CSV and Print) — for the admin grids that offer a
-// download: quota assignment and View Reports.
-export function ParGridToolbarWithExport() {
+// download: quota assignment and View Reports. A grid names its file with
+// `slotProps={{ toolbar: { csvOptions: { fileName } } }}`; without one, the file
+// is named after the page title.
+export function ParGridToolbarWithExport({ csvOptions }: { csvOptions?: DataGrid.GridCsvExportOptions }) {
   return (
     <DataGrid.Toolbar>
       <Tooltip title="Columns">
@@ -63,7 +65,7 @@ export function ParGridToolbarWithExport() {
         </DataGrid.FilterPanelTrigger>
       </Tooltip>
       <DataGrid.GridToolbarDensitySelector />
-      <DataGrid.GridToolbarExport />
+      <DataGrid.GridToolbarExport csvOptions={csvOptions} />
     </DataGrid.Toolbar>
   );
 }

@@ -61,8 +61,9 @@ export default function ParViewReportsDialog({
       field: "parSpecialRating",
       headerName: "Top 5%/20% Rating",
       flex: 0.9,
-      // The downloaded CSV says "Top 5%", "Top 20%" or "Not Assigned", not the stored code (TOP5P).
-      valueFormatter: (value?: string) => (value ? employeeChipLabel(value).label : ""),
+      // The downloaded CSV says what the chip says: "Top 5%", "Top 20%" or "Not Assigned" (also for no value),
+      // not the stored code (TOP5P).
+      valueFormatter: (value?: string) => employeeChipLabel(value || "NOT_ASSIGNED").label,
       renderCell: (params) => <ParStatusChip content={params.row.parSpecialRating ?? ""} />,
     },
     {
@@ -127,6 +128,7 @@ export default function ParViewReportsDialog({
               disableRowSelectionOnClick
               showToolbar
               slots={{ toolbar: ParGridToolbarWithExport }}
+              slotProps={{ toolbar: { csvOptions: { fileName: `PAR reports - ${cycle.parCycleName}` } } }}
               sx={{ border: "none" }}
               initialState={{
                 pagination: { paginationModel: { pageSize: 25 } },
