@@ -128,6 +128,34 @@ async function fillAssessment(u: ReturnType<typeof userEvent.setup>) {
 }
 
 describe("ReassessmentDialog reassessment date", () => {
+  it("re-reads today when reopened after midnight", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date(2031, 5, 1, 23, 59));
+      const props = {
+        riskCode: "R-1",
+        detail: riskDetail({ implementation_date: "2035-01-01" }),
+        users: [],
+        canEditRiskDetails: true,
+        isRiskAssigner: true,
+        riskScores: [],
+        previousScore: null,
+        previousIsInitial: true,
+        onClose: vi.fn(),
+        onSubmit: vi.fn<(p: CreateAssessmentPayload) => Promise<void>>().mockResolvedValue(),
+      };
+      const { rerender } = render(<ReassessmentDialog open={false} {...props} />);
+
+      // The page stays open past midnight, then the dialog is opened.
+      vi.setSystemTime(new Date(2031, 5, 2, 0, 1));
+      rerender(<ReassessmentDialog open {...props} />);
+
+      expect((screen.getByLabelText("Reassessment Date *") as HTMLInputElement).value).toBe("2031-06-02");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("defaults to today", () => {
     renderDialog(true);
     const d = new Date();
