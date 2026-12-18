@@ -46,7 +46,7 @@ type SortKey = "name" | "withComments" | "reacted" | "commented" | PostKey;
 /** The columns read from LinkedIn's counts on the person's repost (`post`). */
 type PostKey = "reactions" | "comments" | "reshares" | "membersReached";
 
-/** A person's count for a LinkedIn column, or -1 when it wasn't measured (sorts below 0). */
+/** A person's count for a LinkedIn column, or -1 when it wasn't measured (the sort keeps those last). */
 function postCount(m: DashboardCampaignMember, key: PostKey): number {
   const v = m.shareMetrics?.[key];
   return typeof v === "number" ? v : -1;
@@ -91,6 +91,11 @@ export default function CampaignMemberTable({
           : k === "reactions" || k === "comments" || k === "reshares" || k === "membersReached"
             ? postCount(a.m, k) - postCount(b.m, k)
             : Number(a.m[k]) - Number(b.m[k]);
+      // People without a LinkedIn reading stay last in both directions.
+      if (k === "reactions" || k === "comments" || k === "reshares" || k === "membersReached") {
+        const unmeasured = Number(a.m.shareMetrics == null) - Number(b.m.shareMetrics == null);
+        if (unmeasured !== 0) return unmeasured;
+      }
       return (sort.desc ? -c : c) || byName(a, b);
     });
   }, [members, lookup, query, sort]);

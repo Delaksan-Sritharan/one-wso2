@@ -91,6 +91,16 @@ describe("WriteOwnPostDialog", () => {
     expect(mutate.mock.calls[0][0]).toMatchObject({ text: GOOD, categoryCode: "EVENT" });
   });
 
+  it("keeps Post disabled for a saved category the picker no longer lists", () => {
+    window.sessionStorage.setItem(OWN_POST_DRAFT_CATEGORY_KEY, "RETIRED");
+    render(<WriteOwnPostDialog open onClose={() => {}} />);
+    fireEvent.change(box(), { target: { value: GOOD } });
+    expect(screen.getAllByRole("radio").every((r) => r.getAttribute("aria-checked") === "false")).toBe(true);
+    expect(postButton().disabled).toBe(true);
+    fireEvent.click(screen.getByRole("radio", { name: "Product" }));
+    expect(postButton().disabled).toBe(false);
+  });
+
   it("keeps the chosen category with the draft, and Discard clears it", () => {
     window.sessionStorage.removeItem(OWN_POST_DRAFT_CATEGORY_KEY);
     const { unmount } = render(<WriteOwnPostDialog open onClose={() => {}} />);

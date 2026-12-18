@@ -36,7 +36,7 @@ import {
 import { CheckIcon, GlobeIcon, ImageIcon, InfoIcon, XIcon } from "@wso2/oxygen-ui-icons-react";
 import { dialogPaperSx } from "@components/confirmation-dialog/dialogPaperSx";
 import { AMPLIFY_MY_POINTS_PATH } from "@constants/perspectives";
-import { useAmplifyMe, useMyOwnPosts, usePointValues } from "../api/useAmplifyData";
+import { useAmplifyCategories, useAmplifyMe, useMyOwnPosts, usePointValues } from "../api/useAmplifyData";
 import { useAmplifyPeople } from "../api/useAmplifyPeople";
 import { useWriteOwnPost } from "../api/useWriteOwnPost";
 import {
@@ -172,7 +172,10 @@ export default function WriteOwnPostDialog({ open, onClose }: { open: boolean; o
   const altTooLong = photos.some((p) => [...p.alt.trim()].length > limits.altMax);
   const tooManyMessage = tooManyPhotosMessage(photos.length, limits.max);
   const tooManyPhotos = tooManyMessage !== null;
-  const canPost = problem === null && category !== "" && left !== 0 && !busy && !altTooLong && !tooManyPhotos;
+  // Only a category the picker lists: a code restored from the draft may have been retired, or the list not loaded.
+  const categories = useAmplifyCategories();
+  const categoryOffered = categories.data?.some((c) => c.code === category) ?? false;
+  const canPost = problem === null && categoryOffered && left !== 0 && !busy && !altTooLong && !tooManyPhotos;
   const length = postLength(shown);
   const person = me ? people.get(me.email.toLowerCase()) : undefined;
   const name = person?.name || me?.displayName || "You";

@@ -487,7 +487,8 @@ describe("PostPerformanceBoard", () => {
     expect(rows.map((r) => within(r).getAllByRole("cell")[0].textContent)).toEqual(["Member 03", "Member 01", "Member 02", "Member 04"]);
     fireEvent.click(within(table).getByRole("button", { name: "Reach" }));
     rows = within(table).getAllByRole("row").slice(1);
-    expect(rows.map((r) => within(r).getAllByRole("cell")[0].textContent)).toEqual(["Member 02", "Member 04", "Member 01", "Member 03"]);
+    // Ascending too: people without a reading stay last.
+    expect(rows.map((r) => within(r).getAllByRole("cell")[0].textContent)).toEqual(["Member 01", "Member 03", "Member 02", "Member 04"]);
   });
 
   it("pages ten at a time and searches by name or email", () => {

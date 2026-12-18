@@ -64,6 +64,15 @@ export default function CelebrateTeamBoard({ people }: { people: PeopleByEmail }
   const picker = canPickAnyTeam ? <TeamPicker value={picked} onChange={setTeam} /> : undefined;
 
   if (board.isPending) return <Skeleton variant="rounded" height={220} />;
+  // While a newly picked team loads, the previous team's answer is only a placeholder: never show its status.
+  if (board.isPlaceholderData) {
+    return (
+      <>
+        {picker}
+        <Skeleton variant="rounded" height={220} />
+      </>
+    );
+  }
   if (board.isError) {
     return (
       <>

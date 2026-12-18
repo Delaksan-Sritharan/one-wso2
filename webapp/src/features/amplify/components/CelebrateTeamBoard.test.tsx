@@ -25,6 +25,8 @@ const state = vi.hoisted(() => ({
   grantsAsked: [] as readonly string[],
   teamsAsked: [] as (string | undefined)[],
   groupsAsked: 0,
+  // A picked team still loading: the hook keeps the previous answer as a placeholder.
+  placeholderFor: undefined as string | undefined,
 }));
 
 function boardFor(team?: string): TeamBoard {
@@ -53,6 +55,16 @@ vi.mock("../api/useAmplifyEditorAccess", () => ({
 vi.mock("../api/useAmplifyData", () => ({
   useAmplifyTeamBoard: (team?: string) => {
     state.teamsAsked.push(team);
+    if (team !== undefined && team === state.placeholderFor) {
+      return {
+        data: { ...boardFor(), teamStatus: "UNAVAILABLE", entries: [] },
+        isPending: false,
+        isError: false,
+        isFetching: true,
+        isPlaceholderData: true,
+        refetch: () => undefined,
+      };
+    }
     return { data: boardFor(team), isPending: false, isError: false, isFetching: false, refetch: () => undefined };
   },
 }));
@@ -77,6 +89,7 @@ afterEach(() => {
   state.hasAccess = false;
   state.teamsAsked = [];
   state.groupsAsked = 0;
+  state.placeholderFor = undefined;
 });
 
 describe("CelebrateTeamBoard", () => {
@@ -100,6 +113,16 @@ describe("CelebrateTeamBoard", () => {
     expect(screen.getByRole("heading", { name: "Team leaderboard this month · Hills" })).toBeTruthy();
     expect(state.teamsAsked.at(-1)).toBe("Land/Hills/");
     expect(screen.getByText("Hills lead")).toBeTruthy();
+  });
+
+  it("shows the picked team loading, not the previous team's status", async () => {
+    state.hasAccess = true;
+    state.placeholderFor = "Land/Hills/";
+    render(<CelebrateTeamBoard people={new Map()} />);
+    fireEvent.change(screen.getByRole("combobox", { name: "Team" }), { target: { value: "Hil" } });
+    fireEvent.click(await screen.findByRole("option", { name: "Hills (Land)" }));
+    expect(screen.queryByText(/board isn't available/)).toBeNull();
+    expect(screen.getByRole("combobox", { name: "Team" })).toBeTruthy();
   });
 
   it("names a team with its business unit", () => {
