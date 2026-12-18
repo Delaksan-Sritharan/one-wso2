@@ -18,12 +18,13 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import PopulationFileList from "./PopulationFileList";
+import { useDeletePopulationFile } from "@features/security/grc/modules/audit/api/useDeletePopulationFile";
 import type { PopulationFile } from "@features/security/grc/modules/audit/api/useGetPopulation";
 
 const { authFetch } = vi.hoisted(() => ({ authFetch: vi.fn() }));
 vi.mock("@features/security/grc/shim/useAuthApiClient", () => ({ useAuthApiClient: () => authFetch }));
 vi.mock("@features/security/grc/modules/audit/api/useDeletePopulationFile", () => ({
-  useDeletePopulationFile: () => ({ mutate: vi.fn(), isPending: false, variables: undefined }),
+  useDeletePopulationFile: vi.fn(() => ({ mutate: vi.fn(), isPending: false, variables: undefined })),
 }));
 
 const pfile = (id: number, name: string, readUrl: string | null = `/read/${id}`): PopulationFile => ({
@@ -42,25 +43,35 @@ const pfile = (id: number, name: string, readUrl: string | null = `/read/${id}`)
 
 const ok = () => Promise.resolve(new Response(new Blob(["x"]), { status: 200 }));
 
+const originalCreateObjectURL = URL.createObjectURL;
+const originalRevokeObjectURL = URL.revokeObjectURL;
+
 beforeEach(() => {
   authFetch.mockReset();
-  // jsdom doesn't implement these; stub them and restore afterwards.
-  vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: vi.fn(() => "blob:f"), revokeObjectURL: vi.fn() }));
+  // jsdom doesn't implement these; stub them and put the originals back afterwards.
+  URL.createObjectURL = vi.fn(() => "blob:f");
+  URL.revokeObjectURL = vi.fn();
 });
 afterEach(() => {
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
+  URL.createObjectURL = originalCreateObjectURL;
+  URL.revokeObjectURL = originalRevokeObjectURL;
 });
 
 describe("PopulationFileList bulk download", () => {
-  it("hides the select-all bar with a single downloadable file but keeps its tick-box", () => {
+  it("shows no tick-boxes or select-all bar with a single downloadable file", () => {
     render(<PopulationFileList files={[pfile(1, "a.csv")]} emptyText="" />);
-    expect(screen.queryByRole("checkbox", { name: "Select all files" })).not.toBeInTheDocument();
-    expect(screen.getByRole("checkbox", { name: "Select a.csv" })).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Download a.csv" })).toBeInTheDocument();
+  });
+
+  it("shows no tick-boxes when only one of two files has a readUrl", () => {
+    render(<PopulationFileList files={[pfile(1, "a.csv"), pfile(2, "gone.csv", null)]} emptyText="" />);
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
   });
 
   it("offers no tick-box for a file without a readUrl and excludes it from the count", () => {
-    render(<PopulationFileList files={[pfile(1, "a.csv"), pfile(2, "b.csv"), pfile(3, "gone.csv", null)]} emptyText="" />);
+    const files = [pfile(1, "a.csv"), pfile(2, "b.csv"), pfile(3, "gone.csv", null)];
+    render(<PopulationFileList files={files} emptyText="" />);
     expect(screen.queryByRole("checkbox", { name: "Select gone.csv" })).not.toBeInTheDocument();
     expect(screen.getByText("(2 files)")).toBeInTheDocument();
   });
@@ -101,7 +112,11 @@ describe("PopulationFileList bulk download", () => {
     await userEvent.click(screen.getByRole("checkbox", { name: "Select all files" }));
     await userEvent.click(screen.getByRole("button", { name: "Download selected" }));
 
-    await waitFor(() => expect(screen.getByText("Failed to download: dup.csv")).toBeInTheDocument());
+    // Two 300 ms gaps run before the error can show, so allow more than waitFor's 1000 ms default.
+    await waitFor(
+      () => expect(screen.getByText("Failed to download: dup.csv")).toBeInTheDocument(),
+      { timeout: 3000 },
+    );
     expect(authFetch).toHaveBeenCalledTimes(3);
     const boxes = screen.getAllByRole("checkbox", { name: "Select dup.csv" });
     expect(boxes[0]).not.toBeChecked();
@@ -109,15 +124,29 @@ describe("PopulationFileList bulk download", () => {
     expect(screen.getByRole("checkbox", { name: "Select c.csv" })).not.toBeChecked();
   });
 
-  it("disables the checkboxes while a bulk download runs", async () => {
+  it("disables the checkboxes and file actions while a bulk download runs", async () => {
+    const mutate = vi.fn();
+    vi.mocked(useDeletePopulationFile).mockReturnValue(
+      { mutate, isPending: false, variables: undefined } as unknown as ReturnType<typeof useDeletePopulationFile>,
+    );
     let release: (r: Response) => void = () => {};
     authFetch.mockImplementation(() => new Promise<Response>((r) => { release = r; }));
-    render(<PopulationFileList files={[pfile(1, "a.csv"), pfile(2, "b.csv")]} emptyText="" />);
+    render(
+      <PopulationFileList
+        files={[pfile(1, "a.csv"), pfile(2, "b.csv")]}
+        emptyText=""
+        auditId={1}
+        controlId={2}
+        canDelete
+      />,
+    );
 
     await userEvent.click(screen.getByRole("checkbox", { name: "Select a.csv" }));
     await userEvent.click(screen.getByRole("button", { name: "Download selected" }));
 
     await waitFor(() => expect(screen.getByRole("checkbox", { name: "Select b.csv" })).toBeDisabled());
+    expect(screen.getByRole("button", { name: "Remove a.csv" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Download b.csv" })).toBeDisabled();
     expect(screen.getByRole("checkbox", { name: "Select all files" })).toBeDisabled();
     release(new Response(new Blob(["x"]), { status: 200 }));
     await waitFor(() => expect(screen.getByRole("checkbox", { name: "Select b.csv" })).toBeEnabled());
