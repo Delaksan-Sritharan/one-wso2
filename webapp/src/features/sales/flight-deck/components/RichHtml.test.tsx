@@ -36,6 +36,13 @@ describe("rich text as it is shown", () => {
     expect(getComputedStyle(d).paddingLeft).toBe("6em");
   });
 
+  it("takes the width left in a row and can still shrink, so aligned text has room and long text wraps", () => {
+    render(<RichHtml html='<p class="ql-align-center">Short</p>' />);
+    const box = screen.getByTestId("rich-html");
+    expect(getComputedStyle(box).flex).toBe("1 1 0%");
+    expect(getComputedStyle(box).minWidth).toBe("0");
+  });
+
   it("shows nothing for nothing", () => {
     const { container } = render(<RichHtml html="<p><br></p>" />);
     expect(container).toBeEmptyDOMElement();

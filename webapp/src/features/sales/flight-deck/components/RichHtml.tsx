@@ -19,7 +19,7 @@ import type { CustomStylingInfo } from "../api/flightDeckTypes";
 import { richTextSx } from "../util/richStyles";
 import { canonicalRich, richHtmlOf } from "../util/richText";
 
-/** Rich text, shown through the allow-list of tags, styles and classes the editor can write. */
+/** Rich text, shown through the allow-list of tags, styles and classes the editor can write. It takes the width left in a row, so centred or right-aligned text has room to move. */
 export default function RichHtml({ html }: { html: string }) {
   const clean = canonicalRich(html);
   if (!clean) return null;
@@ -29,7 +29,7 @@ export default function RichHtml({ html }: { html: string }) {
       data-testid="rich-html"
       // The text is cleaned by DOMPurify to a short allow-list of tags, styles, classes and links just above.
       dangerouslySetInnerHTML={{ __html: clean }}
-      sx={{ display: "block", ...richTextSx }}
+      sx={{ display: "block", flex: 1, minWidth: 0, ...richTextSx }}
     />
   );
 }
