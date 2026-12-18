@@ -253,22 +253,7 @@ describe("Risk Registers — dashboard deep links", () => {
   });
 });
 
-describe("Risk Registers — Report Download", () => {
-  const exportRequests = (): URLSearchParams[] =>
-    authFetch.mock.calls
-      .map(([u]) => String(u))
-      .filter((u) => u.includes("/api/v1/risks/export?"))
-      .map((u) => new URL(u).searchParams);
-
-  // Answers the export endpoint with a CSV, and everything else as the page's
-  // default fake does.
-  const answerExport = (response: () => Response) => {
-    const base = authFetch.getMockImplementation()!;
-    authFetch.mockImplementation(async (input: string) =>
-      String(input).includes("/api/v1/risks/export") ? response() : base(input),
-    );
-  };
-
+describe("Risk Registers — tab filters", () => {
   it("keeps the selected filters when switching tabs", async () => {
     const user = userEvent.setup();
     renderAt("");
@@ -326,6 +311,23 @@ describe("Risk Registers — Report Download", () => {
     await waitFor(() => expect(listRequests().length).toBeGreaterThan(before));
     expect(lastList().get("statuses")).toBeNull();
   });
+});
+
+describe("Risk Registers — Report Download", () => {
+  const exportRequests = (): URLSearchParams[] =>
+    authFetch.mock.calls
+      .map(([u]) => String(u))
+      .filter((u) => u.includes("/api/v1/risks/export?"))
+      .map((u) => new URL(u).searchParams);
+
+  // Answers the export endpoint with a CSV, and everything else as the page's
+  // default fake does.
+  const answerExport = (response: () => Response) => {
+    const base = authFetch.getMockImplementation()!;
+    authFetch.mockImplementation(async (input: string) =>
+      String(input).includes("/api/v1/risks/export") ? response() : base(input),
+    );
+  };
 
   it("downloads the CSV for the filters in force, with no paging", async () => {
     const csv = "\uFEFFRisk Code\n2026-MS-BANKONESUB-Q2-0001\n";
