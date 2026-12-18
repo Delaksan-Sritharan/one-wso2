@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { Alert, Box, Button, CircularProgress, IconButton, Typography } from "@wso2/oxygen-ui";
+import { Alert, Box, Button, Checkbox, Chip, CircularProgress, IconButton, Typography } from "@wso2/oxygen-ui";
 import { Download, ExternalLink, FileText, Trash2 } from "@wso2/oxygen-ui-icons-react";
 import { useState, type JSX } from "react";
 import { useAuthApiClient } from "@features/security/grc/shim/useAuthApiClient";
@@ -25,6 +25,14 @@ import { downloadBlob, viewOrDownloadBlob } from "@features/security/grc/modules
 import { formatTimestamp } from "@features/security/grc/modules/audit/utils/format";
 import { groupFilesIntoBatches } from "@features/security/grc/modules/audit/utils/evidenceBatches";
 import RoundStatusChip from "@features/security/grc/modules/audit/components/RoundStatusChip";
+
+// Rounded, outlined tick-box shared by the select-all bar and every file row
+// (same look as SubmittedEvidenceList).
+const checkboxSx = {
+  p: 0.25,
+  color: "divider",
+  "& .MuiSvgIcon-root": { fontSize: 20 },
+} as const;
 
 function sizeLabel(bytes: number | null): string {
   if (bytes === null) return "";
@@ -69,6 +77,44 @@ export default function PopulationFileList({
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const deleteFile = useDeletePopulationFile();
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [downloadingSelected, setDownloadingSelected] = useState(false);
+
+  function toggleSelected(fileId: number): void {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(fileId)) next.delete(fileId);
+      else next.add(fileId);
+      return next;
+    });
+  }
+
+  // Downloads each ticked file one after another through the single-file
+  // endpoint (browsers drop a burst of simultaneous downloads). A failure on
+  // one file doesn't stop the rest; the names that failed are reported.
+  async function handleDownloadSelected(): Promise<void> {
+    setDownloadError(null);
+    setDownloadingSelected(true);
+    const failed: { id: number; fileName: string }[] = [];
+    for (const f of files.filter((x) => selected.has(x.id))) {
+      if (!f.readUrl) continue;
+      try {
+        const res = await authFetch(`${BACKEND_BASE_URL}${f.readUrl}`);
+        if (!res.ok) throw new Error(`Download failed (${res.status})`);
+        downloadBlob(await res.blob(), f.fileName);
+      } catch {
+        failed.push({ id: f.id, fileName: f.fileName });
+      }
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    }
+    if (failed.length > 0) {
+      setDownloadError(`Failed to download: ${failed.map((f) => f.fileName).join(", ")}`);
+      setSelected(new Set(failed.map((f) => f.id)));
+    } else {
+      setSelected(new Set());
+    }
+    setDownloadingSelected(false);
+  }
 
   function handleDelete(fileId: number): void {
     if (auditId === undefined || controlId === undefined) return;
@@ -107,12 +153,47 @@ export default function PopulationFileList({
     return emptyText ? <Typography variant="body2" color="text.secondary">{emptyText}</Typography> : <></>;
   }
 
+  // Only files with a readUrl can be downloaded, so only those are selectable.
+  const downloadableIds = files.filter((f) => f.readUrl).map((f) => f.id);
+  const allSelected = downloadableIds.length > 0 && downloadableIds.every((id) => selected.has(id));
+  const selectedCount = downloadableIds.filter((id) => selected.has(id)).length;
+
   const canRemove = canDelete && auditId !== undefined && controlId !== undefined;
   // Oldest upload first, like the files inside an evidence round.
   const batches = groupFilesIntoBatches(files, files[0].populationId);
 
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
+      {downloadableIds.length > 1 && (
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, py: 0.5 }}>
+          <Checkbox
+            checked={allSelected}
+            indeterminate={selectedCount > 0 && !allSelected}
+            disabled={downloadingSelected}
+            onChange={() => setSelected(allSelected ? new Set() : new Set(downloadableIds))}
+            slotProps={{ input: { "aria-label": "Select all files" } }}
+            sx={checkboxSx}
+          />
+          <Typography variant="body1" sx={{ fontWeight: 500 }}>Select all</Typography>
+          <Chip
+            size="small"
+            label={selectedCount > 0 ? `${selectedCount} of ${downloadableIds.length} selected` : `(${downloadableIds.length} files)`}
+            sx={{ bgcolor: "action.selected", color: "text.secondary", fontWeight: 500 }}
+          />
+          <Box sx={{ flex: 1 }} />
+          <Button
+            variant="outlined"
+            color="inherit"
+            size="small"
+            disabled={selectedCount === 0 || downloadingSelected}
+            onClick={() => { void handleDownloadSelected(); }}
+            startIcon={downloadingSelected ? <CircularProgress size={13} color="inherit" /> : <Download size={14} />}
+            sx={{ textTransform: "none", borderRadius: 1.5, borderColor: "divider", bgcolor: "background.paper", px: 1.25, py: 0.25, fontSize: "0.8rem" }}
+          >
+            Download selected
+          </Button>
+        </Box>
+      )}
       {(downloadError ?? deleteError) && (
         <Alert
           severity="error"
@@ -137,6 +218,15 @@ export default function PopulationFileList({
               key={f.id}
               sx={{ display: "flex", alignItems: "center", gap: 1, px: 1.25, py: 0.85, borderRadius: 1, border: "1px solid", borderColor: "divider", bgcolor: "action.hover" }}
             >
+              {f.readUrl && (
+                <Checkbox
+                  checked={selected.has(f.id)}
+                  disabled={downloadingSelected}
+                  onChange={() => toggleSelected(f.id)}
+                  slotProps={{ input: { "aria-label": `Select ${f.fileName}` } }}
+                  sx={checkboxSx}
+                />
+              )}
               <FileText size={15} />
               <Typography variant="body2" sx={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                 {f.fileName}
