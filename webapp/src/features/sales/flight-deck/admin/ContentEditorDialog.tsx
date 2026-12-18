@@ -35,7 +35,7 @@ import { usePageSections, useRoutes } from "../api/useFlightDeckPages";
 import { useTags } from "../api/useLibrary";
 import type { AdminContentRow } from "../api/flightDeckTypes";
 import { flattenRoutes } from "../util/routeTree";
-import { BLANK_FORM, CONTENT_TYPES, createPayload, formFromRow, LINK_KINDS, needsTranscript, TILE, TITLE_MAX_LENGTH, updatePayload, validateForm, type ContentForm } from "./contentForm";
+import { BLANK_FORM, CONTENT_TYPES, createPayload, formFromRow, allowsOptionalTranscript, hasTranscriptField, LINK_KINDS, needsTranscript, TILE, TITLE_MAX_LENGTH, updatePayload, validateForm, type ContentForm } from "./contentForm";
 import { matchLabels } from "./pageAdmin";
 import PicturePicker from "./PicturePicker";
 import RichNoteField from "./RichNoteField";
@@ -44,8 +44,13 @@ import TagsField from "./TagsField";
 import { serverReason } from "./serverReason";
 import { useCreateContent, useTranscriptLink, useUpdateContent } from "./useAdminContent";
 
-const transcriptHelp = (type: string) =>
-  type === "external" ? "A Google Doc with the video's transcript. Used only so Smart Search can find the video; never shown to anyone." : "A Google Doc describing this material. Used only so Smart Search can find it; never shown to anyone.";
+const transcriptLabel = (type: string, subtype: string) =>
+  allowsOptionalTranscript(type, subtype) ? "Transcript link (Google Doc, optional)" : type === "external" ? "Video transcript (Google Doc)" : "Material info link (Google Doc)";
+
+const transcriptHelp = (type: string, subtype: string) =>
+  allowsOptionalTranscript(type, subtype)
+    ? "Only if Smart Search can't read this web page, such as a private or internal site. A Google Doc with the page's text, used only for search and never shown to anyone."
+    : type === "external" ? "A Google Doc with the video's transcript. Used only so Smart Search can find the video; never shown to anyone." : "A Google Doc describing this material. Used only so Smart Search can find it; never shown to anyone.";
 
 type ContentEditorProps = { row: AdminContentRow | null; open: boolean; onClose: () => void; onDone: (message: string) => void; /** For a new content that goes to one fixed place (Essentials): no page or section is asked for. */ fixedSection?: { id: number; label: string }; /** For a new link tile on one fixed page: no page or section is asked for. */ fixedPage?: { path: string; label: string } };
 
@@ -80,17 +85,21 @@ function ContentEditorSession({ row, open, onClose, onDone, fixedSection, fixedP
   const tags = useTags();
   const create = useCreateContent();
   const update = useUpdateContent();
-  const transcript = useTranscriptLink(row?.contentId ?? null, open && mode === "edit" && !isTile && needsTranscript(form.contentType, form.contentSubtype));
+  const transcript = useTranscriptLink(row?.contentId ?? null, open && mode === "edit" && !isTile && hasTranscriptField(form.contentType, form.contentSubtype));
 
-  const transcriptApplies = !isTile && needsTranscript(form.contentType, form.contentSubtype) && !(mode === "edit" && transcript.data === null);
-  const fetchedTranscript = transcript.data ?? "";
+  const transcriptApplies = !isTile && hasTranscriptField(form.contentType, form.contentSubtype) && !(mode === "edit" && transcript.data === null);
+  // A transcript that belonged to a video, course or record is not carried over to a web page: it described something else.
+  const savedKind = row ? formFromRow(row) : null;
+  const carriedOver = savedKind !== null && needsTranscript(savedKind.contentType, savedKind.contentSubtype) && !needsTranscript(form.contentType, form.contentSubtype);
+  const fetchedTranscript = carriedOver ? "" : (transcript.data ?? "");
   const effective: ContentForm = { ...form, transcriptLink: typedTranscript ?? fetchedTranscript };
   const unchanged = mode === "edit" && row ? { contentLink: row.contentLink ?? "", transcriptLink: fetchedTranscript, thumbnail: row.thumbnail ?? "" } : undefined;
   const errors = showErrors ? validateForm(effective, mode, isTile || effective.where === TILE, placed, unchanged) : {};
   const page = pages.find((p) => p.path === form.pagePath);
   const tile = mode === "add" && form.where === TILE;
   const change = row ? updatePayload(row, fetchedTranscript, effective) : null;
-  const waiting = mode === "edit" && transcriptApplies && (transcript.isPending || transcript.isError);
+  // Only the material that needs one waits for it: a web page can be saved without it, and then never sends it.
+  const waiting = mode === "edit" && transcriptApplies && needsTranscript(form.contentType, form.contentSubtype) && (transcript.isPending || transcript.isError);
   const busy = create.isPending || update.isPending || tagPending;
   const canSave = !busy && !waiting && (mode === "add" || change !== null);
 
@@ -183,11 +192,11 @@ function ContentEditorSession({ row, open, onClose, onDone, fixedSection, fixedP
               {transcriptApplies && (
                 <TextField
                   size="small"
-                  label={form.contentType === "external" ? "Video transcript (Google Doc)" : "Material info link (Google Doc)"}
+                  label={transcriptLabel(form.contentType, form.contentSubtype)}
                   value={typedTranscript ?? fetchedTranscript}
                   onChange={(e) => setTypedTranscript(e.target.value)}
                   error={Boolean(errors.transcriptLink)}
-                  helperText={errors.transcriptLink ?? (transcript.isPending && mode === "edit" ? "Loading…" : transcript.isError ? "Couldn't load the current one." : transcriptHelp(form.contentType))}
+                  helperText={errors.transcriptLink ?? (transcript.isPending && mode === "edit" ? "Loading…" : transcript.isError ? "Couldn't load the current one." : transcriptHelp(form.contentType, form.contentSubtype))}
                   placeholder="https://docs.google.com/…"
                   disabled={mode === "edit" && transcript.isPending}
                 />
