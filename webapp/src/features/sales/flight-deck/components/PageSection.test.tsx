@@ -171,6 +171,13 @@ describe("a section with a rich title and description", () => {
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Safe");
   });
 
+  it("keeps block text out of a real heading or paragraph, which is not valid, and still announces the title as a level 2 heading", () => {
+    show(rich());
+    expect(document.querySelector("h2")).toBeNull();
+    expect(document.querySelector("p p, p h3")).toBeNull();
+    expect(screen.getByRole("heading", { level: 2 })).toHaveAttribute("aria-level", "2");
+  });
+
   it("shows it on a banner too", () => {
     show(rich({ sectionType: "image", imageUrl: "https://example.com/a.jpg" }));
     expect(screen.getByRole("heading", { level: 2 }).querySelector("strong")?.textContent).toBe("Big");
