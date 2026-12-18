@@ -195,7 +195,7 @@ export function richHtmlOf(info: CustomStylingInfo | null | undefined): string |
 /** Whether rich text has any formatting: it is more than the same words typed plainly. Only then is it kept as rich text. */
 export function hasRichFormatting(html: string | null | undefined): boolean {
   const clean = sanitizeRichHtml(html);
-  // A space the editor writes as a non-breaking one is still a space, and spaces at the ends of a paragraph are not formatting.
-  const spaced = (text: string) => text.replace(/&nbsp;|\u00a0/g, " ").replace(/\s+<\/p>/g, "</p>").replace(/<p>\s+/g, "<p>");
+  // A quotation mark is the same whether written as &quot; or as itself; a space the editor writes as a non-breaking one is still a space, and spaces at the ends of a paragraph are not formatting.
+  const spaced = (text: string) => text.replace(/&quot;/g, '"').replace(/&nbsp;|\u00a0/g, " ").replace(/\s+<\/p>/g, "</p>").replace(/<p>\s+/g, "<p>");
   return clean !== "" && !isBlankRich(clean) && spaced(clean) !== spaced(plainToNoteHtml(richHtmlToPlain(clean)));
 }

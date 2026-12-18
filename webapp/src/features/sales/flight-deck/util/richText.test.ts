@@ -223,7 +223,7 @@ describe("rich text as plain words", () => {
 
 describe("hasRichFormatting", () => {
   it("is false for words typed plainly, however the editor wrapped them", () => {
-    for (const plain of ["", "<p><br></p>", "<p>Playbooks</p>", "<p>Tom &amp; Jerry</p>", "<p>Two&nbsp;words&nbsp;</p>"]) expect(hasRichFormatting(plain)).toBe(false);
+    for (const plain of ["", "<p><br></p>", "<p>Playbooks</p>", "<p>Tom &amp; Jerry</p>", "<p>Two&nbsp;words&nbsp;</p>", '<p>The "Choreo" story</p>', "<p>The &quot;Choreo&quot; story</p>", "<p>It's a &lt;b&gt; test</p>"]) expect(hasRichFormatting(plain)).toBe(false);
   });
 
   it("is true for anything that formats the words", () => {
