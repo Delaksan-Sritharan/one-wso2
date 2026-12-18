@@ -48,6 +48,10 @@ export default function NextStepsBoard({ opportunityId }: { opportunityId: strin
   const query = useDealNextSteps(opportunityId);
   const create = useCreateNextStep(opportunityId);
   const update = useUpdateNextStep(opportunityId);
+  // Done, Cancel and Reopen have their own mutation, so a click never disturbs an open edit,
+  // and are awaited per call: TanStack Query runs mutate()'s callbacks for the latest call only.
+  const statusUpdate = useUpdateNextStep(opportunityId);
+  const [busyTaskIds, setBusyTaskIds] = useState<ReadonlySet<number>>(new Set());
   const setOwner = useSetLaneOwner(opportunityId);
   const sync = useSyncNextSteps(opportunityId);
 
@@ -84,10 +88,17 @@ export default function NextStepsBoard({ opportunityId }: { opportunityId: strin
   };
   const changeStatus = (task: NextStepTask, status: NextStepStatus) => {
     setChangeError(null);
-    update.mutate(
-      { taskId: task.id, change: { status } },
-      { onError: (error) => setChangeError(describeError(error)) },
-    );
+    setBusyTaskIds((ids) => new Set(ids).add(task.id));
+    statusUpdate
+      .mutateAsync({ taskId: task.id, change: { status } })
+      .catch((error: unknown) => setChangeError(`“${task.action}”: ${describeError(error)}`))
+      .finally(() =>
+        setBusyTaskIds((ids) => {
+          const next = new Set(ids);
+          next.delete(task.id);
+          return next;
+        }),
+      );
   };
   const openEditor = (lane: NextStepLaneView, task: NextStepTask | null) => {
     create.reset();
@@ -116,7 +127,7 @@ export default function NextStepsBoard({ opportunityId }: { opportunityId: strin
             syncEnabled={deal.syncEnabled}
             partnerName={lane.lane === "PARTNER" ? deal.partnerName : null}
             canAssignOwner={lane.lane === "PARTNER" && deal.canAssignPartner}
-            busyTaskId={update.isPending ? (update.variables?.taskId ?? null) : null}
+            busyTaskIds={busyTaskIds}
             onAdd={() => openEditor(lane, null)}
             onEdit={(task) => openEditor(lane, task)}
             onStatus={changeStatus}
@@ -136,7 +147,8 @@ export default function NextStepsBoard({ opportunityId }: { opportunityId: strin
         open={editing !== null}
         title={editing?.task ? "Edit next step" : `New ${editing?.lane.label ?? ""} next step`}
         initial={editing?.draft ?? emptyDraft("AM")}
-        laneOwner={editing?.lane.owner ?? null}
+        // An emptied email defaults to the lane's owner only on a new step; on an edit it unassigns.
+        laneOwner={editing && !editing.task ? editing.lane.owner : null}
         pending={create.isPending || update.isPending}
         error={saveError ? describeError(saveError) : null}
         onClose={() => setEditing(null)}
@@ -171,7 +183,7 @@ function LaneColumn({
   syncEnabled,
   partnerName,
   canAssignOwner,
-  busyTaskId,
+  busyTaskIds,
   onAdd,
   onEdit,
   onStatus,
@@ -182,7 +194,8 @@ function LaneColumn({
   syncEnabled: boolean;
   partnerName: string | null;
   canAssignOwner: boolean;
-  busyTaskId: number | null;
+  /** The steps with a status change in flight. */
+  busyTaskIds: ReadonlySet<number>;
   onAdd: () => void;
   onEdit: (task: NextStepTask) => void;
   onStatus: (task: NextStepTask, status: NextStepStatus) => void;
@@ -274,7 +287,7 @@ function LaneColumn({
           <TaskItem
             key={task.id}
             task={task}
-            busy={busyTaskId === task.id}
+            busy={busyTaskIds.has(task.id)}
             onStatus={(status) => onStatus(task, status)}
             onEdit={() => onEdit(task)}
           />
@@ -284,7 +297,7 @@ function LaneColumn({
             <TaskItem
               key={task.id}
               task={task}
-              busy={busyTaskId === task.id}
+              busy={busyTaskIds.has(task.id)}
               onStatus={(status) => onStatus(task, status)}
               onEdit={() => onEdit(task)}
             />

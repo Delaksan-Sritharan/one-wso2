@@ -76,8 +76,8 @@ describe("NextStepsBoard", () => {
 
     const am = await screen.findByRole("region", { name: "Account Manager next steps" });
     expect(within(am).getByText("Follow up")).toBeInTheDocument();
-    expect(within(am).getByLabelText(/^Vague\./)).toBeInTheDocument();
-    expect(within(am).getByLabelText(/^Empty\. Empty in Salesforce\./)).toBeInTheDocument();
+    expect(within(am).getByText("Vague")).toBeInTheDocument();
+    expect(within(am).getByText(". Empty in Salesforce.")).toBeInTheDocument();
     expect(within(am).getByText("Deep-dive with the platform team")).toBeInTheDocument();
     expect(within(am).getByText("With Priya (Head of Platform)")).toBeInTheDocument();
     expect(within(am).getByText("Who signs off?")).toBeInTheDocument();
@@ -142,7 +142,11 @@ describe("NextStepsBoard", () => {
   it("explains a field changed in Salesforce meanwhile, and offers a reload", async () => {
     const user = userEvent.setup();
     client.sync.mockRejectedValue(
-      new HttpError("sync", 409, JSON.stringify({ message: "conflict: Next Step changed in Salesforce since you opened it" })),
+      new HttpError(
+        "sync",
+        409,
+        JSON.stringify({ message: "conflict: Next Step changed in Salesforce since you opened it" }),
+      ),
     );
     renderBoard();
 
@@ -153,6 +157,57 @@ describe("NextStepsBoard", () => {
     expect(await within(dialog).findByText(/changed in Salesforce/)).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Reload" }));
     await waitFor(() => expect(client.deal).toHaveBeenCalledTimes(2));
+  });
+
+  it("shows Salesforce's own refusal, with no reload", async () => {
+    const user = userEvent.setup();
+    client.sync.mockRejectedValue(
+      new HttpError("sync", 422, JSON.stringify({ message: "salesforce refused the change: value too long" })),
+    );
+    renderBoard();
+
+    await user.click(await screen.findByRole("button", { name: "Review update for Salesforce" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Write to Salesforce" }));
+
+    expect(await within(dialog).findByText("salesforce refused the change: value too long")).toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: "Reload" })).not.toBeInTheDocument();
+  });
+
+  it("starts the sync dialog from Echo's draft each time it opens", async () => {
+    const user = userEvent.setup();
+    renderBoard();
+
+    await user.click(await screen.findByRole("button", { name: "Review update for Salesforce" }));
+    let dialog = await screen.findByRole("dialog");
+    const text = within(dialog).getByRole("textbox", { name: "New Next Step" });
+    await user.clear(text);
+    await user.type(text, "abandoned");
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await user.click(screen.getByRole("button", { name: "Review update for Salesforce" }));
+    dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("textbox", { name: "New Next Step" })).toHaveValue(
+      "Deep-dive with the platform team — Amal — by 18 Dec 2026",
+    );
+  });
+
+  it("leaves the responsible person alone when an edit does not change them", async () => {
+    const user = userEvent.setup();
+    client.updateTask.mockResolvedValue(deal());
+    renderBoard();
+
+    await user.click(await screen.findByRole("button", { name: "Edit: Deep-dive with the platform team" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Left empty: unassigned")).toBeInTheDocument();
+    await user.type(within(dialog).getByRole("textbox", { name: "Next step" }), " (2h)");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(client.updateTask).toHaveBeenCalledTimes(1));
+    const change = client.updateTask.mock.calls[0][2];
+    expect(change.action).toBe("Deep-dive with the platform team (2h)");
+    expect(change).not.toHaveProperty("responsibleEmail");
   });
 
   it("adds a step with who it is with and what to ask", async () => {
@@ -188,18 +243,43 @@ describe("NextStepsBoard", () => {
     await waitFor(() => expect(client.updateTask).toHaveBeenCalledWith(OPPORTUNITY_ID, 1, { status: "DONE" }));
   });
 
+  it("reports a refused step even when another step was changed after it", async () => {
+    const user = userEvent.setup();
+    const second = task({ id: 2, action: "Send the proposal" });
+    client.deal.mockResolvedValue(deal({ lanes: [{ ...deal().lanes[0], tasks: [task(), second] }] }));
+    let refuseFirst: (error: unknown) => void = () => {};
+    client.updateTask.mockImplementation((_id: string, taskId: number) =>
+      taskId === 1
+        ? new Promise((_, reject) => {
+            refuseFirst = reject;
+          })
+        : Promise.resolve(deal()),
+    );
+    renderBoard();
+
+    await user.click(await screen.findByRole("checkbox", { name: "Done: Deep-dive with the platform team" }));
+    await user.click(screen.getByRole("checkbox", { name: "Done: Send the proposal" }));
+    refuseFirst(new HttpError("task", 403, JSON.stringify({ message: "you cannot change this" })));
+
+    expect(await screen.findByText(/Deep-dive with the platform team.*you cannot change this/)).toBeInTheDocument();
+  });
+
   it("shows why a change was refused", async () => {
     const user = userEvent.setup();
-    client.updateTask.mockRejectedValue(new HttpError("task", 403, JSON.stringify({ message: "you cannot change this" })));
+    client.updateTask.mockRejectedValue(
+      new HttpError("task", 403, JSON.stringify({ message: "you cannot change this" })),
+    );
     renderBoard();
 
     await user.click(await screen.findByRole("checkbox", { name: "Done: Deep-dive with the platform team" }));
 
-    expect(await screen.findByText("you cannot change this")).toBeInTheDocument();
+    expect(await screen.findByText(/you cannot change this/)).toBeInTheDocument();
   });
 
   it("keeps someone who may not change a step from doing so", async () => {
-    client.deal.mockResolvedValue(deal({ lanes: [{ ...deal().lanes[0], canEdit: false, tasks: [task({ canEdit: false })] }] }));
+    client.deal.mockResolvedValue(
+      deal({ lanes: [{ ...deal().lanes[0], canEdit: false, tasks: [task({ canEdit: false })] }] }),
+    );
     renderBoard();
 
     expect(await screen.findByRole("checkbox", { name: "Done: Deep-dive with the platform team" })).toBeDisabled();
@@ -214,13 +294,13 @@ describe("NextStepsBoard", () => {
 
     await user.click(await screen.findByRole("button", { name: "Name CDM" }));
     const dialog = await screen.findByRole("dialog");
-    await user.type(within(dialog).getByRole("textbox", { name: "Email" }), "chandra@wso2.com");
+    await user.type(within(dialog).getByRole("textbox", { name: "Email" }), "chandra@example.com");
     await user.type(within(dialog).getByRole("textbox", { name: "Name" }), "Chandra");
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
 
     await waitFor(() =>
       expect(client.setLaneOwner).toHaveBeenCalledWith(OPPORTUNITY_ID, "PARTNER", {
-        email: "chandra@wso2.com",
+        email: "chandra@example.com",
         name: "Chandra",
       }),
     );

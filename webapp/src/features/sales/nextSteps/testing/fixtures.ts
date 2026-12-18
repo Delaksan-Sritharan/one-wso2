@@ -29,7 +29,7 @@ export function field(overrides: Partial<NextStepField> = {}): NextStepField {
     missing: false,
     unchangedSince: "2026-12-01T09:00:00Z",
     verdict: "VAGUE",
-    reason: "\"Follow up\" says too little: name the action, who is doing it, and by when.",
+    reason: '"Follow up" says too little: name the action, who is doing it, and by when.',
     suggested: "Deep-dive with the platform team — Amal — by 18 Dec 2026",
     ...overrides,
   };
@@ -41,16 +41,16 @@ export function task(overrides: Partial<NextStepTask> = {}): NextStepTask {
     opportunityId: OPPORTUNITY_ID,
     lane: "AM",
     action: "Deep-dive with the platform team",
-    responsible: { name: "Amal", email: "amal@wso2.com", source: "SALESFORCE" },
+    responsible: { name: "Amal", email: "amal@example.com", source: "SALESFORCE" },
     stakeholders: [{ name: "Priya", title: "Head of Platform" }],
     dueDate: "2026-12-18",
     askPoints: [{ text: "Who signs off?" }],
     status: "OPEN",
     origin: "MANUAL",
     overdue: false,
-    createdBy: "amal@wso2.com",
+    createdBy: "amal@example.com",
     createdAt: "2026-12-17T09:00:00Z",
-    updatedBy: "amal@wso2.com",
+    updatedBy: "amal@example.com",
     updatedAt: "2026-12-17T09:00:00Z",
     completedBy: null,
     completedAt: null,
@@ -64,7 +64,7 @@ export function lane(overrides: Partial<NextStepLaneView> = {}): NextStepLaneVie
     lane: "AM",
     label: "Account Manager",
     applies: true,
-    owner: { name: "Amal", email: "amal@wso2.com", source: "SALESFORCE" },
+    owner: { name: "Amal", email: "amal@example.com", source: "SALESFORCE" },
     fields: [
       field(),
       field({
@@ -78,7 +78,7 @@ export function lane(overrides: Partial<NextStepLaneView> = {}): NextStepLaneVie
       }),
     ],
     verdict: "VAGUE",
-    reason: "\"Follow up\" says too little.",
+    reason: '"Follow up" says too little.',
     tasks: [task()],
     canEdit: true,
     canSync: true,
@@ -101,7 +101,7 @@ export function deal(overrides: Partial<DealNextSteps> = {}): DealNextSteps {
       lane({
         lane: "SE",
         label: "Sales Engineer",
-        owner: { email: "sena@wso2.com", source: "SALESFORCE" },
+        owner: { email: "sena@example.com", source: "SALESFORCE" },
         fields: [
           field({
             field: "SE_Next_Step__c",

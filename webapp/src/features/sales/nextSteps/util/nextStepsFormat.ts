@@ -65,8 +65,3 @@ export function formatDueDate(date: string | null): string {
   const month = MONTHS[Number(match[2]) - 1];
   return month ? `${Number(match[3])} ${month} ${match[1]}` : date;
 }
-
-/** Today as yyyy-MM-dd in UTC, the day the backend counts a step overdue against. */
-export function todayUtc(now: Date = new Date()): string {
-  return now.toISOString().slice(0, 10);
-}

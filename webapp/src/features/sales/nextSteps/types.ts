@@ -19,9 +19,6 @@
 /** Whose Salesforce Next Step field a lane feeds. */
 export type NextStepLane = "AM" | "SE" | "PARTNER";
 
-/** The lanes, in the order they are shown. */
-export const NEXT_STEP_LANES: readonly NextStepLane[] = ["AM", "SE", "PARTNER"];
-
 /** The sync advisor's verdict on a Salesforce Next Step field. */
 export type NextStepVerdict = "OK" | "EMPTY" | "OUT_OF_STEP" | "VAGUE" | "STALE" | "NOT_APPLICABLE";
 

@@ -65,6 +65,8 @@ export default function TaskDialog({
   if (open && openedWith !== initial) {
     setOpenedWith(initial);
     setDraft(initial);
+  } else if (!open && openedWith !== null) {
+    setOpenedWith(null);
   }
   const set = (patch: Partial<TaskDraft>) => setDraft((current) => ({ ...current, ...patch }));
   const problem = draftProblem(draft);

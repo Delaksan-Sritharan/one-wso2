@@ -14,23 +14,32 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { Chip, Tooltip } from "@wso2/oxygen-ui";
+import { Box, Chip, Tooltip } from "@wso2/oxygen-ui";
+import { visuallyHidden } from "@utils/visuallyHidden";
 import { verdictLook } from "../util/nextStepsFormat";
 
 /**
  * The sync advisor's verdict on a Salesforce Next Step field, as a small chip. The reason
- * shows on hover and focus, and is part of the chip's accessible name.
+ * shows on hover and keyboard focus, and is carried in the chip's text for screen readers.
  */
 export default function VerdictChip({ verdict, reason, prefix }: { verdict: string; reason: string; prefix?: string }) {
   const look = verdictLook(verdict);
   const label = prefix ? `${prefix}: ${look.label}` : look.label;
   const chip = (
     <Chip
-      label={label}
+      label={
+        <>
+          {label}
+          {reason && (
+            <Box component="span" sx={visuallyHidden}>
+              {`. ${reason}`}
+            </Box>
+          )}
+        </>
+      }
       size="small"
       color={look.color}
       variant={look.color === "default" ? "outlined" : "filled"}
-      aria-label={reason ? `${label}. ${reason}` : label}
       tabIndex={reason ? 0 : undefined}
       sx={{ height: 20, fontSize: "0.7rem", fontWeight: 600 }}
     />

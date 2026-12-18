@@ -22,7 +22,7 @@ import NextStepsLine from "./NextStepsLine";
 const laneSummary = (overrides: Partial<NextStepLaneSummary>): NextStepLaneSummary => ({
   lane: "AM",
   applies: true,
-  owner: { name: "Amal", email: "amal@wso2.com", source: "SALESFORCE" },
+  owner: { name: "Amal", email: "amal@example.com", source: "SALESFORCE" },
   value: "Deep-dive with the platform team on 18 Dec",
   verdict: "OK",
   reason: "",
@@ -44,8 +44,11 @@ describe("NextStepsLine", () => {
     render(<NextStepsLine summary={summary} />);
 
     expect(screen.getByText("Deep-dive with the platform team on 18 Dec")).toBeInTheDocument();
-    expect(screen.getByLabelText("AM: Up to date. Amal · 2 open, 1 overdue")).toBeInTheDocument();
-    expect(screen.getByLabelText("SE: Empty. Unassigned · Empty in Salesforce.")).toBeInTheDocument();
+    expect(screen.getByText("AM: Up to date")).toBeInTheDocument();
+    // The reason is in the chip's text for screen readers, beside its visible label.
+    expect(screen.getByText(". Amal · 2 open, 1 overdue")).toBeInTheDocument();
+    expect(screen.getByText("SE: Empty")).toBeInTheDocument();
+    expect(screen.getByText(". Unassigned · Empty in Salesforce.")).toBeInTheDocument();
     expect(screen.queryByText(/^Partner:/)).not.toBeInTheDocument();
   });
 

@@ -110,13 +110,17 @@ export function newTaskOf(draft: TaskDraft): NewNextStep {
   };
 }
 
-/** The change from a task to a draft of it: every editable field, as the PATCH replaces each given. */
+/**
+ * The change from a task to a draft of it. The PATCH replaces each field given, so every field
+ * is sent except the responsible person when unchanged. A cleared email unassigns the step.
+ */
 export function changeOf(task: NextStepTask, draft: TaskDraft): NextStepChange {
   const email = draft.responsibleEmail.trim();
+  const name = email ? draft.responsibleName.trim() : "";
+  const sameResponsible = email === (task.responsible?.email ?? "") && name === (task.responsible?.name ?? "");
   return {
     action: draft.action.trim(),
-    responsibleEmail: email,
-    responsibleName: email ? draft.responsibleName.trim() : "",
+    ...(sameResponsible ? {} : { responsibleEmail: email, responsibleName: name }),
     stakeholders: parseStakeholders(draft.stakeholders, task.stakeholders),
     dueDate: draft.dueDate,
     askPoints: parseAskPoints(draft.askPoints, task.askPoints),

@@ -77,9 +77,12 @@ export default function SyncDialog({
   const fields = lane?.fields.filter((f) => !f.missing) ?? [];
   const [choices, setChoices] = useState<Record<string, FieldChoice>>({});
   const [openedWith, setOpenedWith] = useState<NextStepLaneView | null>(null);
+  // Forgotten on close, so every opening starts again from Echo's draft.
   if (lane && openedWith !== lane) {
     setOpenedWith(lane);
     setChoices(initialChoices(fields));
+  } else if (!lane && openedWith !== null) {
+    setOpenedWith(null);
   }
 
   const chosen = fields.filter((f) => choices[f.field]?.include);

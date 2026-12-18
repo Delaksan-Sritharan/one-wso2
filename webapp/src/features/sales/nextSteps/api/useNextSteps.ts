@@ -24,6 +24,7 @@
 import { useMemo } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { HttpError } from "@api/http";
+import { foldIdentityError } from "@hooks/useAsgardeoSub";
 import { isPreviewEnabled } from "@config/previewFeatures";
 import { describeError, salesRetry } from "../../util/salesError";
 import { useMeddpiccBasis } from "../../meddpicc/api/useMeddpiccData";
@@ -48,18 +49,33 @@ export function isNextStepsEnabled(): boolean {
 const DEAL_KEY = "next-steps-deal";
 const SEARCH_KEY = "next-steps-search";
 const MINE_KEY = "next-steps-mine";
+const WRITE_KEY = "next-steps-write";
 
 /** The client and whether Next Steps may be asked, gathered once. */
 function useNextStepsBasis() {
   const basis = useMeddpiccBasis();
   const client: NextStepsClient = useMemo(() => httpNextStepsClient(basis.getAccessToken), [basis.getAccessToken]);
-  return { client, userSub: basis.userSub, ready: basis.ready && isNextStepsEnabled() };
+  return {
+    client,
+    userSub: basis.userSub,
+    ready: basis.ready && isNextStepsEnabled(),
+    subState: basis.subState,
+    retryIdentity: basis.retryIdentity,
+  };
 }
 
-/** GET /deals/{id}/next-steps: the deal's board. */
+/** Mark every deal's board stale, so an open one is read from Salesforce again. */
+export function invalidateNextStepsBoards(qc: QueryClient): Promise<void> {
+  return qc.invalidateQueries({ queryKey: [DEAL_KEY] });
+}
+
+/**
+ * GET /deals/{id}/next-steps: the deal's board. A failure to read who is signed in is
+ * reported as the query's error, with Retry asking again, rather than leaving it pending.
+ */
 export function useDealNextSteps(opportunityId: string) {
-  const { client, userSub, ready } = useNextStepsBasis();
-  return useQuery<DealNextSteps>({
+  const { client, userSub, ready, subState, retryIdentity } = useNextStepsBasis();
+  const query = useQuery<DealNextSteps>({
     queryKey: [DEAL_KEY, userSub, opportunityId],
     enabled: ready && opportunityId !== "",
     queryFn: () => client.deal(opportunityId),
@@ -67,6 +83,7 @@ export function useDealNextSteps(opportunityId: string) {
     refetchOnMount: true,
     retry: salesRetry,
   });
+  return foldIdentityError(query, subState, retryIdentity);
 }
 
 /**
@@ -96,9 +113,12 @@ export function useNextStepsSummaries(opportunityIds: string[]) {
   return { byId, isError: results.some((r) => r.isError), enabled: ready };
 }
 
-/** GET /next-steps/mine: the signed-in person's open next steps, soonest due first. */
+/**
+ * GET /next-steps/mine: the signed-in person's open next steps, soonest due first. A failure
+ * to read who is signed in is reported as the query's error, as in useDealNextSteps.
+ */
 export function useMyNextSteps() {
-  const { client, userSub, ready } = useNextStepsBasis();
+  const { client, userSub, ready, subState, retryIdentity } = useNextStepsBasis();
   const query = useQuery<MyNextStep[]>({
     queryKey: [MINE_KEY, userSub],
     enabled: ready,
@@ -107,12 +127,34 @@ export function useMyNextSteps() {
     refetchOnMount: true,
     retry: salesRetry,
   });
-  return { ...query, enabled: ready };
+  return { ...foldIdentityError(query, subState, retryIdentity), enabled: ready };
 }
 
-/** Put the deal's fresh board in place, and mark the list and My next steps stale. */
-async function afterChange(qc: QueryClient, userSub: string | undefined, deal: DealNextSteps): Promise<void> {
-  qc.setQueryData([DEAL_KEY, userSub, deal.opportunityId], deal);
+/** The deals whose writes overlapped, per cache, until the last of them settles. */
+const overlapped = new WeakMap<QueryClient, Set<string>>();
+
+/**
+ * After a write to a deal's Next Steps settles: mark the list and My next steps stale, and
+ * bring the board up to date. A lone write puts the board it answered in place. Writes that
+ * overlap can answer out of order, and the board each answers holds only the writes before it,
+ * so none is put in place; once the last settles, the board is read again.
+ */
+async function afterWrite(
+  qc: QueryClient,
+  userSub: string | undefined,
+  opportunityId: string,
+  deal: DealNextSteps | undefined,
+): Promise<void> {
+  const deals = overlapped.get(qc) ?? new Set<string>();
+  overlapped.set(qc, deals);
+  // Counts this write too: its onSettled runs before it stops being pending.
+  if (qc.isMutating({ mutationKey: [WRITE_KEY, opportunityId] }) > 1) {
+    deals.add(opportunityId);
+  } else if (deals.delete(opportunityId)) {
+    await qc.invalidateQueries({ queryKey: [DEAL_KEY, userSub, opportunityId] });
+  } else if (deal) {
+    qc.setQueryData([DEAL_KEY, userSub, opportunityId], deal);
+  }
   await Promise.all([qc.invalidateQueries({ queryKey: [SEARCH_KEY] }), qc.invalidateQueries({ queryKey: [MINE_KEY] })]);
 }
 
@@ -121,8 +163,9 @@ export function useCreateNextStep(opportunityId: string) {
   const { client, userSub } = useNextStepsBasis();
   const qc = useQueryClient();
   return useMutation<DealNextSteps, Error, NewNextStep>({
+    mutationKey: [WRITE_KEY, opportunityId],
     mutationFn: (task) => client.createTask(opportunityId, task),
-    onSuccess: (deal) => afterChange(qc, userSub, deal),
+    onSettled: (deal) => afterWrite(qc, userSub, opportunityId, deal),
   });
 }
 
@@ -131,8 +174,9 @@ export function useUpdateNextStep(opportunityId: string) {
   const { client, userSub } = useNextStepsBasis();
   const qc = useQueryClient();
   return useMutation<DealNextSteps, Error, { taskId: number; change: NextStepChange }>({
+    mutationKey: [WRITE_KEY, opportunityId],
     mutationFn: ({ taskId, change }) => client.updateTask(opportunityId, taskId, change),
-    onSuccess: (deal) => afterChange(qc, userSub, deal),
+    onSettled: (deal) => afterWrite(qc, userSub, opportunityId, deal),
   });
 }
 
@@ -141,8 +185,9 @@ export function useSetLaneOwner(opportunityId: string) {
   const { client, userSub } = useNextStepsBasis();
   const qc = useQueryClient();
   return useMutation<DealNextSteps, Error, { lane: NextStepLane; owner: LaneOwnerChange }>({
+    mutationKey: [WRITE_KEY, opportunityId],
     mutationFn: ({ lane, owner }) => client.setLaneOwner(opportunityId, lane, owner),
-    onSuccess: (deal) => afterChange(qc, userSub, deal),
+    onSettled: (deal) => afterWrite(qc, userSub, opportunityId, deal),
   });
 }
 
@@ -151,8 +196,9 @@ export function useSyncNextSteps(opportunityId: string) {
   const { client, userSub } = useNextStepsBasis();
   const qc = useQueryClient();
   return useMutation<NextStepsSyncResult, Error, NextStepsSyncRequest>({
+    mutationKey: [WRITE_KEY, opportunityId],
     mutationFn: (request) => client.sync(opportunityId, request),
-    onSuccess: (result) => afterChange(qc, userSub, result.deal),
+    onSettled: (result) => afterWrite(qc, userSub, opportunityId, result?.deal),
   });
 }
 

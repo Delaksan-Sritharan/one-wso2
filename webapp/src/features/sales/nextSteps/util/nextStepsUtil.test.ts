@@ -16,7 +16,7 @@
 
 import { describe, expect, it } from "vitest";
 import { task } from "../testing/fixtures";
-import { formatDueDate, needsUpdate, personName, todayUtc, verdictLook } from "./nextStepsFormat";
+import { formatDueDate, needsUpdate, personName, verdictLook } from "./nextStepsFormat";
 import {
   MAX_ACTION,
   changeOf,
@@ -45,13 +45,9 @@ describe("nextStepsFormat", () => {
   });
 
   it("names a person by name, else by their email", () => {
-    expect(personName({ name: "Amal", email: "amal@wso2.com", source: "SALESFORCE" })).toBe("Amal");
-    expect(personName({ email: "sena@wso2.com", source: "SALESFORCE" })).toBe("sena");
+    expect(personName({ name: "Amal", email: "amal@example.com", source: "SALESFORCE" })).toBe("Amal");
+    expect(personName({ email: "sena@example.com", source: "SALESFORCE" })).toBe("sena");
     expect(personName(null)).toBe("Unassigned");
-  });
-
-  it("gives today in UTC", () => {
-    expect(todayUtc(new Date("2026-12-17T23:30:00-05:00"))).toBe("2026-12-18");
   });
 });
 
@@ -64,17 +60,18 @@ describe("taskDraft", () => {
   });
 
   it("keeps a known stakeholder's Contact and email when the text is edited", () => {
-    const existing = [{ contactId: "003E200000AAAAAIAA", name: "Priya", title: "Old title", email: "priya@acme.com" }];
+    const existing = [
+      { contactId: "003E200000AAAAAIAA", name: "Priya", title: "Old title", email: "priya@example.com" },
+    ];
     expect(parseStakeholders("Priya, Head of Platform", existing)).toEqual([
-      { contactId: "003E200000AAAAAIAA", name: "Priya", title: "Head of Platform", email: "priya@acme.com" },
+      { contactId: "003E200000AAAAAIAA", name: "Priya", title: "Head of Platform", email: "priya@example.com" },
     ]);
   });
 
   it("keeps the MEDDPICC field an unchanged ask point was for", () => {
-    expect(parseAskPoints("Who signs off?\nBudget?", [{ text: "Who signs off?", fieldKey: "decisionProcess" }])).toEqual([
-      { text: "Who signs off?", fieldKey: "decisionProcess" },
-      { text: "Budget?" },
-    ]);
+    expect(
+      parseAskPoints("Who signs off?\nBudget?", [{ text: "Who signs off?", fieldKey: "decisionProcess" }]),
+    ).toEqual([{ text: "Who signs off?", fieldKey: "decisionProcess" }, { text: "Budget?" }]);
   });
 
   it("leaves the responsible person to the lane's owner unless an email is given", () => {
@@ -86,8 +83,8 @@ describe("taskDraft", () => {
       dueDate: "2026-12-20",
       askPoints: [],
     });
-    expect(newTaskOf({ ...draft, responsibleEmail: "kasun@wso2.com", responsibleName: "Kasun" })).toMatchObject({
-      responsibleEmail: "kasun@wso2.com",
+    expect(newTaskOf({ ...draft, responsibleEmail: "kasun@example.com", responsibleName: "Kasun" })).toMatchObject({
+      responsibleEmail: "kasun@example.com",
       responsibleName: "Kasun",
     });
   });

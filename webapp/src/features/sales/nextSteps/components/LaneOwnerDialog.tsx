@@ -54,10 +54,13 @@ export default function LaneOwnerDialog({
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [openedFor, setOpenedFor] = useState<NextStepPerson | null | undefined>(undefined);
+  // Forgotten on close, so every opening starts again from the owner as saved.
   if (open && openedFor !== current) {
     setOpenedFor(current);
     setEmail(current?.email ?? "");
     setName(current?.name ?? "");
+  } else if (!open && openedFor !== undefined) {
+    setOpenedFor(undefined);
   }
   const trimmed = email.trim();
   const valid = trimmed === "" || EMAIL_SHAPE.test(trimmed);
