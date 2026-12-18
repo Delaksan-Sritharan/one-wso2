@@ -135,3 +135,44 @@ describe("a banner whose picture is cropped", () => {
   });
 });
 
+
+describe("a section with a rich title and description", () => {
+  const rich = (over: Record<string, unknown> = {}): FlightDeckSection => ({
+    sectionId: 7,
+    title: "Big news",
+    description: "Read all about it",
+    sectionType: "section",
+    sectionOrder: 1,
+    customSectionTheme: { title: { richText: true, htmlContent: '<p><strong>Big</strong> <em class="ql-font-serif">news</em></p>' }, description: { richText: true, htmlContent: '<h3>Read</h3><p class="ql-align-center">all about it</p>' } },
+    ...over,
+  });
+  const show = (section: FlightDeckSection) => render(<PageSection section={section} onOpen={vi.fn()} onProblem={vi.fn()} />);
+
+  it("shows the formatting the admin gave the words", () => {
+    show(rich());
+    const heading = screen.getByRole("heading", { level: 2 });
+    expect(heading.querySelector("strong")?.textContent).toBe("Big");
+    expect(heading.querySelector("em")?.className).toBe("ql-font-serif");
+    expect(heading).toHaveTextContent("Big news");
+    expect(document.querySelector("h3")?.textContent).toBe("Read");
+    expect(document.querySelector(".ql-align-center")?.textContent).toBe("all about it");
+  });
+
+  it("shows the plain words when the section has no rich text, as before", () => {
+    show(rich({ customSectionTheme: { title: { fontSize: 30 } } }));
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Big news");
+    expect(screen.queryByTestId("rich-html")).not.toBeInTheDocument();
+    expect(screen.getByText("Read all about it")).toBeInTheDocument();
+  });
+
+  it("never shows anything unsafe that was stored with it", () => {
+    show(rich({ customSectionTheme: { title: { richText: true, htmlContent: '<p>Safe</p><img src=x onerror="alert(1)"><script>alert(1)</script>' } } }));
+    expect(screen.getByRole("heading", { level: 2 }).innerHTML).not.toMatch(/script|onerror|<img/i);
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Safe");
+  });
+
+  it("shows it on a banner too", () => {
+    show(rich({ sectionType: "image", imageUrl: "https://example.com/a.jpg" }));
+    expect(screen.getByRole("heading", { level: 2 }).querySelector("strong")?.textContent).toBe("Big");
+  });
+});
