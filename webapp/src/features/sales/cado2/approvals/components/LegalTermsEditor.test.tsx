@@ -269,6 +269,24 @@ describe("LegalTermsEditor", () => {
       expect(screen.getByRole("textbox", { name: "Special terms" })).toHaveValue("Added by Legal. Reworded.");
     });
 
+    it("keeps a governing draft started while Use standard text was saving", async () => {
+      const user = userEvent.setup();
+      let finish = () => {};
+      write.mutate.mockImplementationOnce((_body: unknown, opts: { onSuccess: () => void }) => {
+        finish = opts.onSuccess;
+      });
+      render(<LegalTermsEditor quoteId={7} versionNumber={1} legal={written} part="governing" />);
+      await user.click(screen.getByRole("button", { name: "Use standard text" }));
+      await user.click(screen.getByRole("button", { name: "Save governing terms" }));
+      expect(write.mutate).toHaveBeenLastCalledWith({ saasNonStandard: false, onPremTerms: undefined, saasTerms: undefined }, expect.anything());
+      await user.click(screen.getAllByRole("button", { name: "Edit" })[1]);
+      await user.type(screen.getByRole("textbox", { name: /SaaS products/ }), " Again.");
+      act(() => finish());
+      expect(screen.queryByText("Saved on this version")).toBeNull();
+      expect(screen.getByRole("textbox", { name: /SaaS products/ })).toHaveValue("Bespoke. Again.");
+      expect(screen.getByRole("button", { name: "Save governing terms" })).toBeEnabled();
+    });
+
     it("follows special terms another session saved meanwhile", () => {
       const none: LegalView = { ...legal, specialTerms: null, amSpecialTerms: null };
       const { rerender } = render(<LegalTermsEditor quoteId={7} versionNumber={1} legal={none} part="special" />);
