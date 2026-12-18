@@ -522,9 +522,11 @@ export default function ControlsTable({
     // ── New population-phase columns (hidden by default) ──
     { id: "populationDescription", label: "Population Requirement", minWidth: 260, sortField: "populationDescription", defaultHidden: true,
       render: (c) => (
-        <Typography variant="body2" noWrap title={c.populationDescription ?? undefined} sx={{ maxWidth: 320 }}>
-          {c.populationDescription || "—"}
-        </Typography>
+        <Tooltip title={c.populationDescription ?? ""} arrow placement="top-start" slotProps={{ tooltip: { sx: { maxWidth: 460 } } }}>
+          <Typography variant="body2" sx={{ display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden", maxWidth: 320 }}>
+            {c.populationDescription || "—"}
+          </Typography>
+        </Tooltip>
       ) },
     { id: "populationDueDate", label: "Population Due Date", minWidth: 150, sortField: "populationDueDate", defaultHidden: true,
       render: (c) => dateCell(c.populationDueDate, isPopulationOverdue(c)) },
