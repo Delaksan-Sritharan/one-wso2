@@ -97,7 +97,9 @@ function ContentEditorSession({ row, open, onClose, onDone, fixedSection, fixedP
   const errors = showErrors ? validateForm(effective, mode, isTile || effective.where === TILE, placed, unchanged) : {};
   const page = pages.find((p) => p.path === form.pagePath);
   const tile = mode === "add" && form.where === TILE;
-  const change = row ? updatePayload(row, fetchedTranscript, effective) : null;
+  const basicChange = row ? updatePayload(row, fetchedTranscript, effective) : null;
+  // A video's transcript is dropped on the way to a web page: said outright (or the one typed since), so it never depends on the backend noticing.
+  const change = basicChange && carriedOver && hasTranscriptField(form.contentType, form.contentSubtype) ? { ...basicChange, transcriptLink: effective.transcriptLink.trim() } : basicChange;
   // Only the material that needs one waits for it: a web page can be saved without it, and then never sends it.
   const waiting = mode === "edit" && transcriptApplies && needsTranscript(form.contentType, form.contentSubtype) && (transcript.isPending || transcript.isError);
   const busy = create.isPending || update.isPending || tagPending;

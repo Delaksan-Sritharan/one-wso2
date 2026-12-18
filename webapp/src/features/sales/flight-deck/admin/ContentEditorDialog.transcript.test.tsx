@@ -173,4 +173,23 @@ describe("editing a web page", () => {
     await choose(user, "Kind of link", "Web page");
     expect((screen.getByLabelText(FIELD) as HTMLInputElement).value).toBe("");
   });
+
+  it("says outright that a video's transcript is removed when it becomes a web page", async () => {
+    mocks.transcript.data = DOC;
+    const user = userEvent.setup();
+    render(<ContentEditorDialog row={row({ contentSubtype: "video" })} open onClose={noop} onDone={noop} />);
+    await choose(user, "Kind of link", "Web page");
+    await user.click(screen.getByRole("button", { name: /save/i }));
+    expect(mocks.update).toHaveBeenCalledWith({ contentId: 7, payload: { contentSubtype: "generic", transcriptLink: "" } });
+  });
+
+  it("sends the transcript typed for the web page, even when it is the same link the video had", async () => {
+    mocks.transcript.data = DOC;
+    const user = userEvent.setup();
+    render(<ContentEditorDialog row={row({ contentSubtype: "video" })} open onClose={noop} onDone={noop} />);
+    await choose(user, "Kind of link", "Web page");
+    await user.type(screen.getByLabelText(FIELD), DOC);
+    await user.click(screen.getByRole("button", { name: /save/i }));
+    expect(mocks.update).toHaveBeenCalledWith({ contentId: 7, payload: { contentSubtype: "generic", transcriptLink: DOC } });
+  });
 });
