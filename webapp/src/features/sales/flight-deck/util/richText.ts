@@ -56,10 +56,10 @@ function makePurifier(classPattern: RegExp, alignAsClass = false): Purifier | nu
         // Another editor in the app can make the full editor write its alignment as a style; it is kept as the class the page draws.
         if (alignAsClass && prop === "text-align") {
           const align = value.toLowerCase();
-          if (align === "center" || align === "right" || align === "justify") {
-            // The style is the later word, so a class already saying otherwise is replaced, not left to win by stylesheet order.
+          if (align === "center" || align === "right" || align === "justify" || align === "left") {
+            // The style is the later word, so a class already saying otherwise is replaced, not left to win by stylesheet order. Left is the plain look: no class.
             (node as Element).classList.remove("ql-align-center", "ql-align-right", "ql-align-justify");
-            (node as Element).classList.add(`ql-align-${align}`);
+            if (align !== "left") (node as Element).classList.add(`ql-align-${align}`);
           }
           continue;
         }
@@ -80,6 +80,8 @@ function makePurifier(classPattern: RegExp, alignAsClass = false): Purifier | nu
     }
   });
   purify.addHook("afterSanitizeAttributes", (node) => {
+    // A class list emptied on the way (an alignment replaced by plain left) leaves no empty attribute behind.
+    if (node.getAttribute?.("class") === "") node.removeAttribute("class");
     // Links open in a new tab, without handing over the page.
     if (node.nodeName === "A") {
       node.setAttribute("target", "_blank");

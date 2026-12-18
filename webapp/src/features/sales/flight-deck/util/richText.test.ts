@@ -207,6 +207,9 @@ describe("sanitizeRichHtml: a section's title and description", () => {
     // Both given: the style is kept and the class that says otherwise is dropped, whichever comes first in the markup.
     expect(sanitizeRichHtml('<p class="ql-align-right" style="text-align: center">Title</p>')).toBe('<p class="ql-align-center">Title</p>');
     expect(sanitizeRichHtml('<p style="text-align: center" class="ql-align-right">Title</p>')).toBe('<p class="ql-align-center">Title</p>');
+    expect(sanitizeRichHtml('<p class="ql-align-right" style="text-align: left">Title</p>')).toBe("<p>Title</p>");
+    expect(sanitizeRichHtml('<p style="text-align: left" class="ql-align-right">Title</p>')).toBe("<p>Title</p>");
+    expect(sanitizeRichHtml('<p class="ql-align-right" style="text-align: nonsense">Title</p>')).toBe('<p class="ql-align-right">Title</p>');
   });
 
   it("takes no alignment that is not one of the editor's, and leaves left, the default, plain", () => {
