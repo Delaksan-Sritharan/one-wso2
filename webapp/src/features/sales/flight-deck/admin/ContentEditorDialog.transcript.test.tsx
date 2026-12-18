@@ -106,6 +106,28 @@ describe("adding a web page", () => {
     expect(mocks.create.mock.calls[0][0]).toMatchObject({ contentType: "external", contentSubtype: "generic" });
   });
 
+  it("drops a transcript typed for a video when the item is switched to a web page", async () => {
+    const user = userEvent.setup();
+    await addPage(user);
+    await choose(user, "Kind of link", "Video");
+    await user.type(screen.getByLabelText(/^Video transcript/), DOC);
+    await choose(user, "Kind of link", "Web page");
+    expect((screen.getByLabelText(FIELD) as HTMLInputElement).value).toBe("");
+    await user.click(screen.getByRole("button", { name: "Add content" }));
+    expect(mocks.create.mock.calls[0][0]).not.toHaveProperty("transcriptLink");
+  });
+
+  it("keeps a transcript typed after switching from a video to a web page", async () => {
+    const user = userEvent.setup();
+    await addPage(user);
+    await choose(user, "Kind of link", "Video");
+    await user.type(screen.getByLabelText(/^Video transcript/), DOC);
+    await choose(user, "Kind of link", "Web page");
+    await user.type(screen.getByLabelText(FIELD), DOC);
+    await user.click(screen.getByRole("button", { name: "Add content" }));
+    expect(mocks.create.mock.calls[0][0]).toMatchObject({ contentSubtype: "generic", transcriptLink: DOC });
+  });
+
   it("adds it with a transcript link when one is given", async () => {
     const user = userEvent.setup();
     await addPage(user);
@@ -179,6 +201,18 @@ describe("editing a web page", () => {
     const user = userEvent.setup();
     render(<ContentEditorDialog row={row({ contentSubtype: "video" })} open onClose={noop} onDone={noop} />);
     await choose(user, "Kind of link", "Web page");
+    await user.click(screen.getByRole("button", { name: /save/i }));
+    expect(mocks.update).toHaveBeenCalledWith({ contentId: 7, payload: { contentSubtype: "generic", transcriptLink: "" } });
+  });
+
+  it("drops a new transcript typed on a saved video when it is switched to a web page", async () => {
+    mocks.transcript.data = DOC;
+    const user = userEvent.setup();
+    render(<ContentEditorDialog row={row({ contentSubtype: "video" })} open onClose={noop} onDone={noop} />);
+    await user.clear(screen.getByLabelText(/^Video transcript/));
+    await user.type(screen.getByLabelText(/^Video transcript/), "https://docs.google.com/document/d/new/edit");
+    await choose(user, "Kind of link", "Web page");
+    expect((screen.getByLabelText(FIELD) as HTMLInputElement).value).toBe("");
     await user.click(screen.getByRole("button", { name: /save/i }));
     expect(mocks.update).toHaveBeenCalledWith({ contentId: 7, payload: { contentSubtype: "generic", transcriptLink: "" } });
   });

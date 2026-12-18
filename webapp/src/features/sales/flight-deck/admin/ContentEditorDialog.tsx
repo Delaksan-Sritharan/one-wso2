@@ -106,6 +106,12 @@ function ContentEditorSession({ row, open, onClose, onDone, fixedSection, fixedP
   const canSave = !busy && !waiting && (mode === "add" || change !== null);
 
   const set = (patch: Partial<ContentForm>) => setForm((f) => ({ ...f, ...patch }));
+  // Choosing another kind. What was typed for a video, course or record is dropped when the item becomes something that does not need one: it described something else.
+  const changeKind = (patch: Partial<ContentForm>) => {
+    const next = { ...form, ...patch };
+    if (needsTranscript(form.contentType, form.contentSubtype) && !needsTranscript(next.contentType, next.contentSubtype)) setTypedTranscript(null);
+    set(patch);
+  };
 
   const save = async () => {
     if (tagPending) return;
@@ -182,11 +188,11 @@ function ContentEditorSession({ row, open, onClose, onDone, fixedSection, fixedP
           {!isTile && !tile && (
             <>
               <Stack direction="row" spacing={2}>
-                <TextField select size="small" label="Type" value={form.contentType} onChange={(e) => set({ contentType: e.target.value })} fullWidth>
+                <TextField select size="small" label="Type" value={form.contentType} onChange={(e) => changeKind({ contentType: e.target.value })} fullWidth>
                   {CONTENT_TYPES.map((t) => <MenuItem key={t.value} value={t.value}>{t.label}</MenuItem>)}
                 </TextField>
                 {form.contentType === "external" && (
-                  <TextField select size="small" label="Kind of link" value={form.contentSubtype} onChange={(e) => set({ contentSubtype: e.target.value })} fullWidth>
+                  <TextField select size="small" label="Kind of link" value={form.contentSubtype} onChange={(e) => changeKind({ contentSubtype: e.target.value })} fullWidth>
                     {LINK_KINDS.map((k) => <MenuItem key={k.value} value={k.value}>{k.label}</MenuItem>)}
                   </TextField>
                 )}
