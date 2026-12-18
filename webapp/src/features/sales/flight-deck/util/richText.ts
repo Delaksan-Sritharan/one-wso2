@@ -42,10 +42,10 @@ function fontSizePx(value: string): string | null {
 const ALLOWED_STYLE_PROPS = new Set(["color", "background-color", "font-weight", "font-style", "text-decoration", "font-size"]);
 
 // Each has its own DOMPurify instance, so these hooks never touch another feature's sanitizing.
-function makePurifier(classPattern: RegExp): Purifier | null {
+function makePurifier(classPattern: RegExp, alignAsClass = false): Purifier | null {
   if (typeof window === "undefined") return null;
   const purify = DOMPurify(window);
-  purify.addHook("uponSanitizeAttribute", (_node, data) => {
+  purify.addHook("uponSanitizeAttribute", (node, data) => {
     if (data.attrName === "style") {
       const kept: string[] = [];
       for (const part of data.attrValue.split(";")) {
@@ -53,6 +53,12 @@ function makePurifier(classPattern: RegExp): Purifier | null {
         if (i < 0) continue;
         const prop = part.slice(0, i).trim().toLowerCase();
         const value = part.slice(i + 1).trim();
+        // Another editor in the app can make the full editor write its alignment as a style; it is kept as the class the page draws.
+        if (alignAsClass && prop === "text-align") {
+          const align = value.toLowerCase();
+          if (align === "center" || align === "right" || align === "justify") (node as Element).classList.add(`ql-align-${align}`);
+          continue;
+        }
         if (!ALLOWED_STYLE_PROPS.has(prop) || value === "") continue;
         const size = prop === "font-size" ? fontSizePx(value) : null;
         if (prop === "font-size" && size === null) continue;
@@ -80,7 +86,7 @@ function makePurifier(classPattern: RegExp): Purifier | null {
 }
 
 const purify = makePurifier(NOTE_CLASS);
-const richPurify = makePurifier(RICH_CLASS);
+const richPurify = makePurifier(RICH_CLASS, true);
 
 const CONFIG = {
   ALLOWED_TAGS: ["p", "br", "strong", "b", "em", "i", "u", "sub", "sup", "ul", "ol", "li", "blockquote", "code", "pre", "span", "a"],

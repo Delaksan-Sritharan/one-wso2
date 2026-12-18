@@ -199,6 +199,23 @@ describe("sanitizeRichHtml: a section's title and description", () => {
     expect(sanitizeRichHtml('<p data-x="1" aria-label="y">ok</p>')).toBe("<p>ok</p>");
   });
 
+  it("keeps an alignment the editor wrote as a style, as the class the page draws", () => {
+    expect(sanitizeRichHtml('<p style="text-align: center;">Title</p>')).toBe('<p class="ql-align-center">Title</p>');
+    expect(sanitizeRichHtml('<p style="text-align: RIGHT">Title</p>')).toBe('<p class="ql-align-right">Title</p>');
+    expect(sanitizeRichHtml('<h2 style="color: red; text-align: justify">Title</h2>')).toBe('<h2 style="color: red" class="ql-align-justify">Title</h2>');
+    expect(sanitizeRichHtml('<p class="ql-font-roboto" style="text-align: center">Title</p>')).toBe('<p class="ql-font-roboto ql-align-center">Title</p>');
+  });
+
+  it("takes no alignment that is not one of the editor's, and leaves left, the default, plain", () => {
+    expect(sanitizeRichHtml('<p style="text-align: left">Title</p>')).toBe("<p>Title</p>");
+    expect(sanitizeRichHtml('<p style="text-align: url(https://evil.example/a.png)">Title</p>')).toBe("<p>Title</p>");
+    expect(sanitizeRichHtml('<p style="text-align: center; position: fixed">Title</p>')).toBe('<p class="ql-align-center">Title</p>');
+  });
+
+  it("does not change what a note keeps: its sanitizer still drops an alignment style", () => {
+    expect(sanitizeNoteHtml('<p style="text-align: center">Title</p>')).toBe("<p>Title</p>");
+  });
+
   it("limits a size written as a style to a sensible range", () => {
     expect(sanitizeRichHtml('<p><span style="font-size: 18px">ok</span></p>')).toContain("font-size: 18px");
     expect(sanitizeRichHtml('<p><span style="font-size: 900px">huge</span></p>')).not.toContain("font-size");
