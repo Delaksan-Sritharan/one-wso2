@@ -98,7 +98,7 @@ export default function CommercialStep(): JSX.Element {
       <Section
         title="Signing Party"
         icon={<SignatureIcon size={18} />}
-        hint="Signs the order form (section 07). Usually the company billed; on marketplace and some partner deals, another company."
+        hint="The company that signs the order form. This is normally the bill-to company. Change it only if a different company will sign, for example on marketplace deals."
       >
         <Controller
           name="signatorySameAsBillTo"
@@ -121,7 +121,7 @@ export default function CommercialStep(): JSX.Element {
                 size="small"
                 sx={{ maxWidth: 480 }}
                 slotProps={{ htmlInput: { maxLength: 255 } }}
-                helperText="The company's legal name, as it signs. Left empty, the bill-to signs"
+                helperText="Enter the company's full legal name. If left blank, the bill-to company signs."
               />
             )}
           />
