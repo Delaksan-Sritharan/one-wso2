@@ -91,7 +91,9 @@ function ContentEditorSession({ row, open, onClose, onDone, fixedSection, fixedP
   // A transcript that belonged to a video, course or record is not carried over to a web page: it described something else.
   const savedKind = row ? formFromRow(row) : null;
   const carriedOver = savedKind !== null && needsTranscript(savedKind.contentType, savedKind.contentSubtype) && !needsTranscript(form.contentType, form.contentSubtype);
-  const fetchedTranscript = carriedOver ? "" : (transcript.data ?? "");
+  // The other way round: a web page's stand-in document described that page, so a video, course or record starts with none and one is chosen for it.
+  const startsFresh = savedKind !== null && !needsTranscript(savedKind.contentType, savedKind.contentSubtype) && needsTranscript(form.contentType, form.contentSubtype);
+  const fetchedTranscript = carriedOver || startsFresh ? "" : (transcript.data ?? "");
   const effective: ContentForm = { ...form, transcriptLink: typedTranscript ?? fetchedTranscript };
   const unchanged = mode === "edit" && row ? { contentLink: row.contentLink ?? "", transcriptLink: fetchedTranscript, thumbnail: row.thumbnail ?? "" } : undefined;
   const errors = showErrors ? validateForm(effective, mode, isTile || effective.where === TILE, placed, unchanged) : {};
@@ -101,19 +103,21 @@ function ContentEditorSession({ row, open, onClose, onDone, fixedSection, fixedP
   // A video's transcript is dropped on the way to a web page: said outright (or the one typed since), so it never depends on the backend noticing.
   const change = basicChange && carriedOver && hasTranscriptField(form.contentType, form.contentSubtype) ? { ...basicChange, transcriptLink: effective.transcriptLink.trim() } : basicChange;
   // Only the material that needs one waits for it: a web page can be saved without it, and then never sends it.
-  const waiting = mode === "edit" && transcriptApplies && needsTranscript(form.contentType, form.contentSubtype) && (transcript.isPending || transcript.isError);
+  const waiting = mode === "edit" && transcriptApplies && needsTranscript(form.contentType, form.contentSubtype) && !startsFresh && (transcript.isPending || transcript.isError);
   // A web page that has a transcript can't have its link changed while that transcript is unknown: the box looks empty, so nothing would
   // be said about it, and the server asks for it to be updated or removed. Typing a transcript link settles it.
   const transcriptUnknown = mode === "edit" && !isTile && allowsOptionalTranscript(form.contentType, form.contentSubtype) && savedKind !== null && !needsTranscript(savedKind.contentType, savedKind.contentSubtype)
     && (transcript.isPending || transcript.isError) && effective.transcriptLink.trim() === "" && form.contentLink.trim() !== (row?.contentLink ?? "").trim();
+  // Nothing typed yet for the new kind: the server would keep the web page's old document, so the admin has to choose one here.
+  const needsPick = mode === "edit" && startsFresh && transcriptApplies && effective.transcriptLink.trim() === "";
   const busy = create.isPending || update.isPending || tagPending;
-  const canSave = !busy && !waiting && !transcriptUnknown && (mode === "add" || change !== null);
+  const canSave = !busy && !waiting && !transcriptUnknown && !needsPick && (mode === "add" || change !== null);
 
   const set = (patch: Partial<ContentForm>) => setForm((f) => ({ ...f, ...patch }));
-  // Choosing another kind. What was typed for a video, course or record is dropped when the item becomes something that does not need one: it described something else.
+  // Choosing another kind. What was typed for one side (needs a transcript, or doesn't) is dropped when the item moves to the other: it described something else.
   const changeKind = (patch: Partial<ContentForm>) => {
     const next = { ...form, ...patch };
-    if (needsTranscript(form.contentType, form.contentSubtype) && !needsTranscript(next.contentType, next.contentSubtype)) setTypedTranscript(null);
+    if (needsTranscript(form.contentType, form.contentSubtype) !== needsTranscript(next.contentType, next.contentSubtype)) setTypedTranscript(null);
     set(patch);
   };
 
@@ -208,9 +212,9 @@ function ContentEditorSession({ row, open, onClose, onDone, fixedSection, fixedP
                   value={typedTranscript ?? fetchedTranscript}
                   onChange={(e) => setTypedTranscript(e.target.value)}
                   error={Boolean(errors.transcriptLink)}
-                  helperText={errors.transcriptLink ?? (transcript.isPending && mode === "edit" ? "Loading…" : transcript.isError ? "Couldn't load the current one." : transcriptHelp(form.contentType, form.contentSubtype))}
+                  helperText={errors.transcriptLink ?? (needsPick ? "Add the Google Doc for this one. The web page's document isn't carried over." : transcript.isPending && mode === "edit" && !startsFresh ? "Loading…" : transcript.isError && !startsFresh ? "Couldn't load the current one." : transcriptHelp(form.contentType, form.contentSubtype))}
                   placeholder="https://docs.google.com/…"
-                  disabled={mode === "edit" && transcript.isPending}
+                  disabled={mode === "edit" && transcript.isPending && !startsFresh}
                 />
               )}
               <PicturePicker value={form.thumbnail} error={errors.thumbnail} onChange={(thumbnail) => set({ thumbnail })} />
@@ -226,7 +230,7 @@ function ContentEditorSession({ row, open, onClose, onDone, fixedSection, fixedP
           {mode === "edit" && (
             <FormControlLabel control={<Checkbox checked={form.verify} onChange={(e) => set({ verify: e.target.checked })} />} label="Mark as verified: I checked it is still right" />
           )}
-          {mode === "edit" && transcriptApplies && transcript.isError && (
+          {mode === "edit" && transcriptApplies && transcript.isError && !startsFresh && (
             <Alert severity="warning" action={<Button color="inherit" size="small" onClick={() => void transcript.refetch()}>Retry</Button>}>{needsTranscript(form.contentType, form.contentSubtype) ? "Couldn't load the current stand-in document, so this can't be saved yet." : transcriptUnknown ? "Couldn't load the current transcript link, so the link can't be changed yet. Retry, or type a transcript link." : carriedOver ? "Couldn't load the current transcript. Saving will remove the video's transcript link, unless you type a new one." : "Couldn't load the current transcript link. Other changes can still be saved, and the link stays as it is unless you type a new one."}</Alert>
           )}
           {problem && <Alert severity="error">{problem}</Alert>}

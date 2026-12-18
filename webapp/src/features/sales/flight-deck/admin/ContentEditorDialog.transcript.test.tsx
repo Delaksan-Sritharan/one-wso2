@@ -228,6 +228,32 @@ describe("editing a web page", () => {
     expect(screen.queryByText(/stays as it is/)).not.toBeInTheDocument();
   });
 
+  it("starts a web page that becomes a video with no transcript, so one is chosen for the video", async () => {
+    mocks.transcript.data = DOC;
+    const user = userEvent.setup();
+    render(<ContentEditorDialog row={row()} open onClose={noop} onDone={noop} />);
+    expect((screen.getByLabelText(FIELD) as HTMLInputElement).value).toBe(DOC);
+    await choose(user, "Kind of link", "Video");
+    const box = screen.getByLabelText(/^Video transcript/) as HTMLInputElement;
+    expect(box.value).toBe("");
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
+    expect(screen.getByText(/web page's document isn't carried over/)).toBeInTheDocument();
+    const other = "https://docs.google.com/document/d/other/edit";
+    await user.type(box, other);
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(mocks.update).toHaveBeenCalledWith({ contentId: 7, payload: expect.objectContaining({ transcriptLink: other }) });
+  });
+
+  it("does not wait for the web page's saved transcript when it becomes a video", async () => {
+    mocks.transcript.data = undefined;
+    mocks.transcript.isError = true;
+    const user = userEvent.setup();
+    render(<ContentEditorDialog row={row()} open onClose={noop} onDone={noop} />);
+    await choose(user, "Kind of link", "Video");
+    expect(screen.queryByText(/can't be saved yet/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Couldn't load the current one.")).not.toBeInTheDocument();
+  });
+
   it("does not carry a video's transcript over to a web page", async () => {
     mocks.transcript.data = DOC;
     const user = userEvent.setup();
