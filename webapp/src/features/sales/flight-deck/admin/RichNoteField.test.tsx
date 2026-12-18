@@ -78,7 +78,7 @@ describe("the full editor of a section's title and description", () => {
     }
   });
 
-  it("lists Pitstop's fonts and sizes", async () => {
+  it("lists the fonts and sizes of the full editor", async () => {
     render(<RichNoteField variant="full" label="Title" value="" onChange={vi.fn()} />);
     await waitFor(() => expect(document.querySelector(".ql-picker.ql-font")).not.toBeNull());
     const fonts = Array.from(document.querySelectorAll(".ql-picker.ql-font .ql-picker-item")).map((e) => e.getAttribute("data-value"));
@@ -97,7 +97,7 @@ describe("the full editor of a section's title and description", () => {
     expect(html).not.toMatch(/script/i);
   });
 
-  it("keeps the fonts and sizes Pitstop offers, which the editor does not know by itself", () => {
+  it("keeps the fonts and sizes of the full editor, which the editor does not know by itself", () => {
     const { container } = render(<RichNoteField variant="full" label="Title" value={'<p><span class="ql-font-roboto">a</span> <span class="ql-font-cursive ql-size-18px">b</span></p>'} onChange={vi.fn()} />);
     const html = editor(container).innerHTML;
     expect(html).toContain("ql-font-roboto");

@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-/** The fonts of the full text editor, as Pitstop offers them, with the font each one is drawn in. */
+/** The fonts of the full text editor, with the font each one is drawn in. */
 export const RICH_FONTS: readonly { value: string; label: string; stack: string }[] = [
   { value: "roboto", label: "Roboto", stack: "Roboto, 'Helvetica Neue', Arial, sans-serif" },
   { value: "open-sans", label: "Open Sans", stack: "'Open Sans', 'Segoe UI', Arial, sans-serif" },
@@ -24,7 +24,7 @@ export const RICH_FONTS: readonly { value: string; label: string; stack: string 
   { value: "cursive", label: "Cursive", stack: "'Brush Script MT', 'Segoe Script', cursive" },
 ];
 
-/** The text sizes of the full text editor, as Pitstop offers them. */
+/** The text sizes of the full text editor. */
 export const RICH_SIZES: readonly string[] = ["14px", "16px", "18px", "20px"];
 
 /** How far one step of indent moves a block, in the editor's own unit. */

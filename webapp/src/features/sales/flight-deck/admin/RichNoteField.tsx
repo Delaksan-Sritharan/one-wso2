@@ -21,7 +21,7 @@ import { Box, FormHelperText, FormLabel, useTheme } from "@wso2/oxygen-ui";
 import { isBlankNote, isBlankRich, sanitizeNoteHtml, sanitizeRichHtml } from "../util/richText";
 import { RICH_FONTS, RICH_SIZES, richClassesSx } from "../util/richStyles";
 
-// The full editor's fonts and sizes are the ones Pitstop offers; the editor writes each as a class the page then draws. Quill is shared by
+// The full editor offers a set of fonts and sizes; the editor writes each as a class the page then draws. Quill is shared by
 // every editor in the app, so the values are added to what its fonts and sizes already allow, never put in their place.
 function allowAlso(format: string, values: readonly string[]) {
   const attributor = Quill.import(format) as unknown as { whitelist?: string[] | null };
