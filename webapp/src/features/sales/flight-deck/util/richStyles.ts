@@ -37,6 +37,10 @@ const INDENT_EM = 3;
 export const richClassesSx = {
   ...Object.fromEntries(RICH_FONTS.map((f) => [`& .ql-font-${f.value}`, { fontFamily: f.stack }])),
   ...Object.fromEntries(RICH_SIZES.map((s) => [`& .ql-size-${s}`, { fontSize: s }])),
+  // The editor's own named sizes, which pasted text can carry and the editor draws at these sizes.
+  "& .ql-size-small": { fontSize: "0.75em" },
+  "& .ql-size-large": { fontSize: "1.5em" },
+  "& .ql-size-huge": { fontSize: "2.5em" },
   "& .ql-align-center": { textAlign: "center" },
   "& .ql-align-right": { textAlign: "right" },
   "& .ql-align-justify": { textAlign: "justify" },

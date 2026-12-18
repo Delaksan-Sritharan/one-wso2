@@ -43,6 +43,14 @@ describe("rich text as it is shown", () => {
     expect(getComputedStyle(box).minWidth).toBe("0");
   });
 
+  it("draws the editor's named sizes as it does, once the text is saved", () => {
+    render(<RichHtml html='<p><span class="ql-size-small">a</span><span class="ql-size-large">b</span><span class="ql-size-huge">c</span></p>' />);
+    const size = (cls: string) => getComputedStyle(screen.getByTestId("rich-html").querySelector(`.${cls}`) as Element).fontSize;
+    expect(size("ql-size-small")).toBe("0.75em");
+    expect(size("ql-size-large")).toBe("1.5em");
+    expect(size("ql-size-huge")).toBe("2.5em");
+  });
+
   it("shows nothing for nothing", () => {
     const { container } = render(<RichHtml html="<p><br></p>" />);
     expect(container).toBeEmptyDOMElement();
