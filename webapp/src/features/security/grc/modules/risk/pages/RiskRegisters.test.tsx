@@ -283,6 +283,32 @@ describe("Risk Registers — Report Download", () => {
     expect(screen.getByPlaceholderText(/search risk code/i)).toHaveValue("ASG");
   });
 
+  it("keeps Risk Type between pending tabs and drops it where the filter is hidden", async () => {
+    const user = userEvent.setup();
+    renderAt("");
+    await screen.findByText("2026-ASG-Q2-0001");
+
+    await user.click(screen.getByRole("tab", { name: "Pending Risk Owner Approval" }));
+    // The Select's label isn't tied to it, so reach it through its form control.
+    const riskTypeControl = (await screen.findByText("Risk Type", { selector: "label" })).closest<HTMLElement>(
+      ".MuiFormControl-root",
+    )!;
+    await user.click(within(riskTypeControl).getByRole("combobox"));
+    await user.click(await screen.findByRole("option", { name: "Updated Risk" }));
+    await waitFor(() => expect(lastList().get("risk_type")).toBe("UPDATED"));
+
+    // Counting requests keeps an assertion from passing on the one made before the click.
+    let before = listRequests().length;
+    await user.click(screen.getByRole("tab", { name: "Pending Compliance Approval" }));
+    await waitFor(() => expect(listRequests().length).toBeGreaterThan(before));
+    expect(lastList().get("risk_type")).toBe("UPDATED");
+
+    before = listRequests().length;
+    await user.click(screen.getByRole("tab", { name: "Approved Risks" }));
+    await waitFor(() => expect(listRequests().length).toBeGreaterThan(before));
+    expect(lastList().get("risk_type")).toBeNull();
+  });
+
   it("downloads the CSV for the filters in force, with no paging", async () => {
     const csv = "\uFEFFRisk Code\n2026-MS-BANKONESUB-Q2-0001\n";
     answerExport(
