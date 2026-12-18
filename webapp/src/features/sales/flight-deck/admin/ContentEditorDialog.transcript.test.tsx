@@ -217,6 +217,17 @@ describe("editing a web page", () => {
     expect(screen.getByRole("button", { name: "Save changes" })).toBeEnabled();
   });
 
+  it("tells the admin that saving removes the video's transcript when it became a web page and the saved one could not be loaded", async () => {
+    mocks.transcript.data = undefined;
+    mocks.transcript.isError = true;
+    const user = userEvent.setup();
+    render(<ContentEditorDialog row={row({ contentSubtype: "video" })} open onClose={noop} onDone={noop} />);
+    expect(screen.queryByText(/Saving will remove/)).not.toBeInTheDocument();
+    await choose(user, "Kind of link", "Web page");
+    expect(screen.getByText(/Saving will remove the video's transcript link/)).toBeInTheDocument();
+    expect(screen.queryByText(/stays as it is/)).not.toBeInTheDocument();
+  });
+
   it("does not carry a video's transcript over to a web page", async () => {
     mocks.transcript.data = DOC;
     const user = userEvent.setup();
