@@ -15,21 +15,28 @@
 // under the License.
 
 import { useState, type JSX } from "react";
-import { Alert, Button, Stack, Typography } from "@wso2/oxygen-ui";
+import { Alert, Box, Button, Stack, Typography } from "@wso2/oxygen-ui";
 import { CircleCheckIcon } from "@wso2/oxygen-ui-icons-react";
-import type { LegalView } from "@features/sales/cado2/quotes/api/quoteTypes";
-import { useWriteLegalTerms } from "@features/sales/cado2/quotes/api/useQuoteApi";
+import type { LegalBlock, LegalView } from "@features/sales/cado2/quotes/api/quoteTypes";
+import { useWriteLegalTerms, type LegalTermsInput } from "@features/sales/cado2/quotes/api/useQuoteApi";
 import { messageOf } from "@features/sales/cado2/quotes/api/errors";
 import { BLOCK_TITLE } from "@features/sales/cado2/quotes/form/legalModel";
 import { useCado2Toast } from "@features/sales/cado2/components/toast/toastContext";
 import LegalRichTextField from "@features/sales/cado2/components/legal-rich-text/LegalRichTextField";
-import { cleanLegalText, legalPlainText, sameLegalText } from "@features/sales/cado2/utils/legalRichText";
+import LegalHtml from "@features/sales/cado2/components/legal-rich-text/LegalHtml";
+import LegalQuote from "@features/sales/cado2/components/legal-rich-text/LegalQuote";
+import { cleanLegalText, isEmptyLegalText, legalPlainText, sameLegalText } from "@features/sales/cado2/utils/legalRichText";
+
+/** A block's standard text: its text when standard, else the one it replaces (D204). */
+const standardOf = (b: LegalBlock) => (b.nonStandard ? (b.standard ?? "") : b.text);
 
 /**
- * Legal's part of their approval: the non-standard
- * governing terms, which only Legal writes, and the special terms, which
- * they may override (D139). Saved on the version (and in its history); Approve
- * waits until every non-standard block is written.
+ * Legal's part of their approval, on the submitted version (D204): every
+ * governing terms block, kept standard or worded by Legal ("Edit" starts from
+ * the standard text; "Use standard text" goes back to it), and the special
+ * terms, which they may override (D139), add when the AM had none, and remove
+ * again. Saved on the version (and in its history); Approve waits until every
+ * block Legal words is written.
  */
 export default function LegalTermsEditor({
   quoteId,
@@ -51,44 +58,63 @@ export default function LegalTermsEditor({
 }): JSX.Element {
   const write = useWriteLegalTerms(quoteId, versionNumber);
   const notify = useCado2Toast();
-  const blocks = part === "special" ? [] : legal.sections.blocks.filter((b) => b.nonStandard);
-  const withSpecial = part !== "governing" && legal.specialTerms !== null;
-  const [texts, setTexts] = useState<Record<string, string>>(() => Object.fromEntries(blocks.map((b) => [b.kind, b.text])));
+  const blocks = part === "special" ? [] : legal.sections.blocks;
+  const withSpecial = part !== "governing";
+  const hadSpecial = legal.specialTerms !== null;
+  // Each block: Legal's own wording (true) or the standard text.
+  const [own, setOwn] = useState<Record<string, boolean>>(() => Object.fromEntries(blocks.map((b) => [b.kind, b.nonStandard])));
+  const [texts, setTexts] = useState<Record<string, string>>(() =>
+    Object.fromEntries(blocks.map((b) => [b.kind, b.nonStandard ? b.text : ""])),
+  );
+  const [specialOn, setSpecialOn] = useState(hadSpecial);
   const [special, setSpecial] = useState(legal.specialTerms ?? "");
   // Saved and not changed since: the button says so, in green, until the next edit.
   const [saved, setSaved] = useState(false);
+  const edited = () => setSaved(false);
   const partner = part !== "special" && (legal.contractName || legal.contractDate);
   // Compared as clean rich text, so opening the editor doesn't count as a change.
   // D166: Legal wrote it in an earlier version, and it hasn't been changed since (here either).
   const writtenIn = (from: number | null | undefined, now: string, original: string) =>
     from && sameLegalText(now, original) ? `Written by Legal in version ${from}.` : "";
   const specialFrom = writtenIn(legal.specialTermsFromVersion, special, legal.specialTerms ?? "");
+  const isOwn = (b: LegalBlock) => own[b.kind] ?? b.nonStandard;
   const changed =
-    blocks.some((b) => !sameLegalText(texts[b.kind] ?? "", b.text)) ||
-    (withSpecial && !sameLegalText(special, legal.specialTerms ?? ""));
+    blocks.some((b) => isOwn(b) !== b.nonStandard || (isOwn(b) && !sameLegalText(texts[b.kind] ?? "", b.text))) ||
+    (withSpecial && (specialOn !== hadSpecial || (specialOn && !sameLegalText(special, legal.specialTerms ?? ""))));
+  // Legal's own special terms need words (the order form prints them); the
+  // AM's emptied mean "no override".
+  const addingEmpty = withSpecial && specialOn && (!hadSpecial || Boolean(legal.specialTermsAddedByLegal)) && isEmptyLegalText(special);
+  // Legal removes only special terms they added; the AM's stay.
+  const canRemoveSpecial = specialOn && (!hadSpecial || Boolean(legal.specialTermsAddedByLegal));
 
-  const save = () =>
-    write.mutate(
-      {
-        onPremTerms: blocks.some((b) => b.kind === "ONPREM") ? cleanLegalText(texts.ONPREM ?? "") : undefined,
-        saasTerms: blocks.some((b) => b.kind === "SAAS") ? cleanLegalText(texts.SAAS ?? "") : undefined,
-        specialTerms: withSpecial ? cleanLegalText(special) : undefined,
+  const save = () => {
+    const body: LegalTermsInput = {};
+    for (const b of blocks) {
+      const mine = isOwn(b);
+      const text = mine ? cleanLegalText(texts[b.kind] ?? "") : undefined;
+      if (b.kind === "ONPREM") {
+        if (mine !== b.nonStandard) body.onPremNonStandard = mine;
+        body.onPremTerms = text;
+      } else {
+        if (mine !== b.nonStandard) body.saasNonStandard = mine;
+        body.saasTerms = text;
+      }
+    }
+    if (withSpecial) {
+      if (specialOn !== hadSpecial) body.specialTermsOn = specialOn;
+      if (specialOn) body.specialTerms = cleanLegalText(special);
+    }
+    write.mutate(body, {
+      onSuccess: () => {
+        setSaved(true);
+        // Drafts the save replaced don't come back on the next Edit or Add.
+        setTexts((t) => Object.fromEntries(Object.entries(t).map(([k, v]) => [k, own[k] ? v : ""])));
+        if (withSpecial && !specialOn) setSpecial("");
+        notify(part === "special" ? "Special terms saved" : part === "governing" ? "Governing terms saved" : "Terms saved");
       },
-      {
-        onSuccess: () => {
-          setSaved(true);
-          notify(part === "special" ? "Special terms saved" : part === "governing" ? "Governing terms saved" : "Terms saved");
-        },
-      },
-    );
+    });
+  };
 
-  if (blocks.length === 0 && !withSpecial) {
-    return (
-      <Typography variant="body2" color="text.secondary">
-        The terms on this quote are standard.
-      </Typography>
-    );
-  }
   return (
     <Stack spacing={2} aria-label="Legal terms">
       {partner ? (
@@ -96,46 +122,137 @@ export default function LegalTermsEditor({
           Partner agreement: {legal.contractName || "not chosen"} · {legal.partnerName || "—"} · {legal.contractDate ?? "no date"}
         </Typography>
       ) : null}
-      {blocks.map((b) => (
-        <LegalRichTextField
-          key={b.kind}
-          label={`${BLOCK_TITLE[b.kind]}: governing terms`}
-          value={texts[b.kind] ?? ""}
-          onChange={(html) => {
-            setSaved(false);
-            setTexts((t) => ({ ...t, [b.kind]: html }));
-          }}
-          minHeight={minHeight}
-          required
-          helperText={
-            writtenIn(b.kind === "ONPREM" ? legal.onPremTermsFromVersion : legal.saasTermsFromVersion, texts[b.kind] ?? "", b.text) ||
-            "The AM marked these non-standard: write the terms that apply to this customer."
-          }
-        />
-      ))}
-      {withSpecial ? (
-        <LegalRichTextField
-          label="Special terms"
-          value={special}
-          onChange={(html) => {
-            setSaved(false);
-            setSpecial(html);
-          }}
-          minHeight={part === "special" ? minHeight : undefined}
-          helperText={
-            specialFrom
-              ? `${specialFrom} Change the wording only if it needs it.`
-              : legal.specialTermsByLegal
-              ? `Overridden by Legal. Before: "${legalPlainText(legal.deskSpecialTerms ?? legal.amSpecialTerms ?? "")}"`
-              : legal.deskSpecialTerms
-                ? "Override Deal Desk's special terms: change the wording only if it needs it."
-                : "Override the AM's special terms: change the wording only if it needs it."
-          }
-        />
+      {blocks.map((b) => {
+        const title = `${BLOCK_TITLE[b.kind]}: governing terms`;
+        if (!isOwn(b)) {
+          const standard = standardOf(b);
+          return (
+            <Box key={b.kind} aria-label={title}>
+              <Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between" sx={{ mb: 0.75 }}>
+                <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                  {title} · standard
+                </Typography>
+                <Button
+                  size="small"
+                  variant="text"
+                  onClick={() => {
+                    edited();
+                    setOwn((o) => ({ ...o, [b.kind]: true }));
+                    // An unsaved draft is kept; else Legal's saved wording, else the standard text.
+                    setTexts((t) => ({
+                      ...t,
+                      [b.kind]: !isEmptyLegalText(t[b.kind] ?? "") ? t[b.kind] : b.nonStandard && !isEmptyLegalText(b.text) ? b.text : standard,
+                    }));
+                  }}
+                >
+                  Edit
+                </Button>
+              </Stack>
+              {isEmptyLegalText(standard) ? (
+                <Typography variant="body2" color="text.secondary">
+                  The standard terms from Admin › Legal Texts.
+                </Typography>
+              ) : (
+                <LegalQuote>
+                  <LegalHtml html={standard} />
+                </LegalQuote>
+              )}
+            </Box>
+          );
+        }
+        return (
+          <Stack key={b.kind} spacing={0.5}>
+            <LegalRichTextField
+              label={title}
+              value={texts[b.kind] ?? ""}
+              onChange={(html) => {
+                edited();
+                setTexts((t) => ({ ...t, [b.kind]: html }));
+              }}
+              minHeight={minHeight}
+              required
+              helperText={
+                writtenIn(b.kind === "ONPREM" ? legal.onPremTermsFromVersion : legal.saasTermsFromVersion, texts[b.kind] ?? "", b.text) ||
+                (b.nonStandard && !(b.kind === "ONPREM" ? legal.onPremChangedByLegal : legal.saasChangedByLegal)
+                  ? "The AM marked these non-standard: write the terms that apply to this customer."
+                  : "Your wording replaces the standard terms on the order form.")
+              }
+            />
+            <Box>
+              <Button
+                size="small"
+                variant="text"
+                onClick={() => {
+                  edited();
+                  setOwn((o) => ({ ...o, [b.kind]: false }));
+                }}
+              >
+                Use standard text
+              </Button>
+            </Box>
+          </Stack>
+        );
+      })}
+      {withSpecial && specialOn ? (
+        <Stack spacing={0.5}>
+          <LegalRichTextField
+            label="Special terms"
+            value={special}
+            onChange={(html) => {
+              edited();
+              setSpecial(html);
+            }}
+            minHeight={part === "special" ? minHeight : undefined}
+            required={!hadSpecial}
+            helperText={
+              !hadSpecial || legal.specialTermsAddedByLegal
+                ? "Added by Legal: the AM had none. They print in section 06 of the order form."
+                : specialFrom
+                  ? `${specialFrom} Change the wording only if it needs it.`
+                  : legal.specialTermsByLegal
+                    ? `Overridden by Legal. Before: "${legalPlainText(legal.deskSpecialTerms ?? legal.amSpecialTerms ?? "")}"`
+                    : legal.deskSpecialTerms
+                      ? "Override Deal Desk's special terms: change the wording only if it needs it."
+                      : "Override the AM's special terms: change the wording only if it needs it."
+            }
+          />
+          {canRemoveSpecial ? (
+            <Box>
+              <Button
+                size="small"
+                variant="text"
+                color="error"
+                onClick={() => {
+                  edited();
+                  setSpecialOn(false);
+                }}
+              >
+                Remove special terms
+              </Button>
+            </Box>
+          ) : null}
+        </Stack>
+      ) : null}
+      {withSpecial && !specialOn ? (
+        <Stack direction="row" spacing={1.5} alignItems="center">
+          <Typography variant="body2" color="text.secondary">
+            {hadSpecial ? "The special terms will be removed when you save." : "No special terms."}
+          </Typography>
+          <Button
+            size="small"
+            variant="text"
+            onClick={() => {
+              edited();
+              setSpecialOn(true);
+            }}
+          >
+            {hadSpecial ? "Keep them" : "Add special terms"}
+          </Button>
+        </Stack>
       ) : null}
       {write.error ? <Alert severity="error">{messageOf(write.error) ?? "Couldn't save the terms. Try again."}</Alert> : null}
       <Stack direction="row" spacing={1.5} alignItems="center">
-        <Button variant="outlined" onClick={save} disabled={saved || !changed || write.isPending}>
+        <Button variant="outlined" onClick={save} disabled={saved || !changed || addingEmpty || write.isPending}>
           {write.isPending ? "Saving…" : part === "special" ? "Save special terms" : part === "governing" ? "Save governing terms" : "Save terms"}
         </Button>
         {saved ? (

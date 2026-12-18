@@ -26,6 +26,7 @@
 import { descriptionAfterName } from "@features/sales/cado2/utils/productDescription";
 import type {
   BillingFrequency,
+  LegalBlockKind,
   LegalConfig,
   LegalSections,
   DealType,
@@ -199,6 +200,9 @@ export interface SheetLegal {
   readonly deskSpecialTermsByEmail: string | null;
   readonly legalSpecialTermsByEmail: string | null;
   readonly frozen: boolean;
+  /** D204: what Legal changed during their approval, for the labels. */
+  readonly changedByLegal: Readonly<Record<LegalBlockKind, boolean>>;
+  readonly specialTermsAddedByLegal: boolean;
 }
 
 /** One contract year on the sheet. */
@@ -327,6 +331,8 @@ export function sheetFromVersion(res: DraftResponse): QuoteSheet {
           deskSpecialTermsByEmail: v.legal.deskSpecialTermsByEmail ?? null,
           legalSpecialTermsByEmail: v.legal.legalSpecialTermsByEmail ?? null,
           frozen: v.legal.frozen,
+          changedByLegal: { ONPREM: v.legal.onPremChangedByLegal ?? false, SAAS: v.legal.saasChangedByLegal ?? false },
+          specialTermsAddedByLegal: v.legal.specialTermsAddedByLegal ?? false,
         }
       : null,
     billTo: address("BILL_TO"),
@@ -385,6 +391,8 @@ function formLegal(v: DraftFormValues, cfg: LegalConfig): SheetLegal {
     deskSpecialTermsByEmail: null,
     legalSpecialTermsByEmail: null,
     frozen: false,
+    changedByLegal: { ONPREM: false, SAAS: false },
+    specialTermsAddedByLegal: false,
   };
 }
 

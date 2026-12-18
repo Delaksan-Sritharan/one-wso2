@@ -42,7 +42,7 @@ const legal: LegalView = {
   specialTerms: "AM's wording", specialTermsByLegal: false, amSpecialTerms: "AM's wording", frozen: true,
 };
 
-// Legal writes the non-standard terms and may reword the special terms.
+// Legal writes the governing terms and the special terms (D139, D204).
 describe("LegalTermsEditor", () => {
   it("lets Legal write the non-standard terms and reword the special terms, then saves them", async () => {
     render(<LegalTermsEditor quoteId={7} versionNumber={1} legal={legal} />);
@@ -63,15 +63,81 @@ describe("LegalTermsEditor", () => {
     );
   });
 
-  it("says the terms are standard when there is nothing to write", () => {
-    render(
-      <LegalTermsEditor
-        quoteId={7}
-        versionNumber={1}
-        legal={{ ...legal, saasNonStandard: false, sections: { ...legal.sections, blocks: [legal.sections.blocks[0]] }, specialTerms: null }}
-      />,
+  // D204: a standard block shows its text; Edit starts Legal's wording from it.
+  it("lets Legal edit a standard block, starting from the standard text", async () => {
+    const user = userEvent.setup();
+    write.mutate.mockClear();
+    render(<LegalTermsEditor quoteId={7} versionNumber={1} legal={legal} part="governing" />);
+    expect(screen.getByText("Standard.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    const onPrem = screen.getByRole("textbox", { name: /On-premises products: governing terms/ });
+    expect(onPrem).toHaveValue("Standard.");
+    expect(screen.getByText("Your wording replaces the standard terms on the order form.")).toBeInTheDocument();
+    await user.type(onPrem, " Amended.");
+    await user.click(screen.getByRole("button", { name: "Save governing terms" }));
+    expect(write.mutate).toHaveBeenLastCalledWith(
+      { onPremNonStandard: true, onPremTerms: "Standard. Amended.", saasTerms: "" },
+      expect.anything(),
     );
-    expect(screen.getByText("The terms on this quote are standard.")).toBeInTheDocument();
+  });
+
+  // D204: Legal puts the standard text back, also on a block the AM marked non-standard.
+  it("puts the standard text back on a non-standard block", async () => {
+    const user = userEvent.setup();
+    write.mutate.mockClear();
+    const withStandard: LegalView = {
+      ...legal,
+      sections: { ...legal.sections, blocks: [legal.sections.blocks[0], { kind: "SAAS", nonStandard: true, text: "", standard: "SaaS standard." }] },
+    };
+    render(<LegalTermsEditor quoteId={7} versionNumber={1} legal={withStandard} part="governing" />);
+    const save = screen.getByRole("button", { name: "Save governing terms" });
+    expect(save).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Use standard text" }));
+    expect(screen.queryByRole("textbox", { name: /SaaS products/ })).toBeNull();
+    expect(screen.getByText("SaaS standard.")).toBeInTheDocument();
+    await user.click(save);
+    expect(write.mutate).toHaveBeenLastCalledWith({ saasNonStandard: false }, expect.anything());
+  });
+
+  // An unsaved draft survives switching a block back to standard and on again.
+  it("keeps an unsaved draft through Use standard text and Edit", async () => {
+    const user = userEvent.setup();
+    render(<LegalTermsEditor quoteId={7} versionNumber={1} legal={legal} part="governing" />);
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    await user.type(screen.getByRole("textbox", { name: /On-premises products/ }), " Draft.");
+    await user.click(screen.getAllByRole("button", { name: "Use standard text" })[0]);
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    expect(screen.getByRole("textbox", { name: /On-premises products/ })).toHaveValue("Standard. Draft.");
+  });
+
+  // D204: special terms the AM didn't add; they need words to save.
+  it("lets Legal add special terms when the AM had none", async () => {
+    const user = userEvent.setup();
+    write.mutate.mockClear();
+    render(<LegalTermsEditor quoteId={7} versionNumber={1} legal={{ ...legal, specialTerms: null, amSpecialTerms: null }} part="special" />);
+    expect(screen.getByText("No special terms.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Add special terms" }));
+    const save = screen.getByRole("button", { name: "Save special terms" });
+    expect(save).toBeDisabled(); // no words yet
+    await user.type(screen.getByRole("textbox", { name: "Special terms" }), "Added by Legal.");
+    await user.click(save);
+    expect(write.mutate).toHaveBeenLastCalledWith({ specialTermsOn: true, specialTerms: "Added by Legal." }, expect.anything());
+  });
+
+  // D204: Legal removes only the special terms they added.
+  it("removes special terms Legal added, but not the AM's", async () => {
+    const user = userEvent.setup();
+    write.mutate.mockClear();
+    const { unmount } = render(<LegalTermsEditor quoteId={7} versionNumber={1} legal={legal} part="special" />);
+    expect(screen.queryByRole("button", { name: "Remove special terms" })).toBeNull();
+    unmount();
+
+    const added: LegalView = { ...legal, specialTerms: "Added by Legal.", amSpecialTerms: null, specialTermsAddedByLegal: true, specialTermsByLegal: true };
+    render(<LegalTermsEditor quoteId={7} versionNumber={1} legal={added} part="special" />);
+    await user.click(screen.getByRole("button", { name: "Remove special terms" }));
+    expect(screen.getByText("The special terms will be removed when you save.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save special terms" }));
+    expect(write.mutate).toHaveBeenLastCalledWith({ specialTermsOn: false }, expect.anything());
   });
 
   // D129: under Legal's lens each is written in its own place and saved on its own.
