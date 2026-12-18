@@ -3061,12 +3061,13 @@ export const flightDeckServiceUrls = {
   mustReads: (limit: number, offset: number): string => `${smartSearchBackendUrl}/must-reads?limit=${limit}&offset=${offset}`,
   smartSearchUnindexed: (): string => `${smartSearchBackendUrl}/smart-search/unindexed`,
   smartSearchRetry: (contentId: number): string => `${smartSearchBackendUrl}/smart-search/documents/${contentId}/retry-index`,
-  smartSearchStatus: (query: { contentType?: string; contentSubtype?: string; status?: string; visibility?: string; page: number; count: number }): string => {
+  smartSearchStatus: (query: { contentType?: string; contentSubtype?: string; status?: string; visibility?: string; sort?: string; page: number; count: number }): string => {
     const params = new URLSearchParams({ page: String(query.page), count: String(query.count) });
     if (query.contentType) params.set("contentType", query.contentType);
     if (query.contentSubtype) params.set("contentSubtype", query.contentSubtype);
     if (query.status) params.set("status", query.status);
     if (query.visibility) params.set("visibility", query.visibility);
+    if (query.sort) params.set("sort", query.sort);
     return `${smartSearchBackendUrl}/smart-search/backfill-status?${params.toString()}`;
   },
   smartSearchIndexAll: (query: { contentType?: string; contentSubtype?: string; maxCount?: number; retryFailed?: boolean; visibility?: string }): string => {
