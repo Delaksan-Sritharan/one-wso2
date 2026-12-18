@@ -17,13 +17,20 @@
 import { useMemo, useState, type JSX, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Badge, Box, GlobalStyles, Link, List, Sidebar, Typography, useSidebar } from "@wso2/oxygen-ui";
-import { ArrowUpRightIcon, BookOpenIcon, ExternalLinkIcon, SettingsIcon } from "@wso2/oxygen-ui-icons-react";
+import {
+  ArrowUpRightIcon,
+  BookOpenIcon,
+  ClipboardListIcon,
+  ExternalLinkIcon,
+  SettingsIcon,
+} from "@wso2/oxygen-ui-icons-react";
 import { Link as RouterLink, matchPath, useLocation, useNavigate } from "react-router";
 import ScreenBadgeLabel from "@components/screen-badge/ScreenBadgeLabel";
 import { screenBadgePillSx, VISUALLY_HIDDEN_SX } from "@components/screen-badge/screenBadgeSx";
 import { useActivePerspective } from "@context/perspective/PerspectiveContext";
 import type { PerspectiveSection } from "@constants/perspectives";
 import { useUserGuideUrl } from "@features/security/api/useUserGuideUrl";
+import { useRiskProcedureUrl } from "@features/security/api/useRiskProcedureUrl";
 import { NOVERA_PERSPECTIVE_KEY, useNoveraRail, type NoveraRail } from "@features/novera/useNoveraRail";
 import {
   activeGroupIds as activeGroupIdsFor,
@@ -169,6 +176,9 @@ function NoveraSideRail({ collapsed }: SideRailProps): JSX.Element {
 }
 
 /** The left rail of the active perspective: its overview, its sections with their badges, and Settings. */
+// Top-level rows drawn as new-tab anchors (see LeafItem `href`).
+const OUTBOUND_LEAF_IDS: ReadonlySet<string> = new Set(["security-user-guide", "security-risk-procedure"]);
+
 function PerspectiveRail({ collapsed, novera }: SideRailProps & { novera?: NoveraRail }): JSX.Element {
   const active = useActivePerspective();
   const navigate = useNavigate();
@@ -192,6 +202,8 @@ function PerspectiveRail({ collapsed, novera }: SideRailProps & { novera?: Nover
   // while Security and Compliance is active, same as every other
   // perspective-scoped gate in usePerspectiveVisibility.
   const userGuide = useUserGuideUrl(active.key === "security");
+  // Same backend-served, privilege-gated link as the user guide above.
+  const riskProcedure = useRiskProcedureUrl(active.key === "security");
 
   // Manual open/close choices for groups the user has explicitly clicked.
   // These win: navigating into a group opens it, and closing it again is
@@ -323,6 +335,9 @@ function PerspectiveRail({ collapsed, novera }: SideRailProps & { novera?: Nover
       return;
     }
     if (id === OVERVIEW_ID) return;
+    // A top-level outbound row: its anchor already opened the new tab, and
+    // falling through would scroll-navigate this tab to the perspective root.
+    if (OUTBOUND_LEAF_IDS.has(id)) return;
     // A link row in the expanded rail: its own anchor opened the site, so
     // running the action too would open it twice. The collapsed rail's flyout
     // draws the row without the link, so there the action is what opens it.
@@ -414,9 +429,19 @@ function PerspectiveRail({ collapsed, novera }: SideRailProps & { novera?: Nover
             opening a gap from the groups above. showDividers is off, so no
             rule is drawn between the two; the gap alone is the separation.
             Only Security and Compliance has anything to put here today. */}
-        {active.key === "security" && userGuide.data?.url && (
+        {active.key === "security" && (userGuide.data?.url || riskProcedure.data?.url) && (
           <Sidebar.Category sx={{ mt: "auto" }}>
-            <LeafItem id="security-user-guide" label="User Guide" icon={BookOpenIcon} href={userGuide.data.url} />
+            {userGuide.data?.url && (
+              <LeafItem id="security-user-guide" label="User Guide" icon={BookOpenIcon} href={userGuide.data.url} />
+            )}
+            {riskProcedure.data?.url && (
+              <LeafItem
+                id="security-risk-procedure"
+                label="Risk Procedure"
+                icon={ClipboardListIcon}
+                href={riskProcedure.data.url}
+              />
+            )}
           </Sidebar.Category>
         )}
       </Sidebar.Nav>
