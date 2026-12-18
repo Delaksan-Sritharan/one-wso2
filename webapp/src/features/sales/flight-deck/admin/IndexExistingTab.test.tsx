@@ -283,6 +283,37 @@ describe("Index everything", () => {
     expect(await screen.findByText(/retry every failed item/)).toBeInTheDocument();
   });
 
+  it("shows loading, not the rows kept from the last request, and holds the button, until the preview's own rows arrive", async () => {
+    const user = userEvent.setup();
+    renderTab();
+    mocks.status = q({ data: page(), isPlaceholderData: true, isFetching: true });
+    await user.type(screen.getByLabelText("Max to index (optional)"), "5");
+    expect(screen.getByLabelText("Loading the list")).toBeInTheDocument();
+    expect(screen.queryByText("Content 1")).not.toBeInTheDocument();
+    expect(screen.queryByText(/in this batch/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Showing the next 5/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /index everything/i })).toBeDisabled();
+  });
+
+  it("does the same when retrying failed items with a maximum", async () => {
+    const user = userEvent.setup();
+    renderTab();
+    await choose(user, "Status", "Failed");
+    mocks.status = q({ data: page(), isPlaceholderData: true, isFetching: true });
+    await user.type(screen.getByRole("spinbutton", { name: /max to index/i }), "5");
+    expect(screen.getByLabelText("Loading the list")).toBeInTheDocument();
+    expect(screen.queryByText(/Showing the first 5 failed items/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Content 1")).not.toBeInTheDocument();
+  });
+
+  it("still shows the rows of the last request, dimmed, while an ordinary filter loads", async () => {
+    const user = userEvent.setup();
+    mocks.status = q({ data: page(), isPlaceholderData: true, isFetching: true });
+    renderTab();
+    await choose(user, "Content type", "Salesforce");
+    expect(screen.getByText("Content 1")).toBeInTheDocument();
+  });
+
   it("previews the failed ones, not the unstarted ones, when retrying with a maximum", async () => {
     const user = userEvent.setup();
     renderTab();
