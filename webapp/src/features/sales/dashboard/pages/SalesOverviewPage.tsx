@@ -22,6 +22,7 @@ import { useAsgardeoUser } from "@hooks/useAsgardeoUser";
 import ApprovalFlowSection from "../components/ApprovalFlowSection";
 import MyCallsSection from "../components/MyCallsSection";
 import MyDealsSection from "../components/MyDealsSection";
+import MyNextStepsSection from "../components/MyNextStepsSection";
 import QuotesSection from "../components/QuotesSection";
 import { GlobalDealsSection, RegionDealsSection } from "../components/TeamDealsSection";
 import { salesDashboardDate, salesGreeting } from "../util/salesGreeting";
@@ -74,6 +75,7 @@ export default function SalesOverviewPage() {
         {view === "mine" ? (
           <>
             <MyDealsSection now={now} />
+            <MyNextStepsSection />
             <MyCallsSection now={now} />
             <QuotesSection now={now} />
           </>

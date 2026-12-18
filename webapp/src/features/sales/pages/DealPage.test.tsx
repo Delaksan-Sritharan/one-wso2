@@ -30,6 +30,14 @@ vi.mock("@features/sales/meddpicc/api/meddpiccClient", async (importOriginal) =>
     httpMeddpiccClient: () => mockMeddpiccClient,
   };
 });
+// Next Steps answers one board, whichever deal is asked for.
+vi.mock("@features/sales/nextSteps/api/nextStepsClient", async (importOriginal) => {
+  const { deal } = await import("@features/sales/nextSteps/testing/fixtures");
+  return {
+    ...(await importOriginal<typeof import("@features/sales/nextSteps/api/nextStepsClient")>()),
+    httpNextStepsClient: () => ({ deal: async () => deal() }),
+  };
+});
 vi.mock("@asgardeo/react", () => ({ useAsgardeo: () => ({ isSignedIn: true }) }));
 vi.mock("@hooks/useAsgardeoSub", () => ({
   useAsgardeoSub: () => ({ state: { status: "ready", sub: "user-under-test" }, retry: () => {} }),
@@ -91,6 +99,25 @@ describe("DealPage", { timeout: 20000 }, () => {
     await userEvent.click(screen.getByRole("tab", { name: /^MEDDPICC/ }));
     expect(await screen.findByRole("button", { name: /^Approve all/ })).toBeInTheDocument();
     expect(screen.queryByRole("list", { name: /^Opportunity journey/ })).not.toBeInTheDocument();
+  });
+
+  it("opens on the Next steps tab from ?tab=next-steps while the flag is on", async () => {
+    const saved = window.config;
+    window.config = { ...(saved ?? {}), ONE_WSO2_PREVIEW_FEATURES: { echoNextSteps: true } } as Window["config"];
+    try {
+      renderAt(dealPath("006MOCK0000MERI", null, "next-steps"));
+      expect(await screen.findByRole("region", { name: "Account Manager next steps" })).toBeInTheDocument();
+      expect(screen.getByRole("tab", { name: "Next steps" })).toHaveAttribute("aria-selected", "true");
+    } finally {
+      window.config = saved;
+    }
+  });
+
+  it("has no Next steps tab while the flag is off, and opens MEDDPICC from its address", async () => {
+    renderAt(dealPath("006MOCK0000MERI", null, "next-steps"));
+    expect(await screen.findByRole("button", { name: /^Approve all/ })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /^MEDDPICC/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByRole("tab", { name: "Next steps" })).not.toBeInTheDocument();
   });
 
   it("opens filtered to a Letter from ?letter=, and ignores one that isn't a Letter", async () => {

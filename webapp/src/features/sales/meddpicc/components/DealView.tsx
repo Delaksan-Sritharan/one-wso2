@@ -78,6 +78,8 @@ import StagePath from "./StagePath";
 import DealChat, { type ChatEntry } from "./DealChat";
 import DealHistory from "./DealHistory";
 import { meetingPath, type DealTab } from "../../util/salesPaths";
+import { isNextStepsEnabled } from "../../nextSteps/api/useNextSteps";
+import NextStepsBoard from "../../nextSteps/components/NextStepsBoard";
 import {
   EMPTY_DRAFT,
   approvalSummary,
@@ -505,7 +507,7 @@ export default function DealView({
         </Stack>
       </Box>
 
-      {/* ---- Tabs: the MEDDPICC work, the deal's activity, Echo's history, Ask AI ---- */}
+      {/* ---- Tabs: the MEDDPICC work, Next steps, the deal's activity, Echo's history, Ask AI ---- */}
       <Tabs
         value={tab}
         onChange={(_, next: DealTab) => onTabChange?.(next)}
@@ -530,6 +532,7 @@ export default function DealView({
             </Stack>
           }
         />
+        {isNextStepsEnabled() && <Tab value="next-steps" label="Next steps" />}
         <Tab value="activity" label={`Activity (${activity.length})`} />
         {/* What Echo did on the deal and what people did with it. */}
         <Tab value="history" label="History" />
@@ -831,6 +834,8 @@ export default function DealView({
             </Box>
           )}
         </Stack>
+      ) : tab === "next-steps" ? (
+        <NextStepsBoard opportunityId={deal.opportunityId} />
       ) : tab === "history" ? (
         <DealHistory opportunityId={deal.opportunityId} />
       ) : (

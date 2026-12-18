@@ -161,7 +161,15 @@ export type PreviewFeature =
    * hand-built journey) and needs `flightDeck` on as well. With the flag off none of it shows and its addresses don't exist.
    * Held back while it is tested in staging.
    */
-  | "aiSalesJourney";
+  | "aiSalesJourney"
+  /**
+   * Sales → Echo Next Steps: the Next steps tab on an opportunity (a board per owner of a
+   * Salesforce Next Step field, its tasks, and the reviewed sync to Salesforce), the lane text
+   * and badges under each row of Opportunities, and My next steps on the Overview. With the
+   * flag off none of it shows, the tab's address opens MEDDPICC, and no Next Steps call is made.
+   * Held back while Next Steps is tested in staging.
+   */
+  | "echoNextSteps";
 
 /**
  * Whether a preview feature should be shown.
