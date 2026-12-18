@@ -73,8 +73,12 @@ export default function PerspectiveLanding(): JSX.Element {
   // The rail's Compliance Calendar row comes from its own request, not from the
   // registry, so `visibleOutbound` never lists it. Same query as the rail's, so
   // this reads its cache. Added here so the card does not say there is nothing
-  // while the rail leads with the calendar.
-  const calendarUrl = useComplianceCalendarUrl(active.key === "security").data?.url;
+  // while the rail leads with the calendar. `enabled` only stops the fetch; a
+  // disabled query still returns cached data, so gate the read as well or the
+  // Security calendar leaks onto other perspectives' cards.
+  const isSecurity = active.key === "security";
+  const calendarQuery = useComplianceCalendarUrl(isSecurity);
+  const calendarUrl = isSecurity ? calendarQuery.data?.url : undefined;
   const calendar: PerspectiveSection[] = calendarUrl
     ? [{ id: "security-compliance-calendar", label: "Compliance Calendar", externalUrl: calendarUrl }]
     : [];

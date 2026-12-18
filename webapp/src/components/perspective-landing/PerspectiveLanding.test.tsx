@@ -252,6 +252,25 @@ describe("a perspective landing that forwards to the first item", () => {
     );
   });
 
+  // A disabled query still returns cached data, so a calendar URL loaded in
+  // Security must not appear on another perspective's card.
+  it("does not list a cached Compliance Calendar on another perspective", () => {
+    calendarUrl.current = "https://calendar.example";
+    perspective.current = { ...perspective.current, key: "engineering", path: "/engineering" } as PerspectiveDef;
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={["/engineering"]}>
+          <Routes>
+            <Route path="/engineering" element={<PerspectiveLanding />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(screen.queryByRole("link", { name: /Compliance Calendar/ })).not.toBeInTheDocument();
+    expect(screen.getByText("Nothing here for you yet")).toBeInTheDocument();
+  });
+
   // The rail can show links to other apps (they never become a landing's
   // destination). The card offers them instead of saying nothing is open.
   it("offers the rail's links to other apps instead of saying nothing is open", async () => {
