@@ -20,8 +20,8 @@ import { richTextSx } from "../util/richStyles";
 import { canonicalRich, richHtmlOf } from "../util/richText";
 
 /** Rich text, shown through the allow-list of tags, styles and classes the editor can write. It takes the width left in a row, so centred or right-aligned text has room to move. */
-export default function RichHtml({ html }: { html: string }) {
-  const clean = canonicalRich(html);
+export default function RichHtml({ html, noLinks = false }: { html: string; /** Inside something that is itself a link: the words stay, and the links in them are not links. */ noLinks?: boolean }) {
+  const clean = noLinks ? canonicalRich(html).replace(/<a\b[^>]*>/gi, "").replace(/<\/a>/gi, "") : canonicalRich(html);
   if (!clean) return null;
   return (
     <Box
@@ -35,7 +35,7 @@ export default function RichHtml({ html }: { html: string }) {
 }
 
 /** A title or description: its rich text when it has any, else the plain words. */
-export function RichOrPlain({ info, text }: { info: CustomStylingInfo | null | undefined; text: string }) {
+export function RichOrPlain({ info, text, noLinks = false }: { info: CustomStylingInfo | null | undefined; text: string; noLinks?: boolean }) {
   const html = richHtmlOf(info);
-  return html ? <RichHtml html={html} /> : <>{text}</>;
+  return html ? <RichHtml html={html} noLinks={noLinks} /> : <>{text}</>;
 }

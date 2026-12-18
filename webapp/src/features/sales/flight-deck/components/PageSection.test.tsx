@@ -182,4 +182,16 @@ describe("a section with a rich title and description", () => {
     show(rich({ sectionType: "image", imageUrl: "https://example.com/a.jpg" }));
     expect(screen.getByRole("heading", { level: 2 }).querySelector("strong")?.textContent).toBe("Big");
   });
+
+  it("keeps a clickable banner's own link as its only link: links inside its title and description show as plain words", () => {
+    const links = { title: { richText: true, htmlContent: '<p>Go <a href="https://other.example.com/t">here</a></p>' }, description: { richText: true, htmlContent: '<p>See <a href="https://other.example.com/d">this</a></p>' } };
+    const { container, unmount } = show(rich({ sectionType: "image", imageUrl: "https://example.com/a.jpg", redirectUrl: "https://example.com/go", customSectionTheme: links }));
+    const anchors = Array.from(container.querySelectorAll("a"));
+    expect(anchors.map((a) => a.getAttribute("href"))).toEqual(["https://example.com/go"]);
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Go here");
+    expect(container).toHaveTextContent("See this");
+    unmount();
+    const plain = show(rich({ sectionType: "image", imageUrl: "https://example.com/a.jpg", customSectionTheme: links }));
+    expect(plain.container.querySelectorAll("a")).toHaveLength(2);
+  });
 });
