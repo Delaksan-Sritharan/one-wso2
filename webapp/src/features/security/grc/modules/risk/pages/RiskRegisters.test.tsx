@@ -309,6 +309,24 @@ describe("Risk Registers — Report Download", () => {
     expect(lastList().get("risk_type")).toBeNull();
   });
 
+  it("clears the Status filter on every tab switch", async () => {
+    const user = userEvent.setup();
+    renderAt("");
+    await screen.findByText("2026-ASG-Q2-0001");
+
+    await user.click(screen.getByRole("button", { name: "Filter by Status" }));
+    await user.click(await screen.findByLabelText("Closed"));
+    await waitFor(() => expect(lastList().get("statuses")).toBe("CLOSED"));
+    await user.keyboard("{Escape}");
+
+    // An escalation-scoped tab sends the Status selection as-is, so a stale
+    // value would show up here as `statuses=CLOSED`.
+    const before = listRequests().length;
+    await user.click(screen.getByRole("tab", { name: "Overdue Risks" }));
+    await waitFor(() => expect(listRequests().length).toBeGreaterThan(before));
+    expect(lastList().get("statuses")).toBeNull();
+  });
+
   it("downloads the CSV for the filters in force, with no paging", async () => {
     const csv = "\uFEFFRisk Code\n2026-MS-BANKONESUB-Q2-0001\n";
     answerExport(
