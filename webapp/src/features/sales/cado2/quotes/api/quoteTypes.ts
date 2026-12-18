@@ -597,6 +597,8 @@ export interface DraftInput {
   };
   readonly poNumber?: string;
   readonly justification?: string;
+  /** D205: the company that signs the order form when not the bill-to; left out = the bill-to. */
+  readonly signatoryName?: string;
   readonly contacts: {
     readonly billing?: ContactInput;
     readonly security?: ContactInput;
@@ -774,6 +776,8 @@ export interface VersionView {
   };
   readonly poNumber: string | null;
   readonly justification: string | null;
+  /** D205: who signs the order form; null = the bill-to. */
+  readonly signatoryName?: string | null;
   readonly totals: Totals;
   readonly contacts: readonly ContactView[];
   readonly addresses: readonly AddressView[];

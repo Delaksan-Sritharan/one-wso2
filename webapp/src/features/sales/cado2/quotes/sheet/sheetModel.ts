@@ -178,6 +178,8 @@ export interface QuoteSheet {
   /** null with shipToSameAsBillTo = the bill-to address. */
   readonly shipTo: SheetAddress | null;
   readonly shipToSameAsBillTo: boolean;
+  /** D205: the company that signs the order form when not the bill-to; null = the bill-to. */
+  readonly signatoryName: string | null;
   readonly justification: string | null;
 }
 
@@ -336,6 +338,7 @@ export function sheetFromVersion(res: DraftResponse): QuoteSheet {
       shipToSameAsBillTo: v.addresses.some((a) => a.type === "SHIP_TO" && a.source === "SAME_AS_BILL_TO"),
       dealType: v.dealType,
     }),
+    signatoryName: blank(v.signatoryName ?? null),
     justification: blank(v.justification),
   };
 }
@@ -478,6 +481,7 @@ export function sheetFromForm(
     billTo: formAddress(v.billTo),
     shipTo: v.shipToSameAsBillTo ? null : formAddress(v.shipTo),
     shipToSameAsBillTo: v.shipToSameAsBillTo,
+    signatoryName: v.signatorySameAsBillTo ? null : blank(v.signatoryName),
     justification: blank(v.justification),
   };
 }
