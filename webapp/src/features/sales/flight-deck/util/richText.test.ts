@@ -178,6 +178,27 @@ describe("sanitizeRichHtml: a section's title and description", () => {
     expect(clean).toContain("cell");
   });
 
+  it("drops a dangerous value even under a property the list allows", () => {
+    for (const value of ["url(https://evil.example/a.png)", "red; background: url(https://evil.example/a.png)", "expression(alert(1))", "EXPRESSION(alert(1))", "javascript:alert(1)", "@import 'https://evil.example/x.css'", "red\\00 75rl(x)", "red<script>", "red>"]) {
+      for (const prop of ["color", "background-color"]) {
+        const clean = sanitizeRichHtml(`<p style="${prop}: ${value}">Text</p>`);
+        expect(clean, `${prop}: ${value}`).not.toMatch(/url\(|expression\(|javascript:|@import|<script|\\/i);
+        expect(clean).toContain("Text");
+      }
+    }
+    expect(sanitizeRichHtml('<p style="color: red; background-color: URL(https://evil.example/a.png)">Text</p>')).toBe('<p style="color: red">Text</p>');
+  });
+
+  it("drops the handlers, links and tags that the notes' sanitizer also refuses", () => {
+    expect(sanitizeRichHtml('<p onclick="alert(1)" onmouseover="x()" onfocus="y()">ok</p>')).toBe("<p>ok</p>");
+    for (const href of ["javascript:alert(1)", "data:text/html,<script>alert(1)</script>", "vbscript:x", " JaVaScRiPt:alert(1)", "ftp://example.com/x"]) {
+      expect(sanitizeRichHtml(`<p><a href="${href}">link</a></p>`), href).not.toMatch(/href/i);
+    }
+    expect(sanitizeRichHtml('<p><a href="https://example.com/x">link</a></p>')).toContain('target="_blank"');
+    expect(sanitizeRichHtml('<p><a href="https://example.com/x">link</a></p>')).toContain("noopener noreferrer");
+    expect(sanitizeRichHtml('<p data-x="1" aria-label="y">ok</p>')).toBe("<p>ok</p>");
+  });
+
   it("limits a size written as a style to a sensible range", () => {
     expect(sanitizeRichHtml('<p><span style="font-size: 18px">ok</span></p>')).toContain("font-size: 18px");
     expect(sanitizeRichHtml('<p><span style="font-size: 900px">huge</span></p>')).not.toContain("font-size");
