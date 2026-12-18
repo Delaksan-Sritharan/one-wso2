@@ -51,7 +51,7 @@ export default function IndexExistingTab() {
   const retryingFailed = status === "failed";
   const previewing = limitText !== "";
   const pageSize = pageSizeText ? Number(pageSizeText) : STATUS_PAGE_SIZE;
-  const query = useIndexStatus({ contentType, contentSubtype, status: previewing && !retryingFailed ? "not_started" : status, visibility, page, count: pageSize });
+  const query = useIndexStatus({ contentType, contentSubtype, status: previewing && !retryingFailed ? "not_started" : status, visibility, sort: previewing ? "oldest" : "newest", page, count: pageSize });
   const raw = query.data;
   const data = raw ? (previewing ? previewWindow(raw, Number(limitText), pageSize) : raw) : undefined;
   const running = Boolean(data?.running) || (startedAfter !== null && query.dataUpdatedAt <= startedAfter);

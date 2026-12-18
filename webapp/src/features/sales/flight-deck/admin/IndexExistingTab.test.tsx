@@ -40,7 +40,7 @@ import IndexExistingTab from "./IndexExistingTab";
 const item = (id: number, over: Partial<IndexStatusItem> = {}): IndexStatusItem => ({ contentId: id, description: `Content ${id}`, contentType: "slides", contentSubtype: null, contentLink: `https://example.com/${id}`, routePath: "/products", contentHidden: false, pageHidden: false, status: "not_started", failureReason: null, ...over });
 const page = (over: Partial<IndexStatusPage> = {}): IndexStatusPage => ({ items: [item(1), item(2, { status: "failed", failureReason: "Not shared" })], page: 1, totalPages: 3, totalCount: 45, countIsApproximate: false, running: false, ...over });
 const q = (over: Record<string, unknown>) => ({ data: undefined, isPending: false, isError: false, isFetching: false, isPlaceholderData: false, dataUpdatedAt: 1000, error: null, ...over });
-const last = () => mocks.asked.mock.calls[mocks.asked.mock.calls.length - 1][0] as { contentType: string; contentSubtype: string; status: string; visibility: string; page: number; count: number };
+const last = () => mocks.asked.mock.calls[mocks.asked.mock.calls.length - 1][0] as { contentType: string; contentSubtype: string; status: string; visibility: string; sort: string; page: number; count: number };
 // The marks shown in the row with this title.
 const marksOf = (title: string): string[] => {
   const row = within(screen.getByText(title).parentElement as HTMLElement);
@@ -113,9 +113,19 @@ describe("the status list", () => {
     expect(last()).toMatchObject({ visibility: "hidden", status: "not_started" });
   });
 
+  it("lists the latest content first, and the oldest first only while previewing what Index everything will index", async () => {
+    const user = userEvent.setup();
+    renderTab();
+    expect(last().sort).toBe("newest");
+    await user.type(screen.getByLabelText("Max to index (optional)"), "5");
+    expect(last()).toMatchObject({ sort: "oldest", status: "not_started" });
+    await user.clear(screen.getByLabelText("Max to index (optional)"));
+    expect(last().sort).toBe("newest");
+  });
+
   it("asks for the first page, twenty to a page, with no filters", () => {
     renderTab();
-    expect(last()).toEqual({ contentType: "", contentSubtype: "", status: "", visibility: "", page: 1, count: 20 });
+    expect(last()).toEqual({ contentType: "", contentSubtype: "", status: "", visibility: "", sort: "newest", page: 1, count: 20 });
   });
 
   it("marks a total that is only an upper bound with a plus", () => {
