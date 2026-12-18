@@ -201,7 +201,7 @@ export function sceneFor(key: string): Scene {
  * A full-bleed scene. `motion` lets jets drift, clouds pass and the radar sweep (off with reduced motion);
  * `burnerHot` brightens the afterburner; `pick` chooses between a scene's photo variants.
  */
-/** The Choreo Labs logo and the name Flight Deck on plain black, like the picture Sales Pitstop shows for a content with no picture. Any size: it is drawn, not a photo. */
+/** The Choreo Labs logo and the Flight Deck label on a black background. Any size: it is drawn, not a photo. */
 function ChoreoScene({ height }: { height: number | string }) {
   return (
     <Box aria-hidden sx={{ position: "absolute", inset: 0, height, bgcolor: "#000", containerType: "size", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "4cqh", overflow: "hidden" }}>
