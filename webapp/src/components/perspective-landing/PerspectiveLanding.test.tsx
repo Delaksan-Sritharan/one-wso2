@@ -43,6 +43,10 @@ const perspective: { current: PerspectiveDef } = {
 vi.mock("@components/side-rail/usePerspectiveVisibility", () => ({
   usePerspectiveVisibility: () => visibility.current,
 }));
+const calendarUrl: { current: string | undefined } = { current: undefined };
+vi.mock("@features/security/api/useComplianceCalendarUrl", () => ({
+  useComplianceCalendarUrl: () => ({ data: calendarUrl.current ? { url: calendarUrl.current } : undefined }),
+}));
 vi.mock("@context/perspective/PerspectiveContext", () => ({
   useActivePerspective: () => perspective.current,
 }));
@@ -80,6 +84,7 @@ function renderLanding() {
 const leaf = (id: string, path: string): PerspectiveSection => ({ id, label: id, path });
 
 beforeEach(() => {
+  calendarUrl.current = undefined;
   visibility.current = {
     resolveVisible: () => true,
     isResolving: false,
@@ -222,6 +227,29 @@ describe("a perspective landing that forwards to the first item", () => {
     );
     await userEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(retry).toHaveBeenCalled();
+  });
+
+  // The Compliance Calendar is fetched by the rail itself, so the registry-based
+  // links never include it. Someone with no GRC access must not be told the
+  // perspective is empty while the rail leads with the calendar.
+  it("lists the Compliance Calendar instead of saying nothing is open", () => {
+    calendarUrl.current = "https://calendar.example";
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={["/security"]}>
+          <Routes>
+            <Route path="/security" element={<PerspectiveLanding />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(screen.queryByText("Nothing here for you yet")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Only links to other apps here for you" })).toBeInTheDocument();
+    expect(within(screen.getByRole("list")).getByRole("link", { name: /Compliance Calendar/ })).toHaveAttribute(
+      "href",
+      "https://calendar.example",
+    );
   });
 
   // The rail can show links to other apps (they never become a landing's

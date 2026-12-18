@@ -55,7 +55,7 @@ function LocationProbe() {
 
 function renderSideRail(initialPath = "/") {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[initialPath]}>
         <SideRail collapsed={false} />
@@ -63,6 +63,16 @@ function renderSideRail(initialPath = "/") {
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return queryClient;
+}
+
+// Resolves once the named queries have each reached the given status, so a
+// negative assertion afterwards is made after the answers arrived rather than
+// before they could.
+async function settled(queryClient: QueryClient, expected: Record<string, "success" | "error">) {
+  for (const [name, status] of Object.entries(expected)) {
+    await waitFor(() => expect(queryClient.getQueryState(["security", name])?.status).toBe(status));
+  }
 }
 
 function jsonOnce(body: unknown) {
@@ -119,7 +129,9 @@ describe("SideRail's User Guide row", () => {
 
   it("pins the Compliance Calendar beside the User Guide for someone with GRC access", async () => {
     authFetch.mockImplementation((url: string) =>
-      jsonOnce({ url: url.includes("compliance-calendar") ? "https://example.com/calendar" : "https://example.com/doc" }),
+      jsonOnce({
+        url: url.includes("compliance-calendar") ? "https://example.com/calendar" : "https://example.com/doc",
+      }),
     );
     renderSideRail();
 
@@ -136,28 +148,42 @@ describe("SideRail's User Guide row", () => {
         ? Promise.resolve({ ok: false, status: 403, text: () => Promise.resolve("") } as Response)
         : jsonOnce({ url: "" }),
     );
-    renderSideRail();
+    const queryClient = renderSideRail();
 
-    await waitFor(() => expect(authFetch).toHaveBeenCalled());
+    await settled(queryClient, {
+      "compliance-calendar-url": "error",
+      "user-guide-url": "success",
+      "risk-procedure-url": "success",
+    });
     expect(screen.queryByText("Compliance Calendar")).toBeNull();
   });
 
-  it.each(["User Guide", "Risk Procedure", "Compliance Calendar"])("clicking %s leaves the current route alone", async (name) => {
-    authFetch.mockImplementation(() => jsonOnce({ url: "https://example.com/doc" }));
-    renderSideRail("/security/risk/add");
+  it.each(["User Guide", "Risk Procedure", "Compliance Calendar"])(
+    "clicking %s leaves the current route alone",
+    async (name) => {
+      authFetch.mockImplementation(() => jsonOnce({ url: "https://example.com/doc" }));
+      renderSideRail("/security/risk/add");
 
-    fireEvent.click(await screen.findByRole("link", { name: new RegExp(name, "i") }));
+      // The row's label, not its wrapping anchor: the select handler sits on
+      // the button inside the anchor, so a click on the anchor never reaches it.
+      fireEvent.click(await screen.findByText(name));
 
-    expect(screen.getByTestId("location").textContent).toBe("/security/risk/add");
-  });
+      expect(screen.getByTestId("location").textContent).toBe("/security/risk/add");
+    },
+  );
 
   it("stays hidden when the backend has no URL configured", async () => {
     authFetch.mockImplementation(() => jsonOnce({ url: "" }));
-    renderSideRail();
+    const queryClient = renderSideRail();
 
-    await waitFor(() => expect(authFetch).toHaveBeenCalled());
+    await settled(queryClient, {
+      "user-guide-url": "success",
+      "risk-procedure-url": "success",
+      "compliance-calendar-url": "success",
+    });
     expect(screen.queryByText("User Guide")).toBeNull();
     expect(screen.queryByText("Risk Procedure")).toBeNull();
+    expect(screen.queryByText("Compliance Calendar")).toBeNull();
   });
 
   it("never fetches, and never shows the row, on a different perspective", async () => {

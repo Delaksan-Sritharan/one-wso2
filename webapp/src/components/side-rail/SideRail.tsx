@@ -177,7 +177,6 @@ function NoveraSideRail({ collapsed }: SideRailProps): JSX.Element {
   return <PerspectiveRail collapsed={collapsed} novera={rail} />;
 }
 
-/** The left rail of the active perspective: its overview, its sections with their badges, and Settings. */
 // Top-level rows drawn as new-tab anchors (see LeafItem `href`).
 const OUTBOUND_LEAF_IDS: ReadonlySet<string> = new Set([
   "security-user-guide",
@@ -185,6 +184,7 @@ const OUTBOUND_LEAF_IDS: ReadonlySet<string> = new Set([
   "security-compliance-calendar",
 ]);
 
+/** The left rail of the active perspective: its overview, its sections with their badges, and Settings. */
 function PerspectiveRail({ collapsed, novera }: SideRailProps & { novera?: NoveraRail }): JSX.Element {
   const active = useActivePerspective();
   const navigate = useNavigate();
