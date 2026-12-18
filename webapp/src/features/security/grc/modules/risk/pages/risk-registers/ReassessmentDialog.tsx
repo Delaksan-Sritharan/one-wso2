@@ -192,6 +192,7 @@ export default function ReassessmentDialog({
     setOwnerId(detail.owner_id);
     setManagementApproverId(detail.management_approver_id);
     setAssignerId(detail.assigner_id);
+    setTreatmentStrategy(detail.treatment_strategy ?? "");
     setImplementationDate(parseDateOnly(detail.implementation_date));
     setActionOwnerId(detail.action_plan?.action_owner_id ?? null);
     setActionOwnerSelected(currentActionOwnerOption);

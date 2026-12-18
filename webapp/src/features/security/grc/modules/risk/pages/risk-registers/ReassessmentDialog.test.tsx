@@ -313,6 +313,29 @@ describe("ReassessmentDialog risk details", () => {
     expect(onSubmit.mock.calls[0][0]).not.toHaveProperty("treatment_strategy");
   });
 
+  it("shows the new risk's treatment strategy when the dialog moves to another risk", () => {
+    const dialog = (detail: RiskDetail) => (
+      <ReassessmentDialog
+        open
+        riskCode="R-1"
+        detail={detail}
+        users={[]}
+        canEditRiskDetails
+        isRiskAssigner
+        riskScores={[]}
+        previousScore={null}
+        previousIsInitial
+        onClose={vi.fn()}
+        onSubmit={vi.fn()}
+      />
+    );
+    const { rerender } = render(dialog(riskDetail({ treatment_strategy: "REMEDIATE" })));
+    expect(screen.getByRole("combobox", { name: "Treatment Strategy" })).toHaveTextContent("To be Remediated");
+
+    rerender(dialog(riskDetail({ treatment_strategy: "ACCEPT" })));
+    expect(screen.getByRole("combobox", { name: "Treatment Strategy" })).toHaveTextContent("Risk Accepted");
+  });
+
   it("shows the treatment strategy read-only to anyone who is not the assigner", () => {
     renderDialog(false);
     expect(screen.getByRole("combobox", { name: "Treatment Strategy" })).toHaveAttribute("aria-disabled", "true");
