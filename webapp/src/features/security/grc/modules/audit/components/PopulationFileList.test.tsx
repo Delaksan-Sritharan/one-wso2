@@ -148,7 +148,51 @@ describe("PopulationFileList bulk download", () => {
     expect(screen.getByRole("button", { name: "Remove a.csv" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Download b.csv" })).toBeDisabled();
     expect(screen.getByRole("checkbox", { name: "Select all files" })).toBeDisabled();
+    screen.getAllByRole("button", { name: "View" }).forEach((b) => expect(b).toBeDisabled());
     release(new Response(new Blob(["x"]), { status: 200 }));
     await waitFor(() => expect(screen.getByRole("checkbox", { name: "Select b.csv" })).toBeEnabled());
+  });
+
+  it("unticks a removed file once the remove succeeds, so it can't be bulk downloaded", async () => {
+    const mutate = vi.fn((_vars: unknown, opts?: { onSuccess?: () => void }) => opts?.onSuccess?.());
+    vi.mocked(useDeletePopulationFile).mockReturnValue(
+      { mutate, isPending: false, variables: undefined } as unknown as ReturnType<typeof useDeletePopulationFile>,
+    );
+    render(
+      <PopulationFileList
+        files={[pfile(1, "a.csv"), pfile(2, "b.csv")]}
+        emptyText=""
+        auditId={1}
+        controlId={2}
+        canDelete
+      />,
+    );
+
+    await userEvent.click(screen.getByRole("checkbox", { name: "Select a.csv" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Select b.csv" }));
+    await userEvent.click(screen.getByRole("button", { name: "Remove a.csv" }));
+
+    // The row is still listed (refetch pending) but no longer ticked.
+    expect(screen.getByRole("checkbox", { name: "Select a.csv" })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Select b.csv" })).toBeChecked();
+  });
+
+  it("keeps the selection and locks it while a remove is in flight", () => {
+    vi.mocked(useDeletePopulationFile).mockReturnValue(
+      { mutate: vi.fn(), isPending: true, variables: { fileId: 1 } } as unknown as ReturnType<typeof useDeletePopulationFile>,
+    );
+    render(
+      <PopulationFileList
+        files={[pfile(1, "a.csv"), pfile(2, "b.csv")]}
+        emptyText=""
+        auditId={1}
+        controlId={2}
+        canDelete
+      />,
+    );
+
+    expect(screen.getByRole("checkbox", { name: "Select a.csv" })).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: "Select all files" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Download selected" })).toBeDisabled();
   });
 });

@@ -60,7 +60,9 @@ function sizeLabel(bytes: number | null): string {
  * download one at a time, and any that fail stay ticked and are named in an
  * error. With a single downloadable file the tick-boxes are hidden, since the
  * row's own download button already covers it. While a bulk download runs, the
- * file actions are disabled so the list can't change under it.
+ * file actions are disabled so the list can't change under it; likewise, while a
+ * remove is in flight the selection is locked, and a removed file is unticked once
+ * the remove succeeds (the row lingers until the refetch lands).
  */
 export default function PopulationFileList({
   files,
@@ -133,7 +135,15 @@ export default function PopulationFileList({
     setDeleteError(null);
     deleteFile.mutate(
       { auditId, controlId, fileId },
-      { onError: (err) => setDeleteError(err instanceof Error ? err.message : "Failed to remove file") },
+      {
+        // The row stays in `files` until the refetch lands; unticking keeps it out of a bulk download.
+        onSuccess: () => setSelected((prev) => {
+          const next = new Set(prev);
+          next.delete(fileId);
+          return next;
+        }),
+        onError: (err) => setDeleteError(err instanceof Error ? err.message : "Failed to remove file"),
+      },
     );
   }
 
@@ -168,6 +178,8 @@ export default function PopulationFileList({
   const selectedCount = downloadableIds.filter((id) => selected.has(id)).length;
   // The tick-boxes only make sense alongside the bar that holds "Download selected".
   const showSelection = downloadableIds.length > 1;
+  // The list is about to change (bulk download running, or a remove in flight), so freeze the selection.
+  const selectionLocked = downloadingSelected || deleteFile.isPending;
 
   const canRemove = canDelete && auditId !== undefined && controlId !== undefined;
   // Oldest upload first, like the files inside an evidence round.
@@ -180,7 +192,7 @@ export default function PopulationFileList({
           <Checkbox
             checked={allSelected}
             indeterminate={selectedCount > 0 && !allSelected}
-            disabled={downloadingSelected}
+            disabled={selectionLocked}
             onChange={() => setSelected(allSelected ? new Set() : new Set(downloadableIds))}
             slotProps={{ input: { "aria-label": "Select all files" } }}
             sx={checkboxSx}
@@ -196,7 +208,7 @@ export default function PopulationFileList({
             variant="outlined"
             color="inherit"
             size="small"
-            disabled={selectedCount === 0 || downloadingSelected}
+            disabled={selectedCount === 0 || selectionLocked}
             onClick={() => { void handleDownloadSelected(); }}
             startIcon={downloadingSelected ? <CircularProgress size={13} color="inherit" /> : <Download size={14} />}
             sx={{ textTransform: "none", borderRadius: 1.5, borderColor: "divider", bgcolor: "background.paper", px: 1.25, py: 0.25, fontSize: "0.8rem" }}
@@ -232,7 +244,7 @@ export default function PopulationFileList({
               {showSelection && f.readUrl && (
                 <Checkbox
                   checked={selected.has(f.id)}
-                  disabled={downloadingSelected}
+                  disabled={selectionLocked}
                   onChange={() => toggleSelected(f.id)}
                   slotProps={{ input: { "aria-label": `Select ${f.fileName}` } }}
                   sx={checkboxSx}
