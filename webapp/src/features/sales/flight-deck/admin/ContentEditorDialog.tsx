@@ -102,8 +102,12 @@ function ContentEditorSession({ row, open, onClose, onDone, fixedSection, fixedP
   const change = basicChange && carriedOver && hasTranscriptField(form.contentType, form.contentSubtype) ? { ...basicChange, transcriptLink: effective.transcriptLink.trim() } : basicChange;
   // Only the material that needs one waits for it: a web page can be saved without it, and then never sends it.
   const waiting = mode === "edit" && transcriptApplies && needsTranscript(form.contentType, form.contentSubtype) && (transcript.isPending || transcript.isError);
+  // A web page that has a transcript can't have its link changed while that transcript is unknown: the box looks empty, so nothing would
+  // be said about it, and the server asks for it to be updated or removed. Typing a transcript link settles it.
+  const transcriptUnknown = mode === "edit" && !isTile && allowsOptionalTranscript(form.contentType, form.contentSubtype) && savedKind !== null && !needsTranscript(savedKind.contentType, savedKind.contentSubtype)
+    && (transcript.isPending || transcript.isError) && effective.transcriptLink.trim() === "" && form.contentLink.trim() !== (row?.contentLink ?? "").trim();
   const busy = create.isPending || update.isPending || tagPending;
-  const canSave = !busy && !waiting && (mode === "add" || change !== null);
+  const canSave = !busy && !waiting && !transcriptUnknown && (mode === "add" || change !== null);
 
   const set = (patch: Partial<ContentForm>) => setForm((f) => ({ ...f, ...patch }));
   // Choosing another kind. What was typed for a video, course or record is dropped when the item becomes something that does not need one: it described something else.
@@ -223,7 +227,7 @@ function ContentEditorSession({ row, open, onClose, onDone, fixedSection, fixedP
             <FormControlLabel control={<Checkbox checked={form.verify} onChange={(e) => set({ verify: e.target.checked })} />} label="Mark as verified: I checked it is still right" />
           )}
           {mode === "edit" && transcriptApplies && transcript.isError && (
-            <Alert severity="warning" action={<Button color="inherit" size="small" onClick={() => void transcript.refetch()}>Retry</Button>}>{needsTranscript(form.contentType, form.contentSubtype) ? "Couldn't load the current stand-in document, so this can't be saved yet." : "Couldn't load the current transcript link. Other changes can still be saved, and the link stays as it is unless you type a new one."}</Alert>
+            <Alert severity="warning" action={<Button color="inherit" size="small" onClick={() => void transcript.refetch()}>Retry</Button>}>{needsTranscript(form.contentType, form.contentSubtype) ? "Couldn't load the current stand-in document, so this can't be saved yet." : transcriptUnknown ? "Couldn't load the current transcript link, so the link can't be changed yet. Retry, or type a transcript link." : "Couldn't load the current transcript link. Other changes can still be saved, and the link stays as it is unless you type a new one."}</Alert>
           )}
           {problem && <Alert severity="error">{problem}</Alert>}
           {mode === "edit" && change === null && !problem && <Box component="span" sx={{ typography: "caption", color: "text.secondary" }}>Nothing has changed yet.</Box>}

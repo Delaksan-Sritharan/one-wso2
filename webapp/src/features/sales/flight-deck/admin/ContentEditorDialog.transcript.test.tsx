@@ -189,6 +189,34 @@ describe("editing a web page", () => {
     expect(mocks.update).toHaveBeenCalledWith({ contentId: 7, payload: { description: "Intranet page 2" } });
   });
 
+  it("does not let the link of a web page be changed while its saved transcript could not be loaded, until one is typed", async () => {
+    mocks.transcript.data = undefined;
+    mocks.transcript.isError = true;
+    const user = userEvent.setup();
+    render(<ContentEditorDialog row={row()} open onClose={noop} onDone={noop} />);
+    const link = screen.getAllByLabelText(/^Link/)[0];
+    await user.clear(link);
+    await user.type(link, "https://intranet.example.com/new");
+    expect(screen.getByText(/so the link can't be changed yet/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
+    await user.type(screen.getByLabelText(FIELD), DOC);
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(mocks.update).toHaveBeenCalledWith({ contentId: 7, payload: { contentLink: "https://intranet.example.com/new", transcriptLink: DOC } });
+  });
+
+  it("lets the link of a video turned into a web page be changed even if the saved transcript could not be loaded", async () => {
+    mocks.transcript.data = undefined;
+    mocks.transcript.isError = true;
+    const user = userEvent.setup();
+    render(<ContentEditorDialog row={row({ contentSubtype: "video" })} open onClose={noop} onDone={noop} />);
+    await choose(user, "Kind of link", "Web page");
+    const link = screen.getAllByLabelText(/^Link/)[0];
+    await user.clear(link);
+    await user.type(link, "https://intranet.example.com/new");
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeEnabled();
+  });
+
   it("does not carry a video's transcript over to a web page", async () => {
     mocks.transcript.data = DOC;
     const user = userEvent.setup();
