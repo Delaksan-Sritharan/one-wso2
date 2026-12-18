@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useState, type JSX } from "react";
+import { useRef, useState, type JSX } from "react";
 import { Alert, Box, Button, Stack, Typography } from "@wso2/oxygen-ui";
 import { CircleCheckIcon } from "@wso2/oxygen-ui-icons-react";
 import type { LegalBlock, LegalView } from "@features/sales/cado2/quotes/api/quoteTypes";
@@ -61,16 +61,24 @@ export default function LegalTermsEditor({
   const blocks = part === "special" ? [] : legal.sections.blocks;
   const withSpecial = part !== "governing";
   const hadSpecial = legal.specialTerms !== null;
+  // Only what Legal clicked or typed is kept here; anything untouched follows
+  // the latest saved terms, also when another session saves meanwhile.
   // Each block: Legal's own wording (true) or the standard text.
-  const [own, setOwn] = useState<Record<string, boolean>>(() => Object.fromEntries(blocks.map((b) => [b.kind, b.nonStandard])));
-  const [texts, setTexts] = useState<Record<string, string>>(() =>
-    Object.fromEntries(blocks.map((b) => [b.kind, b.nonStandard ? b.text : ""])),
-  );
-  const [specialOn, setSpecialOn] = useState(hadSpecial);
-  const [special, setSpecial] = useState(legal.specialTerms ?? "");
+  const [own, setOwn] = useState<Record<string, boolean>>({});
+  // Each block's draft; undefined = none yet (an emptied draft stays empty).
+  const [texts, setTexts] = useState<Record<string, string | undefined>>({});
+  const [specialChoice, setSpecialChoice] = useState<boolean | undefined>(undefined);
+  const [specialDraft, setSpecialDraft] = useState<string | undefined>(undefined);
+  const specialOn = specialChoice ?? hadSpecial;
+  const special = specialDraft ?? legal.specialTerms ?? "";
   // Saved and not changed since: the button says so, in green, until the next edit.
   const [saved, setSaved] = useState(false);
-  const edited = () => setSaved(false);
+  // Counts edits, so a save that finishes after more edits leaves them alone.
+  const revision = useRef(0);
+  const edited = () => {
+    revision.current += 1;
+    setSaved(false);
+  };
   const partner = part !== "special" && (legal.contractName || legal.contractDate);
   // Compared as clean rich text, so opening the editor doesn't count as a change.
   // D166: Legal wrote it in an earlier version, and it hasn't been changed since (here either).
@@ -78,20 +86,28 @@ export default function LegalTermsEditor({
     from && sameLegalText(now, original) ? `Written by Legal in version ${from}.` : "";
   const specialFrom = writtenIn(legal.specialTermsFromVersion, special, legal.specialTerms ?? "");
   const isOwn = (b: LegalBlock) => own[b.kind] ?? b.nonStandard;
+  const textOf = (b: LegalBlock) => texts[b.kind] ?? (b.nonStandard ? b.text : "");
+  // Legal's own wording only when it says something else than the standard
+  // text: opening Edit on a standard block just to read it isn't a change.
+  const ownWording = (b: LegalBlock) => isOwn(b) && (b.nonStandard || !sameLegalText(textOf(b), standardOf(b)));
   const changed =
-    blocks.some((b) => isOwn(b) !== b.nonStandard || (isOwn(b) && !sameLegalText(texts[b.kind] ?? "", b.text))) ||
+    blocks.some((b) => ownWording(b) !== b.nonStandard || (ownWording(b) && !sameLegalText(textOf(b), b.text))) ||
     (withSpecial && (specialOn !== hadSpecial || (specialOn && !sameLegalText(special, legal.specialTerms ?? ""))));
   // Legal's own special terms need words (the order form prints them); the
   // AM's emptied mean "no override".
   const addingEmpty = withSpecial && specialOn && (!hadSpecial || Boolean(legal.specialTermsAddedByLegal)) && isEmptyLegalText(special);
+  // Legal's own governing wording needs words too: an emptied block would
+  // print nothing and block the approval. The AM's still-unwritten block may
+  // stay empty while Legal saves the other one.
+  const emptied = blocks.some((b) => ownWording(b) && isEmptyLegalText(textOf(b)) && (!b.nonStandard || !isEmptyLegalText(b.text)));
   // Legal removes only special terms they added; the AM's stay.
   const canRemoveSpecial = specialOn && (!hadSpecial || Boolean(legal.specialTermsAddedByLegal));
 
   const save = () => {
     const body: LegalTermsInput = {};
     for (const b of blocks) {
-      const mine = isOwn(b);
-      const text = mine ? cleanLegalText(texts[b.kind] ?? "") : undefined;
+      const mine = ownWording(b);
+      const text = mine ? cleanLegalText(textOf(b)) : undefined;
       if (b.kind === "ONPREM") {
         if (mine !== b.nonStandard) body.onPremNonStandard = mine;
         body.onPremTerms = text;
@@ -104,12 +120,19 @@ export default function LegalTermsEditor({
       if (specialOn !== hadSpecial) body.specialTermsOn = specialOn;
       if (specialOn) body.specialTerms = cleanLegalText(special);
     }
+    const at = revision.current;
     write.mutate(body, {
+      // The page's terms are fetched again before this runs.
       onSuccess: () => {
-        setSaved(true);
-        // Drafts the save replaced don't come back on the next Edit or Add.
-        setTexts((t) => Object.fromEntries(Object.entries(t).map(([k, v]) => [k, own[k] ? v : ""])));
-        if (withSpecial && !specialOn) setSpecial("");
+        // Edited while saving: those edits stay, unsaved.
+        if (revision.current === at) {
+          setSaved(true);
+          // Back to the saved terms; replaced drafts don't come back on the next Edit or Add.
+          setOwn({});
+          setTexts({});
+          setSpecialChoice(undefined);
+          setSpecialDraft(undefined);
+        }
         notify(part === "special" ? "Special terms saved" : part === "governing" ? "Governing terms saved" : "Terms saved");
       },
     });
@@ -138,11 +161,10 @@ export default function LegalTermsEditor({
                   onClick={() => {
                     edited();
                     setOwn((o) => ({ ...o, [b.kind]: true }));
-                    // An unsaved draft is kept; else Legal's saved wording, else the standard text.
-                    setTexts((t) => ({
-                      ...t,
-                      [b.kind]: !isEmptyLegalText(t[b.kind] ?? "") ? t[b.kind] : b.nonStandard && !isEmptyLegalText(b.text) ? b.text : standard,
-                    }));
+                    // An unsaved draft is kept, even an emptied one; else Legal's saved wording, else the standard text.
+                    setTexts((t) =>
+                      t[b.kind] !== undefined ? t : { ...t, [b.kind]: b.nonStandard && !isEmptyLegalText(b.text) ? b.text : standard },
+                    );
                   }}
                 >
                   Edit
@@ -164,7 +186,7 @@ export default function LegalTermsEditor({
           <Stack key={b.kind} spacing={0.5}>
             <LegalRichTextField
               label={title}
-              value={texts[b.kind] ?? ""}
+              value={textOf(b)}
               onChange={(html) => {
                 edited();
                 setTexts((t) => ({ ...t, [b.kind]: html }));
@@ -172,7 +194,7 @@ export default function LegalTermsEditor({
               minHeight={minHeight}
               required
               helperText={
-                writtenIn(b.kind === "ONPREM" ? legal.onPremTermsFromVersion : legal.saasTermsFromVersion, texts[b.kind] ?? "", b.text) ||
+                writtenIn(b.kind === "ONPREM" ? legal.onPremTermsFromVersion : legal.saasTermsFromVersion, textOf(b), b.text) ||
                 (b.nonStandard && !(b.kind === "ONPREM" ? legal.onPremChangedByLegal : legal.saasChangedByLegal)
                   ? "The AM marked these non-standard: write the terms that apply to this customer."
                   : "Your wording replaces the standard terms on the order form.")
@@ -200,7 +222,7 @@ export default function LegalTermsEditor({
             value={special}
             onChange={(html) => {
               edited();
-              setSpecial(html);
+              setSpecialDraft(html);
             }}
             minHeight={part === "special" ? minHeight : undefined}
             required={!hadSpecial}
@@ -224,7 +246,7 @@ export default function LegalTermsEditor({
                 color="error"
                 onClick={() => {
                   edited();
-                  setSpecialOn(false);
+                  setSpecialChoice(false);
                 }}
               >
                 Remove special terms
@@ -243,7 +265,7 @@ export default function LegalTermsEditor({
             variant="text"
             onClick={() => {
               edited();
-              setSpecialOn(true);
+              setSpecialChoice(true);
             }}
           >
             {hadSpecial ? "Keep them" : "Add special terms"}
@@ -252,7 +274,7 @@ export default function LegalTermsEditor({
       ) : null}
       {write.error ? <Alert severity="error">{messageOf(write.error) ?? "Couldn't save the terms. Try again."}</Alert> : null}
       <Stack direction="row" spacing={1.5} alignItems="center">
-        <Button variant="outlined" onClick={save} disabled={saved || !changed || addingEmpty || write.isPending}>
+        <Button variant="outlined" onClick={save} disabled={saved || !changed || addingEmpty || emptied || write.isPending}>
           {write.isPending ? "Saving…" : part === "special" ? "Save special terms" : part === "governing" ? "Save governing terms" : "Save terms"}
         </Button>
         {saved ? (
