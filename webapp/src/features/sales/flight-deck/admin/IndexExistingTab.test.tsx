@@ -295,6 +295,16 @@ describe("Index everything", () => {
     expect(screen.getByRole("button", { name: /index everything/i })).toBeDisabled();
   });
 
+  it("does the same on the very first load, when there are no earlier rows at all", async () => {
+    const user = userEvent.setup();
+    renderTab();
+    mocks.status = q({ isPending: true, isFetching: true });
+    await user.type(screen.getByLabelText("Max to index (optional)"), "5");
+    expect(screen.getByLabelText("Loading the list")).toBeInTheDocument();
+    expect(screen.queryByText(/Showing the next 5/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /index everything/i })).toBeDisabled();
+  });
+
   it("does the same when retrying failed items with a maximum", async () => {
     const user = userEvent.setup();
     renderTab();

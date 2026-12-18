@@ -53,7 +53,7 @@ export default function IndexExistingTab() {
   const pageSize = pageSizeText ? Number(pageSizeText) : STATUS_PAGE_SIZE;
   const query = useIndexStatus({ contentType, contentSubtype, status: previewing && !retryingFailed ? "not_started" : status, visibility, sort: previewing ? "oldest" : "newest", page, count: pageSize });
   // The rows kept from the last request while a new one loads are in another order, so they are never shown as the batch.
-  const previewLoading = previewing && query.isPlaceholderData;
+  const previewLoading = previewing && (query.isPlaceholderData || query.isPending);
   const raw = previewLoading ? undefined : query.data;
   const data = raw ? (previewing ? previewWindow(raw, Number(limitText), pageSize) : raw) : undefined;
   const running = Boolean(data?.running) || (startedAfter !== null && query.dataUpdatedAt <= startedAfter);
