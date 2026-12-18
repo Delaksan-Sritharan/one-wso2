@@ -3287,6 +3287,22 @@ export const echoServiceUrls = {
   // Ask AI: a question about the opportunity, answered from it and the Library passages sent.
   ask: (opportunityId: string): string =>
     `${echoBackendUrl}/deals/${encodeURIComponent(opportunityId)}/ask`,
+  // Next Steps: one opportunity's board, its tasks, the Partner lane's owner, and the reviewed
+  // write of a lane's fields to Salesforce.
+  nextSteps: (opportunityId: string): string =>
+    `${echoBackendUrl}/deals/${encodeURIComponent(opportunityId)}/next-steps`,
+  nextStepTasks: (opportunityId: string): string =>
+    `${echoBackendUrl}/deals/${encodeURIComponent(opportunityId)}/next-steps/tasks`,
+  nextStepTask: (opportunityId: string, taskId: number): string =>
+    `${echoBackendUrl}/deals/${encodeURIComponent(opportunityId)}/next-steps/tasks/${taskId}`,
+  nextStepLaneOwner: (opportunityId: string, lane: string): string =>
+    `${echoBackendUrl}/deals/${encodeURIComponent(opportunityId)}/next-steps/lanes/${encodeURIComponent(lane)}/owner`,
+  nextStepsSync: (opportunityId: string): string =>
+    `${echoBackendUrl}/deals/${encodeURIComponent(opportunityId)}/next-steps/sync`,
+  // POST, but a READ: the Next Steps of up to 200 opportunities in brief, for the list.
+  nextStepsSearch: `${echoBackendUrl}/next-steps/search`,
+  // The signed-in person's open next steps across their deals.
+  myNextSteps: `${echoBackendUrl}/next-steps/mine`,
   // Echo stats, for Sales admins only (anyone else gets 403): usage, calls, deal progress,
   // quiet deals, AM decisions, Salesforce completeness and Claude usage over the last `days`
   // (7, 30 or 90).
