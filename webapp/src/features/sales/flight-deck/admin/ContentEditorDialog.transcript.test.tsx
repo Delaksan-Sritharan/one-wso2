@@ -189,7 +189,7 @@ describe("editing a web page", () => {
     expect(mocks.update).toHaveBeenCalledWith({ contentId: 7, payload: { description: "Intranet page 2" } });
   });
 
-  it("does not let the link of a web page be changed while its saved transcript could not be loaded, until one is typed", async () => {
+  it("lets the link of a web page be corrected when its saved transcript could not be loaded, and warns that one may need updating", async () => {
     mocks.transcript.data = undefined;
     mocks.transcript.isError = true;
     const user = userEvent.setup();
@@ -197,12 +197,21 @@ describe("editing a web page", () => {
     const link = screen.getAllByLabelText(/^Link/)[0];
     await user.clear(link);
     await user.type(link, "https://intranet.example.com/new");
-    expect(screen.getByText(/so the link can't be changed yet/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
-    await user.type(screen.getByLabelText(FIELD), DOC);
+    expect(screen.getByText(/If this page has one, saving a new link will ask you to update it too/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save changes" })).toBeEnabled();
     await user.click(screen.getByRole("button", { name: "Save changes" }));
-    expect(mocks.update).toHaveBeenCalledWith({ contentId: 7, payload: { contentLink: "https://intranet.example.com/new", transcriptLink: DOC } });
+    expect(mocks.update).toHaveBeenCalledWith({ contentId: 7, payload: { contentLink: "https://intranet.example.com/new" } });
+  });
+
+  it("holds a web page's link change only while its saved transcript is still loading", async () => {
+    mocks.transcript.data = undefined;
+    mocks.transcript.isPending = true;
+    const user = userEvent.setup();
+    render(<ContentEditorDialog row={row()} open onClose={noop} onDone={noop} />);
+    const link = screen.getAllByLabelText(/^Link/)[0];
+    await user.clear(link);
+    await user.type(link, "https://intranet.example.com/new");
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
   });
 
   it("lets the link of a video turned into a web page be changed even if the saved transcript could not be loaded", async () => {
