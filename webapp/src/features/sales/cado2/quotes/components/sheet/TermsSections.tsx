@@ -187,7 +187,7 @@ export function AddressesSection({ sheet }: { sheet: QuoteSheet }): JSX.Element 
           noteTarget="signatory"
           label="Signing party"
           value={sheet.signatoryName ?? sheet.billTo?.companyName ?? ""}
-          hint={sheet.signatoryName ? `Not the bill-to${sheet.billTo?.companyName ? ` (${sheet.billTo.companyName})` : ""}` : "Same as bill to"}
+          hint={sheet.signatoryName ? `Different from the bill-to company${sheet.billTo?.companyName ? ` (${sheet.billTo.companyName})` : ""}` : "Same as bill to"}
         />
       </Box>
     </SheetCard>
