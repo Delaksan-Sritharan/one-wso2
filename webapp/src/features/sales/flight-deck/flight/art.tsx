@@ -204,9 +204,10 @@ export function sceneFor(key: string): Scene {
 /** The Choreo Labs logo and the Flight Deck label on a black background. Any size: it is drawn, not a photo. */
 function ChoreoScene({ height }: { height: number | string }) {
   return (
-    <Box aria-hidden sx={{ position: "absolute", inset: 0, height, bgcolor: "#000", containerType: "size", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "4cqh", overflow: "hidden" }}>
-      <Box component="img" src={`${import.meta.env.BASE_URL}flight-deck/wingman/choreo-labs-logo.png`} alt="" sx={{ width: "52cqw", maxWidth: 260, height: "auto", display: "block" }} />
-      <Box component="span" sx={{ color: "#fff", fontWeight: 600, fontSize: "clamp(7px, 7cqw, 20px)", lineHeight: 1 }}>Flight Deck</Box>
+    <Box aria-hidden sx={{ position: "absolute", inset: 0, height, bgcolor: "#000", containerType: "size", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
+      {/* The spacing is on the children: a container unit on the scene itself would be measured against its parent, not the scene. */}
+      <Box component="img" src={`${import.meta.env.BASE_URL}flight-deck/wingman/choreo-labs-logo.png`} alt="" sx={{ width: "52cqw", maxWidth: 260, height: "auto", display: "block", mb: "2cqh" }} />
+      <Box component="span" sx={{ color: "#fff", fontWeight: 600, fontSize: "clamp(7px, 7cqw, 20px)", lineHeight: 1, mt: "2cqh" }}>Flight Deck</Box>
     </Box>
   );
 }
