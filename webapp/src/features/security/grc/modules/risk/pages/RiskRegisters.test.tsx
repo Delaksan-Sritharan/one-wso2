@@ -269,6 +269,20 @@ describe("Risk Registers — Report Download", () => {
     );
   };
 
+  it("keeps the selected filters when switching tabs", async () => {
+    const user = userEvent.setup();
+    renderAt("");
+    await screen.findByText("2026-ASG-Q2-0001");
+
+    await user.type(screen.getByPlaceholderText(/search risk code/i), "ASG");
+    await waitFor(() => expect(lastList().get("search")).toBe("ASG"));
+
+    await user.click(screen.getByRole("tab", { name: "Pending Compliance Approval" }));
+
+    await waitFor(() => expect(lastList().get("search")).toBe("ASG"));
+    expect(screen.getByPlaceholderText(/search risk code/i)).toHaveValue("ASG");
+  });
+
   it("downloads the CSV for the filters in force, with no paging", async () => {
     const csv = "\uFEFFRisk Code\n2026-MS-BANKONESUB-Q2-0001\n";
     answerExport(
