@@ -223,7 +223,7 @@ function ContentEditorSession({ row, open, onClose, onDone, fixedSection, fixedP
             <FormControlLabel control={<Checkbox checked={form.verify} onChange={(e) => set({ verify: e.target.checked })} />} label="Mark as verified: I checked it is still right" />
           )}
           {mode === "edit" && transcriptApplies && transcript.isError && (
-            <Alert severity="warning" action={<Button color="inherit" size="small" onClick={() => void transcript.refetch()}>Retry</Button>}>Couldn&apos;t load the current stand-in document, so this can&apos;t be saved yet.</Alert>
+            <Alert severity="warning" action={<Button color="inherit" size="small" onClick={() => void transcript.refetch()}>Retry</Button>}>{needsTranscript(form.contentType, form.contentSubtype) ? "Couldn't load the current stand-in document, so this can't be saved yet." : "Couldn't load the current transcript link. Other changes can still be saved, and the link stays as it is unless you type a new one."}</Alert>
           )}
           {problem && <Alert severity="error">{problem}</Alert>}
           {mode === "edit" && change === null && !problem && <Box component="span" sx={{ typography: "caption", color: "text.secondary" }}>Nothing has changed yet.</Box>}

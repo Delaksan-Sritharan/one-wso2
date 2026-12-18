@@ -182,6 +182,8 @@ describe("editing a web page", () => {
     const user = userEvent.setup();
     render(<ContentEditorDialog row={row()} open onClose={noop} onDone={noop} />);
     expect(screen.getByText("Couldn't load the current one.")).toBeInTheDocument();
+    expect(screen.getByText(/Other changes can still be saved/)).toBeInTheDocument();
+    expect(screen.queryByText(/can't be saved yet/)).not.toBeInTheDocument();
     await user.type(screen.getByLabelText(/^Title/), " 2");
     await user.click(screen.getByRole("button", { name: "Save changes" }));
     expect(mocks.update).toHaveBeenCalledWith({ contentId: 7, payload: { description: "Intranet page 2" } });
