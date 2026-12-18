@@ -56,7 +56,11 @@ function makePurifier(classPattern: RegExp, alignAsClass = false): Purifier | nu
         // Another editor in the app can make the full editor write its alignment as a style; it is kept as the class the page draws.
         if (alignAsClass && prop === "text-align") {
           const align = value.toLowerCase();
-          if (align === "center" || align === "right" || align === "justify") (node as Element).classList.add(`ql-align-${align}`);
+          if (align === "center" || align === "right" || align === "justify") {
+            // The style is the later word, so a class already saying otherwise is replaced, not left to win by stylesheet order.
+            (node as Element).classList.remove("ql-align-center", "ql-align-right", "ql-align-justify");
+            (node as Element).classList.add(`ql-align-${align}`);
+          }
           continue;
         }
         if (!ALLOWED_STYLE_PROPS.has(prop) || value === "") continue;
