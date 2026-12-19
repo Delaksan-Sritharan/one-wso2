@@ -24,6 +24,8 @@ const client = vi.hoisted(() => ({
   updateTask: vi.fn(),
   setLaneOwner: vi.fn(),
   sync: vi.fn(),
+  approve: vi.fn(),
+  rejectSuggestion: vi.fn(),
   search: vi.fn(),
   mine: vi.fn(),
 }));
@@ -156,7 +158,8 @@ describe("NextStepsBoard", () => {
 
     expect(await within(dialog).findByText(/changed in Salesforce/)).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Reload" }));
-    await waitFor(() => expect(client.deal).toHaveBeenCalledTimes(2));
+    // The first read, the one after the failed write, and the reload.
+    await waitFor(() => expect(client.deal).toHaveBeenCalledTimes(3));
   });
 
   it("shows Salesforce's own refusal, with no reload", async () => {

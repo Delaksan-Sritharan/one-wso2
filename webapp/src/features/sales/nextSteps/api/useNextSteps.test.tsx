@@ -24,6 +24,8 @@ const client = vi.hoisted(() => ({
   updateTask: vi.fn(),
   setLaneOwner: vi.fn(),
   sync: vi.fn(),
+  approve: vi.fn(),
+  rejectSuggestion: vi.fn(),
   search: vi.fn(),
   mine: vi.fn(),
 }));
@@ -150,8 +152,49 @@ describe("writes to a deal's board", () => {
     answers[1](board("OPEN"));
     await first;
 
-    await waitFor(() => expect(client.deal).toHaveBeenCalledTimes(2));
+    // Read on opening, when the first answer came while the other was pending, and after the last.
+    await waitFor(() => expect(client.deal).toHaveBeenCalledTimes(3));
     await waitFor(() => expect(result.current.board.data?.lanes[0].tasks[1].status).toBe("DONE"));
+  });
+
+  it("reads the board again when overlapping writes settle at the same moment", async () => {
+    client.deal.mockResolvedValue(deal());
+    const answers: Record<number, (value: unknown) => void> = {};
+    client.updateTask.mockImplementation(
+      (_id: string, taskId: number) => new Promise((resolve) => (answers[taskId] = resolve)),
+    );
+    const { result } = renderHook(
+      () => ({ board: useDealNextSteps("006E200000AAAAAIAA"), update: useUpdateNextStep("006E200000AAAAAIAA") }),
+      { wrapper: wrapper() },
+    );
+    await waitFor(() => expect(result.current.board.isSuccess).toBe(true));
+
+    const first = result.current.update.mutateAsync({ taskId: 1, change: { status: "DONE" } });
+    const second = result.current.update.mutateAsync({ taskId: 2, change: { status: "DONE" } });
+    await waitFor(() => expect(client.updateTask).toHaveBeenCalledTimes(2));
+    const done = deal({ partnerName: "Both written" });
+    client.deal.mockResolvedValue(done);
+    // Each sees the other still pending when it settles.
+    answers[1](deal());
+    answers[2](deal());
+    await Promise.all([first, second]);
+
+    await waitFor(() => expect(result.current.board.data?.partnerName).toBe("Both written"));
+  });
+
+  it("reads the board again when a write's answer is lost", async () => {
+    client.deal.mockResolvedValue(deal());
+    client.updateTask.mockRejectedValue(new TypeError("Failed to fetch"));
+    const { result } = renderHook(
+      () => ({ board: useDealNextSteps("006E200000AAAAAIAA"), update: useUpdateNextStep("006E200000AAAAAIAA") }),
+      { wrapper: wrapper() },
+    );
+    await waitFor(() => expect(result.current.board.isSuccess).toBe(true));
+    client.deal.mockResolvedValue(deal({ partnerName: "Applied after all" }));
+
+    await expect(result.current.update.mutateAsync({ taskId: 1, change: { status: "DONE" } })).rejects.toThrow();
+
+    await waitFor(() => expect(result.current.board.data?.partnerName).toBe("Applied after all"));
   });
 
   it("puts a lone write's answer in place without reading the board again", async () => {

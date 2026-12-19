@@ -106,7 +106,7 @@ describe("DealPage", { timeout: 20000 }, () => {
     window.config = { ...(saved ?? {}), ONE_WSO2_PREVIEW_FEATURES: { echoNextSteps: true } } as Window["config"];
     try {
       renderAt(dealPath("006MOCK0000MERI", null, "next-steps"));
-      expect(await screen.findByRole("region", { name: "Account Manager next steps" })).toBeInTheDocument();
+      expect(await screen.findByRole("region", { name: "In Salesforce" })).toBeInTheDocument();
       expect(screen.getByRole("tab", { name: "Next steps" })).toHaveAttribute("aria-selected", "true");
     } finally {
       window.config = saved;

@@ -36,8 +36,11 @@ import type {
   NewNextStep,
   NextStepChange,
   NextStepLane,
+  NextStepsApproveRequest,
+  NextStepsApproveResult,
   NextStepsSyncRequest,
   NextStepsSyncResult,
+  NotApproved,
 } from "../types";
 import { NEXT_STEPS_SEARCH_LIMIT, httpNextStepsClient, type NextStepsClient } from "./nextStepsClient";
 
@@ -50,6 +53,7 @@ const DEAL_KEY = "next-steps-deal";
 const SEARCH_KEY = "next-steps-search";
 const MINE_KEY = "next-steps-mine";
 const WRITE_KEY = "next-steps-write";
+const OUTCOME_KEY = "next-steps-approve-outcome";
 
 /** The client and whether Next Steps may be asked, gathered once. */
 function useNextStepsBasis() {
@@ -135,9 +139,14 @@ const overlapped = new WeakMap<QueryClient, Set<string>>();
 
 /**
  * After a write to a deal's Next Steps settles: mark the list and My next steps stale, and
- * bring the board up to date. A lone write puts the board it answered in place. Writes that
- * overlap can answer out of order, and the board each answers holds only the writes before it,
- * so none is put in place; once the last settles, the board is read again.
+ * bring the board up to date. A lone write puts the board it answered in place, once any read
+ * of the board already under way is cancelled, so an older answer cannot land on top of it.
+ * Otherwise the board is read again:
+ * - while writes overlap: they can answer out of order, and the board each answers holds only
+ *   the writes before it. Each overlapping write reads it again when it settles, since two
+ *   settling at once can each see the other still pending and wait for it;
+ * - once the last of them settles;
+ * - after a write that failed: the request may have been applied before its answer was lost.
  */
 async function afterWrite(
   qc: QueryClient,
@@ -147,13 +156,16 @@ async function afterWrite(
 ): Promise<void> {
   const deals = overlapped.get(qc) ?? new Set<string>();
   overlapped.set(qc, deals);
+  const key = [DEAL_KEY, userSub, opportunityId];
   // Counts this write too: its onSettled runs before it stops being pending.
   if (qc.isMutating({ mutationKey: [WRITE_KEY, opportunityId] }) > 1) {
     deals.add(opportunityId);
-  } else if (deals.delete(opportunityId)) {
-    await qc.invalidateQueries({ queryKey: [DEAL_KEY, userSub, opportunityId] });
-  } else if (deal) {
-    qc.setQueryData([DEAL_KEY, userSub, opportunityId], deal);
+    await qc.invalidateQueries({ queryKey: key });
+  } else if (deals.delete(opportunityId) || !deal) {
+    await qc.invalidateQueries({ queryKey: key });
+  } else {
+    await qc.cancelQueries({ queryKey: key });
+    qc.setQueryData(key, deal);
   }
   await Promise.all([qc.invalidateQueries({ queryKey: [SEARCH_KEY] }), qc.invalidateQueries({ queryKey: [MINE_KEY] })]);
 }
@@ -199,6 +211,58 @@ export function useSyncNextSteps(opportunityId: string) {
     mutationKey: [WRITE_KEY, opportunityId],
     mutationFn: (request) => client.sync(opportunityId, request),
     onSettled: (result) => afterWrite(qc, userSub, opportunityId, result?.deal),
+  });
+}
+
+/** How the last Approve all on a deal went: what was written, what was not and why, or its error. */
+export interface ApproveOutcome {
+  written: string[];
+  notWritten: NotApproved[];
+  error: Error | null;
+}
+
+/**
+ * POST /deals/{id}/next-steps/approve: Approve all. What could not be written comes back in
+ * the result's notWritten, not as an error. An error answered by the backend (a refusal by
+ * Salesforce, sync switched off) means nothing was written; a lost answer leaves it unknown,
+ * so the board is read again either way. The outcome is kept for useApproveOutcome, so it is
+ * still there when the page that asked was left before the answer came.
+ */
+export function useApproveNextSteps(opportunityId: string) {
+  const { client, userSub } = useNextStepsBasis();
+  const qc = useQueryClient();
+  const outcome = [OUTCOME_KEY, userSub, opportunityId];
+  return useMutation<NextStepsApproveResult, Error, NextStepsApproveRequest>({
+    mutationKey: [WRITE_KEY, opportunityId],
+    mutationFn: (request) => client.approve(opportunityId, request),
+    onMutate: () => qc.setQueryData<ApproveOutcome | null>(outcome, null),
+    onSuccess: ({ written, notWritten }) =>
+      qc.setQueryData<ApproveOutcome>(outcome, { written, notWritten, error: null }),
+    onError: (error) => qc.setQueryData<ApproveOutcome>(outcome, { written: [], notWritten: [], error }),
+    onSettled: (result) => afterWrite(qc, userSub, opportunityId, result?.deal),
+  });
+}
+
+/** The last Approve all's outcome on the deal, or null. Kept in the cache, never fetched. */
+export function useApproveOutcome(opportunityId: string): ApproveOutcome | null {
+  const { userSub } = useNextStepsBasis();
+  const query = useQuery<ApproveOutcome | null>({
+    queryKey: [OUTCOME_KEY, userSub, opportunityId],
+    queryFn: () => null,
+    enabled: false,
+    staleTime: Infinity,
+  });
+  return query.data ?? null;
+}
+
+/** POST /deals/{id}/next-steps/suggestions/{id}/reject: Salesforce is left as it is. */
+export function useRejectNextStepSuggestion(opportunityId: string) {
+  const { client, userSub } = useNextStepsBasis();
+  const qc = useQueryClient();
+  return useMutation<DealNextSteps, Error, number>({
+    mutationKey: [WRITE_KEY, opportunityId],
+    mutationFn: (suggestionId) => client.rejectSuggestion(opportunityId, suggestionId),
+    onSettled: (deal) => afterWrite(qc, userSub, opportunityId, deal),
   });
 }
 
