@@ -78,8 +78,8 @@ import StagePath from "./StagePath";
 import DealChat, { type ChatEntry } from "./DealChat";
 import DealHistory from "./DealHistory";
 import { meetingPath, type DealTab } from "../../util/salesPaths";
-import { isNextStepsEnabled } from "../../nextSteps/api/useNextSteps";
-import NextStepsBoard from "../../nextSteps/components/NextStepsBoard";
+import { isNextStepsEnabled, useDealNextSteps } from "../../nextSteps/api/useNextSteps";
+import NextStepsReview from "../../nextSteps/components/NextStepsReview";
 import {
   EMPTY_DRAFT,
   approvalSummary,
@@ -94,6 +94,7 @@ import {
 } from "../util/approval";
 import { formatAmount, formatSalesforceDate, letterLabel } from "../util/meddpiccFormat";
 import DealFieldRow from "./DealFieldRow";
+import FieldSection from "./FieldSection";
 import ProvenanceDrawer from "./ProvenanceDrawer";
 import RejectProposalDialog from "./RejectProposalDialog";
 import MeddpiccCircles from "./MeddpiccCircles";
@@ -394,6 +395,8 @@ export default function DealView({
 
   // The header's facts. Times from the backend may carry no zone; parseUtc reads them as UTC.
   const reviewCount = summaries.reduce((n, s) => n + s.review, 0);
+  // The call suggestions waiting on the Next Step fields; nothing is read with the flag off.
+  const nextStepsReview = useDealNextSteps(deal.opportunityId).data?.toReview ?? 0;
   const filledLetters = Object.values(deal.dealState).filter((state) => state === "FILLED").length;
   const closeEnd = deal.closeDate ? parseUtc(`${deal.closeDate.slice(0, 10)} 23:59:59`)?.getTime() : undefined;
   const closeDays = closeEnd === undefined ? null : Math.floor((closeEnd - now) / 86_400_000);
@@ -532,7 +535,20 @@ export default function DealView({
             </Stack>
           }
         />
-        {isNextStepsEnabled() && <Tab value="next-steps" label="Next steps" />}
+        {isNextStepsEnabled() && (
+          <Tab
+            value="next-steps"
+            aria-label={nextStepsReview > 0 ? `Next steps, ${nextStepsReview} to review` : "Next steps"}
+            label={
+              <Stack direction="row" spacing={0.75} sx={{ alignItems: "center" }}>
+                <span>Next steps</span>
+                {nextStepsReview > 0 && (
+                  <Chip label={nextStepsReview} size="small" color="warning" sx={{ height: 18, fontSize: "0.7rem", fontWeight: 700 }} />
+                )}
+              </Stack>
+            }
+          />
+        )}
         <Tab value="activity" label={`Activity (${activity.length})`} />
         {/* What Echo did on the deal and what people did with it. */}
         <Tab value="history" label="History" />
@@ -835,7 +851,7 @@ export default function DealView({
           )}
         </Stack>
       ) : tab === "next-steps" ? (
-        <NextStepsBoard opportunityId={deal.opportunityId} />
+        <NextStepsReview opportunityId={deal.opportunityId} />
       ) : tab === "history" ? (
         <DealHistory opportunityId={deal.opportunityId} />
       ) : (
@@ -976,65 +992,6 @@ function ActivityThreadRow({ thread, now }: { thread: ActivityThread; now: numbe
           )}
         </Box>
       </Stack>
-    </Box>
-  );
-}
-
-/**
- * One of the two sections the AM works through: a heading with its count, a line on what
- * it holds, and the fields. A coloured edge marks the section. When it is empty it says
- * so in a line, or with `hideWhenEmpty` is left out: the review section, whose "nothing
- * to approve" the approval bar above already says.
- */
-function FieldSection({
-  title,
-  tone,
-  count,
-  description,
-  empty,
-  hideWhenEmpty = false,
-  children,
-}: {
-  title: string;
-  tone: "warning" | "info";
-  count: number;
-  description: string;
-  empty?: string;
-  hideWhenEmpty?: boolean;
-  children: ReactNode;
-}) {
-  if (count === 0 && hideWhenEmpty) return null;
-  return (
-    <Box
-      component="section"
-      aria-label={title}
-      sx={{
-        borderLeft: 3,
-        borderColor: count > 0 ? `${tone}.main` : "divider",
-        pl: 1.75,
-        py: 0.5,
-      }}
-    >
-      <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-        <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 700 }}>
-          {title}
-        </Typography>
-        {count > 0 && (
-          <Chip label={count} size="small" color={tone} sx={{ height: 20, fontWeight: 700 }} />
-        )}
-      </Stack>
-      {count > 0 ? (
-        <>
-          <Typography variant="caption" color="text.secondary" component="div" sx={{ mb: 0.5 }}>
-            {description}
-          </Typography>
-          {children}
-        </>
-      ) : (
-        <Typography variant="body2" color="text.secondary" sx={{ py: 0.5 }}>
-          {empty}
-        </Typography>
-      )}
     </Box>
   );
 }

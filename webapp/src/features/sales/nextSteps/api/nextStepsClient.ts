@@ -25,6 +25,8 @@ import type {
   NewNextStep,
   NextStepChange,
   NextStepLane,
+  NextStepsApproveRequest,
+  NextStepsApproveResult,
   NextStepsSyncRequest,
   NextStepsSyncResult,
 } from "../types";
@@ -39,6 +41,8 @@ export interface NextStepsClient {
   updateTask(opportunityId: string, taskId: number, change: NextStepChange): Promise<DealNextSteps>;
   setLaneOwner(opportunityId: string, lane: NextStepLane, owner: LaneOwnerChange): Promise<DealNextSteps>;
   sync(opportunityId: string, request: NextStepsSyncRequest): Promise<NextStepsSyncResult>;
+  approve(opportunityId: string, request: NextStepsApproveRequest): Promise<NextStepsApproveResult>;
+  rejectSuggestion(opportunityId: string, suggestionId: number): Promise<DealNextSteps>;
   /** At most NEXT_STEPS_SEARCH_LIMIT ids. */
   search(opportunityIds: string[]): Promise<DealNextStepsSummary[]>;
   mine(): Promise<MyNextStep[]>;
@@ -69,6 +73,14 @@ export function httpNextStepsClient(getAccessToken: () => Promise<string>): Next
     sync: async (opportunityId, request) => {
       const url = echoServiceUrls.nextStepsSync(opportunityId);
       return required(url, await authedPost<NextStepsSyncResult>(url, await getAccessToken(), request));
+    },
+    approve: async (opportunityId, request) => {
+      const url = echoServiceUrls.nextStepsApprove(opportunityId);
+      return required(url, await authedPost<NextStepsApproveResult>(url, await getAccessToken(), request));
+    },
+    rejectSuggestion: async (opportunityId, suggestionId) => {
+      const url = echoServiceUrls.nextStepSuggestionReject(opportunityId, suggestionId);
+      return required(url, await authedPost<DealNextSteps>(url, await getAccessToken(), {}));
     },
     search: async (opportunityIds) => {
       const url = echoServiceUrls.nextStepsSearch;

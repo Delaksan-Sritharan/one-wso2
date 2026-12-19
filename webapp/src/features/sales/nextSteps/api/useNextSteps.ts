@@ -36,6 +36,8 @@ import type {
   NewNextStep,
   NextStepChange,
   NextStepLane,
+  NextStepsApproveRequest,
+  NextStepsApproveResult,
   NextStepsSyncRequest,
   NextStepsSyncResult,
 } from "../types";
@@ -199,6 +201,31 @@ export function useSyncNextSteps(opportunityId: string) {
     mutationKey: [WRITE_KEY, opportunityId],
     mutationFn: (request) => client.sync(opportunityId, request),
     onSettled: (result) => afterWrite(qc, userSub, opportunityId, result?.deal),
+  });
+}
+
+/**
+ * POST /deals/{id}/next-steps/approve: Approve all. What could not be written comes back in
+ * the result's notWritten, not as an error; an error means nothing was written.
+ */
+export function useApproveNextSteps(opportunityId: string) {
+  const { client, userSub } = useNextStepsBasis();
+  const qc = useQueryClient();
+  return useMutation<NextStepsApproveResult, Error, NextStepsApproveRequest>({
+    mutationKey: [WRITE_KEY, opportunityId],
+    mutationFn: (request) => client.approve(opportunityId, request),
+    onSettled: (result) => afterWrite(qc, userSub, opportunityId, result?.deal),
+  });
+}
+
+/** POST /deals/{id}/next-steps/suggestions/{id}/reject: Salesforce is left as it is. */
+export function useRejectNextStepSuggestion(opportunityId: string) {
+  const { client, userSub } = useNextStepsBasis();
+  const qc = useQueryClient();
+  return useMutation<DealNextSteps, Error, number>({
+    mutationKey: [WRITE_KEY, opportunityId],
+    mutationFn: (suggestionId) => client.rejectSuggestion(opportunityId, suggestionId),
+    onSettled: (deal) => afterWrite(qc, userSub, opportunityId, deal),
   });
 }
 

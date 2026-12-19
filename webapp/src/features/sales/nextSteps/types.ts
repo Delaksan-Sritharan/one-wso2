@@ -16,6 +16,8 @@
 
 // The Next Steps resources of echo-backend (its openapi.yaml, "Next Steps").
 
+import type { EvidenceQuote } from "../meddpicc/types";
+
 /** Whose Salesforce Next Step field a lane feeds. */
 export type NextStepLane = "AM" | "SE" | "PARTNER";
 
@@ -62,6 +64,24 @@ export interface NextStepField {
   reason: string;
   /** The text Echo drafts; null when this field's verdict suggests no update. */
   suggested: string | null;
+  /** What a call suggests for the field, waiting for approval; null (or absent, from an older backend) when nothing waits. */
+  suggestion?: NextStepSuggestion | null;
+}
+
+/**
+ * A field's text as heard on a call, with the quotes it came from, each checked against the
+ * transcript. For Next Steps (Long), a log, `value` is the new entry and `appends` is true:
+ * approving puts it above what the field holds.
+ */
+export interface NextStepSuggestion {
+  id: number;
+  value: string;
+  appends: boolean;
+  confidence: number;
+  evidence: EvidenceQuote[];
+  meetingId: number;
+  callStart: string;
+  createdAt: string;
 }
 
 /** A next step: one task in a lane. */
@@ -117,6 +137,8 @@ export interface DealNextSteps {
   syncEnabled: boolean;
   /** The user may name the Partner lane's owner (the CDM). */
   canAssignPartner: boolean;
+  /** The call suggestions waiting on the deal's fields; absent from an older backend. */
+  toReview?: number;
   lanes: NextStepLaneView[];
 }
 
@@ -190,5 +212,34 @@ export interface NextStepsSyncRequest {
 /** The fields written, and the deal's Next Steps read again. */
 export interface NextStepsSyncResult {
   written: string[];
+  deal: DealNextSteps;
+}
+
+/** One call suggestion to write. `value` is the user's own wording; absent writes it as heard. */
+export interface ApproveSuggestion {
+  id: number;
+  value?: string;
+  /** The field as the user last saw it; null for empty. A field changed since is not written. */
+  expected: string | null;
+}
+
+/** POST /deals/{id}/next-steps/approve: Approve all. */
+export interface NextStepsApproveRequest {
+  suggestions: ApproveSuggestion[];
+}
+
+/** A suggestion that was not written, and why. `stale`: reading the deal again shows what is there now. */
+export interface NotApproved {
+  id: number;
+  field: string;
+  label: string;
+  reason: string;
+  stale: boolean;
+}
+
+/** What Approve all wrote, what it did not and why, and the deal read again. */
+export interface NextStepsApproveResult {
+  written: string[];
+  notWritten: NotApproved[];
   deal: DealNextSteps;
 }

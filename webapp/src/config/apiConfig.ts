@@ -3302,6 +3302,11 @@ export const echoServiceUrls = {
     `${echoBackendUrl}/deals/${encodeURIComponent(opportunityId)}/next-steps/lanes/${encodeURIComponent(lane)}/owner`,
   nextStepsSync: (opportunityId: string): string =>
     `${echoBackendUrl}/deals/${encodeURIComponent(opportunityId)}/next-steps/sync`,
+  // Approve all: the call suggestions chosen, written to Salesforce in one go.
+  nextStepsApprove: (opportunityId: string): string =>
+    `${echoBackendUrl}/deals/${encodeURIComponent(opportunityId)}/next-steps/approve`,
+  nextStepSuggestionReject: (opportunityId: string, suggestionId: number): string =>
+    `${echoBackendUrl}/deals/${encodeURIComponent(opportunityId)}/next-steps/suggestions/${suggestionId}/reject`,
   // POST, but a READ: the Next Steps of up to 200 opportunities in brief, for the list.
   nextStepsSearch: `${echoBackendUrl}/next-steps/search`,
   // The signed-in person's open next steps across their deals.

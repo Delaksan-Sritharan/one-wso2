@@ -34,7 +34,6 @@ vi.mock("../components/TeamDealsSection", () => ({
   RegionDealsSection: ({ now }: { now: Date }) => <div>region deals {now.getDate()}</div>,
   GlobalDealsSection: ({ now }: { now: Date }) => <div>global deals {now.getDate()}</div>,
 }));
-vi.mock("../components/MyNextStepsSection", () => ({ default: () => <div>my next steps</div> }));
 vi.mock("../components/MyCallsSection", () => ({
   default: ({ now }: { now: Date }) => <div>my calls {now.getDate()}</div>,
 }));
@@ -110,7 +109,6 @@ describe("SalesOverviewPage", () => {
     render(<SalesOverviewPage />);
     expect(screen.getByText(/^my deals \d+$/)).toBeInTheDocument();
     expect(screen.getByText(/^my calls \d+$/)).toBeInTheDocument();
-    expect(screen.getByText("my next steps")).toBeInTheDocument();
   });
 
   it("switches between the person's deals, their region and everyone, keeping the calls to the first", () => {

@@ -24,6 +24,8 @@ const client = vi.hoisted(() => ({
   updateTask: vi.fn(),
   setLaneOwner: vi.fn(),
   sync: vi.fn(),
+  approve: vi.fn(),
+  rejectSuggestion: vi.fn(),
   search: vi.fn(),
   mine: vi.fn(),
 }));
