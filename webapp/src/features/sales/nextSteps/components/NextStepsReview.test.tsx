@@ -108,8 +108,11 @@ function reviewDeal(overrides: Partial<DealNextSteps> = {}): DealNextSteps {
   };
 }
 
-function renderReview() {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } });
+function newQueryClient() {
+  return new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } });
+}
+
+function renderReview(queryClient = newQueryClient()) {
   const wrapper = ({ children }: { children: ReactNode }) => (
     <MemoryRouter>
       <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
@@ -244,6 +247,89 @@ describe("NextStepsReview", () => {
       expected: "Follow up",
       value: "Send pricing by 22 Dec",
     });
+  });
+
+  it("keeps an edit Salesforce refused as changed, to keep over the new text, edit or undo", async () => {
+    const user = userEvent.setup();
+    const changed = reviewDeal();
+    changed.lanes[0].fields[0] = { ...changed.lanes[0].fields[0], value: "Call Priya" };
+    client.approve.mockResolvedValueOnce({
+      written: [],
+      notWritten: [{ id: 11, field: "NextStep", label: "Next Step", reason: "it changed in Salesforce", stale: true }],
+      deal: changed,
+    });
+    renderReview();
+
+    await user.click(await screen.findByRole("button", { name: "Edit Next Step" }));
+    await user.clear(screen.getByRole("textbox", { name: "Your text for Next Step" }));
+    await user.type(screen.getByRole("textbox", { name: "Your text for Next Step" }), "Send pricing by 22 Dec");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(screen.getByRole("button", { name: "Approve all (2)" }));
+
+    expect(await screen.findByText(/Salesforce changed since you edited this/)).toBeInTheDocument();
+    expect(screen.getByText("Send pricing by 22 Dec")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Keep your text for Next Step" }));
+    expect(screen.getByText("Edited by you")).toBeInTheDocument();
+
+    client.approve.mockResolvedValueOnce({ written: ["NextStep"], notWritten: [], deal: changed });
+    await user.click(screen.getByRole("button", { name: "Approve all (2)" }));
+    await waitFor(() => expect(client.approve).toHaveBeenCalledTimes(2));
+    expect(client.approve.mock.calls[1][1].suggestions[0]).toEqual({
+      id: 11,
+      expected: "Call Priya",
+      value: "Send pricing by 22 Dec",
+    });
+  });
+
+  it("holds Approve all while an editor is open, so unsaved text is not lost", async () => {
+    const user = userEvent.setup();
+    renderReview();
+
+    await user.click(await screen.findByRole("button", { name: "Edit Next Step" }));
+    await user.type(screen.getByRole("textbox", { name: "Your text for Next Step" }), " please");
+
+    expect(screen.getByRole("button", { name: "Approve all (2)" })).toBeDisabled();
+    expect(screen.getByText("Save or cancel the edit you have open, then approve.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("button", { name: "Approve all (2)" })).toBeEnabled();
+  });
+
+  it("bases an edit on Salesforce as it was when the editor opened", async () => {
+    const user = userEvent.setup();
+    const changed = reviewDeal();
+    changed.lanes[0].fields[0] = { ...changed.lanes[0].fields[0], value: "Call Priya" };
+    client.rejectSuggestion.mockResolvedValue(changed);
+    renderReview();
+
+    await user.click(await screen.findByRole("button", { name: "Edit Next Step" }));
+    // Salesforce changes while the editor is open.
+    await user.click(screen.getByRole("button", { name: "Reject the suggestion for Next Steps (Long)" }));
+    await waitFor(() => expect(client.rejectSuggestion).toHaveBeenCalled());
+    await user.clear(screen.getByRole("textbox", { name: "Your text for Next Step" }));
+    await user.type(screen.getByRole("textbox", { name: "Your text for Next Step" }), "Send pricing by 22 Dec");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByText(/Salesforce changed since you edited this/)).toBeInTheDocument();
+  });
+
+  it("still shows the outcome when the tab was left before the answer came", async () => {
+    const user = userEvent.setup();
+    let answer: (result: unknown) => void = () => {};
+    client.approve.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const queryClient = newQueryClient();
+    const first = renderReview(queryClient);
+
+    await user.click(await screen.findByRole("button", { name: "Approve all (2)" }));
+    first.unmount();
+    answer({
+      written: ["Next_Steps_N__c"],
+      notWritten: [{ id: 11, field: "NextStep", label: "Next Step", reason: "too long for the field", stale: false }],
+      deal: reviewDeal(),
+    });
+    await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+
+    renderReview(queryClient);
+    expect(await screen.findByText("Not written: Next Step (too long for the field).")).toBeInTheDocument();
   });
 
   it("still shows what was not written once nothing is left to approve", async () => {

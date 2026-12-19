@@ -40,6 +40,7 @@ import type {
   NextStepsApproveResult,
   NextStepsSyncRequest,
   NextStepsSyncResult,
+  NotApproved,
 } from "../types";
 import { NEXT_STEPS_SEARCH_LIMIT, httpNextStepsClient, type NextStepsClient } from "./nextStepsClient";
 
@@ -52,6 +53,7 @@ const DEAL_KEY = "next-steps-deal";
 const SEARCH_KEY = "next-steps-search";
 const MINE_KEY = "next-steps-mine";
 const WRITE_KEY = "next-steps-write";
+const OUTCOME_KEY = "next-steps-approve-outcome";
 
 /** The client and whether Next Steps may be asked, gathered once. */
 function useNextStepsBasis() {
@@ -212,20 +214,45 @@ export function useSyncNextSteps(opportunityId: string) {
   });
 }
 
+/** How the last Approve all on a deal went: what was written, what was not and why, or its error. */
+export interface ApproveOutcome {
+  written: string[];
+  notWritten: NotApproved[];
+  error: Error | null;
+}
+
 /**
  * POST /deals/{id}/next-steps/approve: Approve all. What could not be written comes back in
  * the result's notWritten, not as an error. An error answered by the backend (a refusal by
  * Salesforce, sync switched off) means nothing was written; a lost answer leaves it unknown,
- * so the board is read again either way.
+ * so the board is read again either way. The outcome is kept for useApproveOutcome, so it is
+ * still there when the page that asked was left before the answer came.
  */
 export function useApproveNextSteps(opportunityId: string) {
   const { client, userSub } = useNextStepsBasis();
   const qc = useQueryClient();
+  const outcome = [OUTCOME_KEY, userSub, opportunityId];
   return useMutation<NextStepsApproveResult, Error, NextStepsApproveRequest>({
     mutationKey: [WRITE_KEY, opportunityId],
     mutationFn: (request) => client.approve(opportunityId, request),
+    onMutate: () => qc.setQueryData<ApproveOutcome | null>(outcome, null),
+    onSuccess: ({ written, notWritten }) =>
+      qc.setQueryData<ApproveOutcome>(outcome, { written, notWritten, error: null }),
+    onError: (error) => qc.setQueryData<ApproveOutcome>(outcome, { written: [], notWritten: [], error }),
     onSettled: (result) => afterWrite(qc, userSub, opportunityId, result?.deal),
   });
+}
+
+/** The last Approve all's outcome on the deal, or null. Kept in the cache, never fetched. */
+export function useApproveOutcome(opportunityId: string): ApproveOutcome | null {
+  const { userSub } = useNextStepsBasis();
+  const query = useQuery<ApproveOutcome | null>({
+    queryKey: [OUTCOME_KEY, userSub, opportunityId],
+    queryFn: () => null,
+    enabled: false,
+    staleTime: Infinity,
+  });
+  return query.data ?? null;
 }
 
 /** POST /deals/{id}/next-steps/suggestions/{id}/reject: Salesforce is left as it is. */

@@ -24,14 +24,26 @@ import { EchoIcon } from "../../meddpicc/components/EchoMarker";
 import EvidenceItem from "../../meddpicc/components/EvidenceItem";
 import FieldSection from "../../meddpicc/components/FieldSection";
 import { leadQuote } from "../../meddpicc/util/evidenceSource";
-import { useApproveNextSteps, useDealNextSteps, useRejectNextStepSuggestion } from "../api/useNextSteps";
-import type { NextStepField, NextStepLaneView, NextStepSuggestion, NotApproved } from "../types";
+import {
+  useApproveNextSteps,
+  useApproveOutcome,
+  useDealNextSteps,
+  useRejectNextStepSuggestion,
+} from "../api/useNextSteps";
+import type { NextStepField, NextStepLaneView, NextStepSuggestion } from "../types";
 import { LANE_SHORT, personName } from "../util/nextStepsFormat";
 
 /** The user's own wording for a suggestion, and the Salesforce text it was written against. */
 interface Edit {
   text: string;
   basedOn: string | null;
+}
+
+/** The record without the given ids. */
+function without<T>(record: Record<number, T>, ids: number[]): Record<number, T> {
+  const next = { ...record };
+  for (const id of ids) delete next[id];
+  return next;
 }
 
 /** A field with what a call suggests for it, and the lane it belongs to. */
@@ -74,13 +86,14 @@ export default function NextStepsReview({ opportunityId }: { opportunityId: stri
   const query = useDealNextSteps(opportunityId);
   const approve = useApproveNextSteps(opportunityId);
   const reject = useRejectNextStepSuggestion(opportunityId);
+  const outcome = useApproveOutcome(opportunityId);
   /**
    * The user's own wording, by suggestion id, until written or undone. Sent with the Salesforce
    * text it was written against, so it is never written over a value it was not based on.
    */
   const [edits, setEdits] = useState<Record<number, Edit>>({});
-  const [notWritten, setNotWritten] = useState<NotApproved[]>([]);
-  const [approvedNow, setApprovedNow] = useState(false);
+  /** The editors open, by suggestion id: the text so far, and Salesforce's text when opened. */
+  const [drafts, setDrafts] = useState<Record<number, Edit>>({});
 
   if (query.isPending) {
     return (
@@ -114,20 +127,18 @@ export default function NextStepsReview({ opportunityId }: { opportunityId: stri
   }
   const mine = pending.filter((p) => p.lane.canSync);
   const canApprove = deal.syncEnabled && mine.length > 0;
-  const dropEdits = (ids: number[]) =>
-    setEdits((current) => {
-      const next = { ...current };
-      for (const id of ids) delete next[id];
-      return next;
-    });
+  // Approve all sends saved wording only, so an editor left open would be lost to it.
+  const drafting = mine.some((p) => drafts[p.suggestion.id] !== undefined);
+  const notWritten = outcome?.notWritten ?? [];
 
   const approveAll = () => {
-    setNotWritten([]);
-    setApprovedNow(false);
+    const sent = new Map(
+      mine.flatMap((p) => (edits[p.suggestion.id] ? [[p.suggestion.id, edits[p.suggestion.id]]] : [])),
+    );
     approve.mutate(
       {
         suggestions: mine.map((p) => {
-          const edit = edits[p.suggestion.id];
+          const edit = sent.get(p.suggestion.id);
           return edit
             ? { id: p.suggestion.id, expected: edit.basedOn, value: edit.text }
             : { id: p.suggestion.id, expected: p.field.value };
@@ -135,12 +146,15 @@ export default function NextStepsReview({ opportunityId }: { opportunityId: stri
       },
       {
         onSuccess: (result) => {
-          setNotWritten(result.notWritten);
-          setApprovedNow(result.written.length > 0);
-          // Written, or refused because Salesforce changed: an edit of either is done with. One
-          // refused for another reason keeps the wording, to fix and approve again.
-          const kept = new Set(result.notWritten.filter((n) => !n.stale).map((n) => n.id));
-          dropEdits(mine.map((p) => p.suggestion.id).filter((id) => !kept.has(id)));
+          // A written edit is done with. A refused one keeps its wording: one refused because
+          // Salesforce changed shows against Salesforce as it is now, to keep, edit or undo.
+          const refused = new Set(result.notWritten.map((n) => n.id));
+          setEdits((current) =>
+            without(
+              current,
+              [...sent].filter(([id, edit]) => !refused.has(id) && current[id] === edit).map(([id]) => id),
+            ),
+          );
         },
       },
     );
@@ -153,7 +167,7 @@ export default function NextStepsReview({ opportunityId }: { opportunityId: stri
       )}
 
       {/* The last Approve all's outcome, shown whatever the deal now lets the user do. */}
-      {approve.error && <Alert severity="error">{describeError(approve.error)}</Alert>}
+      {outcome?.error && <Alert severity="error">{describeError(outcome.error)}</Alert>}
       {reject.error && <Alert severity="error">{describeError(reject.error)}</Alert>}
       {notWritten.length > 0 && (
         <Alert severity="warning" role="status">
@@ -166,11 +180,13 @@ export default function NextStepsReview({ opportunityId }: { opportunityId: stri
         <Box sx={{ px: 2, py: 1.25, border: 1, borderColor: "divider", borderRadius: 2, bgcolor: "background.paper" }}>
           <Stack direction="row" spacing={2} sx={{ alignItems: "center", flexWrap: "wrap", rowGap: 1 }}>
             <Typography variant="body2" sx={{ minWidth: 0, flex: "1 1 240px" }}>
-              Approve all writes the suggested next steps to Salesforce.
+              {drafting
+                ? "Save or cancel the edit you have open, then approve."
+                : "Approve all writes the suggested next steps to Salesforce."}
             </Typography>
             <Button
               variant="contained"
-              disabled={approve.isPending}
+              disabled={approve.isPending || drafting}
               onClick={approveAll}
               startIcon={approve.isPending ? <CircularProgress size={14} color="inherit" /> : undefined}
             >
@@ -181,7 +197,7 @@ export default function NextStepsReview({ opportunityId }: { opportunityId: stri
       ) : (
         <Typography variant="caption" color="text.secondary" role="status">
           {pending.length === 0
-            ? `Nothing is waiting for approval.${approvedNow ? " · Approved by you, just now" : ""}`
+            ? `Nothing is waiting for approval.${outcome?.written.length ? " · Approved by you, just now" : ""}`
             : deal.syncEnabled
               ? "Waiting for the field owners to approve."
               : ""}
@@ -200,12 +216,33 @@ export default function NextStepsReview({ opportunityId }: { opportunityId: stri
             key={p.suggestion.id}
             pending={p}
             edit={edits[p.suggestion.id]}
+            draft={drafts[p.suggestion.id]?.text ?? null}
             readOnly={!deal.syncEnabled || !p.lane.canSync || approve.isPending}
             rejecting={reject.isPending && reject.variables === p.suggestion.id}
-            onEdit={(text) =>
-              setEdits((current) => ({ ...current, [p.suggestion.id]: { text, basedOn: p.field.value } }))
+            onOpen={(text) =>
+              setDrafts((current) => ({ ...current, [p.suggestion.id]: { text, basedOn: p.field.value } }))
             }
-            onUndo={() => dropEdits([p.suggestion.id])}
+            onDraft={(text) =>
+              setDrafts((current) => ({ ...current, [p.suggestion.id]: { ...current[p.suggestion.id], text } }))
+            }
+            onCancel={() => setDrafts((current) => without(current, [p.suggestion.id]))}
+            onSave={(text) => {
+              // Kept against Salesforce as it was when the editor opened, not as it is on Save.
+              const basedOn = drafts[p.suggestion.id]?.basedOn ?? p.field.value;
+              setEdits((current) =>
+                text === p.suggestion.value
+                  ? without(current, [p.suggestion.id])
+                  : { ...current, [p.suggestion.id]: { text, basedOn } },
+              );
+              setDrafts((current) => without(current, [p.suggestion.id]));
+            }}
+            onKeep={() =>
+              setEdits((current) => ({
+                ...current,
+                [p.suggestion.id]: { ...current[p.suggestion.id], basedOn: p.field.value },
+              }))
+            }
+            onUndo={() => setEdits((current) => without(current, [p.suggestion.id]))}
             onReject={() => reject.mutate(p.suggestion.id)}
           />
         ))}
@@ -234,23 +271,34 @@ export default function NextStepsReview({ opportunityId }: { opportunityId: stri
 function SuggestionRow({
   pending,
   edit,
+  draft: editing,
   readOnly,
   rejecting,
-  onEdit,
+  onOpen,
+  onDraft,
+  onCancel,
+  onSave,
+  onKeep,
   onUndo,
   onReject,
 }: {
   pending: Pending;
   /** The user's own wording, when they edited it. */
   edit: Edit | undefined;
+  /** The text in the open editor, or null when it is closed. */
+  draft: string | null;
   readOnly: boolean;
   rejecting: boolean;
-  onEdit: (text: string) => void;
+  onOpen: (text: string) => void;
+  onDraft: (text: string) => void;
+  onCancel: () => void;
+  onSave: (text: string) => void;
+  /** Keep the edit over what Salesforce now has. */
+  onKeep: () => void;
   onUndo: () => void;
   onReject: () => void;
 }) {
   const { lane, field, suggestion } = pending;
-  const [editing, setEditing] = useState<string | null>(null);
   const lead = leadQuote(suggestion.evidence);
   const value = edit?.text ?? suggestion.value;
   // Salesforce changed after the user edited: Approve all will not write the edit over it.
@@ -289,7 +337,7 @@ function SuggestionRow({
           <Box>
             <TextField
               value={editing}
-              onChange={(event) => setEditing(event.target.value)}
+              onChange={(event) => onDraft(event.target.value)}
               multiline
               minRows={suggestion.appends ? 3 : 1}
               maxRows={12}
@@ -304,17 +352,12 @@ function SuggestionRow({
               <Button
                 size="small"
                 variant="contained"
-                disabled={tooLong || editing.trim() === ""}
-                onClick={() => {
-                  const text = editing.trim();
-                  if (text === suggestion.value) onUndo();
-                  else onEdit(text);
-                  setEditing(null);
-                }}
+                disabled={readOnly || tooLong || editing.trim() === ""}
+                onClick={() => onSave(editing.trim())}
               >
                 Save
               </Button>
-              <Button size="small" color="inherit" onClick={() => setEditing(null)}>
+              <Button size="small" color="inherit" onClick={onCancel}>
                 Cancel
               </Button>
             </Stack>
@@ -325,9 +368,14 @@ function SuggestionRow({
           <Stack direction="row" spacing={1} sx={{ alignItems: "center", mt: 0.5, flexWrap: "wrap" }}>
             <Typography variant="caption" color={outdated ? "warning.dark" : "text.secondary"}>
               {outdated
-                ? "Salesforce changed since you edited this: check your text against it, then edit or undo."
+                ? "Salesforce changed since you edited this. Check your text against it, then keep it, edit or undo."
                 : "Edited by you"}
             </Typography>
+            {outdated && (
+              <Button size="small" onClick={onKeep} aria-label={`Keep your text for ${field.label}`}>
+                Keep mine
+              </Button>
+            )}
             <Button
               size="small"
               startIcon={<Undo2Icon size={14} />}
@@ -350,7 +398,7 @@ function SuggestionRow({
             <Button
               size="small"
               startIcon={<PencilIcon size={14} />}
-              onClick={() => setEditing(value)}
+              onClick={() => onOpen(value)}
               aria-label={`Edit ${field.label}`}
               sx={{ textTransform: "none" }}
             >
