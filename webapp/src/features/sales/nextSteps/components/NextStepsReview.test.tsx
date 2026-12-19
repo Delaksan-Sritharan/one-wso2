@@ -219,12 +219,56 @@ describe("NextStepsReview", () => {
     expect(client.approve).not.toHaveBeenCalled();
   });
 
-  it("offers no approval while writing to Salesforce is off, and says so", async () => {
+  it("writes an edit only over the Salesforce text it was made against", async () => {
+    const user = userEvent.setup();
+    const changed = reviewDeal();
+    changed.lanes[0].fields[0] = { ...changed.lanes[0].fields[0], value: "Call Priya" };
+    client.rejectSuggestion.mockResolvedValue(changed);
+    client.approve.mockResolvedValue({ written: [], notWritten: [], deal: changed });
+    renderReview();
+
+    await user.click(await screen.findByRole("button", { name: "Edit Next Step" }));
+    const box = screen.getByRole("textbox", { name: "Your text for Next Step" });
+    await user.clear(box);
+    await user.type(box, "Send pricing by 22 Dec");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    // Another write brings the board back with Next Step changed in Salesforce.
+    await user.click(screen.getByRole("button", { name: "Reject the suggestion for Next Steps (Long)" }));
+
+    expect(await screen.findByText(/Salesforce changed since you edited this/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Approve all (2)" }));
+
+    await waitFor(() => expect(client.approve).toHaveBeenCalledTimes(1));
+    expect(client.approve.mock.calls[0][1].suggestions[0]).toEqual({
+      id: 11,
+      expected: "Follow up",
+      value: "Send pricing by 22 Dec",
+    });
+  });
+
+  it("still shows what was not written once nothing is left to approve", async () => {
+    const user = userEvent.setup();
+    client.approve.mockResolvedValue({
+      written: ["Next_Steps_N__c"],
+      notWritten: [{ id: 11, field: "NextStep", label: "Next Step", reason: "too long for the field", stale: false }],
+      deal: deal(),
+    });
+    renderReview();
+
+    await user.click(await screen.findByRole("button", { name: "Approve all (2)" }));
+
+    expect(await screen.findByText(/^Nothing is waiting for approval\./)).toBeInTheDocument();
+    expect(screen.getByText("Not written: Next Step (too long for the field).")).toBeInTheDocument();
+  });
+
+  it("offers no approval, edit or reject while writing to Salesforce is off, and says so", async () => {
     client.deal.mockResolvedValue(reviewDeal({ syncEnabled: false }));
     renderReview();
 
     expect(await screen.findByText(/isn't switched on yet/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Approve all/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Edit / })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Reject / })).not.toBeInTheDocument();
   });
 
   it("says when nothing waits, and lists every field as Salesforce has it", async () => {

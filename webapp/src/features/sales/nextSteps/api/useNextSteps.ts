@@ -137,9 +137,14 @@ const overlapped = new WeakMap<QueryClient, Set<string>>();
 
 /**
  * After a write to a deal's Next Steps settles: mark the list and My next steps stale, and
- * bring the board up to date. A lone write puts the board it answered in place. Writes that
- * overlap can answer out of order, and the board each answers holds only the writes before it,
- * so none is put in place; once the last settles, the board is read again.
+ * bring the board up to date. A lone write puts the board it answered in place, once any read
+ * of the board already under way is cancelled, so an older answer cannot land on top of it.
+ * Otherwise the board is read again:
+ * - while writes overlap: they can answer out of order, and the board each answers holds only
+ *   the writes before it. Each overlapping write reads it again when it settles, since two
+ *   settling at once can each see the other still pending and wait for it;
+ * - once the last of them settles;
+ * - after a write that failed: the request may have been applied before its answer was lost.
  */
 async function afterWrite(
   qc: QueryClient,
@@ -149,13 +154,16 @@ async function afterWrite(
 ): Promise<void> {
   const deals = overlapped.get(qc) ?? new Set<string>();
   overlapped.set(qc, deals);
+  const key = [DEAL_KEY, userSub, opportunityId];
   // Counts this write too: its onSettled runs before it stops being pending.
   if (qc.isMutating({ mutationKey: [WRITE_KEY, opportunityId] }) > 1) {
     deals.add(opportunityId);
-  } else if (deals.delete(opportunityId)) {
-    await qc.invalidateQueries({ queryKey: [DEAL_KEY, userSub, opportunityId] });
-  } else if (deal) {
-    qc.setQueryData([DEAL_KEY, userSub, opportunityId], deal);
+    await qc.invalidateQueries({ queryKey: key });
+  } else if (deals.delete(opportunityId) || !deal) {
+    await qc.invalidateQueries({ queryKey: key });
+  } else {
+    await qc.cancelQueries({ queryKey: key });
+    qc.setQueryData(key, deal);
   }
   await Promise.all([qc.invalidateQueries({ queryKey: [SEARCH_KEY] }), qc.invalidateQueries({ queryKey: [MINE_KEY] })]);
 }
@@ -206,7 +214,9 @@ export function useSyncNextSteps(opportunityId: string) {
 
 /**
  * POST /deals/{id}/next-steps/approve: Approve all. What could not be written comes back in
- * the result's notWritten, not as an error; an error means nothing was written.
+ * the result's notWritten, not as an error. An error answered by the backend (a refusal by
+ * Salesforce, sync switched off) means nothing was written; a lost answer leaves it unknown,
+ * so the board is read again either way.
  */
 export function useApproveNextSteps(opportunityId: string) {
   const { client, userSub } = useNextStepsBasis();
