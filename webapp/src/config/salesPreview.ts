@@ -16,21 +16,21 @@
 
 import type { PreviewFeature } from "./previewFeatures";
 
-/** The preview features a deployment may open to the Sales preview group alone with `"preview"`. */
-export type SalesPreviewFeature = Extract<
-  PreviewFeature,
-  "quickquote" | "flightDeck" | "salesDashboard" | "salesJourney" | "aiSalesJourney" | "echoNextSteps"
->;
-
-/** Every {@link SalesPreviewFeature}, for checking a feature name at run time. */
-export const SALES_PREVIEW_FEATURES: ReadonlySet<SalesPreviewFeature> = new Set<SalesPreviewFeature>([
+/** Every feature a deployment may open to the Sales preview group alone with `"preview"`. */
+const SALES_PREVIEW_FEATURE_NAMES = [
   "quickquote",
   "flightDeck",
   "salesDashboard",
   "salesJourney",
   "aiSalesJourney",
   "echoNextSteps",
-]);
+] as const satisfies readonly PreviewFeature[];
+
+/** The preview features a deployment may open to the Sales preview group alone with `"preview"`. */
+export type SalesPreviewFeature = (typeof SALES_PREVIEW_FEATURE_NAMES)[number];
+
+/** Every {@link SalesPreviewFeature}, for checking a feature name at run time. */
+export const SALES_PREVIEW_FEATURES: ReadonlySet<SalesPreviewFeature> = new Set(SALES_PREVIEW_FEATURE_NAMES);
 
 /**
  * Whether a preview feature is one the Sales preview group may be shown ahead of everyone.
