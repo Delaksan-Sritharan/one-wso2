@@ -161,60 +161,6 @@ export interface DealNextStepsSummary {
   lanes: NextStepLaneSummary[];
 }
 
-/** An open task the user is responsible for, with its deal. */
-export interface MyNextStep extends NextStepTask {
-  opportunityName: string | null;
-  accountName: string | null;
-  stageName: string | null;
-}
-
-/** POST /deals/{id}/next-steps/tasks. `responsibleEmail` left out means the lane's owner. */
-export interface NewNextStep {
-  lane: NextStepLane;
-  action: string;
-  responsibleEmail?: string;
-  responsibleName?: string;
-  stakeholders: Stakeholder[];
-  dueDate: string | null;
-  askPoints: AskPoint[];
-}
-
-/**
- * PATCH /deals/{id}/next-steps/tasks/{taskId}: only the fields given change. `dueDate: ""`
- * clears the date; `responsibleEmail: ""` unassigns.
- */
-export interface NextStepChange {
-  action?: string;
-  responsibleEmail?: string;
-  responsibleName?: string;
-  stakeholders?: Stakeholder[];
-  dueDate?: string;
-  askPoints?: AskPoint[];
-  status?: NextStepStatus;
-}
-
-/** PUT /deals/{id}/next-steps/lanes/{lane}/owner. `email: ""` removes the owner. */
-export interface LaneOwnerChange {
-  email: string;
-  name: string;
-}
-
-/**
- * POST /deals/{id}/next-steps/sync. `expected` holds each field as the user last saw it
- * (null for empty); a field changed in Salesforce since is refused rather than overwritten.
- */
-export interface NextStepsSyncRequest {
-  lane: NextStepLane;
-  fields: Record<string, string | null>;
-  expected: Record<string, string | null>;
-}
-
-/** The fields written, and the deal's Next Steps read again. */
-export interface NextStepsSyncResult {
-  written: string[];
-  deal: DealNextSteps;
-}
-
 /** One call suggestion to write. `value` is the user's own wording; absent writes it as heard. */
 export interface ApproveSuggestion {
   id: number;

@@ -20,14 +20,9 @@ import type { NextStepsClient } from "../api/nextStepsClient";
 
 const client = vi.hoisted(() => ({
   deal: vi.fn(),
-  createTask: vi.fn(),
-  updateTask: vi.fn(),
-  setLaneOwner: vi.fn(),
-  sync: vi.fn(),
   approve: vi.fn(),
   rejectSuggestion: vi.fn(),
   search: vi.fn(),
-  mine: vi.fn(),
 }));
 
 vi.mock("@config/apiConfig", async (importOriginal) => ({
