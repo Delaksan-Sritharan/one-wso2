@@ -14,8 +14,9 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useEffect, useLayoutEffect, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useSyncExternalStore, type ReactNode } from "react";
 import { Box, CircularProgress } from "@wso2/oxygen-ui";
+import { getSessionExpiredSnapshot, subscribeSessionExpiry } from "@api/authBridge";
 import { isSmartSearchBackendConfigured } from "@config/apiConfig";
 import { setSalesPreviewMembership, usesSalesPreview } from "@config/salesPreview";
 import { SALES_PREVIEW_PRIVILEGE } from "@features/sales/flight-deck/admin/adminPaths";
@@ -36,6 +37,8 @@ import { useSalesPreviewMembership } from "@hooks/usePreviewEnabled";
  * Membership is a privilege in Flight Deck's backend answer to GET /employee-privileges (the same
  * request, and cache, the Flight Deck admin screens use). Any failure to get that answer, or a
  * deployment without the backend, means not a member: the previews stay hidden and the app opens.
+ * So does an expired session: nothing can be asked, and the session-expired dialog mounts below
+ * this gate, so waiting for an identity that will never arrive would hide the only way to sign in again.
  */
 export default function SalesPreviewGate({ children }: { children: ReactNode }) {
   if (!usesSalesPreview()) return children;
@@ -46,9 +49,13 @@ function SalesPreviewResolver({ children }: { children: ReactNode }) {
   const { state: subState } = useAsgardeoSub();
   const { privileges, isResolving } = useEmployeePrivileges(true);
   const membership = useSalesPreviewMembership();
+  const sessionExpired = useSyncExternalStore(subscribeSessionExpiry, getSessionExpiredSnapshot);
   // Without the backend nobody can be asked, so who the person is does not matter: not a member.
   // A failed identity read has no `sub`, and is recorded under "" as not a member.
-  const sub = !isSmartSearchBackendConfigured() || subState.status === "error" ? "" : subState.status === "ready" ? subState.sub : undefined;
+  // An expired session leaves the identity loading for good (see useAsgardeoSub), so it is not waited for.
+  const unknowable =
+    !isSmartSearchBackendConfigured() || subState.status === "error" || (sessionExpired && subState.status !== "ready");
+  const sub = unknowable ? "" : subState.status === "ready" ? subState.sub : undefined;
 
   // Another person's answer is forgotten before anything reads it, so a sign-out and a
   // different sign-in in the same tab never inherits the previous person's previews.
@@ -57,10 +64,16 @@ function SalesPreviewResolver({ children }: { children: ReactNode }) {
   }, [membership, sub]);
 
   useEffect(() => {
-    if (sub === undefined || isResolving) return;
+    if (sub === undefined) return;
+    // Nobody can be asked: not a member, whatever the (never finishing) request says.
+    if (unknowable) {
+      setSalesPreviewMembership({ sub, member: false });
+      return;
+    }
+    if (isResolving) return;
     // A failed request leaves no privileges, so the person is not a member: the previews stay hidden.
     setSalesPreviewMembership({ sub, member: Boolean(privileges?.includes(SALES_PREVIEW_PRIVILEGE)) });
-  }, [sub, isResolving, privileges]);
+  }, [sub, unknowable, isResolving, privileges]);
 
   // Forgotten on sign-out, which unmounts this.
   useEffect(() => () => setSalesPreviewMembership(null), []);

@@ -19,9 +19,13 @@ import { useSyncExternalStore } from "react";
 import { MemoryRouter, Navigate, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isPreviewEnabled, type PreviewFeatureValue } from "@config/previewFeatures";
-import { getSalesPreviewMembership } from "@config/salesPreview";
+import { getSalesPreviewMembership, setSalesPreviewMembership } from "@config/salesPreview";
 import { useSalesPreviewMembership } from "@hooks/usePreviewEnabled";
-import { SALES_PREVIEW_PRIVILEGE } from "@features/sales/flight-deck/admin/adminPaths";
+import {
+  ANALYTICS_VIEWER_PRIVILEGE,
+  SALES_ADMIN_PRIVILEGE,
+  SALES_PREVIEW_PRIVILEGE,
+} from "@features/sales/flight-deck/admin/adminPaths";
 
 type SubState = { status: "loading" } | { status: "ready"; sub: string } | { status: "error"; message: string };
 
@@ -65,6 +69,22 @@ vi.mock("@features/sales/flight-deck/admin/useEmployeePrivileges", () => ({
     return { ...useSession().result, retry: () => {} };
   },
 }));
+// The session-expired state, as authBridge reports it: one-way, announced to subscribers.
+let expired = false;
+const expiryListeners = new Set<() => void>();
+function expireSession() {
+  act(() => {
+    expired = true;
+    for (const listener of expiryListeners) listener();
+  });
+}
+vi.mock("@api/authBridge", () => ({
+  getSessionExpiredSnapshot: () => expired,
+  subscribeSessionExpiry: (listener: () => void) => {
+    expiryListeners.add(listener);
+    return () => expiryListeners.delete(listener);
+  },
+}));
 vi.mock("@config/apiConfig", () => ({ isSmartSearchBackendConfigured: () => backendConfigured }));
 
 const { default: SalesPreviewGate } = await import("./SalesPreviewGate");
@@ -91,10 +111,12 @@ beforeEach(() => {
   asked.sub = 0;
   asked.privileges = 0;
   backendConfigured = true;
+  expired = false;
 });
 
 afterEach(() => {
   window.config = original;
+  setSalesPreviewMembership(null);
 });
 
 describe("SalesPreviewGate", () => {
@@ -155,9 +177,30 @@ describe("SalesPreviewGate", () => {
     expect(isPreviewEnabled("salesDashboard")).toBe(false);
   });
 
+  it("lets the app in, as not a member, when the session has already expired and the identity never resolves", () => {
+    configure("preview");
+    expired = true;
+    setSession({ subState: { status: "loading" }, result: pending });
+    render(<SalesPreviewGate>app</SalesPreviewGate>);
+    expect(screen.getByText("app")).toBeInTheDocument();
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    expect(isPreviewEnabled("salesDashboard")).toBe(false);
+  });
+
+  it("stops waiting when the session expires while it is waiting on the identity", () => {
+    configure("preview");
+    setSession({ subState: { status: "loading" }, result: pending });
+    render(<SalesPreviewGate>app</SalesPreviewGate>);
+    expect(screen.getByRole("progressbar")).toBeInTheDocument();
+    expireSession();
+    expect(screen.getByText("app")).toBeInTheDocument();
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    expect(isPreviewEnabled("salesDashboard")).toBe(false);
+  });
+
   it("does not make an admin a member: only the preview privilege counts", () => {
     configure("preview");
-    signIn("user-1", [537, 612]);
+    signIn("user-1", [SALES_ADMIN_PRIVILEGE, ANALYTICS_VIEWER_PRIVILEGE]);
     render(<SalesPreviewGate>app</SalesPreviewGate>);
     expect(screen.getByText("app")).toBeInTheDocument();
     expect(isPreviewEnabled("salesDashboard")).toBe(false);
