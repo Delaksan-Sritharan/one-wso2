@@ -18,7 +18,7 @@ import type { RailBadge, RailBadgeMap } from "@components/side-rail/railBadge";
 import { isShownAsPreview } from "@config/previewFeatures";
 import type { SalesPreviewFeature, SalesPreviewMembership } from "@config/salesPreview";
 import { CADO2_GROUP_ID } from "@constants/cado2Apps";
-import { SALES_FLIGHT_DECK_GROUP_ID, SALES_OVERVIEW_ITEM_ID } from "@constants/perspectives";
+import { SALES_FLIGHT_DECK_GROUP_ID, SALES_OVERVIEW_ITEM_ID } from "@constants/salesRailIds";
 import { FLIGHT_DECK_ADMIN_GROUP_ID } from "@features/sales/flight-deck/admin/adminPaths";
 import type { DealTab } from "@features/sales/util/salesPaths";
 import { useSalesPreviewMembership } from "@hooks/usePreviewEnabled";

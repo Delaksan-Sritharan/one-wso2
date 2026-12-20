@@ -18,7 +18,9 @@
 // from this — one edit here changes every entry point.
 
 import { isEngagementAppBackendConfigured, isIsacConfigured, isacUrl } from "@config/apiConfig";
+import { SALES_PREVIEW_SURFACES } from "@components/preview-badge/salesPreviewSurfaces";
 import { isPreviewEnabled } from "@config/previewFeatures";
+import { SALES_FLIGHT_DECK_GROUP_ID, SALES_OVERVIEW_ITEM_ID } from "@constants/salesRailIds";
 import { CADO2_APPS } from "@constants/cado2Apps";
 import { ENGAGEMENT_APPS, MY_ENGAGEMENT_APPS } from "@constants/engagementApps";
 import { otherAppRow, otherAppsSections } from "@constants/otherApps";
@@ -116,6 +118,8 @@ import {
   SalesFlightDeckLogoIcon,
   type RailIconProps,
 } from "@features/sales/components/SalesBrandIcons";
+
+export { SALES_FLIGHT_DECK_GROUP_ID, SALES_OVERVIEW_ITEM_ID };
 
 export interface PerspectiveSection {
   id: string; // anchor id on the perspective's page (leaf sections)
@@ -862,9 +866,6 @@ const SALES_ECHO_SECTION: PerspectiveSection = {
   children: [SALES_CALLS_ROW, SALES_ECHO_STATS_ROW],
 };
 
-/** Identifies the Sales Overview rail row. */
-export const SALES_OVERVIEW_ITEM_ID = "sales-dashboard";
-
 // Where Sales opens while the `salesDashboard` flag is on. No `requires` and not in
 // SALES_ITEM_IDS: the overview is for everyone who can open Sales, and each of its sections
 // asks its own backend what the caller may see.
@@ -883,9 +884,6 @@ const SALES_ECHO_GROUP: PerspectiveSection = {
   ...SALES_ECHO_SECTION,
   children: [SALES_CALLS_ROW, SALES_ECHO_INSIGHTS_ROW],
 };
-
-/** Identifies the Flight Deck group of the Sales rail. */
-export const SALES_FLIGHT_DECK_GROUP_ID = "sales-flight-deck";
 
 // Flight Deck's Library: Smart Search over Flight Deck's content. No `requires`, and not in
 // SALES_ITEM_IDS: it is not gated by the ONE_WSO2_REVOPS_BACKEND_URL backend that gates Calls and
@@ -965,6 +963,14 @@ const buildSalesSections = (): PerspectiveSection[] =>
         ...otherAppsSections("sales"),
       ];
 
+/**
+ * The Sales preview features that add or remove rail rows, taken from the table of preview surfaces so a
+ * feature given rail rows there is part of the cache key without being listed again here.
+ */
+const SALES_RAIL_FLAGS = (Object.keys(SALES_PREVIEW_SURFACES) as (keyof typeof SALES_PREVIEW_SURFACES)[]).filter(
+  (feature) => SALES_PREVIEW_SURFACES[feature].railIds.length > 0,
+);
+
 /** The Sales rail built for each combination of its flags, so a combination keeps one array. */
 const salesSectionsByFlags = new Map<string, PerspectiveSection[]>();
 
@@ -973,7 +979,7 @@ const salesSectionsByFlags = new Map<string, PerspectiveSection[]>();
  * to `"preview"` is on only once the person's Sales preview membership is known.
  */
 function salesSections(): PerspectiveSection[] {
-  const key = (["salesDashboard", "flightDeck", "quickquote"] as const).map((f) => Number(isPreviewEnabled(f))).join("");
+  const key = SALES_RAIL_FLAGS.map((feature) => Number(isPreviewEnabled(feature))).join("");
   let sections = salesSectionsByFlags.get(key);
   if (!sections) {
     sections = buildSalesSections();
