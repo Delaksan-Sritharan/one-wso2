@@ -307,6 +307,35 @@ describe("NextStepsReview", () => {
     expect(await screen.findByText(/Salesforce changed since you edited this/)).toBeInTheDocument();
   });
 
+  it("keeps an empty field as an edit's base when Salesforce fills it while the editor is open", async () => {
+    const user = userEvent.setup();
+    const empty = reviewDeal();
+    empty.lanes[0].fields[0] = { ...empty.lanes[0].fields[0], value: null };
+    const filled = reviewDeal();
+    filled.lanes[0].fields[0] = { ...filled.lanes[0].fields[0], value: "Call Priya" };
+    client.deal.mockResolvedValue(empty);
+    client.rejectSuggestion.mockResolvedValue(filled);
+    client.approve.mockResolvedValue({ written: [], notWritten: [], deal: filled });
+    renderReview();
+
+    await user.click(await screen.findByRole("button", { name: "Edit Next Step" }));
+    // Salesforce fills the field while the editor is open.
+    await user.click(screen.getByRole("button", { name: "Reject the suggestion for Next Steps (Long)" }));
+    await waitFor(() => expect(client.rejectSuggestion).toHaveBeenCalled());
+    await user.clear(screen.getByRole("textbox", { name: "Your text for Next Step" }));
+    await user.type(screen.getByRole("textbox", { name: "Your text for Next Step" }), "Send pricing by 22 Dec");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByText(/Salesforce changed since you edited this/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Approve all (2)" }));
+    await waitFor(() => expect(client.approve).toHaveBeenCalledTimes(1));
+    expect(client.approve.mock.calls[0][1].suggestions[0]).toEqual({
+      id: 11,
+      expected: null,
+      value: "Send pricing by 22 Dec",
+    });
+  });
+
   it("still shows the outcome when the tab was left before the answer came", async () => {
     const user = userEvent.setup();
     let answer: (result: unknown) => void = () => {};
