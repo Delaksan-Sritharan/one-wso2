@@ -1003,10 +1003,8 @@ export interface PastLeaderboard {
   entries: PastLeaderboardEntry[];
 }
 
-/** One team in GET /headcount: `key` is the roster key GET /leaderboard/team takes (BU/department/sub-team). */
-export interface DirectoryTeam {
+/** A department in the team picker: `key` is the GET /leaderboard/groups?by=TEAM key GET /leaderboard/team takes. */
+export interface Department {
   key: string;
   name: string;
-  businessUnit: string | null;
-  headcount: number;
 }
