@@ -15,11 +15,18 @@
 // under the License.
 
 import { useQuery } from "@tanstack/react-query";
-import { authedGet } from "@api/http";
+import { authedGet, RequestTimeoutError } from "@api/http";
 import { httpRetry } from "@api/errors";
 import { flightDeckServiceUrls } from "@config/apiConfig";
 import { ROOT } from "../api/flightDeckClient";
 import { useFlightDeckBasis } from "../api/useFlightDeckHome";
+
+/**
+ * How long the request may go unanswered. Sign-in to a deployment with a Sales preview waits on this
+ * answer behind a full-page spinner, so it has to be short. A timeout is not retried (see `retry`
+ * below), which makes 5 seconds the longest anyone waits before the app opens as not a member.
+ */
+export const PRIVILEGES_TIMEOUT_MS = 5000;
 
 export interface EmployeePrivileges {
   /** The privilege numbers Flight Deck's backend gave this person; undefined until they are known or if they could not be read. */
@@ -46,11 +53,15 @@ export function useEmployeePrivileges(enabled: boolean): EmployeePrivileges {
     enabled: ask && Boolean(userSub),
     queryFn: async () => {
       const token = await getAccessToken();
-      const list = await authedGet<number[]>(flightDeckServiceUrls.privileges(), token);
+      const list = await authedGet<number[]>(flightDeckServiceUrls.privileges(), token, undefined, {
+        timeoutMs: PRIVILEGES_TIMEOUT_MS,
+      });
       return Array.isArray(list) ? list : [];
     },
     staleTime: 5 * 60 * 1000,
-    retry: httpRetry,
+    // A backend that did not answer in time is not asked again: the retry would double the wait. The
+    // admin screens show the failure with their own Retry button.
+    retry: (failureCount, error) => !(error instanceof RequestTimeoutError) && httpRetry(failureCount, error),
   });
   return {
     privileges: query.data,
