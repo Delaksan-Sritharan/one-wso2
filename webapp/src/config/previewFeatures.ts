@@ -42,14 +42,14 @@ import { getSalesPreviewMembership, isSalesPreviewFeature, type SalesPreviewMemb
  *
  * ```js
  * ONE_WSO2_PREVIEW_FEATURES: { flightDeck: true, salesDashboard: "preview" },
- * ONE_WSO2_SALES_PREVIEW_GROUPS: ["<asgardeo group>"],
  * ```
  *
- * `"preview"` opens the feature to signed-in people whose id_token `groups`
- * claim holds one of `ONE_WSO2_SALES_PREVIEW_GROUPS`, and to nobody else. It
+ * `"preview"` opens the feature to signed-in people to whom Flight Deck's
+ * backend gives the Sales preview privilege (GET /employee-privileges), and to nobody
+ * else. The audience is the backend's to decide; no config key names it. It
  * is honoured only for the features in `SALES_PREVIEW_FEATURES`
  * (`@config/salesPreview`); on any other feature it reads as off. Until the
- * signed-in person's groups are known it reads as off too, and sign-in waits
+ * signed-in person's privileges are known it reads as off too, and sign-in waits
  * for them only in a deployment that uses `"preview"` (see SalesPreviewGate).
  * Like every client-side gate, this is presentation only: the feature's
  * backend must refuse whoever it should refuse on its own.

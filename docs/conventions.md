@@ -117,15 +117,18 @@ Features that are built and merged but not released are hidden behind
 feature — rail entries, routes, and its backend calls — so a deployment that says nothing shows
 nothing. `true` shows it to everyone. An entry is deleted when its feature ships.
 
-- **`"preview"` shows a Sales feature to the Sales preview group only**: signed-in people whose
-  id_token `groups` claim holds a group in `ONE_WSO2_SALES_PREVIEW_GROUPS`. It is honoured only
-  for the features in `SALES_PREVIEW_FEATURES` (`src/config/salesPreview.ts`); on any other
-  feature it reads as off. Group names live in the deployment's config, never in code.
-- **Until the person's groups are known, `"preview"` reads as off.** In a deployment that uses it,
-  the signed-in app waits for them (`SalesPreviewGate`), so no route or rail row is decided
+- **`"preview"` shows a Sales feature to the Sales preview group only**: signed-in people to whom
+  the Flight Deck backend gives the Sales preview privilege in `GET /employee-privileges`
+  (`SALES_PREVIEW_PRIVILEGE`, which must equal the backend's constant). There is no config key for the
+  audience, and admins are not members unless the backend says so. It is honoured only for the
+  features in `SALES_PREVIEW_FEATURES` (`src/config/salesPreview.ts`); on any other feature it
+  reads as off.
+- **Until the person's privileges are known, `"preview"` reads as off.** In a deployment that uses it,
+  the signed-in app waits for them (`SalesPreviewGate`), and a failed or
+  unconfigured backend answer means not a member, so no route or rail row is decided
   early. A deployment that does not use it does not wait.
 - **Read flags when rendering, not at module load.** A value captured at load is wrong for a
-  member of the preview group. A component that must follow a change uses `usePreviewEnabled`.
+  member of the preview audience. A component that must follow a change uses `usePreviewEnabled`.
 - **Everything a member sees only as a preview carries the Preview badge**: rail rows and groups
   and tabs through `SALES_PREVIEW_SURFACES`, page titles and parts of pages through
   `<PreviewBadge feature=…>`. Never for a feature set to `true`.

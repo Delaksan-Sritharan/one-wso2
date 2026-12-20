@@ -21,17 +21,24 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isPreviewEnabled, type PreviewFeatureValue } from "@config/previewFeatures";
 import { getSalesPreviewMembership } from "@config/salesPreview";
 import { useSalesPreviewMembership } from "@hooks/usePreviewEnabled";
-import type { AsgardeoGroups } from "@hooks/useAsgardeoGroups";
+import { SALES_PREVIEW_PRIVILEGE } from "@features/sales/flight-deck/admin/adminPaths";
 
 type SubState = { status: "loading" } | { status: "ready"; sub: string } | { status: "error"; message: string };
 
-// The session the mocked identity hooks report. They re-render on a change, as the real ones do.
+// What the mocked identity and privileges hooks report. They re-render on a change, as the real ones do.
+interface Privileges {
+  privileges: number[] | undefined;
+  isResolving: boolean;
+  isError: boolean;
+}
 interface Session {
   subState: SubState;
-  groups: AsgardeoGroups;
+  result: Privileges;
 }
-const signedOut: Session = { subState: { status: "loading" }, groups: { ready: false, groups: [], retry: () => {} } };
+const pending: Privileges = { privileges: undefined, isResolving: true, isError: false };
+const signedOut: Session = { subState: { status: "loading" }, result: pending };
 let session = signedOut;
+let backendConfigured = true;
 const listeners = new Set<() => void>();
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
@@ -44,7 +51,7 @@ function setSession(next: Partial<Session>) {
     for (const listener of listeners) listener();
   });
 }
-const asked = { sub: 0, groups: 0 };
+const asked = { sub: 0, privileges: 0 };
 
 vi.mock("@hooks/useAsgardeoSub", () => ({
   useAsgardeoSub: () => {
@@ -52,39 +59,38 @@ vi.mock("@hooks/useAsgardeoSub", () => ({
     return { state: useSession().subState, retry: () => {} };
   },
 }));
-vi.mock("@hooks/useAsgardeoGroups", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@hooks/useAsgardeoGroups")>()),
-  useAsgardeoGroups: () => {
-    asked.groups += 1;
-    return useSession().groups;
+vi.mock("@features/sales/flight-deck/admin/useEmployeePrivileges", () => ({
+  useEmployeePrivileges: () => {
+    asked.privileges += 1;
+    return { ...useSession().result, retry: () => {} };
   },
 }));
+vi.mock("@config/apiConfig", () => ({ isSmartSearchBackendConfigured: () => backendConfigured }));
 
 const { default: SalesPreviewGate } = await import("./SalesPreviewGate");
 
-const PREVIEW_GROUP = "example-sales-preview";
 const original = window.config;
 
 function configure(salesDashboard: PreviewFeatureValue | undefined) {
   window.config = {
     ...(original ?? {}),
     ONE_WSO2_PREVIEW_FEATURES: { salesDashboard },
-    ONE_WSO2_SALES_PREVIEW_GROUPS: [PREVIEW_GROUP],
   } as Window["config"];
 }
 
-/** Signs a person in, with their groups read, or still being read when `memberOf` is left out. */
-function signIn(sub: string, memberOf?: string[]) {
+/** Signs a person in, with the privileges the backend gave them, or still being asked when left out. */
+function signIn(sub: string, privileges?: number[]) {
   setSession({
     subState: { status: "ready", sub },
-    groups: memberOf ? { ready: true, groups: memberOf, retry: () => {} } : { ready: false, groups: [], retry: () => {} },
+    result: privileges ? { privileges, isResolving: false, isError: false } : pending,
   });
 }
 
 beforeEach(() => {
   session = signedOut;
   asked.sub = 0;
-  asked.groups = 0;
+  asked.privileges = 0;
+  backendConfigured = true;
 });
 
 afterEach(() => {
@@ -92,14 +98,14 @@ afterEach(() => {
 });
 
 describe("SalesPreviewGate", () => {
-  it("renders straight away, reading no groups, when no Sales feature is set to \"preview\"", () => {
+  it("renders straight away, asking no one, when no Sales feature is set to \"preview\"", () => {
     configure(true);
     render(<SalesPreviewGate>app</SalesPreviewGate>);
     expect(screen.getByText("app")).toBeInTheDocument();
-    expect(asked).toEqual({ sub: 0, groups: 0 });
+    expect(asked).toEqual({ sub: 0, privileges: 0 });
   });
 
-  it("holds the app while the groups are read", () => {
+  it("holds the app while the privileges are fetched", () => {
     configure("preview");
     signIn("user-1");
     render(<SalesPreviewGate>app</SalesPreviewGate>);
@@ -108,28 +114,50 @@ describe("SalesPreviewGate", () => {
     expect(isPreviewEnabled("salesDashboard")).toBe(false);
   });
 
-  it("opens the preview to a member of a configured group", () => {
+  it("opens the preview to a member given the preview privilege", () => {
     configure("preview");
-    signIn("user-1", ["employees", PREVIEW_GROUP]);
+    signIn("user-1", [1, SALES_PREVIEW_PRIVILEGE]);
     render(<SalesPreviewGate>app</SalesPreviewGate>);
     expect(screen.getByText("app")).toBeInTheDocument();
     expect(isPreviewEnabled("salesDashboard")).toBe(true);
   });
 
-  it("keeps it closed to someone in no configured group", () => {
+  it("keeps it closed to someone without the preview privilege", () => {
     configure("preview");
-    signIn("user-1", ["employees"]);
+    signIn("user-1", [1]);
     render(<SalesPreviewGate>app</SalesPreviewGate>);
     expect(screen.getByText("app")).toBeInTheDocument();
     expect(isPreviewEnabled("salesDashboard")).toBe(false);
   });
 
-  it("keeps it closed, and lets the app in, when the groups cannot be read", () => {
+  it("keeps it closed, and lets the app in, when the request fails", () => {
     configure("preview");
-    setSession({
-      subState: { status: "ready", sub: "user-1" },
-      groups: { ready: true, groups: [], error: "Couldn't read your group memberships.", retry: () => {} },
-    });
+    setSession({ subState: { status: "ready", sub: "user-1" }, result: { privileges: undefined, isResolving: false, isError: true } });
+    render(<SalesPreviewGate>app</SalesPreviewGate>);
+    expect(screen.getByText("app")).toBeInTheDocument();
+    expect(isPreviewEnabled("salesDashboard")).toBe(false);
+  });
+
+  it("keeps it closed, and lets the app in, when who the person is cannot be worked out", () => {
+    configure("preview");
+    setSession({ subState: { status: "error", message: "no identity" }, result: { privileges: undefined, isResolving: false, isError: true } });
+    render(<SalesPreviewGate>app</SalesPreviewGate>);
+    expect(screen.getByText("app")).toBeInTheDocument();
+    expect(isPreviewEnabled("salesDashboard")).toBe(false);
+  });
+
+  it("lets the app in, as not a member, without waiting for the identity, when the backend is not configured", () => {
+    configure("preview");
+    backendConfigured = false;
+    setSession({ subState: { status: "loading" }, result: { privileges: undefined, isResolving: false, isError: false } });
+    render(<SalesPreviewGate>app</SalesPreviewGate>);
+    expect(screen.getByText("app")).toBeInTheDocument();
+    expect(isPreviewEnabled("salesDashboard")).toBe(false);
+  });
+
+  it("does not make an admin a member: only the preview privilege counts", () => {
+    configure("preview");
+    signIn("user-1", [537, 612]);
     render(<SalesPreviewGate>app</SalesPreviewGate>);
     expect(screen.getByText("app")).toBeInTheDocument();
     expect(isPreviewEnabled("salesDashboard")).toBe(false);
@@ -137,7 +165,7 @@ describe("SalesPreviewGate", () => {
 
   it("forgets the previous person's answer when a different person signs in", () => {
     configure("preview");
-    signIn("user-1", [PREVIEW_GROUP]);
+    signIn("user-1", [SALES_PREVIEW_PRIVILEGE]);
     render(<SalesPreviewGate>app</SalesPreviewGate>);
     expect(isPreviewEnabled("salesDashboard")).toBe(true);
 
@@ -145,14 +173,14 @@ describe("SalesPreviewGate", () => {
     expect(screen.queryByText("app")).toBeNull();
     expect(isPreviewEnabled("salesDashboard")).toBe(false);
 
-    signIn("user-2", ["employees"]);
+    signIn("user-2", [1]);
     expect(screen.getByText("app")).toBeInTheDocument();
     expect(isPreviewEnabled("salesDashboard")).toBe(false);
   });
 
   it("forgets the answer on sign-out, which unmounts it", () => {
     configure("preview");
-    signIn("user-1", [PREVIEW_GROUP]);
+    signIn("user-1", [SALES_PREVIEW_PRIVILEGE]);
     const { unmount } = render(<SalesPreviewGate>app</SalesPreviewGate>);
     unmount();
     expect(getSalesPreviewMembership()).toBeNull();
@@ -193,7 +221,7 @@ function openOverview() {
 }
 
 describe("a deep link to a Sales preview route", () => {
-  it("waits on the spinner while the groups are read, instead of going to the landing", () => {
+  it("waits on the spinner while the privileges are fetched, instead of going to the landing", () => {
     configure("preview");
     signIn("user-1");
     openOverview();
@@ -201,17 +229,17 @@ describe("a deep link to a Sales preview route", () => {
     expect(screen.queryByText("Landing")).toBeNull();
   });
 
-  it("opens the page for a member once the groups are known", async () => {
+  it("opens the page for a member once the privileges are known", async () => {
     configure("preview");
     signIn("user-1");
     openOverview();
-    signIn("user-1", [PREVIEW_GROUP]);
+    signIn("user-1", [SALES_PREVIEW_PRIVILEGE]);
     expect(await screen.findByText("Sales Overview")).toBeInTheDocument();
   });
 
-  it("goes to the landing for someone outside the group", async () => {
+  it("goes to the landing for someone without the privilege", async () => {
     configure("preview");
-    signIn("user-1", ["employees"]);
+    signIn("user-1", [1]);
     openOverview();
     expect(await screen.findByText("Landing")).toBeInTheDocument();
   });

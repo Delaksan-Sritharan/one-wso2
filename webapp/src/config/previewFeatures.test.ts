@@ -16,7 +16,7 @@
 
 import { afterEach, describe, expect, it } from "vitest";
 import { isPreviewEnabled, isShownAsPreview, type PreviewFeatureValue } from "./previewFeatures";
-import { readSalesPreviewGroups, setSalesPreviewMembership, usesSalesPreview } from "./salesPreview";
+import { setSalesPreviewMembership, usesSalesPreview } from "./salesPreview";
 
 const original = window.config;
 
@@ -116,17 +116,5 @@ describe("usesSalesPreview", () => {
     expect(usesSalesPreview()).toBe(false);
     setFlags({ flightDeck: true, quickquote: "preview" });
     expect(usesSalesPreview()).toBe(true);
-  });
-});
-
-describe("readSalesPreviewGroups", () => {
-  it("keeps trimmed, non-empty names", () => {
-    expect(readSalesPreviewGroups([" sales-preview ", "", 3, null, "pilot"])).toEqual(["sales-preview", "pilot"]);
-  });
-
-  it("reads a single name as a list of one, and anything else as none", () => {
-    expect(readSalesPreviewGroups("sales-preview")).toEqual(["sales-preview"]);
-    expect(readSalesPreviewGroups(undefined)).toEqual([]);
-    expect(readSalesPreviewGroups({ group: "sales-preview" })).toEqual([]);
   });
 });

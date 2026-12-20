@@ -43,24 +43,8 @@ export function isSalesPreviewFeature(feature: PreviewFeature): feature is Sales
 }
 
 /**
- * Keeps the group names in `configured` that are non-empty strings.
- *
- * @param configured - The raw `ONE_WSO2_SALES_PREVIEW_GROUPS` value, if any.
- * @returns Trimmed group names; empty for anything that is not an array or a single name.
- */
-export function readSalesPreviewGroups(configured: unknown): readonly string[] {
-  const list = Array.isArray(configured) ? configured : [configured];
-  return list.flatMap((name) => (typeof name === "string" && name.trim() ? [name.trim()] : []));
-}
-
-/** The Asgardeo groups of the Sales preview, read from `ONE_WSO2_SALES_PREVIEW_GROUPS` when asked. */
-export function salesPreviewGroups(): readonly string[] {
-  return readSalesPreviewGroups(window.config?.ONE_WSO2_SALES_PREVIEW_GROUPS);
-}
-
-/**
  * Whether the deployment opens any Sales feature to the preview group alone. Only then does
- * sign-in wait for the group membership.
+ * sign-in wait for the membership answer.
  */
 export function usesSalesPreview(): boolean {
   const flags = window.config?.ONE_WSO2_PREVIEW_FEATURES ?? {};

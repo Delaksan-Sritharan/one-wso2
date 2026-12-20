@@ -16,8 +16,10 @@
 
 import { useEffect, useLayoutEffect, type ReactNode } from "react";
 import { Box, CircularProgress } from "@wso2/oxygen-ui";
-import { salesPreviewGroups, setSalesPreviewMembership, usesSalesPreview } from "@config/salesPreview";
-import { hasAnyGroup, useAsgardeoGroups } from "@hooks/useAsgardeoGroups";
+import { isSmartSearchBackendConfigured } from "@config/apiConfig";
+import { setSalesPreviewMembership, usesSalesPreview } from "@config/salesPreview";
+import { SALES_PREVIEW_PRIVILEGE } from "@features/sales/flight-deck/admin/adminPaths";
+import { useEmployeePrivileges } from "@features/sales/flight-deck/admin/useEmployeePrivileges";
 import { useAsgardeoSub } from "@hooks/useAsgardeoSub";
 import { useSalesPreviewMembership } from "@hooks/usePreviewEnabled";
 
@@ -29,7 +31,11 @@ import { useSalesPreviewMembership } from "@hooks/usePreviewEnabled";
  * Holding everything, rather than each preview screen, is what keeps the answer single: the
  * route table, the rail and the module-level registries all read the flags at render, so none
  * of them can show a preview row to someone outside the group, or drop a deep link to a
- * preview route as unknown, while the groups are still being read.
+ * preview route as unknown, while the answer is still being fetched.
+ *
+ * Membership is a privilege in Flight Deck's backend answer to GET /employee-privileges (the same
+ * request, and cache, the Flight Deck admin screens use). Any failure to get that answer, or a
+ * deployment without the backend, means not a member: the previews stay hidden and the app opens.
  */
 export default function SalesPreviewGate({ children }: { children: ReactNode }) {
   if (!usesSalesPreview()) return children;
@@ -38,10 +44,11 @@ export default function SalesPreviewGate({ children }: { children: ReactNode }) 
 
 function SalesPreviewResolver({ children }: { children: ReactNode }) {
   const { state: subState } = useAsgardeoSub();
-  const groups = useAsgardeoGroups();
+  const { privileges, isResolving } = useEmployeePrivileges(true);
   const membership = useSalesPreviewMembership();
+  // Without the backend nobody can be asked, so who the person is does not matter: not a member.
   // A failed identity read has no `sub`, and is recorded under "" as not a member.
-  const sub = subState.status === "ready" ? subState.sub : subState.status === "error" ? "" : undefined;
+  const sub = !isSmartSearchBackendConfigured() || subState.status === "error" ? "" : subState.status === "ready" ? subState.sub : undefined;
 
   // Another person's answer is forgotten before anything reads it, so a sign-out and a
   // different sign-in in the same tab never inherits the previous person's previews.
@@ -50,10 +57,10 @@ function SalesPreviewResolver({ children }: { children: ReactNode }) {
   }, [membership, sub]);
 
   useEffect(() => {
-    if (sub === undefined || !groups.ready) return;
-    // A failed decode leaves no groups, so the person is not a member: the previews stay hidden.
-    setSalesPreviewMembership({ sub, member: hasAnyGroup(groups.groups, salesPreviewGroups()) });
-  }, [sub, groups.ready, groups.groups]);
+    if (sub === undefined || isResolving) return;
+    // A failed request leaves no privileges, so the person is not a member: the previews stay hidden.
+    setSalesPreviewMembership({ sub, member: Boolean(privileges?.includes(SALES_PREVIEW_PRIVILEGE)) });
+  }, [sub, isResolving, privileges]);
 
   // Forgotten on sign-out, which unmounts this.
   useEffect(() => () => setSalesPreviewMembership(null), []);
