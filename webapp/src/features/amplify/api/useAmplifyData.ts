@@ -35,7 +35,7 @@ import { foldIdentityError, useAsgardeoSub } from "@hooks/useAsgardeoSub";
 import { amplifyRetry } from "../util/amplifyError";
 import { DEFAULT_POST_LINK_ORIGINS } from "../util/linkedinPost";
 import type {
-  DirectoryTeam,
+  Department,
   ActionRequiredPage,
   AmplifyAppConfig,
   AmplifyMe,
@@ -278,14 +278,25 @@ export function useAmplifyCategories() {
   return foldIdentityError(query, subState, retryIdentity);
 }
 
-/** Every team in the people directory (GET /headcount `teams`), keyed as GET /leaderboard/team takes them. */
-export function useAmplifyDirectoryTeams(enabled = true) {
+/**
+ * Every department in the company (GET /leaderboard/groups?by=TEAM): one row per department name across every
+ * business unit, keyed as GET /leaderboard/team takes them, sorted by name.
+ */
+export function useAmplifyDepartments(enabled = true) {
   const { getAccessToken, subState, retryIdentity, userSub, ready } = useAmplifyQueryBasis();
-  const query = useQuery<DirectoryTeam[]>({
-    queryKey: amplifyKey("directory-teams", userSub),
+  const query = useQuery<Department[]>({
+    queryKey: amplifyKey("departments", userSub),
     enabled: ready && enabled,
-    queryFn: async () =>
-      (await authedGet<{ teams: DirectoryTeam[] }>(amplifyServiceUrls.headcount, await getAccessToken())).teams,
+    queryFn: async () => {
+      const params = new URLSearchParams({ by: "TEAM", sort: "name", dir: "asc" });
+      const board = await authedGet<{ entries: Department[] }>(
+        `${amplifyServiceUrls.leaderboardGroups}?${params}`,
+        await getAccessToken(),
+      );
+      const byKey = new Map<string, Department>();
+      for (const e of board.entries) if (!byKey.has(e.key)) byKey.set(e.key, { key: e.key, name: e.name });
+      return [...byKey.values()].sort((a, b) => a.name.localeCompare(b.name));
+    },
     staleTime: 10 * 60 * 1000,
     retry: amplifyRetry,
   });
