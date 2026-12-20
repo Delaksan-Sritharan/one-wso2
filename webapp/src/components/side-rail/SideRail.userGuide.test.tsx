@@ -115,13 +115,13 @@ describe("SideRail's User Guide row", () => {
     expect(screen.getByRole("link", { name: /User Guide/i })).toBeTruthy();
   });
 
-  it("shows the Compliance Calendar row on its own, for someone with no GRC link at all", async () => {
+  it("shows the Calendar row on its own, for someone with no GRC link at all", async () => {
     authFetch.mockImplementation((url: string) =>
       jsonOnce({ url: url.includes("compliance-calendar") ? "https://example.com/calendar" : "" }),
     );
     renderSideRail();
 
-    const link = await screen.findByRole("link", { name: /Compliance Calendar/i });
+    const link = await screen.findByRole("link", { name: /^Calendar$/i });
     expect(link.getAttribute("href")).toBe("https://example.com/calendar");
     expect(link.getAttribute("target")).toBe("_blank");
     expect(screen.queryByText("User Guide")).toBeNull();
@@ -135,14 +135,14 @@ describe("SideRail's User Guide row", () => {
     );
     renderSideRail();
 
-    const calendar = await screen.findByRole("link", { name: /Compliance Calendar/i });
+    const calendar = await screen.findByRole("link", { name: /^Calendar$/i });
     const guide = screen.getByRole("link", { name: /User Guide/i });
     // Same list as the User Guide, drawn after it — not the lead row above the groups.
     expect(calendar.closest("ul")).toBe(guide.closest("ul"));
     expect(guide.compareDocumentPosition(calendar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("hides the Compliance Calendar row when the backend refuses the caller (external)", async () => {
+  it("hides the Calendar row when the backend refuses the caller (external)", async () => {
     authFetch.mockImplementation((url: string) =>
       url.includes("compliance-calendar")
         ? Promise.resolve({ ok: false, status: 403, text: () => Promise.resolve("") } as Response)
@@ -155,10 +155,10 @@ describe("SideRail's User Guide row", () => {
       "user-guide-url": "success",
       "risk-procedure-url": "success",
     });
-    expect(screen.queryByText("Compliance Calendar")).toBeNull();
+    expect(screen.queryByText("Calendar")).toBeNull();
   });
 
-  it.each(["User Guide", "Risk Procedure", "Compliance Calendar"])(
+  it.each(["User Guide", "Risk Procedure", "Calendar"])(
     "clicking %s leaves the current route alone",
     async (name) => {
       authFetch.mockImplementation(() => jsonOnce({ url: "https://example.com/doc" }));
@@ -183,7 +183,7 @@ describe("SideRail's User Guide row", () => {
     });
     expect(screen.queryByText("User Guide")).toBeNull();
     expect(screen.queryByText("Risk Procedure")).toBeNull();
-    expect(screen.queryByText("Compliance Calendar")).toBeNull();
+    expect(screen.queryByText("Calendar")).toBeNull();
   });
 
   it("never fetches, and never shows the row, on a different perspective", async () => {

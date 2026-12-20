@@ -246,7 +246,7 @@ describe("a perspective landing that forwards to the first item", () => {
 
     expect(screen.queryByText("Nothing here for you yet")).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Only links to other apps here for you" })).toBeInTheDocument();
-    expect(within(screen.getByRole("list")).getByRole("link", { name: /Compliance Calendar/ })).toHaveAttribute(
+    expect(within(screen.getByRole("list")).getByRole("link", { name: /Calendar/ })).toHaveAttribute(
       "href",
       "https://calendar.example",
     );
@@ -267,7 +267,7 @@ describe("a perspective landing that forwards to the first item", () => {
       </QueryClientProvider>,
     );
 
-    expect(screen.queryByRole("link", { name: /Compliance Calendar/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Calendar/ })).not.toBeInTheDocument();
     expect(screen.getByText("Nothing here for you yet")).toBeInTheDocument();
   });
 

@@ -80,7 +80,7 @@ export default function PerspectiveLanding(): JSX.Element {
   const calendarQuery = useComplianceCalendarUrl(isSecurity);
   const calendarUrl = isSecurity ? calendarQuery.data?.url : undefined;
   const calendar: PerspectiveSection[] = calendarUrl
-    ? [{ id: "security-compliance-calendar", label: "Compliance Calendar", externalUrl: calendarUrl }]
+    ? [{ id: "security-compliance-calendar", label: "Calendar", externalUrl: calendarUrl }]
     : [];
   const links = [...(visibleOutbound ?? []), ...calendar];
 
