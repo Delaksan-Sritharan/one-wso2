@@ -232,7 +232,7 @@ describe("a perspective landing that forwards to the first item", () => {
   // The Compliance Calendar is fetched by the rail itself, so the registry-based
   // links never include it. Someone with no GRC access must not be told the
   // perspective is empty while the rail leads with the calendar.
-  it("lists the Compliance Calendar instead of saying nothing is open", () => {
+  it("lists the Calendar instead of saying nothing is open", () => {
     calendarUrl.current = "https://calendar.example";
     render(
       <QueryClientProvider client={new QueryClient()}>
@@ -246,7 +246,7 @@ describe("a perspective landing that forwards to the first item", () => {
 
     expect(screen.queryByText("Nothing here for you yet")).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Only links to other apps here for you" })).toBeInTheDocument();
-    expect(within(screen.getByRole("list")).getByRole("link", { name: /Compliance Calendar/ })).toHaveAttribute(
+    expect(within(screen.getByRole("list")).getByRole("link", { name: /^Calendar/ })).toHaveAttribute(
       "href",
       "https://calendar.example",
     );
@@ -254,7 +254,7 @@ describe("a perspective landing that forwards to the first item", () => {
 
   // A disabled query still returns cached data, so a calendar URL loaded in
   // Security must not appear on another perspective's card.
-  it("does not list a cached Compliance Calendar on another perspective", () => {
+  it("does not list a cached Calendar on another perspective", () => {
     calendarUrl.current = "https://calendar.example";
     perspective.current = { ...perspective.current, key: "engineering", path: "/engineering" } as PerspectiveDef;
     render(
@@ -267,7 +267,7 @@ describe("a perspective landing that forwards to the first item", () => {
       </QueryClientProvider>,
     );
 
-    expect(screen.queryByRole("link", { name: /Compliance Calendar/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Calendar/ })).not.toBeInTheDocument();
     expect(screen.getByText("Nothing here for you yet")).toBeInTheDocument();
   });
 

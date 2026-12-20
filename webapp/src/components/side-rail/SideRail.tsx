@@ -426,7 +426,7 @@ function PerspectiveRail({ collapsed, novera }: SideRailProps & { novera?: Nover
           {active.key === "security" && complianceCalendar.data?.url && calendarOnTop && (
             <LeafItem
               id="security-compliance-calendar"
-              label="Compliance Calendar"
+              label="Calendar"
               icon={CalendarDaysIcon}
               href={complianceCalendar.data.url}
             />
@@ -475,7 +475,7 @@ function PerspectiveRail({ collapsed, novera }: SideRailProps & { novera?: Nover
             {calendarPinned && complianceCalendar.data?.url && (
               <LeafItem
                 id="security-compliance-calendar"
-                label="Compliance Calendar"
+                label="Calendar"
                 icon={CalendarDaysIcon}
                 href={complianceCalendar.data.url}
               />
