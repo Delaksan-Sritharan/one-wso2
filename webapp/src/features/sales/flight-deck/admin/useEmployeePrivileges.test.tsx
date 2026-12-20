@@ -33,7 +33,9 @@ vi.mock("@api/http", () => ({
   HttpError: mocks.HttpError,
   RequestTimeoutError: mocks.RequestTimeoutError,
 }));
-vi.mock("@config/apiConfig", () => ({ flightDeckServiceUrls: { privileges: () => "https://fd.test/employee-privileges" } }));
+vi.mock("@config/apiConfig", () => ({
+  flightDeckServiceUrls: { privileges: () => "https://fd.test/employee-privileges" },
+}));
 vi.mock("../api/useFlightDeckHome", () => ({
   useFlightDeckBasis: () => ({
     getAccessToken: async () => "tok",
@@ -47,7 +49,9 @@ vi.mock("../api/useFlightDeckHome", () => ({
 import { PRIVILEGES_TIMEOUT_MS, useEmployeePrivileges } from "./useEmployeePrivileges";
 
 let client = new QueryClient();
-const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+const wrapper = ({ children }: { children: ReactNode }) => (
+  <QueryClientProvider client={client}>{children}</QueryClientProvider>
+);
 
 beforeEach(() => {
   mocks.get.mockReset();
