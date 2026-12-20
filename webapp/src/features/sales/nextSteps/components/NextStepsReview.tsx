@@ -228,7 +228,9 @@ export default function NextStepsReview({ opportunityId }: { opportunityId: stri
             onCancel={() => setDrafts((current) => without(current, [p.suggestion.id]))}
             onSave={(text) => {
               // Kept against Salesforce as it was when the editor opened, not as it is on Save.
-              const basedOn = drafts[p.suggestion.id]?.basedOn ?? p.field.value;
+              // An empty field's base is null, and stays null: only a missing draft falls back.
+              const draft = drafts[p.suggestion.id];
+              const basedOn = draft === undefined ? p.field.value : draft.basedOn;
               setEdits((current) =>
                 text === p.suggestion.value
                   ? without(current, [p.suggestion.id])

@@ -20,14 +20,9 @@ import type { NextStepsClient } from "./nextStepsClient";
 
 const client = vi.hoisted(() => ({
   deal: vi.fn(),
-  createTask: vi.fn(),
-  updateTask: vi.fn(),
-  setLaneOwner: vi.fn(),
-  sync: vi.fn(),
   approve: vi.fn(),
   rejectSuggestion: vi.fn(),
   search: vi.fn(),
-  mine: vi.fn(),
 }));
 
 vi.mock("@config/apiConfig", async (importOriginal) => ({
@@ -51,8 +46,8 @@ vi.mock("@hooks/useAccessToken", () => ({ useAccessToken: () => async () => "tes
 import { renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { HttpError } from "@api/http";
-import { useDealNextSteps, useMyNextSteps, useNextStepsSummaries, useUpdateNextStep } from "./useNextSteps";
-import { deal, task } from "../testing/fixtures";
+import { useDealNextSteps, useNextStepsSummaries, useRejectNextStepSuggestion } from "./useNextSteps";
+import { deal } from "../testing/fixtures";
 
 function wrapper() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } });
@@ -110,7 +105,6 @@ describe("with the echoNextSteps flag off", () => {
       () => ({
         deal: useDealNextSteps("006E200000AAAAAIAA"),
         summaries: useNextStepsSummaries(ids(3)),
-        mine: useMyNextSteps(),
       }),
       { wrapper: wrapper() },
     );
@@ -118,60 +112,61 @@ describe("with the echoNextSteps flag off", () => {
     // Let any query that would start get the chance to.
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(result.current.deal.fetchStatus).toBe("idle");
-    expect(result.current.mine.enabled).toBe(false);
     expect(client.deal).not.toHaveBeenCalled();
     expect(client.search).not.toHaveBeenCalled();
-    expect(client.mine).not.toHaveBeenCalled();
   });
 });
 
 describe("writes to a deal's board", () => {
   it("reads the board again when overlapping writes answer out of order", async () => {
-    const board = (secondStatus: "OPEN" | "DONE") =>
-      deal({
-        lanes: [{ ...deal().lanes[0], tasks: [task({ status: "DONE" }), task({ id: 2, status: secondStatus })] }],
-      });
+    const board = (marker: string) => deal({ partnerName: marker });
     client.deal.mockResolvedValue(deal());
     const answers: Record<number, (value: unknown) => void> = {};
-    client.updateTask.mockImplementation(
-      (_id: string, taskId: number) => new Promise((resolve) => (answers[taskId] = resolve)),
+    client.rejectSuggestion.mockImplementation(
+      (_id: string, suggestionId: number) => new Promise((resolve) => (answers[suggestionId] = resolve)),
     );
     const { result } = renderHook(
-      () => ({ board: useDealNextSteps("006E200000AAAAAIAA"), update: useUpdateNextStep("006E200000AAAAAIAA") }),
+      () => ({
+        board: useDealNextSteps("006E200000AAAAAIAA"),
+        reject: useRejectNextStepSuggestion("006E200000AAAAAIAA"),
+      }),
       { wrapper: wrapper() },
     );
     await waitFor(() => expect(result.current.board.isSuccess).toBe(true));
 
-    const first = result.current.update.mutateAsync({ taskId: 1, change: { status: "DONE" } });
-    const second = result.current.update.mutateAsync({ taskId: 2, change: { status: "DONE" } });
-    await waitFor(() => expect(client.updateTask).toHaveBeenCalledTimes(2));
-    client.deal.mockResolvedValue(board("DONE"));
-    // The second answers first, with both done; the first answers last, from before the second.
-    answers[2](board("DONE"));
+    const first = result.current.reject.mutateAsync(1);
+    const second = result.current.reject.mutateAsync(2);
+    await waitFor(() => expect(client.rejectSuggestion).toHaveBeenCalledTimes(2));
+    client.deal.mockResolvedValue(board("both"));
+    // The second answers first, with both applied; the first answers last, from before the second.
+    answers[2](board("both"));
     await second;
-    answers[1](board("OPEN"));
+    answers[1](board("first only"));
     await first;
 
     // Read on opening, when the first answer came while the other was pending, and after the last.
     await waitFor(() => expect(client.deal).toHaveBeenCalledTimes(3));
-    await waitFor(() => expect(result.current.board.data?.lanes[0].tasks[1].status).toBe("DONE"));
+    await waitFor(() => expect(result.current.board.data?.partnerName).toBe("both"));
   });
 
   it("reads the board again when overlapping writes settle at the same moment", async () => {
     client.deal.mockResolvedValue(deal());
     const answers: Record<number, (value: unknown) => void> = {};
-    client.updateTask.mockImplementation(
-      (_id: string, taskId: number) => new Promise((resolve) => (answers[taskId] = resolve)),
+    client.rejectSuggestion.mockImplementation(
+      (_id: string, suggestionId: number) => new Promise((resolve) => (answers[suggestionId] = resolve)),
     );
     const { result } = renderHook(
-      () => ({ board: useDealNextSteps("006E200000AAAAAIAA"), update: useUpdateNextStep("006E200000AAAAAIAA") }),
+      () => ({
+        board: useDealNextSteps("006E200000AAAAAIAA"),
+        reject: useRejectNextStepSuggestion("006E200000AAAAAIAA"),
+      }),
       { wrapper: wrapper() },
     );
     await waitFor(() => expect(result.current.board.isSuccess).toBe(true));
 
-    const first = result.current.update.mutateAsync({ taskId: 1, change: { status: "DONE" } });
-    const second = result.current.update.mutateAsync({ taskId: 2, change: { status: "DONE" } });
-    await waitFor(() => expect(client.updateTask).toHaveBeenCalledTimes(2));
+    const first = result.current.reject.mutateAsync(1);
+    const second = result.current.reject.mutateAsync(2);
+    await waitFor(() => expect(client.rejectSuggestion).toHaveBeenCalledTimes(2));
     const done = deal({ partnerName: "Both written" });
     client.deal.mockResolvedValue(done);
     // Each sees the other still pending when it settles.
@@ -184,29 +179,35 @@ describe("writes to a deal's board", () => {
 
   it("reads the board again when a write's answer is lost", async () => {
     client.deal.mockResolvedValue(deal());
-    client.updateTask.mockRejectedValue(new TypeError("Failed to fetch"));
+    client.rejectSuggestion.mockRejectedValue(new TypeError("Failed to fetch"));
     const { result } = renderHook(
-      () => ({ board: useDealNextSteps("006E200000AAAAAIAA"), update: useUpdateNextStep("006E200000AAAAAIAA") }),
+      () => ({
+        board: useDealNextSteps("006E200000AAAAAIAA"),
+        reject: useRejectNextStepSuggestion("006E200000AAAAAIAA"),
+      }),
       { wrapper: wrapper() },
     );
     await waitFor(() => expect(result.current.board.isSuccess).toBe(true));
     client.deal.mockResolvedValue(deal({ partnerName: "Applied after all" }));
 
-    await expect(result.current.update.mutateAsync({ taskId: 1, change: { status: "DONE" } })).rejects.toThrow();
+    await expect(result.current.reject.mutateAsync(1)).rejects.toThrow();
 
     await waitFor(() => expect(result.current.board.data?.partnerName).toBe("Applied after all"));
   });
 
   it("puts a lone write's answer in place without reading the board again", async () => {
     client.deal.mockResolvedValue(deal());
-    client.updateTask.mockResolvedValue(deal({ partnerName: "Partner Co" }));
+    client.rejectSuggestion.mockResolvedValue(deal({ partnerName: "Partner Co" }));
     const { result } = renderHook(
-      () => ({ board: useDealNextSteps("006E200000AAAAAIAA"), update: useUpdateNextStep("006E200000AAAAAIAA") }),
+      () => ({
+        board: useDealNextSteps("006E200000AAAAAIAA"),
+        reject: useRejectNextStepSuggestion("006E200000AAAAAIAA"),
+      }),
       { wrapper: wrapper() },
     );
     await waitFor(() => expect(result.current.board.isSuccess).toBe(true));
 
-    await result.current.update.mutateAsync({ taskId: 1, change: { status: "DONE" } });
+    await result.current.reject.mutateAsync(1);
 
     await waitFor(() => expect(result.current.board.data?.partnerName).toBe("Partner Co"));
     expect(client.deal).toHaveBeenCalledTimes(1);
@@ -216,11 +217,11 @@ describe("writes to a deal's board", () => {
 describe("when who is signed in cannot be read", () => {
   it("reports it as an error rather than loading for ever", () => {
     identity.state = { status: "error", message: "Couldn't read your sign-in." };
-    const { result } = renderHook(() => useMyNextSteps(), { wrapper: wrapper() });
+    const { result } = renderHook(() => useDealNextSteps("006E200000AAAAAIAA"), { wrapper: wrapper() });
 
     expect(result.current.isError).toBe(true);
     expect(result.current.isLoading).toBe(false);
     expect(result.current.error?.message).toBe("Couldn't read your sign-in.");
-    expect(client.mine).not.toHaveBeenCalled();
+    expect(client.deal).not.toHaveBeenCalled();
   });
 });

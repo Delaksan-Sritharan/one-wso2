@@ -14,22 +14,10 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { HttpError, authedGet, authedPatch, authedPost, authedPut } from "@api/http";
+import { HttpError, authedGet, authedPost } from "@api/http";
 import { echoServiceUrls } from "@config/apiConfig";
 import { echoRead } from "../../util/salesError";
-import type {
-  DealNextSteps,
-  DealNextStepsSummary,
-  LaneOwnerChange,
-  MyNextStep,
-  NewNextStep,
-  NextStepChange,
-  NextStepLane,
-  NextStepsApproveRequest,
-  NextStepsApproveResult,
-  NextStepsSyncRequest,
-  NextStepsSyncResult,
-} from "../types";
+import type { DealNextSteps, DealNextStepsSummary, NextStepsApproveRequest, NextStepsApproveResult } from "../types";
 
 /** The contract's cap on one POST /next-steps/search. */
 export const NEXT_STEPS_SEARCH_LIMIT = 200;
@@ -37,15 +25,10 @@ export const NEXT_STEPS_SEARCH_LIMIT = 200;
 /** echo-backend's Next Steps routes. */
 export interface NextStepsClient {
   deal(opportunityId: string): Promise<DealNextSteps>;
-  createTask(opportunityId: string, task: NewNextStep): Promise<DealNextSteps>;
-  updateTask(opportunityId: string, taskId: number, change: NextStepChange): Promise<DealNextSteps>;
-  setLaneOwner(opportunityId: string, lane: NextStepLane, owner: LaneOwnerChange): Promise<DealNextSteps>;
-  sync(opportunityId: string, request: NextStepsSyncRequest): Promise<NextStepsSyncResult>;
   approve(opportunityId: string, request: NextStepsApproveRequest): Promise<NextStepsApproveResult>;
   rejectSuggestion(opportunityId: string, suggestionId: number): Promise<DealNextSteps>;
   /** At most NEXT_STEPS_SEARCH_LIMIT ids. */
   search(opportunityIds: string[]): Promise<DealNextStepsSummary[]>;
-  mine(): Promise<MyNextStep[]>;
 }
 
 /** Every route here answers a body; an empty one is a broken response. */
@@ -58,22 +41,6 @@ export function httpNextStepsClient(getAccessToken: () => Promise<string>): Next
   return {
     deal: async (opportunityId) =>
       authedGet<DealNextSteps>(echoServiceUrls.nextSteps(opportunityId), await getAccessToken(), undefined, echoRead),
-    createTask: async (opportunityId, task) => {
-      const url = echoServiceUrls.nextStepTasks(opportunityId);
-      return required(url, await authedPost<DealNextSteps>(url, await getAccessToken(), task));
-    },
-    updateTask: async (opportunityId, taskId, change) => {
-      const url = echoServiceUrls.nextStepTask(opportunityId, taskId);
-      return required(url, await authedPatch<DealNextSteps>(url, await getAccessToken(), change));
-    },
-    setLaneOwner: async (opportunityId, lane, owner) => {
-      const url = echoServiceUrls.nextStepLaneOwner(opportunityId, lane);
-      return required(url, await authedPut<DealNextSteps>(url, await getAccessToken(), owner));
-    },
-    sync: async (opportunityId, request) => {
-      const url = echoServiceUrls.nextStepsSync(opportunityId);
-      return required(url, await authedPost<NextStepsSyncResult>(url, await getAccessToken(), request));
-    },
     approve: async (opportunityId, request) => {
       const url = echoServiceUrls.nextStepsApprove(opportunityId);
       return required(url, await authedPost<NextStepsApproveResult>(url, await getAccessToken(), request));
@@ -89,6 +56,5 @@ export function httpNextStepsClient(getAccessToken: () => Promise<string>): Next
         await authedPost<DealNextStepsSummary[]>(url, await getAccessToken(), { opportunityIds }, undefined, echoRead),
       );
     },
-    mine: async () => authedGet<MyNextStep[]>(echoServiceUrls.myNextSteps, await getAccessToken(), undefined, echoRead),
   };
 }

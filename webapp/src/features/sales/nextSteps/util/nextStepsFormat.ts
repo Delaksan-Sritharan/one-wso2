@@ -36,11 +36,6 @@ export function verdictLook(verdict: string): VerdictLook {
   return VERDICT_LOOKS[verdict as NextStepVerdict] ?? { label: verdict, color: "default" };
 }
 
-/** Whether a verdict asks the field's owner to update it. */
-export function needsUpdate(verdict: string): boolean {
-  return verdict === "EMPTY" || verdict === "OUT_OF_STEP" || verdict === "VAGUE" || verdict === "STALE";
-}
-
 /** The short name of a lane, for badges where its owner's role label does not fit. */
 export const LANE_SHORT: Record<NextStepLane, string> = { AM: "AM", SE: "SE", PARTNER: "Partner" };
 
@@ -50,18 +45,4 @@ export function personName(person: NextStepPerson | null | undefined): string {
   if (person.name?.trim()) return person.name.trim();
   const at = person.email.indexOf("@");
   return at > 0 ? person.email.slice(0, at) : person.email;
-}
-
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-/**
- * A yyyy-MM-dd due date as "18 Dec 2026". Read as a civil date, never through `Date`, so it
- * names the same day wherever the reader is. Anything else is shown as given.
- */
-export function formatDueDate(date: string | null): string {
-  if (!date) return "No due date";
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
-  if (!match) return date;
-  const month = MONTHS[Number(match[2]) - 1];
-  return month ? `${Number(match[3])} ${month} ${match[1]}` : date;
 }
