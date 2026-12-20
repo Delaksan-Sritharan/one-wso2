@@ -41,6 +41,6 @@ export const ANALYTICS_VIEWER_PRIVILEGE = 612;
 /**
  * The number Flight Deck's backend gives a member of the Sales preview group in GET /employee-privileges.
  * It must equal the backend's constant for that privilege; this is the only place the web app states it.
- * While it is 0 no backend answer holds it, so nobody is a member and Sales features set to "preview" show to no one.
+ * A backend without the preview role configured never returns it, so nobody is a member and Sales features set to "preview" show to no one.
  */
-export const SALES_PREVIEW_PRIVILEGE = 0;
+export const SALES_PREVIEW_PRIVILEGE = 741;
