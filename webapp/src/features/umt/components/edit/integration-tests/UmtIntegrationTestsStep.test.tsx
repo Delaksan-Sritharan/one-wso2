@@ -157,6 +157,15 @@ describe("the major product on the Integration Tests step", () => {
     expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
   });
 
+  it("gives the major product's saved reason to a product saved with no reason", () => {
+    renderStep([
+      { ...product(2, "wso2is", "7.0.0.135.full", "Compatible"), testPr: "https://github.com/wso2/product-is/pull/2" },
+      { ...product(3, "wso2is", "6.1.0.258.full", "CompatibleInitial"), ignoreTestReason: "No test changes" },
+    ]);
+
+    expect(reasonBox(OTHER)).toHaveValue("No test changes");
+  });
+
   it("frees the others, still ignored, when the major product's test is no longer ignored", async () => {
     renderMajorAndOther();
 
