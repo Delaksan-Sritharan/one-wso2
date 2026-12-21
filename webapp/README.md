@@ -75,7 +75,7 @@ as `config.js`, so a changed link reaches browsers without a redeploy.
 | `ONE_WSO2_ASGARDEO_MYACCOUNT_URL` | optional; defaults to the auth base URL with `api.` swapped for `myaccount.` | |
 | `ONE_WSO2_THEME` | `choreoLabs` (default), `acrylicOrange`, `acrylicPurple`, `classic`, `highContrast`, `paleIndigo`, `paleGray`, `wso2` | `choreoLabs` |
 | `ONE_WSO2_IDLE_AUTO_SIGN_OUT` | optional; `true` signs out 30 minutes after inactivity instead of waiting at the idle prompt | `false` |
-| `ONE_WSO2_PREVIEW_FEATURES` | features built but not released; absent or `false` hides them | `{ quickquote: false }` |
+| `ONE_WSO2_PREVIEW_FEATURES` | features built but not released; absent or `false` hides them, `true` shows them to everyone, `"preview"` shows a Sales feature to the Sales preview audience only (a privilege Flight Deck's backend gives, no config here) | `{ quickquote: false, salesDashboard: "preview" }` |
 
 ### Feature backends
 
