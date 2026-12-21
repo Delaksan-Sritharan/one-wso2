@@ -119,6 +119,7 @@ const card = (heading: string) =>
   screen.getByRole("heading", { level: 6, name: heading }).closest<HTMLElement>(".MuiPaper-root")!;
 const ignoreBox = (heading: string) => within(card(heading)).getByRole("checkbox", { name: "Ignore Test" });
 const reasonBox = (heading: string) => within(card(heading)).getByRole("textbox", { name: "Ignore Test Reason" });
+const testPrBox = (heading: string) => within(card(heading)).getByRole("textbox", { name: "Test PR" });
 
 const MAJOR = "wso2is - 6.1.0.258.full";
 const OTHER = "wso2is - 7.0.0.135.full";
@@ -165,6 +166,25 @@ describe("the major product on the Integration Tests step", () => {
     expect(ignoreBox(MAJOR)).not.toBeChecked();
     expect(ignoreBox(OTHER)).toBeChecked();
     expect(ignoreBox(OTHER)).toBeEnabled();
+  });
+
+  it("hides the typed Test PRs while the tests are ignored, and shows them again when they are not", async () => {
+    renderMajorAndOther();
+    const majorPr = "https://github.com/wso2/product-is/pull/1";
+    const otherPr = "https://github.com/wso2/product-is/pull/2";
+    await userEvent.type(testPrBox(MAJOR), majorPr);
+    await userEvent.type(testPrBox(OTHER), otherPr);
+
+    await userEvent.click(ignoreBox(MAJOR));
+
+    expect(testPrBox(MAJOR)).toHaveValue("");
+    expect(testPrBox(OTHER)).toHaveValue("");
+
+    await userEvent.click(ignoreBox(MAJOR));
+    await userEvent.click(ignoreBox(OTHER));
+
+    expect(testPrBox(MAJOR)).toHaveValue(majorPr);
+    expect(testPrBox(OTHER)).toHaveValue(otherPr);
   });
 
   it("keeps the other products' Ignore Test to themselves", async () => {

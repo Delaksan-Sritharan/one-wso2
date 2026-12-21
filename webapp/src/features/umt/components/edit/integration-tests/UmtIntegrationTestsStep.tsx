@@ -125,8 +125,7 @@ export default function UmtIntegrationTestsStep({
   function setIgnored(key: string, checked: boolean) {
     const keys = key === majorKey && checked ? allKeys : [key];
     setIgnoreDrafts((prev) => ({ ...prev, ...withKeys(keys, checked) }));
-    if (checked) setTestPrDrafts((prev) => ({ ...prev, ...withKeys(keys, "") }));
-    else setReasonDrafts((prev) => ({ ...prev, [key]: "" }));
+    if (!checked) setReasonDrafts((prev) => ({ ...prev, [key]: "" }));
     setIsDirty(true);
   }
 
@@ -180,6 +179,8 @@ export default function UmtIntegrationTestsStep({
           const isMajor = key === majorKey;
           const typeLabel = umtProductTypeLabel(product.type);
           const testPrError = ignored ? undefined : umtTestPrError(testPrDrafts[key] ?? "");
+          // An ignored test shows no Test PR. The typed one is kept and shows again when the test is not ignored.
+          const testPrValue = ignored ? "" : testPrDrafts[key] ?? "";
           return (
             <Paper key={key} variant="outlined" sx={{ p: 2, ...(isMajor && UMT_MAJOR_PRODUCT_CARD_SX) }}>
               <Stack spacing={1.5}>
@@ -203,7 +204,7 @@ export default function UmtIntegrationTestsStep({
                   <>
                     <TextField
                       label="Test PR"
-                      value={testPrDrafts[key] ?? ""}
+                      value={testPrValue}
                       onChange={(event) => {
                         setTestPrDrafts((prev) => ({ ...prev, [key]: event.target.value }));
                         setIsDirty(true);
