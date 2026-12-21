@@ -20,8 +20,9 @@ import { useNavigate } from "react-router";
 
 /**
  * Warns before leaving a page while `dirty` is true. A reload or a closed tab asks the browser to confirm, and a plain
- * click on an in-app link to another page, or `leave(path)`, shows `prompt` first. (The app's router cannot block the
- * browser's back button.) Without changes, `leave(path)` navigates at once. Render `prompt` anywhere in the page.
+ * click on an in-app link that opens another page in this tab, or `leave(path)`, shows `prompt` first. Downloads and
+ * links that open elsewhere are left to the browser. (The app's router cannot block the browser's back button.)
+ * Without changes, `leave(path)` navigates at once. Render `prompt` anywhere in the page.
  */
 export function useUnsavedGuard(dirty: boolean): { prompt: ReactNode; leave: (to: string) => void } {
   const navigate = useNavigate();
@@ -32,7 +33,8 @@ export function useUnsavedGuard(dirty: boolean): { prompt: ReactNode; leave: (to
     const onClick = (e: MouseEvent) => {
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       const a = e.target instanceof Element ? e.target.closest("a[href]") : null;
-      if (!(a instanceof HTMLAnchorElement) || a.target === "_blank" || a.origin !== window.location.origin) return;
+      if (!(a instanceof HTMLAnchorElement) || a.origin !== window.location.origin) return;
+      if ((a.target && a.target !== "_self") || a.hasAttribute("download")) return;
       const to = a.pathname + a.search + a.hash;
       if (to === window.location.pathname + window.location.search + window.location.hash) return;
       e.preventDefault();

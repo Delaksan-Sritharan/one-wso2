@@ -34,6 +34,15 @@ function Form({ dirty }: { readonly dirty: boolean }) {
       <a href="/other" target="_blank" rel="noopener noreferrer">
         New tab link
       </a>
+      <a href="/other" target="report">
+        Named target link
+      </a>
+      <Link to="/other" target="_self">
+        Same tab link
+      </Link>
+      <a href="/files/report.csv" download="report.csv">
+        Download link
+      </a>
       <button type="button" onClick={() => guard.leave("/list")}>
         Cancel
       </button>
@@ -172,6 +181,24 @@ describe("with changes", () => {
   it("leaves a link that opens a new tab to the browser", () => {
     renderForm(true);
     expect(clickAndReportPrevented(screen.getByText("New tab link"))).toBe(false);
+    expect(dialogTitle()).toBeNull();
+  });
+
+  it("leaves a link that opens in a named target to the browser", () => {
+    renderForm(true);
+    expect(clickAndReportPrevented(screen.getByText("Named target link"))).toBe(false);
+    expect(dialogTitle()).toBeNull();
+  });
+
+  it("asks before following a link that targets this tab", async () => {
+    renderForm(true);
+    await userEvent.click(screen.getByText("Same tab link"));
+    expect(dialogTitle()).toBeInTheDocument();
+  });
+
+  it("leaves a download link to the browser", () => {
+    renderForm(true);
+    expect(clickAndReportPrevented(screen.getByText("Download link"))).toBe(false);
     expect(dialogTitle()).toBeNull();
   });
 
