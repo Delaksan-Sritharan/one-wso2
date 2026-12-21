@@ -107,19 +107,21 @@ vi.mock("../api/useSalesGate", () => ({
 vi.mock("@context/notifications/NotificationsContext", () => ({
   useNotifications: () => ({ showSuccess, showError }),
 }));
-vi.mock("../components/RecordingPlayer", () => ({
-  default: ({
-    recordingId,
-    startAt,
-    playOnStart,
-  }: {
-    recordingId?: number;
-    startAt?: number;
-    playOnStart?: boolean;
-  }) => (
-    <div>player {recordingId ?? "default"}{startAt ? ` at ${startAt}` : ""}{playOnStart ? " playing" : ""}</div>
-  ),
-}));
+// The player's handle is what a seek goes through: the spy records the second asked for.
+const seekTo = vi.hoisted(() => vi.fn());
+vi.mock("../components/RecordingPlayer", async () => {
+  const { forwardRef, useImperativeHandle } = await import("react");
+  const Player = forwardRef<
+    { seekTo: (seconds: number) => void },
+    { recordingId?: number; startAt?: number; playOnStart?: boolean }
+  >(function Player({ recordingId, startAt, playOnStart }, ref) {
+    useImperativeHandle(ref, () => ({ seekTo }), []);
+    return (
+      <div>player {recordingId ?? "default"}{startAt ? ` at ${startAt}` : ""}{playOnStart ? " playing" : ""}</div>
+    );
+  });
+  return { default: Player };
+});
 vi.mock("../components/SpeakerTimeline", () => ({ default: () => <div>timeline</div> }));
 vi.mock("../components/SmartNotesPanel", () => ({
   default: ({ smartNoteId }: { smartNoteId?: number }) => <div>smart notes {smartNoteId ?? "default"}</div>,
@@ -191,6 +193,8 @@ beforeEach(() => {
   state.trackersOn = false;
   state.trackersStale = false;
   refetchTrackers.mockClear();
+  seekTo.mockClear();
+  mention.offsetSeconds = 0;
   state.recordings = [];
   state.smartNotes = [];
   state.links = {};
@@ -345,6 +349,43 @@ describe("MeetingDetailPage's playing a tracker mention", () => {
     expect(screen.getByText("player 11")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "play mention" }));
     expect(screen.getByText("player 12 playing")).toBeInTheDocument();
+  });
+
+  it("seeks within the part already showing, by the second counted from that part's start", async () => {
+    inParts();
+    mention.offsetSeconds = 120;
+    renderAt("/sales/meetings/7?tab=trackers");
+    await userEvent.click(screen.getByRole("button", { name: "play mention" }));
+    // Part 1 starts the call, so its second is the call's second, and the part is not switched.
+    expect(seekTo).toHaveBeenCalledExactlyOnceWith(120);
+    expect(screen.getByText("player 11")).toBeInTheDocument();
+  });
+
+  it("converts a second in the part showing into its own, when that part began later in the call", async () => {
+    inParts();
+    mention.offsetSeconds = 1000;
+    renderAt("/sales/meetings/7?tab=trackers");
+    await userEvent.click(screen.getByRole("tab", { name: /^Part 2/ }));
+    await userEvent.click(screen.getByRole("button", { name: "play mention" }));
+    // Part 2 starts 15 minutes (900 s) into the call: 1000 s is 100 s into it.
+    expect(seekTo).toHaveBeenCalledExactlyOnceWith(100);
+  });
+
+  it("seeks the one default recording of a call that lists none, at the call's second", async () => {
+    state.trackersOn = true;
+    mention.offsetSeconds = 300;
+    renderAt("/sales/meetings/7?tab=trackers");
+    expect(screen.getByText("player default")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "play mention" }));
+    expect(seekTo).toHaveBeenCalledExactlyOnceWith(300);
+  });
+
+  it("does not seek for a moment between recordings", async () => {
+    inParts();
+    mention.offsetSeconds = 750;
+    renderAt("/sales/meetings/7?tab=trackers");
+    await userEvent.click(screen.getByRole("button", { name: "play mention" }));
+    expect(seekTo).not.toHaveBeenCalled();
   });
 
   it("does not start a part that was only picked", async () => {

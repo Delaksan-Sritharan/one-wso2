@@ -236,8 +236,9 @@ export default function MeetingDetailPage() {
   // Likewise without Smart Trackers there is no Trackers tab.
   const tab: MeetingTab =
     (asked === "meddpicc" && !call.configured) || (asked === "trackers" && !trackersOn) ? "summary" : asked;
-  // The tab stays mounted while another is shown, and the app does not refetch on focus, so
-  // coming back to Trackers looks again when what it holds has gone stale.
+  // The Trackers tab itself unmounts when another tab is shown, losing its picked tracker and
+  // filter. What stays mounted is this page's observer of the call's trackers, and the app does
+  // not refetch on focus, so coming back to Trackers looks again when what it holds has gone stale.
   const { data: trackersData, isStale: trackersStale } = trackers;
   const { isFetching: trackersFetching, refetch: refetchTrackers } = trackers;
   useEffect(() => {

@@ -81,6 +81,22 @@ const kong: CallTrackers = {
   ],
 };
 
+// Kong, a competitor, and Pricing, a topic.
+const both: CallTrackers = {
+  meetingId: 7,
+  trackers: [
+    ...kong.trackers,
+    {
+      tracker: { ...tracker(2, "Pricing", ["pricing"]), type: "TOPIC" },
+      count: 1,
+      keywords: [{ keyword: "pricing", count: 1 }],
+      mentions: [
+        { transcriptName: "t", line: 7, speaker: "Jane Doe", authorRole: "CUSTOMER", text: "Send the pricing.", offsetSeconds: 500, keywords: ["pricing"] },
+      ],
+    },
+  ],
+};
+
 const kongContent = (): SmartSearchResponse["contents"] => [
   { contentId: 5, description: "Kong battlecard", createdOn: "2026-12-01 00:00:00.000000", contentType: "document", contentSubtype: "Battlecard" },
 ];
@@ -93,7 +109,7 @@ const kongSource = (over: Partial<SmartSearchResponse["sources"][number]>): Smar
   unitLabel: "Slide",
   fileExtension: "pptx",
   source: "drive",
-  driveLink: "https://drive.example/5",
+  driveLink: "https://docs.google.com/document/d/5/edit",
   nativeLink: "",
   ...over,
 });
@@ -191,20 +207,6 @@ describe("CallTrackersTab", () => {
   });
 
   it("groups the trackers by type and shows the one picked", async () => {
-    const both: CallTrackers = {
-      meetingId: 7,
-      trackers: [
-        ...kong.trackers,
-        {
-          tracker: { ...tracker(2, "Pricing", ["pricing"]), type: "TOPIC" },
-          count: 1,
-          keywords: [{ keyword: "pricing", count: 1 }],
-          mentions: [
-            { transcriptName: "t", line: 7, speaker: "Jane Doe", authorRole: "CUSTOMER", text: "Send the pricing.", offsetSeconds: 500, keywords: ["pricing"] },
-          ],
-        },
-      ],
-    };
     renderTab({ data: both });
     expect(screen.getByText("Competitors")).toBeInTheDocument();
     expect(screen.getByText("Topics")).toBeInTheDocument();
@@ -215,6 +217,25 @@ describe("CallTrackersTab", () => {
     expect(screen.getByRole("region", { name: "Pricing tracker" })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Kong tracker" })).not.toBeInTheDocument();
     expect(asked.at(-1)).toBe("pricing");
+  });
+
+  it("falls back to the first tracker when the picked one drops out of a refresh", async () => {
+    const onSeek = vi.fn<(m: TrackerMention) => void>();
+    const ui = (data: CallTrackers) => (
+      <MemoryRouter>
+        <CallTrackersTab data={data} isLoading={false} error={null} onSeek={onSeek} />
+      </MemoryRouter>
+    );
+    const { rerender } = render(ui(both));
+    await userEvent.click(screen.getByRole("button", { name: "Pricing tracker, 1 mention" }));
+    expect(screen.getByRole("region", { name: "Pricing tracker" })).toBeInTheDocument();
+    expect(asked.at(-1)).toBe("pricing");
+
+    // A finished scan can remove the tracker that was picked: Kong, the one left, is shown.
+    rerender(ui({ ...kong, trackers: [...kong.trackers] }));
+    expect(screen.getByRole("region", { name: "Kong tracker" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Pricing tracker" })).not.toBeInTheDocument();
+    expect(asked.at(-1)).toBe("Kong");
   });
 
   it("plays the recording from the mention's moment", async () => {
@@ -271,9 +292,16 @@ describe("CallTrackersTab", () => {
     expect(screen.getByText(/looking at/)).toBeInTheDocument();
   });
 
-  it("says so when nothing came up, and when loading or failed", () => {
+  it("says so when nothing came up", () => {
     renderTab({ data: { meetingId: 7, trackers: [] } });
     expect(screen.getByText(/None of the tracked keywords came up/)).toBeInTheDocument();
+  });
+
+  it("shows a skeleton while loading, and neither the empty message nor a tracker", () => {
+    renderTab({ data: undefined, isLoading: true });
+    expect(document.querySelectorAll(".MuiSkeleton-root")).toHaveLength(3);
+    expect(screen.queryByText(/None of the tracked keywords came up/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("region")).not.toBeInTheDocument();
   });
 
   it("offers a retry when it failed", async () => {
@@ -290,7 +318,7 @@ describe("CallTrackersTab", () => {
     expect(screen.getByText("Kong battlecard")).toBeInTheDocument();
     expect(screen.getByText("Battlecard")).toBeInTheDocument();
     expect(screen.getByText(/1 resource$/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Open Kong battlecard in/ })).toHaveAttribute("href", "https://drive.example/5");
+    expect(screen.getByRole("link", { name: /Open Kong battlecard in/ })).toHaveAttribute("href", "https://docs.google.com/document/d/5/edit");
     expect(screen.getByRole("button", { name: "Preview Kong battlecard" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Search .* for “Kong”/ })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Copy/ })).not.toBeInTheDocument();
@@ -315,7 +343,11 @@ describe("CallTrackersTab", () => {
   });
 
   it("shows the note and the Open link, with no frame, for an item that cannot be framed", async () => {
-    search.data = driveResult;
+    // A Drive file opens in a new tab but is not one of the document types that can be framed.
+    search.data = {
+      ...driveResult,
+      sources: [kongSource({ driveLink: "https://drive.google.com/file/d/5/view" })],
+    };
     renderTab();
     await userEvent.click(screen.getByRole("button", { name: "Preview Kong battlecard" }));
     const dialog = await screen.findByRole("dialog", { name: /Kong battlecard/ });
@@ -351,7 +383,7 @@ describe("CallTrackersTab", () => {
     search.data = {
       answer: null,
       sources: [
-        { content: "", title: "Kong vs Choreo", page: 1, similarityScore: 0.9, documentId: "5", unitLabel: "Slide", fileExtension: "pptx", source: "drive", driveLink: "https://drive.example/5", nativeLink: "" },
+        { content: "", title: "Kong vs Choreo", page: 1, similarityScore: 0.9, documentId: "5", unitLabel: "Slide", fileExtension: "pptx", source: "drive", driveLink: "https://docs.google.com/document/d/5/edit", nativeLink: "" },
       ],
       contents: [{ contentId: 5, description: "Kong battlecard", createdOn: "2026-12-01 00:00:00.000000", contentType: "document", contentSubtype: "Battlecard" }],
     };
@@ -367,7 +399,7 @@ describe("CallTrackersTab", () => {
     search.data = {
       answer: null,
       sources: [
-        { content: "", title: "Kong vs Choreo", page: 1, similarityScore: 0.9, documentId: "5", unitLabel: "Slide", fileExtension: "pptx", source: "drive", driveLink: "https://drive.example/5", nativeLink: "" },
+        { content: "", title: "Kong vs Choreo", page: 1, similarityScore: 0.9, documentId: "5", unitLabel: "Slide", fileExtension: "pptx", source: "drive", driveLink: "https://docs.google.com/document/d/5/edit", nativeLink: "" },
       ],
       contents: [{ contentId: 5, description: "Kong battlecard", createdOn: "2026-12-01 00:00:00.000000", contentType: "document", contentSubtype: "Battlecard" }],
     };
@@ -403,7 +435,7 @@ describe("CallTrackersTab", () => {
     const noId = (title: string, link: string) => kongSource({ documentId: "", title, driveLink: link });
     search.data = {
       answer: null,
-      sources: [noId("Alpha", "https://drive.example/a"), noId("Beta", "https://drive.example/b")],
+      sources: [noId("Alpha", "https://docs.google.com/document/d/a"), noId("Beta", "https://docs.google.com/document/d/b")],
       contents: [],
     };
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -424,7 +456,7 @@ describe("CallTrackersTab", () => {
 
     search.data = {
       answer: null,
-      sources: [noId("Gamma", "https://drive.example/c"), noId("Beta", "https://drive.example/b")],
+      sources: [noId("Gamma", "https://docs.google.com/document/d/c"), noId("Beta", "https://docs.google.com/document/d/b")],
       contents: [],
     };
     rerender(ui());

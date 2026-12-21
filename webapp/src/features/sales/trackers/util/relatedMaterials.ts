@@ -26,7 +26,10 @@ export interface RelatedMaterial {
   title: string;
   /** What kind of item it is, as the Flight Deck item says (a type, or its subtype); empty when unknown. */
   kind: string;
-  /** Straight to the matching slide, heading or video moment when there is one, else the document. */
+  /**
+   * The Library's vetted address for the passage: straight to the matching slide, heading or video
+   * moment when there is one, else the document.
+   */
   link: string;
   /** The document as the Library shows it, for a quick preview. */
   group: ResultGroup;
@@ -34,22 +37,12 @@ export interface RelatedMaterial {
   passage: Passage;
 }
 
-/** The link itself when it is a web address (http or https), else null: nothing else is opened. */
-function webLink(link: string | null | undefined): string | null {
-  if (!link) return null;
-  try {
-    const { protocol } = new URL(link);
-    return protocol === "https:" || protocol === "http:" ? link : null;
-  } catch {
-    return null;
-  }
-}
-
 /**
  * The best `limit` documents of a search, in the order it ranks them, one row per document however
- * many of its passages matched. A document with no web link (http or https) is left out: it could
- * not be opened. Each row also carries the Library's result group for its document and the passage
- * of the source whose link the row uses, so the same preview the Library shows can be opened for it.
+ * many of its passages matched. A document whose passages the Library would not open (`openUrl` is
+ * null: not https, or not a Google host for a native or drive link) is left out. Each row also
+ * carries the Library's result group for its document and the passage of the source whose link the
+ * row uses, so the same preview the Library shows can be opened for it.
  * `query` is the search keyword, which the Library's passage links are built with.
  */
 export function topMaterials(
@@ -73,10 +66,10 @@ export function topMaterials(
   for (const source of response.sources) {
     const group = groupOf.get(source);
     if (!group || seen.has(group.key)) continue;
-    const link = webLink(source.nativeLink) ?? webLink(source.driveLink);
-    if (!link) continue;
     const passage = group.passages.find((p) => p.source === source);
-    if (!passage) continue;
+    // The Library's own vetted address for the passage; where it refuses to open one, so does this row.
+    const link = passage?.openUrl;
+    if (!passage || !link) continue;
     seen.add(group.key);
     out.push({
       documentId: source.documentId,

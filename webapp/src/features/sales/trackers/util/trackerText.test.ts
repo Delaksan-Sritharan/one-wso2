@@ -62,6 +62,30 @@ describe("markKeywords", () => {
     expect(parts.slice(0, 1)[0]).toEqual({ text: "Hong Kong office, but ", match: false });
   });
 
+  it("marks keywords that overlap without one holding the other, as one stretch", () => {
+    const text = "We run WSO2 API Manager today";
+    const parts = markKeywords(text, ["WSO2 API", "API Manager"]);
+    expect(parts).toEqual([
+      { text: "We run ", match: false },
+      { text: "WSO2 API Manager", match: true },
+      { text: " today", match: false },
+    ]);
+  });
+
+  it("merges an overlap outside an exclusion, and drops a keyword inside one", () => {
+    const text = "Hong Kong, then Kong Gateway Pro";
+    const parts = markKeywords(text, ["Kong", "Kong Gateway", "Gateway Pro"], ["Hong Kong"]);
+    expect(parts.filter((p) => p.match).map((p) => p.text)).toEqual(["Kong Gateway Pro"]);
+    expect(parts.map((p) => p.text).join("")).toBe(text);
+    const inside = markKeywords("Hong Kong Gateway", ["Kong Gateway"], ["Hong Kong Gateway"]);
+    expect(inside).toEqual([{ text: "Hong Kong Gateway", match: false }]);
+  });
+
+  it("keeps keywords that only sit side by side as separate stretches", () => {
+    const parts = markKeywords("C++ C++", ["C++"]);
+    expect(parts.filter((p) => p.match).map((p) => p.text)).toEqual(["C++", "C++"]);
+  });
+
   it("takes a letter with an accent as part of a word, on either side", () => {
     const marked = (text: string) => markKeywords(text, ["café"]).filter((p) => p.match).map((p) => p.text);
     expect(marked("un café, s'il vous plaît")).toEqual(["café"]);

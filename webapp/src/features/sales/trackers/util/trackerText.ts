@@ -17,15 +17,9 @@
 
 // Showing a mention: the keywords marked in the line, and who said it.
 
+import type { TextPart } from "../../smartSearch/util/libraryHighlight";
+import { escapeRegExp } from "../../util/escapeRegExp";
 import type { MentionRole, TrackerMention } from "../types";
-
-const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-export interface TextPart {
-  text: string;
-  /** True for a stretch that is one of the keywords. */
-  match: boolean;
-}
 
 /** What the backend counts as part of a word: a letter or a digit, in any script. */
 const WORD_CHAR = /[\p{L}\p{N}]/u;
@@ -67,31 +61,39 @@ function phraseRanges(text: string, phrases: readonly string[]): [number, number
   return ranges;
 }
 
+/** The ranges sorted, with any that overlap joined into one. */
+function mergeRanges(ranges: readonly [number, number][]): [number, number][] {
+  const merged: [number, number][] = [];
+  for (const [from, to] of [...ranges].sort((a, b) => a[0] - b[0] || a[1] - b[1])) {
+    const previous = merged.at(-1);
+    if (previous && from < previous[1]) previous[1] = Math.max(previous[1], to);
+    else merged.push([from, to]);
+  }
+  return merged;
+}
+
 /**
- * Splits a line into plain and keyword stretches, the longest keyword first so "Kong Gateway"
- * is one stretch and not "Kong" and a leftover. This follows the backend's matching: any case,
+ * Splits a line into plain and keyword stretches. This follows the backend's matching: any case,
  * whole words, a keyword of one word also with an "s" or "es" after it ("APIs"), and a keyword
  * inside one of the tracker's exclusion phrases ("Hong Kong" for Kong) is not marked. A keyword
- * inside a longer word is left plain. The pieces always join back to the text.
+ * inside a longer word is left plain. Keywords that overlap ("WSO2 API" and "API Manager" in
+ * "WSO2 API Manager") are marked as one stretch. The pieces always join back to the text.
  */
 export function markKeywords(
   text: string,
   keywords: readonly string[],
   exclusions: readonly string[] = [],
 ): TextPart[] {
-  const words = dedupe(keywords);
-  if (!text || words.length === 0) return [{ text, match: false }];
-  const alternatives = words.map((w) => `${edge(w, "start")}${escapeRegExp(w)}${plural(w)}${edge(w, "end")}`);
-  const pattern = new RegExp(alternatives.join("|"), "giu");
+  if (!text || dedupe(keywords).length === 0) return [{ text, match: false }];
   const excluded = phraseRanges(text, exclusions);
+  const marked = mergeRanges(
+    phraseRanges(text, keywords).filter(([start, end]) => !excluded.some(([from, to]) => start >= from && end <= to)),
+  );
   const parts: TextPart[] = [];
   let last = 0;
-  for (const m of text.matchAll(pattern)) {
-    const start = m.index;
-    const end = start + m[0].length;
-    if (excluded.some(([from, to]) => start >= from && end <= to)) continue;
+  for (const [start, end] of marked) {
     if (start > last) parts.push({ text: text.slice(last, start), match: false });
-    parts.push({ text: m[0], match: true });
+    parts.push({ text: text.slice(start, end), match: true });
     last = end;
   }
   if (last < text.length) parts.push({ text: text.slice(last), match: false });

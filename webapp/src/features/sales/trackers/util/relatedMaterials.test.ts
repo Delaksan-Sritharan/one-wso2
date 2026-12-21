@@ -28,7 +28,7 @@ const source = (over: Partial<SmartSearchSource>): SmartSearchSource => ({
   unitLabel: "Slide",
   fileExtension: "pptx",
   source: "drive",
-  driveLink: "https://drive.example/doc",
+  driveLink: "https://docs.google.com/document/d/doc/edit",
   nativeLink: "",
   ...over,
 });
@@ -43,12 +43,12 @@ describe("topMaterials", () => {
   it("keeps results with no document id apart, each under its own link", () => {
     const got = topMaterials(
       response([
-        source({ documentId: "", title: "First", driveLink: "https://drive.example/a" }),
-        source({ documentId: "", title: "Second", driveLink: "https://drive.example/b" }),
+        source({ documentId: "", title: "First", driveLink: "https://docs.google.com/document/d/a" }),
+        source({ documentId: "", title: "Second", driveLink: "https://docs.google.com/document/d/b" }),
       ]),
       "kong",
     );
-    expect(got.map((m) => m.link)).toEqual(["https://drive.example/a", "https://drive.example/b"]);
+    expect(got.map((m) => m.link)).toEqual(["https://docs.google.com/document/d/a", "https://docs.google.com/document/d/b"]);
     expect(got[0].passage.source.title).toBe("First");
     expect(got[1].passage.source.title).toBe("Second");
   });
@@ -61,23 +61,23 @@ describe("topMaterials", () => {
     const got = topMaterials(
       response(
         [
-          source({ documentId: "7", title: "Deck.pptx", nativeLink: "https://drive.example/deck#slide=4" }),
+          source({ documentId: "7", title: "Deck.pptx", nativeLink: "https://docs.google.com/document/d/deck#slide=4" }),
           source({ documentId: "7", title: "Deck.pptx", page: 9 }),
-          source({ documentId: "8", title: "Sheet", driveLink: "https://drive.example/sheet" }),
+          source({ documentId: "8", title: "Sheet", driveLink: "https://docs.google.com/document/d/sheet" }),
         ],
         [{ contentId: 7, description: "Kong comparison", createdOn: "2026-01-01 00:00:00", contentType: "FILE", contentSubtype: null }],
       ),
       "kong",
     );
     expect(got.map(({ documentId, title, kind, link }) => ({ documentId, title, kind, link }))).toEqual([
-      { documentId: "7", title: "Kong comparison", kind: "FILE", link: "https://drive.example/deck#slide=4" },
-      { documentId: "8", title: "Sheet", kind: "", link: "https://drive.example/sheet" },
+      { documentId: "7", title: "Kong comparison", kind: "FILE", link: "https://docs.google.com/document/d/deck#slide=4" },
+      { documentId: "8", title: "Sheet", kind: "", link: "https://docs.google.com/document/d/sheet" },
     ]);
   });
 
   it("carries the Library's result group and the passage whose link the row uses", () => {
     const first = source({ documentId: "7", title: "Deck.pptx", driveLink: "", nativeLink: "" });
-    const linked = source({ documentId: "7", title: "Deck.pptx", page: 9, driveLink: "https://drive.example/deck" });
+    const linked = source({ documentId: "7", title: "Deck.pptx", page: 9, driveLink: "https://docs.google.com/document/d/deck" });
     const [row] = topMaterials(response([first, linked, source({ documentId: "8" })]), "kong");
     expect(row.group.documentId).toBe("7");
     expect(row.group.passages).toHaveLength(2);
@@ -105,15 +105,41 @@ describe("topMaterials", () => {
     expect(topMaterials(response(sources), "kong", 2).map((m) => m.documentId)).toEqual(["2", "3"]);
   });
 
-  it("leaves out a link that is not a web address, and falls back to the other link", () => {
+  it("leaves out a link the Library would not open, and falls back to the other link", () => {
     const got = topMaterials(
       response([
         source({ documentId: "1", driveLink: "javascript:alert(1)", nativeLink: "" }),
-        source({ documentId: "2", nativeLink: "data:text/html,x", driveLink: "https://drive.example/two" }),
+        source({
+          documentId: "2",
+          nativeLink: "data:text/html,x",
+          driveLink: "https://docs.google.com/document/d/two/edit",
+        }),
         source({ documentId: "3", nativeLink: "not a link", driveLink: "" }),
       ]),
       "kong",
     );
-    expect(got.map((m) => [m.documentId, m.link])).toEqual([["2", "https://drive.example/two"]]);
+    expect(got.map((m) => [m.documentId, m.link])).toEqual([["2", "https://docs.google.com/document/d/two/edit"]]);
+  });
+
+  it("uses the Library's open address: plain http and hosts that are not Google's are left out", () => {
+    const got = topMaterials(
+      response([
+        source({ documentId: "1", driveLink: "http://docs.google.com/document/d/plain/edit" }),
+        source({ documentId: "2", driveLink: "https://docs.google.com.attacker.example/document/d/x/edit" }),
+        source({ documentId: "3", driveLink: "https://other.example/file", nativeLink: "https://other.example/deep" }),
+        source({ documentId: "4", driveLink: "https://docs.google.com/document/d/ok/edit" }),
+      ]),
+      "kong",
+    );
+    expect(got.map((m) => [m.documentId, m.link])).toEqual([["4", "https://docs.google.com/document/d/ok/edit"]]);
+  });
+
+  it("opens a reference at its own https link, and a link equal to the passage's openUrl", () => {
+    const [ref] = topMaterials(
+      response([source({ documentId: "9", fileExtension: "reference", driveLink: "https://vendor.example/page" })]),
+      "kong",
+    );
+    expect(ref.link).toBe("https://vendor.example/page");
+    expect(ref.link).toBe(ref.passage.openUrl);
   });
 });
