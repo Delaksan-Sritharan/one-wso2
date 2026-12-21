@@ -39,8 +39,6 @@ import { SectionLabel } from "../components/DashboardParts";
 import FilterChips from "../components/FilterChips";
 import { OwnPostLink } from "../components/OwnPostParts";
 import MyOwnPostsPanel from "../components/MyOwnPostsPanel";
-import WriteOwnPostDialog from "../components/WriteOwnPostDialog";
-import { useOwnPostDraft } from "../util/ownPostDraft";
 import {
   ACTIVITY_FILTERS,
   ACTIVITY_STATUS_LABELS,
@@ -71,6 +69,7 @@ import {
   walletLine,
 } from "../util/coins";
 import { localShortDate, num, postCountsLine, shortDate, utcDayShort } from "../util/dashboardFormat";
+import { monthKey, monthLineText, monthlyPointsMap } from "../util/monthLines";
 import { isAllowedLink } from "../util/linkedinPost";
 import { OWN_POST_STATUS_LABELS } from "../util/ownPosts";
 import { signedPoints } from "../util/points";
@@ -83,27 +82,20 @@ export const ACTIVITY_FOOTNOTE = "Something look wrong? Ask the PO team. Reactio
 /**
  * My points & Coins (every employee): the caller's Coins and progress at the top, the Reach card (allow Amplify to
  * read their reposts' impressions), then everything they did, the points it earned and where those points stand,
- * newest first. Write a post sits at the top right; the posts written in Amplify list above the activity.
+ * newest first, under a line per month saying what the month's points became. The posts written in Amplify list above
+ * the activity; writing one starts on Celebrate.
  */
 export default function MyPointsPage() {
-  const [writing, setWriting] = useState(false);
-  const draft = useOwnPostDraft();
   const walletCheck = useWalletCheckOnVisit();
   return (
     <AmplifyShell
       title="My points & Coins"
       subtitle="Everything you've done, the points it earned, and the Coins those points became."
-      action={
-        <Button variant="outlined" onClick={() => setWriting(true)}>
-          {draft ? "Continue draft" : "Write a post"}
-        </Button>
-      }
     >
       <CoinsBand walletCheck={walletCheck} />
       <ReachCard />
       <MyOwnPostsPanel />
       <ActivityPanel />
-      <WriteOwnPostDialog open={writing} onClose={() => setWriting(false)} />
     </AmplifyShell>
   );
 }
@@ -262,7 +254,8 @@ function CoinsBand({ walletCheck }: { walletCheck: WalletCheck }) {
  */
 type ActivityItem = { kind: "history"; entry: HistoryItem } | { kind: "claim"; claim: ExternalShare };
 
-const itemDate = (i: ActivityItem) => Date.parse(i.kind === "history" ? i.entry.createdAt : i.claim.createdAt) || 0;
+const itemCreatedAt = (i: ActivityItem) => (i.kind === "history" ? i.entry.createdAt : i.claim.createdAt);
+const itemDate = (i: ActivityItem) => Date.parse(itemCreatedAt(i)) || 0;
 
 /**
  * The list's rows, newest first: the ledger rows loaded so far, and the own posts waiting for review or declined.
@@ -299,6 +292,16 @@ function ActivityPanel() {
     [rows, claims.data, activity.hasNextPage],
   );
   const shown = items.filter((i) => itemMatches(i, filter));
+  const points = useMyPoints("ALL");
+  const pointsData = points.data;
+  const monthCtx = useMemo(
+    () => ({
+      monthlyPoints: monthlyPointsMap(pointsData?.monthly),
+      monthly: pointsData ? monthlyCoins(pointsData.coins) : null,
+      now: new Date(),
+    }),
+    [pointsData],
+  );
 
   const body = () => {
     if (me.isError) {
@@ -351,15 +354,21 @@ function ActivityPanel() {
                 </TableRow>
               </TableHead>
               <TableBody>
-                {shown.map((item) =>
-                  item.kind === "claim" ? (
-                    <ClaimRow key={`claim-${item.claim.id}`} claim={item.claim} />
-                  ) : isCoinConversion(item.entry) ? (
-                    <ConversionRow key={item.entry.reference} conversion={item.entry} />
-                  ) : (
-                    <LedgerRow key={item.entry.reference} entry={item.entry} />
-                  ),
-                )}
+                {shown.flatMap((item, i) => {
+                  const month = monthKey(itemCreatedAt(item));
+                  const startsMonth = i === 0 || monthKey(itemCreatedAt(shown[i - 1])) !== month;
+                  const row =
+                    item.kind === "claim" ? (
+                      <ClaimRow key={`claim-${item.claim.id}`} claim={item.claim} />
+                    ) : isCoinConversion(item.entry) ? (
+                      <ConversionRow key={item.entry.reference} conversion={item.entry} />
+                    ) : (
+                      <LedgerRow key={item.entry.reference} entry={item.entry} />
+                    );
+                  return startsMonth
+                    ? [<MonthLine key={`month-${month}`} text={monthLineText(month, rows, monthCtx)} />, row]
+                    : [row];
+                })}
               </TableBody>
             </Table>
           </Box>
@@ -435,6 +444,23 @@ function StatusCell({ status }: { status: ActivityStatus | "PENDING_CLAIM" | "DE
     return <SoftPill>{ACTIVITY_STATUS_LABELS[status]}</SoftPill>;
   }
   return <PlainStatus muted={status !== "HELD"}>{ACTIVITY_STATUS_LABELS[status]}</PlainStatus>;
+}
+
+/**
+ * The line above a month's rows: what the month's points became (converted, not converted, or how far this month is
+ * from the target), so a month under the target doesn't look like points still on their way to Coins.
+ */
+function MonthLine({ text }: { text: string }) {
+  return (
+    <TableRow data-month-line="">
+      <TableCell
+        colSpan={5}
+        sx={{ bgcolor: "action.hover", fontWeight: 600, py: 1, color: "text.primary" }}
+      >
+        {text}
+      </TableCell>
+    </TableRow>
+  );
 }
 
 /** The layout every row shares. */

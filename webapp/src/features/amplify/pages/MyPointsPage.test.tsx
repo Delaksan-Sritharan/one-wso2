@@ -23,6 +23,7 @@ import type { CoinWallet, ExternalShare, LedgerEntry } from "../api/amplifyTypes
 const h = vi.hoisted(() => ({
   heldPoints: 0,
   monthly: null as Record<string, unknown> | null,
+  monthPoints: [] as { month: string; points: number; actions: number }[],
   convertedPoints: undefined as number | undefined,
   myId: "e-1" as string | undefined,
   activityIds: [] as unknown[],
@@ -73,15 +74,12 @@ vi.mock("../api/useAmplifyData", () => ({
         ...(h.convertedPoints === undefined ? {} : { convertedPoints: h.convertedPoints }),
         ...(h.monthly ?? {}),
       },
-      monthly: [],
+      monthly: h.monthPoints,
     },
   }),
 }));
 vi.mock("../components/ReachPanels", () => ({ ReachCard: () => <div>reach card</div>, ReachConnectionRow: () => <div>reach row</div> }));
 vi.mock("../api/useAmplifyMutations", () => ({ useCaptureCoinsWallet: () => h.capture }));
-vi.mock("../components/WriteOwnPostDialog", () => ({
-  default: ({ open }: { open: boolean }) => (open ? <div>write dialog</div> : null),
-}));
 vi.mock("../components/MyOwnPostsPanel", () => ({ default: () => <div>your posts</div> }));
 vi.mock("../components/AmplifyShell", () => ({
   default: ({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) => (
@@ -135,6 +133,7 @@ const history = [
 beforeEach(() => {
   h.convertedPoints = undefined;
   h.monthly = null;
+  h.monthPoints = [];
   h.myId = "e-1";
   h.activityIds.length = 0;
   h.activity = {
@@ -159,7 +158,16 @@ const problem = (status: number, code: string) =>
   new HttpError("/me/coins/wallet", status, JSON.stringify({ status, code }));
 
 const table = () => screen.getByRole("table", { name: "Your activity" });
-const items = () => within(table()).getAllByRole("row").slice(1);
+const items = () =>
+  within(table())
+    .getAllByRole("row")
+    .slice(1)
+    .filter((r) => !r.hasAttribute("data-month-line"));
+const monthLines = () =>
+  within(table())
+    .getAllByRole("row")
+    .filter((r) => r.hasAttribute("data-month-line"))
+    .map((r) => r.textContent);
 const chip = (name: string) => screen.getByRole("button", { name });
 
 describe("the top of My points & Coins", () => {
@@ -279,11 +287,11 @@ describe("the top of My points & Coins", () => {
     expect(screen.queryByText(/couldn't be checked/)).toBeNull();
   });
 
-  it("opens Write a post from the top right, and lists the posts written in Amplify", () => {
+  it("lists the posts written in Amplify, with no Write a post button (writing starts on Celebrate)", () => {
     render(<MyPointsPage />);
     expect(screen.getByText("your posts")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Write a post" }));
-    expect(screen.getByText("write dialog")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Write a post" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Continue draft" })).toBeNull();
   });
 });
 
@@ -598,5 +606,50 @@ describe("the activity list", () => {
     expect(screen.getByText(/^20 Coins ready/)).toBeTruthy();
     expect(screen.getByText(/40 of 100 points toward more/)).toBeTruthy();
     h.heldPoints = 0;
+  });
+});
+
+describe("month lines in the activity", () => {
+  const monthlyRule = { rule: "MONTHLY_THRESHOLD", thresholdPoints: 100, monthPoints: 60, pointsToThreshold: 40, conversionDay: 5, nextConversionOn: "2027-01-05", expiredPoints: 0 };
+
+  it("puts a line above each month: points, and under the block rule nothing about a target", () => {
+    h.monthPoints = [{ month: "2026-11", points: 46, actions: 6 }];
+    render(<MyPointsPage />);
+    expect(monthLines()).toEqual([expect.stringMatching(/^November( 2026)? · 46 points$/)]);
+    expect(within(table()).getAllByRole("row")[1].hasAttribute("data-month-line")).toBe(true);
+  });
+
+  it("says a closed month under the target didn't convert and doesn't carry over", () => {
+    h.monthly = monthlyRule;
+    h.monthPoints = [{ month: "2026-10", points: 60, actions: 4 }];
+    h.activity = {
+      ...h.activity,
+      data: { pages: [{ items: [row("AMP-1", 60, { createdAt: "2026-10-10T10:00:00Z", settlement: "EXPIRED", coinReference: "EXP-2026-10" })] }] },
+    };
+    h.claims = { ...h.claims, data: [] };
+    render(<MyPointsPage />);
+    expect(monthLines()).toEqual([expect.stringMatching(/October( 2026)? · 60 points · under 100: not converted, points don't carry over/)]);
+  });
+
+  it("says a converted month became the conversion's Coins", () => {
+    h.monthly = monthlyRule;
+    h.monthPoints = [{ month: "2026-11", points: 150, actions: 30 }];
+    h.activity = {
+      ...h.activity,
+      data: {
+        pages: [
+          {
+            items: [
+              { kind: "COIN_CONVERSION", reference: "CNV-N", employeeId: "e-1", points: 150, coins: 15, createdAt: "2026-12-05T02:00:00Z", conversionStatus: "SENT" },
+              row("AMP-1", 100, { createdAt: "2026-11-10T10:00:00Z", settlement: "PAID", coinReference: "CNV-N" }),
+              row("AMP-2", 50, { createdAt: "2026-11-12T10:00:00Z", settlement: "PAID", coinReference: "CNV-N" }),
+            ],
+          },
+        ],
+      },
+    };
+    h.claims = { ...h.claims, data: [] };
+    render(<MyPointsPage />);
+    expect(monthLines()[1]).toMatch(/November( 2026)? · 150 points · converted to 15 Coins/);
   });
 });
