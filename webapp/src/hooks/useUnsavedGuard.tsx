@@ -14,14 +14,14 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useEffect, useState, type ReactNode } from "react";
+import ConfirmationDialog from "@components/confirmation-dialog/ConfirmationDialog";
+import { type ReactNode, useEffect, useState } from "react";
 import { useNavigate } from "react-router";
-import EaDialog from "./EaDialog";
 
 /**
- * Guards a form with edits in it. A reload or a closed tab asks the browser to confirm, and a click on any link of the app,
- * or `leave(path)` from the form's own Cancel, asks `prompt` first. (The app's router cannot block the browser's back button.)
- * Render `prompt` anywhere in the page.
+ * Warns before leaving a page while `dirty` is true. A reload or a closed tab asks the browser to confirm, and a plain
+ * click on an in-app link to another page, or `leave(path)`, shows `prompt` first. (The app's router cannot block the
+ * browser's back button.) Without changes, `leave(path)` navigates at once. Render `prompt` anywhere in the page.
  */
 export function useUnsavedGuard(dirty: boolean): { prompt: ReactNode; leave: (to: string) => void } {
   const navigate = useNavigate();
@@ -46,22 +46,22 @@ export function useUnsavedGuard(dirty: boolean): { prompt: ReactNode; leave: (to
       document.removeEventListener("click", onClick, true);
     };
   }, [dirty]);
-  const prompt = leaving ? (
-    <EaDialog
-      title="Discard Changes"
-      confirmLabel="Discard"
-      cancelLabel="Keep Editing"
-      confirmColor="error"
-      maxWidth="xs"
-      onConfirm={() => {
-        const to = leaving;
-        setLeaving(null);
-        navigate(to);
-      }}
+  const prompt = (
+    <ConfirmationDialog
+      content={
+        leaving
+          ? {
+              title: "Discard Changes",
+              text: "You have changes that are not saved. Discard them and leave this page?",
+              confirmLabel: "Discard",
+              confirmColor: "error",
+              cancelLabel: "Keep Editing",
+              confirmAction: () => navigate(leaving),
+            }
+          : null
+      }
       onClose={() => setLeaving(null)}
-    >
-      You have changes that are not saved. Discard them and leave this page?
-    </EaDialog>
-  ) : null;
+    />
+  );
   return { prompt, leave: (to) => (dirty ? setLeaving(to) : navigate(to)) };
 }
