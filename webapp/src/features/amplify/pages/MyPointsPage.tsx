@@ -68,7 +68,7 @@ import {
   type WalletCheck,
   walletLine,
 } from "../util/coins";
-import { localShortDate, num, postCountsLine, shortDate, utcDayShort } from "../util/dashboardFormat";
+import { num, postCountsLine, shortDate, utcDayShort } from "../util/dashboardFormat";
 import { monthKey, monthLineText, monthlyPointsMap } from "../util/monthLines";
 import { isAllowedLink } from "../util/linkedinPost";
 import { OWN_POST_STATUS_LABELS } from "../util/ownPosts";
@@ -508,7 +508,7 @@ function LedgerRow({ entry }: { entry: LedgerEntry }) {
   const reason = isCorrection(entry) ? employeeReason(entry) : undefined;
   return (
     <Row
-      date={localShortDate(entry.createdAt)}
+      date={shortDate(entry.createdAt)}
       what={activityText(entry)}
       sub={reason}
       post={
@@ -587,7 +587,7 @@ function ClaimRow({ claim }: { claim: ExternalShare }) {
   const declined = claim.status === "REJECTED";
   return (
     <Row
-      date={localShortDate(claim.createdAt)}
+      date={shortDate(claim.createdAt)}
       what={declined ? "Own post declined" : "Own post submitted"}
       sub={declined ? claim.decisionReason?.trim() : null}
       post={

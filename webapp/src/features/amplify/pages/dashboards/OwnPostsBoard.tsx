@@ -17,7 +17,6 @@
 import { useMemo, useState, type ReactNode } from "react";
 import {
   Box,
-  Button,
   Link,
   Table,
   TableBody,
@@ -34,12 +33,11 @@ import type { DashboardOwnPost, DashboardOwnPosts } from "../../api/amplifyTypes
 import { useDashboardOwnPosts, useOwnPostsExport } from "../../api/useAmplifyDashboards";
 import { useAmplifyGrant } from "../../api/useAmplifyEditorAccess";
 import AmplifyShell from "../../components/AmplifyShell";
+import CsvDownloadButton from "../../components/CsvDownloadButton";
 import { Block, BoardState, Empty, StatCard } from "../../components/DashboardParts";
 import FilterChips from "../../components/FilterChips";
-import { describeAmplifyError } from "../../util/amplifyError";
 import { localShortDate, num, updatedStamp } from "../../util/dashboardFormat";
 import { isAllowedLink } from "../../util/linkedinPost";
-import { saveFile } from "../../util/saveFile";
 
 /** The periods the board offers, in days. */
 export const OWN_POSTS_WINDOWS = [
@@ -121,7 +119,7 @@ export function OwnPostsBoard({
   const shown = rows.slice(at * PAGE_SIZE, (at + 1) * PAGE_SIZE);
 
   const header = (key: SortKey, label: string, align: "left" | "right" = "left") => (
-    <TableCell align={align} sortDirection={sort.key === key ? (sort.desc ? "desc" : "asc") : false} sx={{ whiteSpace: "nowrap" }}>
+    <TableCell key={key} align={align} sortDirection={sort.key === key ? (sort.desc ? "desc" : "asc") : false} sx={{ whiteSpace: "nowrap" }}>
       <TableSortLabel
         active={sort.key === key}
         direction={sort.key === key && !sort.desc ? "asc" : "desc"}
@@ -187,20 +185,7 @@ export function OwnPostsBoard({
                     {header("category", "Category")}
                     <TableCell sx={{ whiteSpace: "nowrap" }}>Post</TableCell>
                     {header("points", "Points", "right")}
-                    {METRIC_COLUMNS.map((c) => (
-                      <TableCell key={c.key} align="right" sortDirection={sort.key === c.key ? (sort.desc ? "desc" : "asc") : false} sx={{ whiteSpace: "nowrap" }}>
-                        <TableSortLabel
-                          active={sort.key === c.key}
-                          direction={sort.key === c.key && !sort.desc ? "asc" : "desc"}
-                          onClick={() => {
-                            setSort((s) => ({ key: c.key, desc: s.key === c.key ? !s.desc : true }));
-                            setPage(0);
-                          }}
-                        >
-                          {c.label}
-                        </TableSortLabel>
-                      </TableCell>
-                    ))}
+                    {METRIC_COLUMNS.map((c) => header(c.key, c.label, "right"))}
                   </TableRow>
                 </TableHead>
                 <TableBody>
@@ -271,31 +256,7 @@ export function OwnPostsBoard({
 /** Download CSV of the whole board (GET /dashboards/own-posts/export), for `CAN_EXPORT` only: the file names people. */
 function OwnPostsDownload({ windowDays, asOf }: { windowDays: number; asOf: string }) {
   const exportCsv = useOwnPostsExport();
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-  const download = async () => {
-    setBusy(true);
-    setProblem(null);
-    try {
-      saveFile(await exportCsv(windowDays), ownPostsFileName(windowDays, asOf));
-    } catch (err) {
-      setProblem(describeAmplifyError(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
-      {problem && (
-        <Typography variant="body2" color="error" role="alert">
-          {problem}
-        </Typography>
-      )}
-      <Button size="small" variant="outlined" onClick={() => void download()} disabled={busy}>
-        {busy ? "Preparing…" : "Download CSV"}
-      </Button>
-    </Box>
-  );
+  return <CsvDownloadButton fetchCsv={() => exportCsv(windowDays)} fileName={ownPostsFileName(windowDays, asOf)} />;
 }
 
 /** The Own Posts page: the period switch, GET /dashboards/own-posts, and the board or its loading and error states. */

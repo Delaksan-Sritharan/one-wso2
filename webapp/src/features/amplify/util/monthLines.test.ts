@@ -69,27 +69,78 @@ describe("monthLineText", () => {
     expect(monthLineText("2026-12", [], ctx(rule({ threshold: 80 })))).toContain("60 of 80 so far · under 80");
   });
 
-  it("a closed month: converted, not converted, or waiting for its conversion day", () => {
-    const rows: HistoryItem[] = [
-      { kind: "COIN_CONVERSION", reference: "CNV-1", employeeId: "e-1", points: 150, coins: 15, createdAt: "2026-12-05T02:00:00Z", conversionStatus: "SENT" },
-      row("A", 150, "2026-11-10T10:00:00Z", { settlement: "PAID", coinReference: "CNV-1" }),
-      row("B", 60, "2026-10-10T10:00:00Z", { settlement: "EXPIRED", coinReference: "EXP-2026-10" }),
-    ];
-    expect(monthLineText("2026-11", rows, ctx(rule(), { "2026-11": 150 }))).toBe("November · 150 points · converted to 15 Coins");
-    expect(monthLineText("2026-10", rows, ctx(rule(), { "2026-10": 60 }))).toBe(
+  const conversion: HistoryItem = {
+    kind: "COIN_CONVERSION",
+    reference: "CNV-1",
+    employeeId: "e-1",
+    points: 150,
+    coins: 15,
+    createdAt: "2026-12-05T02:00:00Z",
+    conversionStatus: "SENT",
+  };
+
+  it.each<[string, string, HistoryItem[], Record<string, number>, string]>([
+    [
+      "converted, with the Coins from its conversion row",
+      "2026-11",
+      [conversion, row("A", 150, "2026-11-10T10:00:00Z", { settlement: "PAID", coinReference: "CNV-1" })],
+      { "2026-11": 150 },
+      "November · 150 points · converted to 15 Coins",
+    ],
+    [
+      "converted, its conversion row not loaded yet (paged history)",
+      "2026-11",
+      [row("A", 150, "2026-11-10T10:00:00Z", { settlement: "PAID", coinReference: "CNV-1" })],
+      { "2026-11": 150 },
+      "November · 150 points · converted to Coins",
+    ],
+    [
+      "closed below the target",
+      "2026-10",
+      [row("B", 60, "2026-10-10T10:00:00Z", { settlement: "EXPIRED", coinReference: "EXP-2026-10" })],
+      { "2026-10": 60 },
       "October · 60 points · under 100: not converted, points don't carry over",
-    );
-    expect(monthLineText("2026-09", [row("C", 120, "2026-09-02T10:00:00Z")], ctx(rule()))).toBe(
+    ],
+    [
+      "exactly at the target, not decided yet",
+      "2026-10",
+      [row("B", 100, "2026-10-10T10:00:00Z")],
+      { "2026-10": 100 },
+      "October · 100 points · converts on the 5th",
+    ],
+    [
+      "over the target, waiting for its conversion day",
+      "2026-09",
+      [row("C", 120, "2026-09-02T10:00:00Z")],
+      {},
       "September · 120 points · converts on the 5th",
-    );
-    expect(monthLineText("2025-08", [row("D", 5, "2025-08-02T10:00:00Z")], ctx(rule()))).toBe(
+    ],
+    [
+      "under the target in another year",
+      "2025-08",
+      [row("D", 5, "2025-08-02T10:00:00Z")],
+      {},
       "August 2025 · 5 points · under 100: not converted, points don't carry over",
-    );
+    ],
+  ])("a closed month: %s", (_name, month, rows, points, text) => {
+    expect(monthLineText(month, rows, ctx(rule(), points))).toBe(text);
   });
 
-  it("earlier points (the one-time catch-up)", () => {
+  it.each<[string, Partial<MonthlyCoins>, string]>([
+    ["no conversion date", { convertsOn: null }, "December · 150 points so far · will convert next month"],
+    ["an invalid conversion date", { convertsOn: "soon" }, "December · 150 points so far · will convert next month"],
+  ])("this month at the target with %s: next month", (_name, over, text) => {
+    expect(monthLineText("2026-12", [], ctx(rule({ monthPoints: 150, reached: true, toGo: 0, ...over })))).toBe(text);
+  });
+
+  it("earlier points (the one-time catch-up), converted", () => {
     const paid = [row("E", 80, "2026-06-10T10:00:00Z", { settlement: "PAID", earlierPoints: true, coinReference: "CNV-EARLIER-1" })];
     expect(monthLineText("2026-06", paid, ctx(rule()))).toBe("June · 80 points · converted with the one-time catch-up");
+  });
+
+  it("earlier points (the one-time catch-up), under the target", () => {
+    const expired = [row("G", 40, "2026-05-10T10:00:00Z", { settlement: "EXPIRED", earlierPoints: true, coinReference: "EXP-EARLIER" })];
+    expect(monthLineText("2026-05", expired, ctx(rule()))).toBe("May · 40 points · earlier points under the target: not converted");
   });
 
   it("the block rule: points only", () => {

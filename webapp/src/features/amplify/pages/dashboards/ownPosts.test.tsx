@@ -47,7 +47,7 @@ const board: DashboardOwnPosts = {
   items: [
     post(1, { metrics: { reactions: 5, comments: 1, reshares: 1, impressions: 200, membersReached: 80, capturedOn: "2026-12-20" } }),
     post(2, { name: "Author 2", metrics: { reactions: 2, comments: 1, reshares: 0, impressions: 100, membersReached: 40, capturedOn: "2026-12-20" } }),
-    post(3, { name: "Author 1", categoryLabel: "Product", linkedinUrl: "https://evil.example.com/x" }),
+    post(3, { name: "Author 3", categoryLabel: "Product", linkedinUrl: "https://evil.example.com/x" }),
   ],
 };
 
@@ -83,25 +83,61 @@ describe("Own Posts board", () => {
     expect(screen.getByRole("region", { name: "Own posts" }).textContent).toContain("3");
     expect(screen.getByRole("region", { name: "Reactions" }).textContent).toContain("on 2 measured posts");
     expect(screen.getByRole("region", { name: "Members reached" }).textContent).toContain("120");
-    expect(names()).toEqual(["Author 1", "Author 2", "Author 1"]);
+    expect(names()).toEqual(["Author 3", "Author 2", "Author 1"]);
+    expect(bodyRows().map((r) => r.querySelectorAll("td")[1].textContent)).toEqual(["Dec 13", "Dec 12", "Dec 11"]);
     expect(within(bodyRows()[0]).getAllByLabelText("Not measured")).toHaveLength(5);
     // Only LinkedIn links are offered.
     expect(within(bodyRows()[0]).queryByRole("link")).toBeNull();
     expect(within(bodyRows()[2]).getByRole("link", { name: "Author 1's post on LinkedIn" })).toBeTruthy();
   });
 
-  it("sorts by a LinkedIn count with unmeasured posts last, and searches by name or category", () => {
+  it("sorts by a LinkedIn count with unmeasured posts last, both ways", () => {
     render(<OwnPostsPage />);
+    const reactions = () => bodyRows().map((r) => r.querySelectorAll("td")[5].textContent);
     fireEvent.click(within(table()).getByRole("button", { name: "Reactions" }));
-    expect(bodyRows().map((r) => r.querySelectorAll("td")[5].textContent)).toEqual(["5", "2", "–"]);
-    fireEvent.change(screen.getByRole("textbox", { name: "Search own posts" }), { target: { value: "product" } });
-    expect(bodyRows()).toHaveLength(1);
+    expect(reactions()).toEqual(["5", "2", "–"]);
+    fireEvent.click(within(table()).getByRole("button", { name: "Reactions" }));
+    expect(reactions()).toEqual(["2", "5", "–"]);
   });
 
-  it("switches the period", () => {
+  it("sorts by author A to Z first, then Z to A", () => {
+    render(<OwnPostsPage />);
+    fireEvent.click(within(table()).getByRole("button", { name: "Author" }));
+    expect(names()).toEqual(["Author 1", "Author 2", "Author 3"]);
+    fireEvent.click(within(table()).getByRole("button", { name: "Author" }));
+    expect(names()).toEqual(["Author 3", "Author 2", "Author 1"]);
+  });
+
+  it("sorts by category, ties by author", () => {
+    render(<OwnPostsPage />);
+    fireEvent.click(within(table()).getByRole("button", { name: "Category" }));
+    expect(names()).toEqual(["Author 1", "Author 2", "Author 3"]);
+    fireEvent.click(within(table()).getByRole("button", { name: "Category" }));
+    expect(names()).toEqual(["Author 3", "Author 1", "Author 2"]);
+  });
+
+  it("searches by name or category", () => {
+    render(<OwnPostsPage />);
+    const search = screen.getByRole("textbox", { name: "Search own posts" });
+    fireEvent.change(search, { target: { value: "product" } });
+    expect(names()).toEqual(["Author 3"]);
+    fireEvent.change(search, { target: { value: "AUTHOR 2" } });
+    expect(names()).toEqual(["Author 2"]);
+    fireEvent.change(search, { target: { value: "nobody" } });
+    expect(bodyRows()).toHaveLength(1);
+    expect(table().textContent).toContain("Nothing matches “nobody”.");
+  });
+
+  it("switches the period: the label, the query and the CSV file", async () => {
+    const blob = new Blob(["author\r\n"], { type: "text/csv" });
+    h.exportCsv.mockResolvedValue(blob);
     render(<OwnPostsPage />);
     fireEvent.click(screen.getByRole("button", { name: "90 days" }));
     expect(h.days.at(-1)).toBe(90);
+    expect(screen.getByText(/last 90 days/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Download CSV" }));
+    await waitFor(() => expect(h.saveFile).toHaveBeenCalledWith(blob, "amplify-own-posts-90d-2026-12-20.csv"));
+    expect(h.exportCsv).toHaveBeenCalledWith(90);
   });
 
   it("downloads the CSV for the board's period, for CAN_EXPORT only", async () => {

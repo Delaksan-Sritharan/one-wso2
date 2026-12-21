@@ -652,4 +652,38 @@ describe("month lines in the activity", () => {
     render(<MyPointsPage />);
     expect(monthLines()[1]).toMatch(/November( 2026)? · 150 points · converted to 15 Coins/);
   });
+
+  it("dates each row in UTC, the month the line counts it in, either side of UTC midnight", () => {
+    const tz = process.env.TZ;
+    process.env.TZ = "Asia/Colombo"; // UTC+05:30: 2026-11-30T20:00Z is already Dec 1 there
+    try {
+      h.monthPoints = [
+        { month: "2026-12", points: 2, actions: 1 },
+        { month: "2026-11", points: 5, actions: 1 },
+      ];
+      h.activity = {
+        ...h.activity,
+        data: {
+          pages: [
+            {
+              items: [
+                row("AMP-DEC", 2, { createdAt: "2026-12-01T00:30:00Z" }),
+                row("AMP-NOV", 5, { createdAt: "2026-11-30T20:00:00Z" }),
+              ],
+            },
+          ],
+        },
+      };
+      h.claims = { ...h.claims, data: [] };
+      render(<MyPointsPage />);
+      const rows = within(table()).getAllByRole("row").slice(1).map((r) => r.textContent ?? "");
+      expect(rows[0]).toMatch(/^December/);
+      expect(rows[1]).toContain("Dec 1");
+      expect(rows[2]).toMatch(/^November/);
+      expect(rows[3]).toContain("Nov 30");
+      expect(rows[3]).not.toContain("Dec 1");
+    } finally {
+      process.env.TZ = tz;
+    }
+  });
 });

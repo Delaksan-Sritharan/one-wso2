@@ -14,14 +14,13 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useState, type ReactNode } from "react";
-import { Box, Button, Table, TableBody, TableCell, TableHead, TableRow, Typography } from "@wso2/oxygen-ui";
+import type { ReactNode } from "react";
+import { Box, Table, TableBody, TableCell, TableHead, TableRow, Typography } from "@wso2/oxygen-ui";
 import type { DashboardInfluence } from "../../api/amplifyTypes";
 import { useDashboardInfluence, useInfluenceExport } from "../../api/useAmplifyDashboards";
 import { useAmplifyGrant } from "../../api/useAmplifyEditorAccess";
-import { describeAmplifyError } from "../../util/amplifyError";
-import { saveFile } from "../../util/saveFile";
 import AmplifyShell from "../../components/AmplifyShell";
+import CsvDownloadButton from "../../components/CsvDownloadButton";
 import { Bar, Block, BoardState, Empty, StatCard } from "../../components/DashboardParts";
 import { num, percentOf, updatedStamp } from "../../util/dashboardFormat";
 import { REFERRAL_LABELS } from "../../util/referral";
@@ -124,31 +123,7 @@ export function influenceFileName(days: number, asOf: string): string {
  */
 function InfluenceDownload({ days, asOf }: { days: number; asOf: string }) {
   const exportCsv = useInfluenceExport();
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-  const download = async () => {
-    setBusy(true);
-    setProblem(null);
-    try {
-      saveFile(await exportCsv(days), influenceFileName(days, asOf));
-    } catch (err) {
-      setProblem(describeAmplifyError(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
-      {problem && (
-        <Typography variant="body2" color="error" role="alert">
-          {problem}
-        </Typography>
-      )}
-      <Button size="small" variant="outlined" onClick={() => void download()} disabled={busy}>
-        {busy ? "Preparing…" : "Download CSV"}
-      </Button>
-    </Box>
-  );
+  return <CsvDownloadButton fetchCsv={() => exportCsv(days)} fileName={influenceFileName(days, asOf)} />;
 }
 
 /** The Influence page: loads GET /dashboards/influence and shows the board, or its loading and error states. */
