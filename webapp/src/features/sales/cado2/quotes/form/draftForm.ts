@@ -783,6 +783,19 @@ export const isPartnerLed = (v: Pick<DraftFormValues, "dealType">) => v.dealType
 export const shipToIsBillTo = (v: Pick<DraftFormValues, "shipToSameAsBillTo" | "dealType">) =>
   v.shipToSameAsBillTo && !isPartnerLed(v);
 
+/**
+ * The company section 04's partner agreement names ({PARTNER_NAME}, D207),
+ * as section 07 signs: the signing party when the AM named one (D205), else
+ * the bill-to legal entity, else (a draft whose bill-to has no name yet) the
+ * partner as Salesforce names it. The backend uses the same rule.
+ */
+export function agreementParty(
+  v: Pick<DraftFormValues, "signatorySameAsBillTo" | "signatoryName" | "billTo" | "partner">,
+): string {
+  const signer = v.signatorySameAsBillTo ? "" : v.signatoryName.trim();
+  return signer || v.billTo.companyName.trim() || v.partner?.name || "";
+}
+
 /** Why a commission % is not allowed, or "" when it is: 0–100, at most 2 decimals. */
 export function commissionProblem(value: string): string {
   const s = value.trim();

@@ -43,6 +43,7 @@ import { sumMoney } from "@features/sales/cado2/utils/money";
 import { legalMix, resolveLegal } from "@features/sales/cado2/quotes/form/legalModel";
 import { versionLabel } from "@features/sales/cado2/utils/pricingFormula";
 import {
+  agreementParty,
   commissionProblem,
   contractEnd,
   durationText,
@@ -366,6 +367,8 @@ function formAddress(a: AddressValue): SheetAddress | null {
 
 /** The form's legal sections, worked out as the backend will. */
 function formLegal(v: DraftFormValues, cfg: LegalConfig): SheetLegal {
+  // The company the agreement names, as section 07 signs (D207).
+  const party = agreementParty(v);
   const sections = resolveLegal(
     cfg,
     {
@@ -373,7 +376,7 @@ function formLegal(v: DraftFormValues, cfg: LegalConfig): SheetLegal {
       partner: v.dealType === "PARTNER",
       region: v.accountSalesRegion,
       dealKind: v.dealKind,
-      partnerName: v.partner?.name ?? "",
+      partnerName: party,
       contractName: v.partnerContractName,
       contractDate: v.partnerContractDate,
     },
@@ -385,7 +388,7 @@ function formLegal(v: DraftFormValues, cfg: LegalConfig): SheetLegal {
     sections: { ...sections, blocks },
     contractName: sections.contractName,
     contractDate: v.partnerContractDate,
-    partnerName: v.partner?.name ?? "",
+    partnerName: party,
     specialTerms: v.specialTermsEnabled ? blank(v.specialTerms) : null,
     specialTermsBy: "AM",
     specialTermsByLegal: false,

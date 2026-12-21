@@ -80,7 +80,7 @@ describe("LegalTextsPage", () => {
   it("says which placeholders a partner text may use, and who changed a text", () => {
     const ph = ["{CONTRACT_NAME}", "{PARTNER_NAME}", "{CONTRACT_DATE}"];
     expect(textHint("TERMS_ONPREM_PARTNER", "2026-10-24T10:00:00Z", "seed", ph)).toBe(
-      "{CONTRACT_NAME}, {PARTNER_NAME} and {CONTRACT_DATE} are filled in from the deal.",
+      "{CONTRACT_NAME}, {PARTNER_NAME} and {CONTRACT_DATE} are filled in from the deal. {PARTNER_NAME} is the company that signs: the bill-to, unless the AM names another.",
     );
     expect(textHint("TERMS_ONPREM_DIRECT", "2026-10-24T10:00:00Z", "seed", ph)).toBe("");
     expect(textHint("TERMS_SAAS_DIRECT", "2026-10-24T10:00:00Z", "priya@wso2.com", ph)).toBe("Changed 24 Oct 2026 by priya@wso2.com");

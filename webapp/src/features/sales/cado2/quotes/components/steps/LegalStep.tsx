@@ -37,7 +37,12 @@ import LegalQuote from "@features/sales/cado2/components/legal-rich-text/LegalQu
 import LegalRichTextField from "@features/sales/cado2/components/legal-rich-text/LegalRichTextField";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { useLegalConfig } from "@features/sales/cado2/quotes/api/useQuoteApi";
-import { parseDateString, toDateString, type DraftFormValues } from "@features/sales/cado2/quotes/form/draftForm";
+import {
+  agreementParty,
+  parseDateString,
+  toDateString,
+  type DraftFormValues,
+} from "@features/sales/cado2/quotes/form/draftForm";
 import {
   BLOCK_TITLE,
   CONTRACT_NAMES,
@@ -82,7 +87,8 @@ const VISIBLE_SWITCH = {
  *   Governing Terms  a block per product type on the quote, on-prem (PS) and SaaS
  *                (CL): Legal's standard text, filled in; or "non-standard":
  *                Legal writes the terms during their approval. On a partner
- *                deal, the partner agreement first (name, partner, date)
+ *                deal, the partner agreement first (name, the company it
+ *                names, date: the signing company, D207)
  *   Notices      set by Legal; regional and renewal clauses appear by
  *                themselves, each saying why
  *   Special      the AM's special terms (D139); Deal Desk and Legal review
@@ -94,6 +100,14 @@ export default function LegalStep({ quoteId = null }: { quoteId?: number | null 
   const config = useLegalConfig();
   const partner = v.dealType === "PARTNER";
   const mix = legalMix(v.lines.map((l) => l.classification));
+  // The company the agreement names, as section 07 signs (D207).
+  const party = agreementParty(v);
+  const partySource =
+    !v.signatorySameAsBillTo && v.signatoryName.trim()
+      ? "The signing party, from Commercials"
+      : v.billTo.companyName.trim()
+        ? "The bill-to legal entity, from Commercials"
+        : "From Salesforce, until the bill-to has a legal entity";
   // Cheap to work out, so worked out on every render.
   const sections = config.data
     ? resolveLegal(
@@ -103,7 +117,7 @@ export default function LegalStep({ quoteId = null }: { quoteId?: number | null 
           partner,
           region: v.accountSalesRegion,
           dealKind: v.dealKind,
-          partnerName: v.partner?.name ?? "",
+          partnerName: party,
           contractName: v.partnerContractName,
           contractDate: v.partnerContractDate,
         },
@@ -161,7 +175,7 @@ export default function LegalStep({ quoteId = null }: { quoteId?: number | null 
                   </TextField>
                 )}
               />
-              <FromSalesforce label="Partner" value={v.partner?.name ?? ""} source="From Salesforce" />
+              <FromSalesforce label="Named in the agreement" value={party} source={partySource} />
               <Controller
                 name="partnerContractDate"
                 control={control}
