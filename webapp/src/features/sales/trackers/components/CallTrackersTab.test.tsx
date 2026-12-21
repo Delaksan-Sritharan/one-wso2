@@ -19,7 +19,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
-import type { SmartSearchResponse } from "../../smartSearch/api/smartSearchTypes";
+import type { SmartSearchResponse } from "@features/sales/smartSearch/api/smartSearchTypes";
 import type { CallTrackers, TrackerMention } from "../types";
 
 const search: { data: SmartSearchResponse | undefined; isLoading: boolean; error: unknown } = {
@@ -34,7 +34,7 @@ vi.mock("@config/apiConfig", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@config/apiConfig")>()),
   isSmartSearchBackendConfigured: () => backend.connected,
 }));
-vi.mock("../../smartSearch/api/useSmartSearch", () => ({
+vi.mock("@features/sales/smartSearch/api/useSmartSearch", () => ({
   useSmartSearchSources: (keyword: string) => {
     asked.push(keyword);
     // A fresh object each call, as a query hook returns one when its data changes.

@@ -16,7 +16,7 @@
 
 
 import { describe, expect, it } from "vitest";
-import type { SmartSearchResponse, SmartSearchSource } from "../../smartSearch/api/smartSearchTypes";
+import type { SmartSearchResponse, SmartSearchSource } from "@features/sales/smartSearch/api/smartSearchTypes";
 import { topMaterials } from "./relatedMaterials";
 
 const source = (over: Partial<SmartSearchSource>): SmartSearchSource => ({

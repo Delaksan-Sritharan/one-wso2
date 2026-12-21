@@ -17,8 +17,8 @@
 
 // Showing a mention: the keywords marked in the line, and who said it.
 
-import type { TextPart } from "../../smartSearch/util/libraryHighlight";
-import { escapeRegExp } from "../../util/escapeRegExp";
+import type { TextPart } from "@features/sales/smartSearch/util/libraryHighlight";
+import { escapeRegExp } from "@features/sales/util/escapeRegExp";
 import type { MentionRole, TrackerMention } from "../types";
 
 /** What the backend counts as part of a word: a letter or a digit, in any script. */

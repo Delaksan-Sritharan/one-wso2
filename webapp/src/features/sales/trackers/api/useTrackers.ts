@@ -27,7 +27,7 @@ import { useAccessToken } from "@hooks/useAccessToken";
 import { foldIdentityError, useAsgardeoSub } from "@hooks/useAsgardeoSub";
 import { isEchoBackendConfigured } from "@config/apiConfig";
 import { usePreviewEnabled } from "@hooks/usePreviewEnabled";
-import { salesRetry } from "../../util/salesError";
+import { salesRetry } from "@features/sales/util/salesError";
 import type { CallTrackers } from "../types";
 import { httpTrackersClient, type TrackersClient } from "./trackersClient";
 

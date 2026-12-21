@@ -37,12 +37,12 @@ import {
   Typography,
 } from "@wso2/oxygen-ui";
 import { ExternalLinkIcon, EyeIcon, FileTextIcon, PlayIcon, XIcon } from "@wso2/oxygen-ui-icons-react";
-import { describeError } from "../../util/salesError";
-import { formatOffset } from "../../api/salesTypes";
-import { libraryPath, smartSearchSourceName } from "../../smartSearch/smartSearchPaths";
+import { describeError } from "@features/sales/util/salesError";
+import { formatOffset } from "@features/sales/api/salesTypes";
+import { libraryPath, smartSearchSourceName } from "@features/sales/smartSearch/smartSearchPaths";
 import { isSmartSearchBackendConfigured } from "@config/apiConfig";
-import { useSmartSearchSources } from "../../smartSearch/api/useSmartSearch";
-import PreviewPanel from "../../smartSearch/components/PreviewPanel";
+import { useSmartSearchSources } from "@features/sales/smartSearch/api/useSmartSearch";
+import PreviewPanel from "@features/sales/smartSearch/components/PreviewPanel";
 import CheckingChip from "./CheckingChip";
 import type { CallTracker, CallTrackers, TrackerMention, TrackerType } from "../types";
 import { useTrackerOpened } from "../api/useTrackers";

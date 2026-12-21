@@ -306,7 +306,7 @@ window.config = {
   // needs `amplify` on too. Off, Amplify stays phase 1.
   //
   // A Sales feature (quickquote, flightDeck, salesDashboard, salesJourney,
-  // aiSalesJourney, echoNextSteps) can be set to "preview" instead: only signed-in
+  // aiSalesJourney, echoNextSteps, smartTrackers) can be set to "preview" instead: only signed-in
   // people Flight Deck's backend names as the Sales preview audience see it, with a
   // Preview badge. The audience is not configured here.
   // On any other feature "preview" reads as off.
@@ -315,7 +315,8 @@ window.config = {
   //   infra: false, quickquote: false, nda: false, amplify: false,
   //   amplifyPhase3: false, marketingCalendar: false, eventsLeadImport: false, swagStore: false,
   //   rewards: false, isac: false, flightDeck: false,
-  //   salesDashboard: false, salesJourney: false, echoNextSteps: false
+  //   salesDashboard: false, salesJourney: false, echoNextSteps: false,
+  //   smartTrackers: false
   // },
 
 };

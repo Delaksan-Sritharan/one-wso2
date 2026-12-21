@@ -18,8 +18,8 @@
 // The Flight Deck materials found for a keyword, for a call's Trackers tab: the top few documents of
 // the same Ask Sales search, not hand-picked.
 
-import type { SmartSearchResponse, SmartSearchSource } from "../../smartSearch/api/smartSearchTypes";
-import { groupResults, type Passage, type ResultGroup } from "../../smartSearch/util/libraryResults";
+import type { SmartSearchResponse, SmartSearchSource } from "@features/sales/smartSearch/api/smartSearchTypes";
+import { groupResults, type Passage, type ResultGroup } from "@features/sales/smartSearch/util/libraryResults";
 
 export interface RelatedMaterial {
   documentId: string;

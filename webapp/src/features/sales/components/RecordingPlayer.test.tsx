@@ -186,6 +186,25 @@ describe("RecordingPlayer playing from a moment", () => {
     expect(video.scrollIntoView).toHaveBeenCalledTimes(1);
   });
 
+  it("holds a seek made while the element has failed, and applies it on the renewed load", () => {
+    const handle = createRef<RecordingPlayerHandle>();
+    const { container } = render(<RecordingPlayer meetingId={42} ref={handle} />);
+    const video = container.querySelector("video") as HTMLVideoElement;
+    // A fatal error after the metadata: readyState stays high, but nothing can play.
+    Object.defineProperty(video, "readyState", { configurable: true, value: HTMLMediaElement.HAVE_METADATA });
+    Object.defineProperty(video, "error", { configurable: true, value: { code: 2 } });
+    video.scrollIntoView = vi.fn();
+
+    handle.current?.seekTo(200);
+    expect(video.currentTime).toBe(0);
+
+    // The renewed address loads: the held moment applies and playback starts there.
+    Object.defineProperty(video, "error", { configurable: true, value: null });
+    fireEvent.loadedMetadata(video);
+    expect(video.currentTime).toBe(200);
+    expect(play).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps the page's opening position through a failure and Try again", async () => {
     const { container } = render(<RecordingPlayer meetingId={42} startAt={760} />);
     fireEvent.error(container.querySelector("video") as HTMLVideoElement);

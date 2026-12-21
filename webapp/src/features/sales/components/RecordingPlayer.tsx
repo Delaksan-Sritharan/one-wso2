@@ -84,9 +84,9 @@ const RecordingPlayer = forwardRef<RecordingPlayerHandle, {
       // An error alert stands in for the player: nothing can play, and a seek held now would
       // start an old moment long after the viewer moved on, once they press Try again.
       if (!video && failedRef.current) return;
-      if (!video || video.readyState < HTMLMediaElement.HAVE_METADATA) {
-        // Not seekable yet (no element while the player shows a skeleton, or an element whose
-        // metadata is still loading): remembered, and applied once the metadata is read. A
+      if (!video || video.error || video.readyState < HTMLMediaElement.HAVE_METADATA) {
+        // Not seekable yet (no element while the player shows a skeleton, an element whose
+        // metadata is still loading, or one that failed and is waiting for a renewed address): remembered, and applied once the metadata is read. A
         // later seek replaces an earlier one, so the latest choice wins.
         resumeAtRef.current = seconds;
         playOnLoadRef.current = true;
