@@ -538,6 +538,54 @@ export interface ReferralColleague {
   team?: string | null;
 }
 
+/** LinkedIn's latest counts on one own post (Reach), as GET /dashboards/own-posts sends them. */
+export interface OwnPostMetrics {
+  reactions: number;
+  comments: number;
+  reshares: number;
+  impressions: number;
+  membersReached: number;
+  /** UTC day of the reading, `YYYY-MM-DD`. */
+  capturedOn: string;
+}
+
+/** One employee's own post on GET /dashboards/own-posts. */
+export interface DashboardOwnPost {
+  /** The ledger reference of the post's points. */
+  reference: string;
+  employeeId: string;
+  name: string;
+  /** When the post went out. */
+  publishedAt: string;
+  categoryCode: string | null;
+  categoryLabel: string | null;
+  /** The post on LinkedIn. */
+  linkedinUrl: string | null;
+  status: "ACTIVE" | "REMOVED";
+  points: number;
+  /** Null for authors without Reach, for submissions, and before the first reading. */
+  metrics: OwnPostMetrics | null;
+}
+
+/** GET /dashboards/own-posts: employees' own posts of the last `windowDays` days, with totals (dashboard users). */
+export interface DashboardOwnPosts {
+  asOf: string;
+  windowDays: number;
+  totals: {
+    ownPosts: number;
+    authors: number;
+    /** Posts with a LinkedIn reading. */
+    measured: number;
+    reactions: number;
+    comments: number;
+    reshares: number;
+    impressions: number;
+    membersReached: number;
+    points: number;
+  };
+  items: DashboardOwnPost[];
+}
+
 /** GET /dashboards/influence (dashboard users only). */
 export interface DashboardInfluence {
   days: number;

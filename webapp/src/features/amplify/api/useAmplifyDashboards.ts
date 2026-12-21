@@ -23,6 +23,7 @@ import { foldIdentityError } from "@hooks/useAsgardeoSub";
 import { amplifyRetry } from "../util/amplifyError";
 import { amplifyKey, useAmplifyQueryBasis } from "./useAmplifyData";
 import type {
+  DashboardOwnPosts,
   GroupSort,
   SortDir,
   DashboardGlance,
@@ -148,6 +149,28 @@ export function useInfluenceExport() {
   const { getAccessToken } = useAmplifyQueryBasis();
   return async (days: number): Promise<Blob> => {
     const url = `${amplifyServiceUrls.dashboardInfluenceExport}?${new URLSearchParams({ days: String(days) })}`;
+    const res = await fetchWithReauth(url, { headers: { Accept: "text/csv" } }, await getAccessToken());
+    if (!res.ok) throw new HttpError(url, res.status, await res.text().catch(() => ""));
+    return new Blob([await res.text()], { type: "text/csv;charset=utf-8" });
+  };
+}
+
+/** Employees' own posts of the last `windowDays` days with LinkedIn's counts and totals (GET /dashboards/own-posts). */
+export function useDashboardOwnPosts(windowDays: number) {
+  return useBoardQuery<DashboardOwnPosts>(
+    "dashboard-own-posts",
+    `${amplifyServiceUrls.dashboardOwnPosts}?${new URLSearchParams({ windowDays: String(windowDays) })}`,
+    true,
+    [windowDays],
+    true,
+  );
+}
+
+/** The own-posts board for `windowDays` days as CSV text (GET /dashboards/own-posts/export, `CAN_EXPORT`). */
+export function useOwnPostsExport() {
+  const { getAccessToken } = useAmplifyQueryBasis();
+  return async (windowDays: number): Promise<Blob> => {
+    const url = `${amplifyServiceUrls.dashboardOwnPostsExport}?${new URLSearchParams({ windowDays: String(windowDays) })}`;
     const res = await fetchWithReauth(url, { headers: { Accept: "text/csv" } }, await getAccessToken());
     if (!res.ok) throw new HttpError(url, res.status, await res.text().catch(() => ""));
     return new Blob([await res.text()], { type: "text/csv;charset=utf-8" });

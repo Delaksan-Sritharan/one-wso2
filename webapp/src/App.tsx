@@ -149,6 +149,7 @@ import PostPerformancePage from "@features/amplify/pages/dashboards/PostPerforma
 import ParticipationPage from "@features/amplify/pages/dashboards/ParticipationBoard";
 import ScorecardPage from "@features/amplify/pages/dashboards/ScorecardBoard";
 import InfluencePage from "@features/amplify/pages/dashboards/InfluenceBoard";
+import OwnPostsPage from "@features/amplify/pages/dashboards/OwnPostsBoard";
 import {
   AmplifyCanAdminRoute,
   AmplifyPointsRoute,
@@ -1511,6 +1512,7 @@ export default function App() {
                   ["glance", GlancePage],
                   ["operations", OperationsPage],
                   ["posts", PostPerformancePage],
+                  ["own-posts", OwnPostsPage],
                   ["participation", ParticipationPage],
                   ["scorecard", ScorecardPage],
                   // Influence (#2576): behind the `amplifyReferral` (or `amplifyPhase3`) preview flag.
