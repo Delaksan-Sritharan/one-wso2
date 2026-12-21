@@ -16,7 +16,7 @@
 
 
 import { useState } from "react";
-import { Link as RouterLink } from "react-router";
+import { Link as RouterLink, useSearchParams } from "react-router";
 import {
   alpha,
   Alert,
@@ -38,16 +38,18 @@ import {
 } from "@wso2/oxygen-ui";
 import { ExternalLinkIcon, EyeIcon, FileTextIcon, PlayIcon, XIcon } from "@wso2/oxygen-ui-icons-react";
 import { describeError } from "@features/sales/util/salesError";
+import { TRACKERS_PATH } from "@features/sales/util/salesPaths";
 import { formatOffset } from "@features/sales/api/salesTypes";
 import { libraryPath, smartSearchSourceName } from "@features/sales/smartSearch/smartSearchPaths";
 import { isSmartSearchBackendConfigured } from "@config/apiConfig";
 import { useSmartSearchSources } from "@features/sales/smartSearch/api/useSmartSearch";
 import PreviewPanel from "@features/sales/smartSearch/components/PreviewPanel";
 import CheckingChip from "./CheckingChip";
+import MarkedText from "./MarkedText";
 import type { CallTracker, CallTrackers, TrackerMention, TrackerType } from "../types";
 import { useTrackerOpened } from "../api/useTrackers";
 import { topMaterials, type RelatedMaterial } from "../util/relatedMaterials";
-import { filterByKeyword, filterBySide, markKeywords, ROLE_LABEL, type SideFilter } from "../util/trackerText";
+import { filterByKeyword, filterBySide, ROLE_LABEL, type SideFilter } from "../util/trackerText";
 
 /** Said on a private tracker's chip: what "Private" means to the person reading it. */
 const PRIVATE_HINT = "Only you can see this tracker";
@@ -66,8 +68,8 @@ const DOT_COLORS = ["#FF3900", "#7C5CFF", "#2BB3A3", "#F5A524", "#2F5BD3", "#D63
 /**
  * The call page's Trackers tab. A chip per tracker whose keywords came up in this call (grouped by
  * type, with its mention count) picks one; its card lists every mention (when, who said it, the
- * line with the keyword marked) with a way to play the recording from that moment. Beside it, the
- * Flight Deck items that come up for the
+ * line with the keyword marked) with a way to play the recording from that moment, and a link to
+ * every call the tracker found in Trackers. Beside it, the Flight Deck items that come up for the
  * picked tracker's keyword, found through the Ask Sales search for the tracker on show only, so
  * opening a call searches once, not for every keyword on it.
  *
@@ -90,6 +92,12 @@ export default function CallTrackersTab({
   onSeek: (mention: TrackerMention) => void;
 }) {
   const [pickedId, setPickedId] = useState<number | null>(null);
+  // A link from the Trackers page names the tracker to open on (?tracker=).
+  const [params] = useSearchParams();
+  const linkedParam = params.get("tracker") ?? "";
+  const linkedId = Number(linkedParam);
+  // Empty or not a number counts as no tracker named.
+  const linkNamed = linkedParam.trim() !== "" && Number.isInteger(linkedId);
   const [side, setSide] = useState<SideFilter>("ALL");
 
   if (isLoading) {
@@ -127,13 +135,23 @@ export default function CallTrackersTab({
     );
   }
 
-  const picked = trackers.find((t) => t.tracker.id === pickedId) ?? trackers[0];
+  // The one picked here, else the linked one if the call has it, else the first.
+  const picked =
+    trackers.find((t) => t.tracker.id === pickedId) ?? trackers.find((t) => t.tracker.id === linkedId) ?? trackers[0];
+  // The link names a tracker this call does not list: it has no mentions here, or the viewer cannot see it.
+  const linkMissing = linkNamed && !trackers.some((t) => t.tracker.id === linkedId);
   const colorOf = (entry: CallTracker) => DOT_COLORS[trackers.indexOf(entry) % DOT_COLORS.length];
   const mentionTotal = trackers.reduce((n, t) => n + t.count, 0);
   const byCustomer = trackers.reduce((n, t) => n + t.mentions.filter((m) => m.authorRole === "CUSTOMER").length, 0);
 
   return (
     <Stack spacing={2.5}>
+      {linkMissing && (
+        <Alert severity="info">
+          The tracker in the link has no mentions in this call, or it is not available to you. Showing{" "}
+          {picked.tracker.name} instead.
+        </Alert>
+      )}
       <Typography variant="body2" color="text.secondary">
         <b>{trackers.length}</b> {trackers.length === 1 ? "tracker" : "trackers"} · <b>{mentionTotal}</b>{" "}
         {mentionTotal === 1 ? "mention" : "mentions"} · <b>{byCustomer}</b> by the {ROLE_LABEL.CUSTOMER.toLowerCase()}
@@ -232,6 +250,15 @@ function TrackerCard({
             <Chip size="small" variant="outlined" label="Private" aria-label={`Private tracker. ${PRIVATE_HINT}`} />
           </Tooltip>
         )}
+        <Link
+          component={RouterLink}
+          to={`${TRACKERS_PATH}?tracker=${tracker.id}`}
+          variant="caption"
+          underline="hover"
+          sx={{ fontWeight: 700 }}
+        >
+          All {tracker.name} calls in Trackers →
+        </Link>
         <Stack direction="row" spacing={1} sx={{ ml: "auto", alignItems: "center" }}>
           <Typography variant="overline" color="text.secondary">
             Said by
@@ -328,25 +355,7 @@ function MentionRow({
           sx={{ height: 22, fontSize: "0.68rem", fontWeight: 700, letterSpacing: 0.4, textTransform: "uppercase" }}
         />
         <Typography variant="body1" sx={{ overflowWrap: "anywhere", lineHeight: 1.55 }}>
-          {markKeywords(mention.text, mention.keywords, exclusions).map((part, i) =>
-            part.match ? (
-              <Box
-                key={i}
-                component="mark"
-                sx={(theme) => ({
-                  bgcolor: alpha(theme.palette.warning.main, 0.35),
-                  color: "inherit",
-                  borderRadius: 0.5,
-                  px: 0.5,
-                  boxShadow: `inset 0 -2px 0 ${theme.palette.warning.main}`,
-                })}
-              >
-                {part.text}
-              </Box>
-            ) : (
-              <span key={i}>{part.text}</span>
-            ),
-          )}
+          <MarkedText text={mention.text} keywords={mention.keywords} exclusions={exclusions} />
         </Typography>
       </Stack>
     </Stack>

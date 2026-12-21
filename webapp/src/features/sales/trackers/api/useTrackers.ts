@@ -21,15 +21,28 @@
 // Keys are scoped to the signed-in subject, as the other Sales hooks are.
 
 import { useCallback, useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAsgardeo } from "@asgardeo/react";
 import { useAccessToken } from "@hooks/useAccessToken";
 import { foldIdentityError, useAsgardeoSub } from "@hooks/useAsgardeoSub";
 import { isEchoBackendConfigured } from "@config/apiConfig";
 import { usePreviewEnabled } from "@hooks/usePreviewEnabled";
 import { salesRetry } from "@features/sales/util/salesError";
-import type { CallTrackers } from "../types";
-import { httpTrackersClient, type TrackersClient } from "./trackersClient";
+import type { CallTrackers, NewTracker, Tracker, TrackerCalls, TrackerChange, TrackerList } from "../types";
+import { httpTrackersClient, type TrackerCallsQuery, type TrackersClient } from "./trackersClient";
+
+/** How often to look again while a tracker is still being checked against past calls. */
+export const PENDING_REFETCH_MS = 5000;
+
+/** The interval for the list: every 5 seconds while any tracker is pending, off otherwise. */
+export function listRefetchInterval(data: TrackerList | undefined): number | false {
+  return data?.trackers.some((t) => t.scanPending) ? PENDING_REFETCH_MS : false;
+}
+
+/** The interval for one tracker's calls: every 5 seconds while that tracker is pending, off otherwise. */
+export function callsRefetchInterval(data: TrackerCalls | undefined): number | false {
+  return data?.tracker.scanPending ? PENDING_REFETCH_MS : false;
+}
 
 /** How often to look again at a call's trackers while one is still being checked against past calls. */
 export const CALL_PENDING_REFETCH_MS = 5000;
@@ -76,6 +89,92 @@ export function useCallTrackers(meetingId: number | null) {
     retry: salesRetry,
   });
   return foldIdentityError(result, subState, retryIdentity);
+}
+
+/** Every tracker, with whether the caller may change them. */
+export function useTrackerList() {
+  const { client, userSub, ready, subState, retryIdentity } = useTrackersBasis();
+  const result = useQuery<TrackerList>({
+    queryKey: ["trackers", userSub],
+    enabled: ready,
+    queryFn: () => client.trackers(),
+    staleTime: 60 * 1000,
+    // The shared client turns this off by default; a reopened page should show others' changes.
+    refetchOnMount: true,
+    // Looks again only while a tracker is being checked, and not while the page is hidden.
+    refetchInterval: (query) => listRefetchInterval(query.state.data),
+    retry: salesRetry,
+  });
+  return foldIdentityError(result, subState, retryIdentity);
+}
+
+/**
+ * The past calls one tracker came up in. The previous page stays while the next loads, as the
+ * calls list does, so the list does not collapse on every filter click.
+ */
+export function useTrackerCalls(trackerId: number | null, query: TrackerCallsQuery) {
+  const { client, userSub, ready, subState, retryIdentity } = useTrackersBasis();
+  const { page, pageSize, owners, regions } = query;
+  const result = useQuery<TrackerCalls>({
+    queryKey: ["tracker-calls", userSub, trackerId, page, pageSize, owners, regions],
+    enabled: ready && trackerId !== null,
+    queryFn: () => client.trackerCalls(trackerId as number, { page, pageSize, owners, regions }),
+    staleTime: 30 * 1000,
+    refetchOnMount: true,
+    refetchInterval: (query) => callsRefetchInterval(query.state.data),
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[2] === trackerId ? previous : undefined,
+    retry: salesRetry,
+  });
+  return foldIdentityError(result, subState, retryIdentity);
+}
+
+/**
+ * Looks again at one tracker's calls, for when the list says it is being checked but the calls on
+ * screen say it is not: nothing else refetches those, as they poll only by their own answer.
+ */
+export function useRefreshTrackerCalls(trackerId: number): () => void {
+  const { userSub } = useTrackersBasis();
+  const qc = useQueryClient();
+  return useCallback(() => {
+    void qc.invalidateQueries({ queryKey: ["tracker-calls", userSub, trackerId] });
+  }, [qc, userSub, trackerId]);
+}
+
+/**
+ * Make, change and delete trackers. Each one makes every tracker read stale: a new or changed
+ * tracker is checked against past calls on the backend, so the list and the calls are fetched
+ * again as soon as the save returns, which shows the tracker as still checking.
+ */
+function useTrackerMutations() {
+  const { client, userSub } = useTrackersBasis();
+  const qc = useQueryClient();
+  const refresh = async () => {
+    await Promise.all([
+      qc.invalidateQueries({ queryKey: ["trackers", userSub] }),
+      qc.invalidateQueries({ queryKey: ["tracker-calls", userSub] }),
+      qc.invalidateQueries({ queryKey: ["call-trackers", userSub] }),
+    ]);
+  };
+  return { client, refresh };
+}
+
+export function useCreateTracker() {
+  const { client, refresh } = useTrackerMutations();
+  return useMutation<Tracker, Error, NewTracker>({ mutationFn: (t) => client.create(t), onSuccess: refresh });
+}
+
+export function useUpdateTracker() {
+  const { client, refresh } = useTrackerMutations();
+  return useMutation<Tracker, Error, { id: number; change: TrackerChange }>({
+    mutationFn: ({ id, change }) => client.update(id, change),
+    onSuccess: refresh,
+  });
+}
+
+export function useDeleteTracker() {
+  const { client, refresh } = useTrackerMutations();
+  return useMutation<void, Error, number>({ mutationFn: (id) => client.remove(id), onSuccess: refresh });
 }
 
 /**

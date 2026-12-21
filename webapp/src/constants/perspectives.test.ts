@@ -189,7 +189,7 @@ describe("CadO2's rail entries", () => {
     const { SALES_ITEM_IDS } = await load({ quickquote: true });
     // Opportunities and Echo are the Sales rows gated through ONE_WSO2_REVOPS_BACKEND_URL;
     // nothing of CadO2's joins them.
-    expect([...SALES_ITEM_IDS]).toEqual(["sales-deals", "sales-echo", "sales-meetings", "sales-echo-stats"]);
+    expect([...SALES_ITEM_IDS]).toEqual(["sales-deals", "sales-echo", "sales-meetings", "sales-echo-stats", "sales-trackers"]);
   });
 });
 
@@ -237,7 +237,7 @@ describe("the Ask Sales rail entry", () => {
   it("never joins the Echo gate's ids", async () => {
     const { SALES_ITEM_IDS } = await load({});
     // Opportunities and Echo are gated through ONE_WSO2_REVOPS_BACKEND_URL; the Library is decided by its own backend.
-    expect([...SALES_ITEM_IDS]).toEqual(["sales-deals", "sales-echo", "sales-meetings", "sales-echo-stats"]);
+    expect([...SALES_ITEM_IDS]).toEqual(["sales-deals", "sales-echo", "sales-meetings", "sales-echo-stats", "sales-trackers"]);
   });
 });
 
@@ -280,7 +280,7 @@ describe("Flight Deck in the Sales rail, behind its flag", () => {
   it("sits before CadO2 when that flag is on too, and never joins the Echo gate's ids", async () => {
     const perspectives = await load({ flightDeck: true, quickquote: true });
     expect(salesIdsIn(perspectives)).toEqual(["sales-deals", "sales-echo", "sales-flight-deck", "sales-admin-panel", "sec-app-cado2"]);
-    expect([...perspectives.SALES_ITEM_IDS]).toEqual(["sales-deals", "sales-echo", "sales-meetings", "sales-echo-stats"]);
+    expect([...perspectives.SALES_ITEM_IDS]).toEqual(["sales-deals", "sales-echo", "sales-meetings", "sales-echo-stats", "sales-trackers"]);
   });
 });
 
@@ -296,7 +296,7 @@ describe("The Sales rail across the `flightDeck` and `salesDashboard` flags", ()
       expect(idsOf(perspectives)).toEqual(["sales-deals", "sales-echo", "sales-pitstop"]);
       const paths = sectionsOf(perspectives).flatMap((section) => [section.path, ...(section.children ?? []).map((c) => c.path)]);
       expect(paths).not.toContain("/sales/overview");
-      expect([...perspectives.SALES_ITEM_IDS]).toEqual(["sales-deals", "sales-echo", "sales-meetings", "sales-echo-stats"]);
+      expect([...perspectives.SALES_ITEM_IDS]).toEqual(["sales-deals", "sales-echo", "sales-meetings", "sales-echo-stats", "sales-trackers"]);
     }
   });
 
@@ -364,7 +364,7 @@ describe("The Sales rail across the `flightDeck` and `salesDashboard` flags", ()
 
   it("gates Opportunities and Echo through the Sales gate whichever shape the rail has, and leaves the Overview to nobody's gate", async () => {
     const { SALES_ITEM_IDS } = await load({ salesDashboard: true, flightDeck: true, quickquote: true });
-    expect([...SALES_ITEM_IDS]).toEqual(["sales-deals", "sales-echo", "sales-meetings", "sales-echo-stats"]);
+    expect([...SALES_ITEM_IDS]).toEqual(["sales-deals", "sales-echo", "sales-meetings", "sales-echo-stats", "sales-trackers"]);
     expect(SALES_ITEM_IDS.has("sales-dashboard")).toBe(false);
     expect(SALES_ITEM_IDS.has("sales-flight-deck")).toBe(false);
   });
@@ -467,7 +467,10 @@ describe("The Sales rail with a flag set to \"preview\"", () => {
       store.setSalesPreviewMembership({ sub: "user-1", member: true });
       const open = perspectives.findPerspectiveByKey("sales")?.sections;
       expect(open, feature).not.toBe(closed);
-      expect(open?.map((s) => s.id), feature).not.toEqual(closed?.map((s) => s.id));
+      // A row inside a group counts: Trackers is Echo's, not a section of its own.
+      const idsOf = (sections: typeof open) =>
+        (sections ?? []).flatMap((s) => [s.id, ...(s.children ?? []).map((c) => c.id)]);
+      expect(idsOf(open), feature).not.toEqual(idsOf(closed));
     }
   });
 });

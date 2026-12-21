@@ -66,6 +66,7 @@ vi.mock("@config/landingConfig", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@config/landingConfig")>()),
   landingPath: () => "/sales/meetings",
 }));
+vi.mock("@features/sales/trackers/pages/TrackersPage", () => ({ default: () => <p>Trackers page</p> }));
 vi.mock("@features/sales/pages/SalesMeetingsPage", () => ({ default: () => <p>Landing</p> }));
 vi.mock("@layouts/AppLayout", () => ({ default: () => <Outlet /> }));
 vi.mock("@layouts/AuthGuard", async () => {
@@ -108,5 +109,37 @@ describe("App's routes with a Sales feature set to \"preview\"", () => {
     expect(screen.getByRole("progressbar")).toBeInTheDocument();
     answer([SALES_PREVIEW_PRIVILEGE]);
     expect(await screen.findByText("Sales Overview", undefined, { timeout: 3000 })).toBeInTheDocument();
+  });
+
+  const openTrackers = (flag?: PreviewFeatureValue) => {
+    window.config = {
+      ...(original ?? {}),
+      ONE_WSO2_PREVIEW_FEATURES: flag === undefined ? {} : { smartTrackers: flag },
+    } as Window["config"];
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={["/sales/trackers"]}>
+          <App />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+  };
+
+  it("opens Trackers for a member when smartTrackers is \"preview\"", async () => {
+    openTrackers("preview");
+    answer([SALES_PREVIEW_PRIVILEGE]);
+    expect(await screen.findByText("Trackers page", undefined, { timeout: 3000 })).toBeInTheDocument();
+  });
+
+  it("opens Trackers for everyone when smartTrackers is on", async () => {
+    openTrackers(true);
+    expect(await screen.findByText("Trackers page", undefined, { timeout: 3000 })).toBeInTheDocument();
+  });
+
+  it("has no Trackers route while smartTrackers is off", async () => {
+    openTrackers();
+    answer([SALES_PREVIEW_PRIVILEGE]);
+    expect(await screen.findByText("Landing", undefined, { timeout: 3000 })).toBeInTheDocument();
+    expect(screen.queryByText("Trackers page")).not.toBeInTheDocument();
   });
 });

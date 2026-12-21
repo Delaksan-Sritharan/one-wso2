@@ -127,10 +127,10 @@ const docsResult: SmartSearchResponse = {
   contents: kongContent(),
 };
 
-const renderTab = (props: Partial<Parameters<typeof CallTrackersTab>[0]> = {}) => {
+const renderTab = (props: Partial<Parameters<typeof CallTrackersTab>[0]> = {}, entry = "/sales/meetings/7") => {
   const onSeek = vi.fn<(m: TrackerMention) => void>();
   render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[entry]}>
       <CallTrackersTab data={kong} isLoading={false} error={null} onSeek={onSeek} {...props} />
     </MemoryRouter>,
   );
@@ -159,8 +159,10 @@ describe("CallTrackersTab", () => {
     expect(marked).toEqual(["Kong", "Kong", "Kong Gateway"]);
     expect(within(section).getAllByText(/^Prospect · Jane Doe$/, { selector: ".MuiChip-label" })).toHaveLength(2);
     expect(within(section).getAllByText(/^Choreo Labs · Priya$/, { selector: ".MuiChip-label" })).toHaveLength(1);
-    // The Trackers page is not part of this tab: no link to it.
-    expect(within(section).queryByRole("link", { name: /Trackers/ })).not.toBeInTheDocument();
+    expect(within(section).getByRole("link", { name: /All Kong calls in Trackers/ })).toHaveAttribute(
+      "href",
+      "/sales/trackers?tracker=1",
+    );
   });
 
   it("marks a private tracker with a chip that says only the user sees it", async () => {
@@ -485,5 +487,39 @@ describe("CallTrackersTab", () => {
     search.error = new Error("down");
     renderTab();
     expect(screen.getByText(/search is not available right now/)).toBeInTheDocument();
+  });
+
+  describe("the tracker a link names (?tracker=)", () => {
+    it("opens on the named tracker", () => {
+      renderTab({ data: both }, "/sales/meetings/7?tab=trackers&tracker=2");
+      expect(screen.getByRole("region", { name: "Pricing tracker" })).toBeInTheDocument();
+      expect(screen.queryByRole("region", { name: "Kong tracker" })).not.toBeInTheDocument();
+    });
+
+    it.each([["99"], ["abc"], [""]])("opens on the first tracker when the address names %j", (id) => {
+      renderTab({ data: both }, `/sales/meetings/7?tab=trackers&tracker=${id}`);
+      expect(screen.getByRole("region", { name: "Kong tracker" })).toBeInTheDocument();
+    });
+
+    it("says so, and which tracker is shown, when the call does not list the named one", () => {
+      renderTab({ data: both }, "/sales/meetings/7?tab=trackers&tracker=99");
+      expect(screen.getByRole("region", { name: "Kong tracker" })).toBeInTheDocument();
+      expect(screen.getByText(/no mentions in this call, or it is not available to you\. Showing Kong instead/)).toBeInTheDocument();
+    });
+
+    it.each([["2"], ["abc"], [""]])("shows no notice when the address names %j", (id) => {
+      renderTab({ data: both }, `/sales/meetings/7?tab=trackers&tracker=${id}`);
+      expect(screen.queryByText(/not available to you/)).not.toBeInTheDocument();
+    });
+
+    it("shows no notice when no tracker is named", () => {
+      renderTab({ data: both });
+      expect(screen.queryByText(/not available to you/)).not.toBeInTheDocument();
+    });
+
+    it("opens on the first tracker when none is named", () => {
+      renderTab({ data: both });
+      expect(screen.getByRole("region", { name: "Kong tracker" })).toBeInTheDocument();
+    });
   });
 });

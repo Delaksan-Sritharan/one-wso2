@@ -22,3 +22,6 @@ export const SALES_OVERVIEW_ITEM_ID = "sales-dashboard";
 
 /** Identifies the Flight Deck group of the Sales rail. */
 export const SALES_FLIGHT_DECK_GROUP_ID = "sales-flight-deck";
+
+/** Identifies the Trackers row of the Sales rail's Echo group. */
+export const SALES_TRACKERS_ITEM_ID = "sales-trackers";
