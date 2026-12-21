@@ -20,7 +20,7 @@
 import { isEngagementAppBackendConfigured, isIsacConfigured, isacUrl } from "@config/apiConfig";
 import { SALES_PREVIEW_SURFACES } from "@components/preview-badge/salesPreviewSurfaces";
 import { isPreviewEnabled } from "@config/previewFeatures";
-import { SALES_FLIGHT_DECK_GROUP_ID, SALES_OVERVIEW_ITEM_ID } from "@constants/salesRailIds";
+import { SALES_FLIGHT_DECK_GROUP_ID, SALES_OVERVIEW_ITEM_ID, SALES_TRACKERS_ITEM_ID } from "@constants/salesRailIds";
 import { CADO2_APPS } from "@constants/cado2Apps";
 import { ENGAGEMENT_APPS, MY_ENGAGEMENT_APPS } from "@constants/engagementApps";
 import { otherAppRow, otherAppsSections } from "@constants/otherApps";
@@ -30,6 +30,7 @@ import {
   PenLineIcon,
   Box as BoxIcon,
   BarChart3,
+  TagsIcon,
   Book,
   BookOpenIcon,
   CheckCheckIcon,
@@ -101,7 +102,7 @@ import { NOVERA_NEW_CHAT_SECTION, NOVERA_PATH, NOVERA_PERSPECTIVE_KEY } from "@f
 import { UMT_PATH, umtPaths } from "@features/umt/lib/umtPaths";
 import { UMT_DOCUMENTATION_ITEM_ID, openUmtDocumentation } from "@features/umt/lib/umtDocumentation";
 import { SMART_SEARCH_STANDALONE_PATH } from "@features/sales/smartSearch/smartSearchPaths";
-import { ECHO_STATS_PATH, SALES_OVERVIEW_PATH } from "@features/sales/util/salesPaths";
+import { ECHO_STATS_PATH, SALES_OVERVIEW_PATH, TRACKERS_PATH } from "@features/sales/util/salesPaths";
 import {
   SALES_FLIGHT_DECK_HOME_PATH,
   SALES_FLIGHT_DECK_LIBRARY_PATH,
@@ -858,6 +859,23 @@ const SALES_ECHO_STATS_ROW: PerspectiveSection = {
   path: ECHO_STATS_PATH,
 };
 
+// Smart Trackers: where the chosen keywords came up in calls. Only while the `smartTrackers` flag
+// is on for the person, and the same id whichever shape the rail has, so the Sales gate decides it
+// as Calls.
+const SALES_TRACKERS_ROW: PerspectiveSection = {
+  id: SALES_TRACKERS_ITEM_ID,
+  label: "Trackers",
+  icon: TagsIcon,
+  path: TRACKERS_PATH,
+};
+
+/** Echo's group with the Trackers row after Calls, while Smart Trackers is on for the person. */
+const withTrackers = (echo: PerspectiveSection): PerspectiveSection => {
+  if (!isPreviewEnabled("smartTrackers")) return echo;
+  const [calls, ...rest] = echo.children ?? [];
+  return { ...echo, children: [calls, SALES_TRACKERS_ROW, ...rest] };
+};
+
 // Echo: the calls it recorded, with their transcripts and notes, and, for admins, its stats.
 // A group even with one screen, so the rail names both the product and the screen, as Sales
 // Pitstop's does.
@@ -953,14 +971,14 @@ const buildSalesSections = (): PerspectiveSection[] =>
         // Overview, Opportunities, Echo, Flight Deck, then CadO2 (below).
         SALES_DASHBOARD_ROW,
         SALES_OPPORTUNITIES_ROW,
-        SALES_ECHO_GROUP,
+        withTrackers(SALES_ECHO_GROUP),
         ...(isPreviewEnabled("flightDeck") ? [SALES_FLIGHT_DECK_WITH_ADMIN] : [SALES_PITSTOP_SECTION]),
         ...cado2Sections(),
         ...otherAppsSections("sales"),
       ]
     : [
         SALES_OPPORTUNITIES_ROW,
-        SALES_ECHO_SECTION,
+        withTrackers(SALES_ECHO_SECTION),
         ...(isPreviewEnabled("flightDeck") ? [SALES_FLIGHT_DECK_BASE, SALES_ENABLEMENT_SECTION] : [SALES_PITSTOP_SECTION]),
         ...cado2Sections(),
         ...otherAppsSections("sales"),
@@ -1008,6 +1026,7 @@ export const SALES_ITEM_IDS: ReadonlySet<string> = new Set([
   SALES_OPPORTUNITIES_ROW.id,
   SALES_ECHO_SECTION.id,
   ...(SALES_ECHO_SECTION.children ?? []).map((child) => child.id),
+  SALES_TRACKERS_ROW.id,
 ]);
 
 export interface PerspectiveDef {

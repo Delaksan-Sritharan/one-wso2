@@ -19,9 +19,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Tracker } from "../types";
 
 const get = vi.fn();
+const post = vi.fn();
 vi.mock("@api/http", () => ({
   authedGet: (...args: unknown[]) => get(...args),
-  authedPost: vi.fn(),
+  authedPost: (...args: unknown[]) => post(...args),
+  authedPatch: vi.fn(),
+  authedDelete: vi.fn(),
 }));
 
 import { httpTrackersClient, normaliseTracker } from "./trackersClient";
@@ -42,7 +45,10 @@ const oldTracker = {
 } as unknown as Tracker;
 
 describe("trackers client", () => {
-  beforeEach(() => get.mockReset());
+  beforeEach(() => {
+    get.mockReset();
+    post.mockReset();
+  });
 
   it("reads a missing scanPending as false and keeps a true one", () => {
     expect(normaliseTracker(oldTracker).scanPending).toBe(false);
@@ -53,5 +59,18 @@ describe("trackers client", () => {
     const client = httpTrackersClient(async () => "token");
     get.mockResolvedValueOnce({ meetingId: 7, trackers: [{ tracker: oldTracker, count: 1, keywords: [], mentions: [] }] });
     expect((await client.callTrackers(7)).trackers[0].tracker.scanPending).toBe(false);
+  });
+
+  it("normalises the list, a tracker's calls and a created tracker", async () => {
+    const client = httpTrackersClient(async () => "token");
+    get.mockResolvedValueOnce({ trackers: [oldTracker] });
+    const list = await client.trackers();
+    expect(list.trackers[0].scanPending).toBe(false);
+    get.mockResolvedValueOnce({ tracker: { ...oldTracker, scanPending: true }, count: 0, calls: [] });
+    const calls = await client.trackerCalls(1, { page: 0, pageSize: 10, owners: [], regions: [] });
+    expect(calls.tracker.scanPending).toBe(true);
+    post.mockResolvedValueOnce(oldTracker);
+    const made = await client.create({ name: "Kong", type: "COMPETITOR", keywords: ["Kong"], scope: "SHARED" });
+    expect(made.scanPending).toBe(false);
   });
 });

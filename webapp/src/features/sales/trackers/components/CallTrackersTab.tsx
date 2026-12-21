@@ -38,6 +38,7 @@ import {
 } from "@wso2/oxygen-ui";
 import { ExternalLinkIcon, EyeIcon, FileTextIcon, PlayIcon, XIcon } from "@wso2/oxygen-ui-icons-react";
 import { describeError } from "@features/sales/util/salesError";
+import { TRACKERS_PATH } from "@features/sales/util/salesPaths";
 import { formatOffset } from "@features/sales/api/salesTypes";
 import { libraryPath, smartSearchSourceName } from "@features/sales/smartSearch/smartSearchPaths";
 import { isSmartSearchBackendConfigured } from "@config/apiConfig";
@@ -66,8 +67,8 @@ const DOT_COLORS = ["#FF3900", "#7C5CFF", "#2BB3A3", "#F5A524", "#2F5BD3", "#D63
 /**
  * The call page's Trackers tab. A chip per tracker whose keywords came up in this call (grouped by
  * type, with its mention count) picks one; its card lists every mention (when, who said it, the
- * line with the keyword marked) with a way to play the recording from that moment. Beside it, the
- * Flight Deck items that come up for the
+ * line with the keyword marked) with a way to play the recording from that moment, and a link to
+ * every call the tracker found in Trackers. Beside it, the Flight Deck items that come up for the
  * picked tracker's keyword, found through the Ask Sales search for the tracker on show only, so
  * opening a call searches once, not for every keyword on it.
  *
@@ -232,6 +233,15 @@ function TrackerCard({
             <Chip size="small" variant="outlined" label="Private" aria-label={`Private tracker. ${PRIVATE_HINT}`} />
           </Tooltip>
         )}
+        <Link
+          component={RouterLink}
+          to={`${TRACKERS_PATH}?tracker=${tracker.id}`}
+          variant="caption"
+          underline="hover"
+          sx={{ fontWeight: 700 }}
+        >
+          All {tracker.name} calls in Trackers →
+        </Link>
         <Stack direction="row" spacing={1} sx={{ ml: "auto", alignItems: "center" }}>
           <Typography variant="overline" color="text.secondary">
             Said by
