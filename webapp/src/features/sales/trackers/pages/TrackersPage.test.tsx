@@ -44,6 +44,8 @@ const state: {
   /** What the calls of a page hold, when a test needs it to depend on the page asked for. */
   callsFor?: (query: TrackerCallsQuery) => TrackerCalls;
   echoConfigured: boolean;
+  /** When the list last answered; a later time is another poll of the same answer. */
+  listUpdatedAt: number;
   /** Whether the calls on show are the previous answer, kept while the next one loads. */
   placeholder: boolean;
   filterOptions: { owners: { email: string; name: string | null }[]; regions: { region: string }[] };
@@ -51,6 +53,7 @@ const state: {
   list: { trackers: [], canManage: true, canShare: true, privateLimit: 3 },
   calls: { tracker: tracker({}), count: 0, coveredSince: null, calls: [] },
   echoConfigured: true,
+  listUpdatedAt: 0,
   placeholder: false,
   filterOptions: { owners: [], regions: [] },
 };
@@ -87,7 +90,13 @@ vi.mock("../../echoCalls/api/useEchoCalls", () => ({
   useCallFilterOptions: () => ({ data: { ...state.filterOptions } }),
 }));
 vi.mock("../api/useTrackers", () => ({
-  useTrackerList: () => ({ data: state.list, isLoading: false, error: null, refetch: vi.fn() }),
+  useTrackerList: () => ({
+    data: state.list,
+    dataUpdatedAt: state.listUpdatedAt,
+    isLoading: false,
+    error: null,
+    refetch: vi.fn(),
+  }),
   useTrackerCalls: (id: number | null, query: TrackerCallsQuery) => {
     callsQuery(id, query);
     const data = state.callsFor ? state.callsFor(query) : state.calls;
@@ -139,6 +148,7 @@ beforeEach(() => {
   state.placeholder = false;
   state.callsFor = undefined;
   state.echoConfigured = true;
+  state.listUpdatedAt = 0;
   state.filterOptions = { owners: [], regions: [] };
   state.list = listOf([tracker({}), pricing], { canManage: true });
   state.calls = { tracker: tracker({}), count: 0, coveredSince: "2026-11-03T12:00:00Z", calls: [] };
@@ -538,6 +548,28 @@ describe("TrackersPage's checking state", () => {
     state.calls = { ...state.calls, tracker: tracker({ scanPending: false }) };
     renderPage();
     expect(refreshCalls).toHaveBeenCalled();
+  });
+
+  it("looks again for every answer of the list while they disagree, though the calls came back the same", () => {
+    state.list = listOf([tracker({ scanPending: true }), pricing]);
+    state.calls = { ...state.calls, tracker: tracker({ scanPending: false }) };
+    state.listUpdatedAt = 1;
+    const ui = () => (
+      <MemoryRouter>
+        <TrackersPage />
+      </MemoryRouter>
+    );
+    const { rerender } = render(ui());
+    expect(refreshCalls).toHaveBeenCalledTimes(1);
+    // Another poll of the list: the same answer, a later time.
+    state.listUpdatedAt = 2;
+    rerender(ui());
+    expect(refreshCalls).toHaveBeenCalledTimes(2);
+    // Once the calls agree, a further poll looks no more.
+    state.calls = { ...state.calls, tracker: tracker({ scanPending: true }) };
+    state.listUpdatedAt = 3;
+    rerender(ui());
+    expect(refreshCalls).toHaveBeenCalledTimes(2);
   });
 
   it("does not look again when the two agree", () => {

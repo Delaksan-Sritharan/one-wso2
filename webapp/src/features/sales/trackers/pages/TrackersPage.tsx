@@ -158,6 +158,7 @@ export default function TrackersPage() {
             <TrackerResults
               key={selected.id}
               tracker={selected}
+              listUpdatedAt={list.dataUpdatedAt}
               onEdit={() => setForm({ tracker: selected })}
               onGone={() => setParams({}, { replace: true })}
             />
@@ -300,7 +301,18 @@ function TrackerGroup({
   );
 }
 
-function TrackerResults({ tracker, onEdit, onGone }: { tracker: Tracker; onEdit: () => void; onGone: () => void }) {
+function TrackerResults({
+  tracker,
+  listUpdatedAt,
+  onEdit,
+  onGone,
+}: {
+  tracker: Tracker;
+  /** When the list last answered, which changes with every poll even when the answer is the same. */
+  listUpdatedAt: number;
+  onEdit: () => void;
+  onGone: () => void;
+}) {
   const [page, setPage] = useState(0);
   const [region, setRegion] = useState("");
   const [owner, setOwner] = useState("");
@@ -317,11 +329,12 @@ function TrackerResults({ tracker, onEdit, onGone }: { tracker: Tracker; onEdit:
   const pending = tracker.scanPending || callsPending;
   const refreshCalls = useRefreshTrackerCalls(tracker.id);
   // The list says it is being checked and the calls on screen say it is not: they poll only by their
-  // own answer, so look again once for each answer of the list while the two disagree.
-  const calls = results.data;
+  // own answer, so look again for every answer of the list while the two disagree, even when a
+  // look returned the same calls as before.
+  const callsSayPending = results.data?.tracker.scanPending;
   useEffect(() => {
-    if (tracker.scanPending && calls !== undefined && !calls.tracker.scanPending) refreshCalls();
-  }, [tracker.scanPending, calls, refreshCalls]);
+    if (tracker.scanPending && callsSayPending === false) refreshCalls();
+  }, [tracker.scanPending, callsSayPending, listUpdatedAt, refreshCalls]);
   const count = results.data?.count ?? 0;
   const pages = Math.max(1, Math.ceil(count / PAGE_SIZE));
   // An edit can shrink the matches under the page being read; go back to the last page there is.
