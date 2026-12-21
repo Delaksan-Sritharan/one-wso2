@@ -127,10 +127,10 @@ const docsResult: SmartSearchResponse = {
   contents: kongContent(),
 };
 
-const renderTab = (props: Partial<Parameters<typeof CallTrackersTab>[0]> = {}) => {
+const renderTab = (props: Partial<Parameters<typeof CallTrackersTab>[0]> = {}, entry = "/sales/meetings/7") => {
   const onSeek = vi.fn<(m: TrackerMention) => void>();
   render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[entry]}>
       <CallTrackersTab data={kong} isLoading={false} error={null} onSeek={onSeek} {...props} />
     </MemoryRouter>,
   );
@@ -487,5 +487,23 @@ describe("CallTrackersTab", () => {
     search.error = new Error("down");
     renderTab();
     expect(screen.getByText(/search is not available right now/)).toBeInTheDocument();
+  });
+
+  describe("the tracker a link names (?tracker=)", () => {
+    it("opens on the named tracker", () => {
+      renderTab({ data: both }, "/sales/meetings/7?tab=trackers&tracker=2");
+      expect(screen.getByRole("region", { name: "Pricing tracker" })).toBeInTheDocument();
+      expect(screen.queryByRole("region", { name: "Kong tracker" })).not.toBeInTheDocument();
+    });
+
+    it.each([["99"], ["abc"], [""]])("opens on the first tracker when the address names %j", (id) => {
+      renderTab({ data: both }, `/sales/meetings/7?tab=trackers&tracker=${id}`);
+      expect(screen.getByRole("region", { name: "Kong tracker" })).toBeInTheDocument();
+    });
+
+    it("opens on the first tracker when none is named", () => {
+      renderTab({ data: both });
+      expect(screen.getByRole("region", { name: "Kong tracker" })).toBeInTheDocument();
+    });
   });
 });

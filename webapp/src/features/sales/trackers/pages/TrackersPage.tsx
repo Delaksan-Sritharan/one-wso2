@@ -15,10 +15,9 @@
 // under the License.
 
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link as RouterLink, useSearchParams } from "react-router";
 import {
-  alpha,
   Alert,
   Avatar,
   Box,
@@ -37,20 +36,28 @@ import {
 } from "@wso2/oxygen-ui";
 import { PlayIcon, PlusIcon } from "@wso2/oxygen-ui-icons-react";
 import PreviewBadge from "@components/preview-badge/PreviewBadge";
-import SalesShell from "../../components/SalesShell";
-import { isSalesBackendConfigured } from "../../api/useSalesData";
-import { formatOffset, meetingCustomer } from "../../api/salesTypes";
-import { useCallFilterOptions } from "../../echoCalls/api/useEchoCalls";
-import { describeError, isForbidden } from "../../util/salesError";
-import { formatDateTime, parseUtc } from "../../util/salesTime";
-import { meetingPath } from "../../util/salesPaths";
-import { useDeleteTracker, useTrackerCalls, useTrackerList, useUpdateTracker } from "../api/useTrackers";
+import SalesShell from "@features/sales/components/SalesShell";
+import { isEchoBackendConfigured } from "@config/apiConfig";
+import { isSalesBackendConfigured } from "@features/sales/api/useSalesData";
+import { formatOffset, meetingCustomer } from "@features/sales/api/salesTypes";
+import { useCallFilterOptions } from "@features/sales/echoCalls/api/useEchoCalls";
+import { describeError, isForbidden } from "@features/sales/util/salesError";
+import { formatDateTime, parseUtc } from "@features/sales/util/salesTime";
+import { meetingPath } from "@features/sales/util/salesPaths";
+import {
+  useDeleteTracker,
+  useRefreshTrackerCalls,
+  useTrackerCalls,
+  useTrackerList,
+  useUpdateTracker,
+} from "../api/useTrackers";
 import CheckingChip from "../components/CheckingChip";
+import MarkedText from "../components/MarkedText";
 import TrackerFormDialog from "../components/TrackerFormDialog";
 import type { Tracker, TrackerCall } from "../types";
 import { TRACKER_TYPES } from "../util/trackerForm";
 import { filterByScope, privateUsed, SCOPE_FILTERS, SCOPE_LABEL, type ScopeFilter } from "../util/trackerScope";
-import { markKeywords, ROLE_LABEL } from "../util/trackerText";
+import { ROLE_LABEL } from "../util/trackerText";
 
 const PAGE_SIZE = 10;
 /** The date part of `dd/MM/yyyy, HH:mm`. */
@@ -66,16 +73,37 @@ const typeLabel = (t: Tracker): string => TRACKER_TYPES.find((x) => x.value === 
  */
 export default function TrackersPage() {
   const [params, setParams] = useSearchParams();
+  // Trackers are read from the Echo backend; the shell needs the Sales backend as well.
+  const salesConfigured = isSalesBackendConfigured();
+  const echoConfigured = isEchoBackendConfigured();
   const list = useTrackerList();
   const forbidden = isForbidden(list.error);
   const all = useMemo(() => list.data?.trackers ?? [], [list.data]);
   const [scopeFilter, setScopeFilter] = useState<ScopeFilter>("ALL");
   const shown = useMemo(() => filterByScope(all, scopeFilter), [all, scopeFilter]);
+  // ?tracker= names a tracker on purpose (a link from a call, or a copied one). It is looked up
+  // among all the trackers, not only those the filter leaves, and never replaced by another one:
+  // when it is not among them (deleted, not shared with this person, not a number) the page says so.
+  const asked = params.has("tracker");
   const requested = Number(params.get("tracker"));
-  const selected = shown.find((t) => t.id === requested) ?? shown[0] ?? null;
+  const linked = asked ? all.find((t) => t.id === requested) : undefined;
+  const unavailable = asked && list.data !== undefined && linked === undefined;
+  // Without an address, the first tracker is the one to show.
+  const selected = asked ? (linked && shown.includes(linked) ? linked : null) : (shown[0] ?? null);
   const [form, setForm] = useState<{ tracker?: Tracker } | null>(null);
 
+  // A linked tracker that the filter hides widens the filter, so the link shows what it names.
+  if (linked && !shown.includes(linked) && scopeFilter !== "ALL") setScopeFilter("ALL");
+
+  // Picking one replaces whatever the address named, a bad id included.
   const select = (id: number) => setParams({ tracker: String(id) }, { replace: true });
+
+  // A filter that leaves the selected tracker out lets go of it: the address goes, and the first
+  // tracker the filter leaves is shown.
+  const filterBy = (next: ScopeFilter) => {
+    setScopeFilter(next);
+    if (selected && !filterByScope(all, next).includes(selected)) setParams({}, { replace: true });
+  };
 
   return (
     <SalesShell
@@ -86,8 +114,9 @@ export default function TrackersPage() {
         </>
       }
       subtitle="Where the keywords of your trackers came up in calls."
-      configured={isSalesBackendConfigured()}
-      configKey="ONE_WSO2_REVOPS_BACKEND_URL"
+      configured={salesConfigured && echoConfigured}
+      configKey={salesConfigured ? "ONE_WSO2_ECHO_BACKEND_URL" : "ONE_WSO2_REVOPS_BACKEND_URL"}
+      configLabel={salesConfigured ? "the Echo backend URL" : undefined}
       forbidden={forbidden}
     >
       {list.isLoading ? (
@@ -120,7 +149,7 @@ export default function TrackersPage() {
               onSelect={select}
               empty={EMPTY_TEXT[scopeFilter]}
               filter={scopeFilter}
-              onFilter={setScopeFilter}
+              onFilter={filterBy}
               onNew={() => setForm({})}
             />
           </Paper>
@@ -134,9 +163,16 @@ export default function TrackersPage() {
             />
           ) : (
             <Paper variant="outlined" sx={{ p: 3 }}>
-              <Typography variant="body2" color="text.secondary">
-                No tracker to show yet.
-              </Typography>
+              {unavailable ? (
+                <Alert severity="warning">
+                  That tracker is not available. It may have been deleted, or it is not shared with you. Pick one
+                  from the list.
+                </Alert>
+              ) : (
+                <Typography variant="body2" color="text.secondary">
+                  No tracker to show yet.
+                </Typography>
+              )}
             </Paper>
           )}
         </Box>
@@ -275,10 +311,24 @@ function TrackerResults({ tracker, onEdit, onGone }: { tracker: Tracker; onEdit:
   const update = useUpdateTracker();
   const remove = useDeleteTracker();
   const [failure, setFailure] = useState<string | null>(null);
-  // The calls' own answer is the newer one while both are known.
-  const pending = results.data?.tracker.scanPending ?? tracker.scanPending;
+  // Checking if either the list or the calls say so: the list is the one that learns of another
+  // person's edit first.
+  const callsPending = results.data?.tracker.scanPending ?? false;
+  const pending = tracker.scanPending || callsPending;
+  const refreshCalls = useRefreshTrackerCalls(tracker.id);
+  // The list says it is being checked and the calls on screen say it is not: they poll only by their
+  // own answer, so look again once for each answer of the list while the two disagree.
+  const calls = results.data;
+  useEffect(() => {
+    if (tracker.scanPending && calls !== undefined && !calls.tracker.scanPending) refreshCalls();
+  }, [tracker.scanPending, calls, refreshCalls]);
   const count = results.data?.count ?? 0;
   const pages = Math.max(1, Math.ceil(count / PAGE_SIZE));
+  // An edit can shrink the matches under the page being read; go back to the last page there is.
+  // Only a settled answer counts: while a filter change shows the previous one, its count is not
+  // the count of the page asked for.
+  const settled = results.data !== undefined && !results.isPlaceholderData;
+  if (settled && page >= pages) setPage(pages - 1);
 
   const act = async (run: () => Promise<unknown>, after?: () => void) => {
     setFailure(null);
@@ -409,6 +459,7 @@ function TrackerResults({ tracker, onEdit, onGone }: { tracker: Tracker; onEdit:
             <CallRow
               key={call.meeting.meetingId}
               call={call}
+              trackerId={tracker.id}
               keywords={tracker.keywords}
               exclusions={tracker.exclusions}
             />
@@ -462,13 +513,23 @@ function durationOf(start: string, end: string): number | null {
  * call was about, who owns it, where and when, how many times the keywords came up, and the first
  * moments. The thumbnail is a stand-in: Echo keeps no picture of a recording.
  */
-function CallRow({ call, keywords, exclusions }: { call: TrackerCall; keywords: string[]; exclusions: string[] }) {
+function CallRow({
+  call,
+  trackerId,
+  keywords,
+  exclusions,
+}: {
+  call: TrackerCall;
+  trackerId: number;
+  keywords: string[];
+  exclusions: string[];
+}) {
   const { meeting, context } = call;
   const who = context.opportunity?.ownerName ?? context.ownerEmail ?? meeting.host;
   const customer = meetingCustomer(meeting);
   const first = call.mentions[0];
   const duration = durationOf(meeting.startTime, meeting.endTime);
-  const opens = meetingPath(meeting.meetingId, { tab: "trackers", at: first?.offsetSeconds });
+  const opens = meetingPath(meeting.meetingId, { tab: "trackers", at: first?.offsetSeconds, tracker: trackerId });
   return (
     <Stack direction={{ xs: "column", sm: "row" }} spacing={2} sx={{ alignItems: "flex-start" }}>
       <Box
@@ -541,7 +602,7 @@ function CallRow({ call, keywords, exclusions }: { call: TrackerCall; keywords: 
             <Stack key={`${m.transcriptName}:${m.line}`} direction="row" spacing={1} sx={{ alignItems: "baseline" }}>
               <Link
                 component={RouterLink}
-                to={meetingPath(meeting.meetingId, { tab: "trackers", at: m.offsetSeconds })}
+                to={meetingPath(meeting.meetingId, { tab: "trackers", at: m.offsetSeconds, tracker: trackerId })}
                 variant="caption"
                 underline="hover"
                 aria-label={`Open the call at ${formatOffset(m.offsetSeconds)}`}
@@ -554,31 +615,18 @@ function CallRow({ call, keywords, exclusions }: { call: TrackerCall; keywords: 
                   {m.speaker}
                   {m.authorRole !== "UNKNOWN" ? ` (${ROLE_LABEL[m.authorRole]})` : ""}:{" "}
                 </Typography>
-                {markKeywords(m.text, m.keywords.length > 0 ? m.keywords : keywords, exclusions).map((part, i) =>
-                  part.match ? (
-                    <Box
-                      key={i}
-                      component="mark"
-                      sx={(theme) => ({
-                        bgcolor: alpha(theme.palette.warning.main, 0.35),
-                        color: "inherit",
-                        borderRadius: 0.5,
-                        px: 0.25,
-                      })}
-                    >
-                      {part.text}
-                    </Box>
-                  ) : (
-                    <span key={i}>{part.text}</span>
-                  ),
-                )}
+                <MarkedText
+                  text={m.text}
+                  keywords={m.keywords.length > 0 ? m.keywords : keywords}
+                  exclusions={exclusions}
+                />
               </Typography>
             </Stack>
           ))}
           {call.mentionCount > call.mentions.length && (
             <Link
               component={RouterLink}
-              to={meetingPath(meeting.meetingId, { tab: "trackers" })}
+              to={meetingPath(meeting.meetingId, { tab: "trackers", tracker: trackerId })}
               variant="caption"
               underline="hover"
             >

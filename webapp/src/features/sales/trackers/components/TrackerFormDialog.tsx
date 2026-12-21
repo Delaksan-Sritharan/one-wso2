@@ -34,7 +34,7 @@ import {
   TextField,
   Typography,
 } from "@wso2/oxygen-ui";
-import { describeError } from "../../util/salesError";
+import { describeError } from "@features/sales/util/salesError";
 import { useCreateTracker, useUpdateTracker } from "../api/useTrackers";
 import type { Tracker, TrackerScope, TrackerType } from "../types";
 import {
@@ -117,8 +117,10 @@ export default function TrackerFormDialog({
               type,
               keywords: words,
               exclusions: ignored,
-              // Only a change of visibility is sent, so an edit never asks for the right to share.
-              ...(scope !== tracker.scope ? { scope } : {}),
+              // The visibility the editor reviewed is always sent, so a tracker shared meanwhile in
+              // another tab is not published by this save. The backend acts on a scope only when it
+              // differs from the current one, so an unchanged value asks for no right to share.
+              scope,
             },
           });
       onSaved(saved);
@@ -197,8 +199,9 @@ export default function TrackerFormDialog({
             helperText={
               touched && errors.keywords
                 ? errors.keywords
-                : `One per line, up to ${MAX_KEYWORDS}. Matching ignores case and finds whole words and phrases, ` +
-                  `and a single word also finds its plural ("API" finds "APIs"). Add the other spellings you ` +
+                : `One per line, up to ${MAX_KEYWORDS}; a comma stays part of its line. Matching ignores ` +
+                  `case and finds whole words and phrases, and a single word also finds its plural ` +
+                  `("API" finds "APIs"). Add the other spellings you ` +
                   "care about, including common mishearings."
             }
           />

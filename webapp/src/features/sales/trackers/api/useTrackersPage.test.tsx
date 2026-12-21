@@ -44,9 +44,13 @@ import {
   callsRefetchInterval,
   listRefetchInterval,
   PENDING_REFETCH_MS,
+  useCallTrackers,
   useCreateTracker,
+  useDeleteTracker,
+  useRefreshTrackerCalls,
   useTrackerCalls,
   useTrackerList,
+  useUpdateTracker,
 } from "./useTrackers";
 
 const tracker = (over: Partial<Tracker> = {}): Tracker => ({
@@ -64,7 +68,12 @@ const tracker = (over: Partial<Tracker> = {}): Tracker => ({
   updatedAt: "2026-12-01T00:00:00Z",
   ...over,
 });
-const listOf = (...trackers: Tracker[]): TrackerList => ({ trackers, canManage: true, canShare: true, privateLimit: 3 });
+const listOf = (...trackers: Tracker[]): TrackerList => ({
+  trackers,
+  canManage: true,
+  canShare: true,
+  privateLimit: 3,
+});
 const callsOf = (t: Tracker): TrackerCalls => ({ tracker: t, count: 0, coveredSince: null, calls: [] });
 
 const wrapper = (qc: QueryClient) =>
@@ -135,24 +144,94 @@ describe("refetch while a tracker is being checked", () => {
   });
 });
 
-describe("saving a tracker", () => {
-  it("fetches the list and the open tracker's calls again", async () => {
+describe("changing a tracker", () => {
+  const cases = [
+    [
+      "creates",
+      "create",
+      (m: Mutations) => m.create.mutateAsync({ name: "Mesh", type: "TOPIC", keywords: ["mesh"], scope: "PRIVATE" }),
+    ],
+    ["updates", "update", (m: Mutations) => m.update.mutateAsync({ id: 1, change: { active: false } })],
+    ["deletes", "remove", (m: Mutations) => m.remove.mutateAsync(1)],
+  ] as const;
+
+  type Mutations = {
+    create: ReturnType<typeof useCreateTracker>;
+    update: ReturnType<typeof useUpdateTracker>;
+    remove: ReturnType<typeof useDeleteTracker>;
+  };
+
+  const setup = async () => {
     client.trackers.mockResolvedValue(listOf(tracker()));
     client.trackerCalls.mockResolvedValue(callsOf(tracker()));
-    client.create.mockResolvedValue(tracker({ id: 9, scanPending: true }));
+    client.callTrackers.mockResolvedValue({ meetingId: 5, trackers: [] });
     const qc = newClient();
     const { result } = renderHook(
-      () => ({ list: useTrackerList(), calls: useTrackerCalls(1, query), create: useCreateTracker() }),
+      () => ({
+        list: useTrackerList(),
+        calls: useTrackerCalls(1, query),
+        call: useCallTrackers(5),
+        create: useCreateTracker(),
+        update: useUpdateTracker(),
+        remove: useDeleteTracker(),
+      }),
       { wrapper: wrapper(qc) },
     );
     await waitFor(() => expect(result.current.calls.data).toBeDefined());
+    await waitFor(() => expect(result.current.call.data).toBeDefined());
     expect(client.trackers).toHaveBeenCalledTimes(1);
     expect(client.trackerCalls).toHaveBeenCalledTimes(1);
+    expect(client.callTrackers).toHaveBeenCalledTimes(1);
+    return { qc, result };
+  };
+
+  it.each(cases)("%s: fetches the list, the open tracker's calls and the call tab again", async (_, name, run) => {
+    client[name].mockResolvedValue(tracker({ id: 9, scanPending: true }));
+    const { qc, result } = await setup();
+    const invalidated = vi.spyOn(qc, "invalidateQueries");
 
     await act(async () => {
-      await result.current.create.mutateAsync({ name: "Mesh", type: "TOPIC", keywords: ["mesh"], scope: "PRIVATE" });
+      await run(result.current);
     });
     expect(client.trackers).toHaveBeenCalledTimes(2);
     expect(client.trackerCalls).toHaveBeenCalledTimes(2);
+    expect(client.callTrackers).toHaveBeenCalledTimes(2);
+    expect(invalidated.mock.calls.map(([filters]) => filters?.queryKey)).toEqual(
+      expect.arrayContaining([["trackers", "u1"], ["tracker-calls", "u1"], ["call-trackers", "u1"]]),
+    );
+  });
+
+  it.each(cases)("%s: leaves what was fetched alone when it is refused", async (_, name, run) => {
+    client[name].mockRejectedValue(new Error("refused"));
+    const { qc, result } = await setup();
+    const invalidated = vi.spyOn(qc, "invalidateQueries");
+
+    await act(async () => {
+      await expect(run(result.current)).rejects.toThrow("refused");
+    });
+    expect(invalidated).not.toHaveBeenCalled();
+    expect(client.trackers).toHaveBeenCalledTimes(1);
+    expect(client.trackerCalls).toHaveBeenCalledTimes(1);
+    expect(client.callTrackers).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("looking at one tracker's calls again", () => {
+  it("fetches only that tracker's calls again", async () => {
+    client.trackerCalls.mockResolvedValue(callsOf(tracker()));
+    client.trackers.mockResolvedValue(listOf(tracker()));
+    const qc = newClient();
+    const { result } = renderHook(
+      () => ({ list: useTrackerList(), calls: useTrackerCalls(1, query), refresh: useRefreshTrackerCalls(1) }),
+      { wrapper: wrapper(qc) },
+    );
+    await waitFor(() => expect(result.current.calls.data).toBeDefined());
+    await waitFor(() => expect(result.current.list.data).toBeDefined());
+    const invalidated = vi.spyOn(qc, "invalidateQueries");
+
+    act(() => result.current.refresh());
+    await waitFor(() => expect(client.trackerCalls).toHaveBeenCalledTimes(2));
+    expect(invalidated).toHaveBeenCalledWith({ queryKey: ["tracker-calls", "u1", 1] });
+    expect(client.trackers).toHaveBeenCalledTimes(1);
   });
 });

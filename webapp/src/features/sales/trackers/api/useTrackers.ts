@@ -99,6 +99,8 @@ export function useTrackerList() {
     enabled: ready,
     queryFn: () => client.trackers(),
     staleTime: 60 * 1000,
+    // The shared client turns this off by default; a reopened page should show others' changes.
+    refetchOnMount: true,
     // Looks again only while a tracker is being checked, and not while the page is hidden.
     refetchInterval: (query) => listRefetchInterval(query.state.data),
     retry: salesRetry,
@@ -125,6 +127,18 @@ export function useTrackerCalls(trackerId: number | null, query: TrackerCallsQue
     retry: salesRetry,
   });
   return foldIdentityError(result, subState, retryIdentity);
+}
+
+/**
+ * Looks again at one tracker's calls, for when the list says it is being checked but the calls on
+ * screen say it is not: nothing else refetches those, as they poll only by their own answer.
+ */
+export function useRefreshTrackerCalls(trackerId: number): () => void {
+  const { userSub } = useTrackersBasis();
+  const qc = useQueryClient();
+  return useCallback(() => {
+    void qc.invalidateQueries({ queryKey: ["tracker-calls", userSub, trackerId] });
+  }, [qc, userSub, trackerId]);
 }
 
 /**

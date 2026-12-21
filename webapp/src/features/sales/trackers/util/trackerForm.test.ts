@@ -16,14 +16,28 @@
 
 
 import { describe, expect, it } from "vitest";
-import { parseKeywords, trackerErrors } from "./trackerForm";
+import {
+  MAX_EXCLUSIONS,
+  MAX_KEYWORD_LENGTH,
+  MAX_KEYWORDS,
+  MAX_NAME_LENGTH,
+  parseKeywords,
+  trackerErrors,
+} from "./trackerForm";
 
 describe("parseKeywords", () => {
-  it("splits on lines, commas and semicolons, trims, and drops repeats in any case", () => {
-    expect(parseKeywords("Kong\n kong ,Kong  Gateway;Konnect\n\n")).toEqual(["Kong", "Kong Gateway", "Konnect"]);
+  it("splits on lines, trims, and drops repeats in any case", () => {
+    expect(parseKeywords("Kong\n kong \nKong  Gateway\nKonnect\n\n")).toEqual(["Kong", "Kong Gateway", "Konnect"]);
+  });
+  it("keeps a comma or a semicolon inside a phrase", () => {
+    expect(parseKeywords("Acme, Inc.\nR;D")).toEqual(["Acme, Inc.", "R;D"]);
+  });
+  it("gives back what it was opened with: join then parse is lossless", () => {
+    const phrases = ["Acme, Inc.", "Kong Gateway", "Konnect"];
+    expect(parseKeywords(phrases.join("\n"))).toEqual(phrases);
   });
   it("is empty for nothing", () => {
-    expect(parseKeywords("  \n , ")).toEqual([]);
+    expect(parseKeywords("  \n \n ")).toEqual([]);
   });
 });
 
@@ -45,11 +59,52 @@ describe("trackerErrors", () => {
   });
   it("holds exclusions to the same length and to ten", () => {
     expect(trackerErrors({ name: "x", keywords: "Kong", exclusions: "Hong Kong" })).toEqual({});
-    expect(trackerErrors({ name: "x", keywords: "Kong", exclusions: "a" }).exclusions).toMatch(/"a" is not an exclusion/);
+    expect(trackerErrors({ name: "x", keywords: "Kong", exclusions: "a" }).exclusions).toMatch(
+      /"a" is not an exclusion/,
+    );
     const many = Array.from({ length: 11 }, (_, i) => `phrase ${i}`).join("\n");
     expect(trackerErrors({ name: "x", keywords: "Kong", exclusions: many }).exclusions).toMatch(/at most 10/);
   });
   it("accepts a keyword with a symbol among letters", () => {
     expect(trackerErrors({ name: "x", keywords: "C++" })).toEqual({});
+  });
+
+  describe("at each limit", () => {
+    const lines = (n: number, make: (i: number) => string) => Array.from({ length: n }, (_, i) => make(i)).join("\n");
+
+    it("takes a name of the longest length and refuses one character more", () => {
+      expect(trackerErrors({ name: "n".repeat(MAX_NAME_LENGTH), keywords: "Kong" }).name).toBeUndefined();
+      expect(trackerErrors({ name: "n".repeat(MAX_NAME_LENGTH + 1), keywords: "Kong" }).name).toMatch(/at most 80/);
+    });
+    it("measures the name after the spaces around it are trimmed", () => {
+      const padded = ` ${"n".repeat(MAX_NAME_LENGTH)}`;
+      expect(padded.length).toBe(MAX_NAME_LENGTH + 1);
+      expect(trackerErrors({ name: padded, keywords: "Kong" }).name).toBeUndefined();
+    });
+    it("takes the most keywords and refuses one more", () => {
+      const keywords = (n: number) => lines(n, (i) => `word${i}`);
+      expect(trackerErrors({ name: "x", keywords: keywords(MAX_KEYWORDS) }).keywords).toBeUndefined();
+      expect(trackerErrors({ name: "x", keywords: keywords(MAX_KEYWORDS + 1) }).keywords).toMatch(/at most 20/);
+    });
+    it("takes a keyword of the longest length and refuses one character more", () => {
+      expect(trackerErrors({ name: "x", keywords: "k".repeat(MAX_KEYWORD_LENGTH) }).keywords).toBeUndefined();
+      expect(trackerErrors({ name: "x", keywords: "k".repeat(MAX_KEYWORD_LENGTH + 1) }).keywords).toMatch(
+        /is not a keyword/,
+      );
+    });
+    it("takes the most exclusions and refuses one more", () => {
+      const exclusions = (n: number) => lines(n, (i) => `phrase ${i}`);
+      expect(trackerErrors({ name: "x", keywords: "Kong", exclusions: exclusions(MAX_EXCLUSIONS) }).exclusions)
+        .toBeUndefined();
+      expect(trackerErrors({ name: "x", keywords: "Kong", exclusions: exclusions(MAX_EXCLUSIONS + 1) }).exclusions)
+        .toMatch(/at most 10/);
+    });
+    it("takes an exclusion of the longest length and refuses one character more", () => {
+      const phrase = (n: number) => "p".repeat(n);
+      expect(trackerErrors({ name: "x", keywords: "Kong", exclusions: phrase(MAX_KEYWORD_LENGTH) }).exclusions)
+        .toBeUndefined();
+      expect(trackerErrors({ name: "x", keywords: "Kong", exclusions: phrase(MAX_KEYWORD_LENGTH + 1) }).exclusions)
+        .toMatch(/is not an exclusion/);
+    });
   });
 });

@@ -16,7 +16,7 @@
 
 
 import { useState } from "react";
-import { Link as RouterLink } from "react-router";
+import { Link as RouterLink, useSearchParams } from "react-router";
 import {
   alpha,
   Alert,
@@ -45,10 +45,11 @@ import { isSmartSearchBackendConfigured } from "@config/apiConfig";
 import { useSmartSearchSources } from "@features/sales/smartSearch/api/useSmartSearch";
 import PreviewPanel from "@features/sales/smartSearch/components/PreviewPanel";
 import CheckingChip from "./CheckingChip";
+import MarkedText from "./MarkedText";
 import type { CallTracker, CallTrackers, TrackerMention, TrackerType } from "../types";
 import { useTrackerOpened } from "../api/useTrackers";
 import { topMaterials, type RelatedMaterial } from "../util/relatedMaterials";
-import { filterByKeyword, filterBySide, markKeywords, ROLE_LABEL, type SideFilter } from "../util/trackerText";
+import { filterByKeyword, filterBySide, ROLE_LABEL, type SideFilter } from "../util/trackerText";
 
 /** Said on a private tracker's chip: what "Private" means to the person reading it. */
 const PRIVATE_HINT = "Only you can see this tracker";
@@ -91,6 +92,9 @@ export default function CallTrackersTab({
   onSeek: (mention: TrackerMention) => void;
 }) {
   const [pickedId, setPickedId] = useState<number | null>(null);
+  // A link from the Trackers page names the tracker to open on (?tracker=).
+  const [params] = useSearchParams();
+  const linkedId = Number(params.get("tracker"));
   const [side, setSide] = useState<SideFilter>("ALL");
 
   if (isLoading) {
@@ -128,7 +132,9 @@ export default function CallTrackersTab({
     );
   }
 
-  const picked = trackers.find((t) => t.tracker.id === pickedId) ?? trackers[0];
+  // The one picked here, else the linked one if the call has it, else the first.
+  const picked =
+    trackers.find((t) => t.tracker.id === pickedId) ?? trackers.find((t) => t.tracker.id === linkedId) ?? trackers[0];
   const colorOf = (entry: CallTracker) => DOT_COLORS[trackers.indexOf(entry) % DOT_COLORS.length];
   const mentionTotal = trackers.reduce((n, t) => n + t.count, 0);
   const byCustomer = trackers.reduce((n, t) => n + t.mentions.filter((m) => m.authorRole === "CUSTOMER").length, 0);
@@ -338,25 +344,7 @@ function MentionRow({
           sx={{ height: 22, fontSize: "0.68rem", fontWeight: 700, letterSpacing: 0.4, textTransform: "uppercase" }}
         />
         <Typography variant="body1" sx={{ overflowWrap: "anywhere", lineHeight: 1.55 }}>
-          {markKeywords(mention.text, mention.keywords, exclusions).map((part, i) =>
-            part.match ? (
-              <Box
-                key={i}
-                component="mark"
-                sx={(theme) => ({
-                  bgcolor: alpha(theme.palette.warning.main, 0.35),
-                  color: "inherit",
-                  borderRadius: 0.5,
-                  px: 0.5,
-                  boxShadow: `inset 0 -2px 0 ${theme.palette.warning.main}`,
-                })}
-              >
-                {part.text}
-              </Box>
-            ) : (
-              <span key={i}>{part.text}</span>
-            ),
-          )}
+          <MarkedText text={mention.text} keywords={mention.keywords} exclusions={exclusions} />
         </Typography>
       </Stack>
     </Stack>

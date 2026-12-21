@@ -23,11 +23,12 @@ export const MEETING_TABS: readonly MeetingTab[] = ["summary", "meddpicc", "trac
 /**
  * Where a meeting lives. `tab` opens it on one of its tabs (Summary when left out);
  * `letter`, with the MEDDPICC tab, marks one Letter in it, as a clicked circle does; and
- * `at` opens the recording at that second, so a quote can point at the moment it was said.
+ * `at` opens the recording at that second, so a quote can point at the moment it was said; and
+ * `tracker`, with the Trackers tab, opens it on that tracker.
  */
 export function meetingPath(
   meetingId: number,
-  options: { tab?: MeetingTab; letter?: LetterKey | null; at?: number } = {},
+  options: { tab?: MeetingTab; letter?: LetterKey | null; at?: number; tracker?: number } = {},
 ): string {
   const params = new URLSearchParams();
   if (options.tab && options.tab !== "summary") params.set("tab", options.tab);
@@ -35,6 +36,8 @@ export function meetingPath(
   if (options.at !== undefined && Number.isFinite(options.at) && options.at >= 0) {
     params.set("t", String(Math.floor(options.at)));
   }
+  // With the Trackers tab, which tracker to open it on.
+  if (options.tab === "trackers" && options.tracker !== undefined) params.set("tracker", String(options.tracker));
   const query = params.toString();
   return `/sales/meetings/${meetingId}${query ? `?${query}` : ""}`;
 }

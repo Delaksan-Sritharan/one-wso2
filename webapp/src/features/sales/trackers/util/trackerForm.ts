@@ -33,11 +33,14 @@ export const MAX_KEYWORD_LENGTH = 100;
 export const MAX_KEYWORDS = 20;
 export const MAX_EXCLUSIONS = 10;
 
-/** One entry per line, or separated by commas or semicolons; blanks and repeats (any case) dropped. */
+/**
+ * One entry per line; blanks and repeats (any case) dropped. A comma stays part of the entry, as
+ * the backend allows one ("Acme, Inc."), so an edit gives back what it was opened with.
+ */
 export function parseKeywords(text: string): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
-  for (const raw of text.split(/[\n,;]+/)) {
+  for (const raw of text.split(/\r?\n/)) {
     const word = raw.trim().replace(/\s+/g, " ");
     if (!word || seen.has(word.toLowerCase())) continue;
     seen.add(word.toLowerCase());
