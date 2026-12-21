@@ -130,6 +130,9 @@ const operations: DashboardOperations = {
   connections: { active: 140, expiring: 6, expired: 4, revoked: 0, neverConnected: 680 },
 };
 
+/** The people table's body rows: not its two header rows or its totals row. */
+const bodyRows = (table: HTMLElement) => Array.from(table.querySelectorAll<HTMLElement>("tbody tr"));
+
 describe("OperationsBoard", () => {
   it("says 1 person has points, not 1 people", () => {
     render(<OperationsBoard data={{ ...operations, kpis: { ...operations.kpis, peopleWithPoints: 1 } }} />);
@@ -427,6 +430,39 @@ describe("PostPerformanceBoard", () => {
     ...over,
   });
 
+  it("groups the columns by where they happened and totals everyone the search leaves", () => {
+    const post = (reactions: number) => ({ impressions: 10, membersReached: 5, reactions, comments: 1, reshares: 0, measuredOn: "2026-12-20" });
+    const members = [
+      member(1, { reacted: true, shareMetrics: post(3) }),
+      member(2, { action: "REPOST_COMMENTARY", withComments: true, commented: true, shareMetrics: post(2) }),
+      member(3),
+    ];
+    render(<PostPerformanceBoard data={{ ...withPeople, selected: { ...withPeople.selected!, members } }} onSelect={() => undefined} detailOpen />);
+    const table = screen.getByRole("table", { name: "People on this post" });
+    expect(within(table).getByText("On the company post")).toBeTruthy();
+    expect(within(table).getByText("Their own repost")).toBeTruthy();
+    // "With comments" is about the person's own repost, so it sits in that group, after Reacted and Commented.
+    const heads = Array.from(table.querySelectorAll("thead tr:last-child th")).map((c) => c.textContent?.trim());
+    expect(heads.slice(1, 4)).toEqual([expect.stringContaining("Reacted"), expect.stringContaining("Commented"), expect.stringContaining("With comments")]);
+    const total = table.querySelector("tfoot tr") as HTMLElement;
+    expect(Array.from(total.querySelectorAll("td")).map((c) => c.textContent)).toEqual(["Total (3)", "1", "1", "1", "5", "2", "0", "10"]);
+  });
+
+  it("offers Download CSV of the people only with the export grant", () => {
+    const members = [member(1), member(2)];
+    const data = { ...withPeople, selected: { ...withPeople.selected!, members } };
+    const { unmount } = render(<PostPerformanceBoard data={data} onSelect={() => undefined} detailOpen />);
+    expect(screen.queryByRole("button", { name: "Download CSV" })).toBeNull();
+    unmount();
+    grants.admin = true;
+    try {
+      render(<PostPerformanceBoard data={data} onSelect={() => undefined} detailOpen />);
+      expect(screen.getByRole("button", { name: "Download CSV" })).toBeTruthy();
+    } finally {
+      grants.admin = false;
+    }
+  });
+
   it("shows each person's comment, reaction and comment on the post, by name, and '–' where LinkedIn counts are missing", () => {
     const members = [
       member(1, { reacted: true, linkedinUrl: "https://www.linkedin.com/feed/update/urn:li:share:9" }),
@@ -436,7 +472,7 @@ describe("PostPerformanceBoard", () => {
     ];
     render(<PostPerformanceBoard data={{ ...withPeople, selected: { ...withPeople.selected!, members } }} onSelect={() => undefined} detailOpen />);
     const table = screen.getByRole("table", { name: "People on this post" });
-    const rows = within(table).getAllByRole("row").slice(1);
+    const rows = bodyRows(table);
     expect(rows.map((r) => within(r).getAllByRole("cell")[0].textContent)).toEqual(["Member 01", "Member 02", "Member 03", "Member 04Did not repost"]);
     expect(within(rows[0]).getAllByRole("cell")).toHaveLength(8);
     expect(within(rows[0]).getAllByLabelText("Not measured")).toHaveLength(4);
@@ -446,13 +482,13 @@ describe("PostPerformanceBoard", () => {
     expect(within(rows[1]).getByLabelText("With comments")).toBeTruthy();
     expect(within(rows[1]).getByLabelText("Commented")).toBeTruthy();
     expect(screen.getByText("3 reposted, 1 with comments")).toBeTruthy();
-    expect(screen.getByText(/for people who turned on Reach; everyone else shows/)).toBeTruthy();
+    expect(screen.getByText(/for people who turned on Reach; “–” means not measured/)).toBeTruthy();
     expect(screen.queryByText(/Showing the first 2,000 people/)).toBeNull();
 
     fireEvent.click(within(table).getByRole("button", { name: "Name" }));
-    expect(within(within(table).getAllByRole("row")[1]).getByText("Member 04")).toBeTruthy();
+    expect(within(bodyRows(table)[0]).getByText("Member 04")).toBeTruthy();
     fireEvent.click(within(table).getByRole("button", { name: "Reacted" }));
-    expect(within(table).getAllByRole("row").slice(1).map((r) => within(r).getAllByRole("cell")[0].textContent?.slice(0, 9))).toEqual(["Member 01", "Member 04", "Member 02", "Member 03"]);
+    expect(bodyRows(table).map((r) => within(r).getAllByRole("cell")[0].textContent?.slice(0, 9))).toEqual(["Member 01", "Member 04", "Member 02", "Member 03"]);
   });
 
   it("shows the LinkedIn counts on each person's repost and sorts by them, unmeasured last", () => {
@@ -473,20 +509,20 @@ describe("PostPerformanceBoard", () => {
     render(<PostPerformanceBoard data={{ ...withPeople, selected: { ...withPeople.selected!, members } }} onSelect={() => undefined} detailOpen />);
     const table = screen.getByRole("table", { name: "People on this post" });
     const cells = (r: HTMLElement) => within(r).getAllByRole("cell").slice(4).map((c) => c.textContent);
-    let rows = within(table).getAllByRole("row").slice(1);
+    let rows = bodyRows(table);
     expect(cells(rows[0])).toEqual(["3", "1", "0", "61"]);
     expect(cells(rows[1])).toEqual(["–", "–", "–", "–"]);
     expect(cells(rows[2])).toEqual(["12", "4", "2", "1,840"]);
     expect(cells(rows[3])).toEqual(["–", "–", "–", "–"]);
 
-    fireEvent.click(within(table).getByRole("button", { name: "Likes on repost" }));
-    rows = within(table).getAllByRole("row").slice(1);
+    fireEvent.click(within(table).getByRole("button", { name: "Likes" }));
+    rows = bodyRows(table);
     expect(rows.map((r) => within(r).getAllByRole("cell")[0].textContent)).toEqual(["Member 03", "Member 01", "Member 02", "Member 04"]);
     fireEvent.click(within(table).getByRole("button", { name: "Reach" }));
-    rows = within(table).getAllByRole("row").slice(1);
+    rows = bodyRows(table);
     expect(rows.map((r) => within(r).getAllByRole("cell")[0].textContent)).toEqual(["Member 03", "Member 01", "Member 02", "Member 04"]);
     fireEvent.click(within(table).getByRole("button", { name: "Reach" }));
-    rows = within(table).getAllByRole("row").slice(1);
+    rows = bodyRows(table);
     // Ascending too: people without a reading stay last.
     expect(rows.map((r) => within(r).getAllByRole("cell")[0].textContent)).toEqual(["Member 01", "Member 03", "Member 02", "Member 04"]);
   });
@@ -495,12 +531,12 @@ describe("PostPerformanceBoard", () => {
     const members = Array.from({ length: 23 }, (_, i) => member(i + 1));
     render(<PostPerformanceBoard data={{ ...withPeople, selected: { ...withPeople.selected!, members } }} onSelect={() => undefined} detailOpen />);
     const table = screen.getByRole("table", { name: "People on this post" });
-    expect(within(table).getAllByRole("row")).toHaveLength(11);
+    expect(bodyRows(table)).toHaveLength(10);
     expect(screen.getByText("1–10 of 23")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /next page/i }));
     expect(within(table).getByText("Member 11")).toBeTruthy();
     fireEvent.change(screen.getByRole("textbox", { name: "Search people on this post" }), { target: { value: "member22@" } });
-    expect(within(table).getAllByRole("row")).toHaveLength(2);
+    expect(bodyRows(table)).toHaveLength(1);
     expect(within(table).getByText("Member 22")).toBeTruthy();
     fireEvent.change(screen.getByRole("textbox", { name: "Search people on this post" }), { target: { value: "nobody" } });
     expect(within(table).getByText(/No one matches/)).toBeTruthy();
@@ -510,7 +546,7 @@ describe("PostPerformanceBoard", () => {
     const members = [member(1, { displayName: "Zoe Park" }), member(2, { displayName: "Émile Durand" }), member(3, { displayName: "Adam Cole" })];
     render(<PostPerformanceBoard data={{ ...withPeople, selected: { ...withPeople.selected!, members } }} onSelect={() => undefined} detailOpen />);
     const table = screen.getByRole("table", { name: "People on this post" });
-    const names = () => within(table).getAllByRole("row").slice(1).map((r) => within(r).getAllByRole("cell")[0].textContent);
+    const names = () => bodyRows(table).map((r) => within(r).getAllByRole("cell")[0].textContent);
     expect(names()).toEqual(["Adam Cole", "Émile Durand", "Zoe Park"]);
   });
 
@@ -536,7 +572,7 @@ describe("PostPerformanceBoard", () => {
       />,
     );
     const table = screen.getByRole("table", { name: "People on this post" });
-    const rows = within(table).getAllByRole("row").slice(1);
+    const rows = bodyRows(table);
     expect(rows).toHaveLength(1);
     expect(within(rows[0]).getByLabelText("With comments")).toBeTruthy();
     expect(screen.getByText("1 reposted, 1 with comments")).toBeTruthy();

@@ -2292,6 +2292,8 @@ export const amplifyServiceUrls = {
   dashboardScorecard: `${amplifyBackendUrl}/dashboards/scorecard`,
   dashboardInfluence: `${amplifyBackendUrl}/dashboards/influence`,
   dashboardInfluenceExport: `${amplifyBackendUrl}/dashboards/influence/export`,
+  dashboardOwnPosts: `${amplifyBackendUrl}/dashboards/own-posts`,
+  dashboardOwnPostsExport: `${amplifyBackendUrl}/dashboards/own-posts/export`,
   connectStart: `${amplifyBackendUrl}/connections/linkedin/start`,
   connectComplete: `${amplifyBackendUrl}/connections/linkedin/complete`,
   connectRemove: `${amplifyBackendUrl}/connections/linkedin`,

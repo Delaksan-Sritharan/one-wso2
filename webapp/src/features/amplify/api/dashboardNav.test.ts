@@ -42,6 +42,7 @@ describe("Amplify Dashboarding menu", () => {
       "At A Glance",
       "Operations",
       "Post Performance",
+      "Own Posts",
       "Participation",
       "Scorecard",
       "Influence",
@@ -50,6 +51,7 @@ describe("Amplify Dashboarding menu", () => {
       "/amplify/dashboards/glance",
       "/amplify/dashboards/operations",
       "/amplify/dashboards/posts",
+      "/amplify/dashboards/own-posts",
       "/amplify/dashboards/participation",
       "/amplify/dashboards/scorecard",
       "/amplify/dashboards/influence",
@@ -63,7 +65,7 @@ describe("Amplify Dashboarding menu", () => {
     )?.sections?.find((s) => s.label === "Dashboarding");
     for (const child of group?.children ?? [])
       expect(m.AMPLIFY_DASHBOARD_ITEM_IDS.has(child.id)).toBe(true);
-    expect(m.AMPLIFY_DASHBOARD_ITEM_IDS.size).toBe(6);
+    expect(m.AMPLIFY_DASHBOARD_ITEM_IDS.size).toBe(7);
   });
 });
 

@@ -15,7 +15,7 @@
 // under the License.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { HttpError } from "@api/http";
 import type { CoinWallet, ExternalShare, LedgerEntry } from "../api/amplifyTypes";
@@ -23,6 +23,7 @@ import type { CoinWallet, ExternalShare, LedgerEntry } from "../api/amplifyTypes
 const h = vi.hoisted(() => ({
   heldPoints: 0,
   monthly: null as Record<string, unknown> | null,
+  monthPoints: [] as { month: string; points: number; actions: number }[],
   convertedPoints: undefined as number | undefined,
   myId: "e-1" as string | undefined,
   activityIds: [] as unknown[],
@@ -73,15 +74,12 @@ vi.mock("../api/useAmplifyData", () => ({
         ...(h.convertedPoints === undefined ? {} : { convertedPoints: h.convertedPoints }),
         ...(h.monthly ?? {}),
       },
-      monthly: [],
+      monthly: h.monthPoints,
     },
   }),
 }));
 vi.mock("../components/ReachPanels", () => ({ ReachCard: () => <div>reach card</div>, ReachConnectionRow: () => <div>reach row</div> }));
 vi.mock("../api/useAmplifyMutations", () => ({ useCaptureCoinsWallet: () => h.capture }));
-vi.mock("../components/WriteOwnPostDialog", () => ({
-  default: ({ open }: { open: boolean }) => (open ? <div>write dialog</div> : null),
-}));
 vi.mock("../components/MyOwnPostsPanel", () => ({ default: () => <div>your posts</div> }));
 vi.mock("../components/AmplifyShell", () => ({
   default: ({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) => (
@@ -135,6 +133,7 @@ const history = [
 beforeEach(() => {
   h.convertedPoints = undefined;
   h.monthly = null;
+  h.monthPoints = [];
   h.myId = "e-1";
   h.activityIds.length = 0;
   h.activity = {
@@ -159,7 +158,16 @@ const problem = (status: number, code: string) =>
   new HttpError("/me/coins/wallet", status, JSON.stringify({ status, code }));
 
 const table = () => screen.getByRole("table", { name: "Your activity" });
-const items = () => within(table()).getAllByRole("row").slice(1);
+const items = () =>
+  within(table())
+    .getAllByRole("row")
+    .slice(1)
+    .filter((r) => !r.hasAttribute("data-month-line"));
+const monthLines = () =>
+  within(table())
+    .getAllByRole("row")
+    .filter((r) => r.hasAttribute("data-month-line"))
+    .map((r) => r.textContent);
 const chip = (name: string) => screen.getByRole("button", { name });
 
 describe("the top of My points & Coins", () => {
@@ -279,11 +287,11 @@ describe("the top of My points & Coins", () => {
     expect(screen.queryByText(/couldn't be checked/)).toBeNull();
   });
 
-  it("opens Write a post from the top right, and lists the posts written in Amplify", () => {
+  it("lists the posts written in Amplify, with no Write a post button (writing starts on Celebrate)", () => {
     render(<MyPointsPage />);
     expect(screen.getByText("your posts")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Write a post" }));
-    expect(screen.getByText("write dialog")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Write a post" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Continue draft" })).toBeNull();
   });
 });
 
@@ -341,9 +349,11 @@ describe("Coins conversions in the activity", () => {
     fireEvent.click(chip("Coins"));
     expect(items().map((r) => r.textContent)).toEqual([
       expect.stringContaining("80 Coins sent"),
-      expect.stringContaining("Coins sent"),
+      expect.stringContaining("Oct 20"),
       expect.stringContaining("Sending 40 Coins"),
     ]);
+    // The paid row itself carries no "Coins sent": the conversion row does.
+    expect(items()[1].textContent).not.toContain("Coins sent");
     fireEvent.click(chip("Reposts"));
     expect(items()).toHaveLength(2);
   });
@@ -481,7 +491,8 @@ describe("the activity list", () => {
     };
     render(<MyPointsPage />);
     const rows = items().slice(1);
-    expect(rows[0].textContent).toContain("Converted: earlier points");
+    // Converted earlier points carry no status: the catch-up's conversion row shows the Coins.
+    expect(rows[0].textContent).not.toContain("Converted: earlier points");
     expect(rows[1].textContent).toContain("Not converted: earlier points under the target");
     expect(rows[2].textContent).toContain("Not converted: month closed");
   });
@@ -510,11 +521,11 @@ describe("the activity list", () => {
     expect(rows[3].textContent).toContain("Integrator launch");
     expect(rows[3].textContent).toContain("Reversed");
     expect(rows[4].textContent).toContain("Reacted on LinkedIn");
-    expect(rows[4].textContent).toContain("Counts toward next Coins");
+    expect(rows[4].textContent).not.toContain("Counts toward next Coins");
     expect(rows[5].textContent).toContain("Reposted with your thoughts");
     expect(rows[5].textContent).toContain("Choreo GA");
     expect(rows[5].textContent).toContain("+5");
-    expect(rows[5].textContent).toContain("Coins sent");
+    expect(rows[5].textContent).not.toContain("Coins sent");
     expect(screen.getByText(/Something look wrong\? Ask the PO team/)).toBeTruthy();
   });
 
@@ -595,5 +606,120 @@ describe("the activity list", () => {
     expect(screen.getByText(/^20 Coins ready/)).toBeTruthy();
     expect(screen.getByText(/40 of 100 points toward more/)).toBeTruthy();
     h.heldPoints = 0;
+  });
+});
+
+describe("month lines in the activity", () => {
+  const monthlyRule = { rule: "MONTHLY_THRESHOLD", thresholdPoints: 100, monthPoints: 60, pointsToThreshold: 40, conversionDay: 5, nextConversionOn: "2027-01-05", expiredPoints: 0 };
+
+  it("puts a line above each month: points, and under the block rule nothing about a target", () => {
+    h.monthPoints = [{ month: "2026-11", points: 46, actions: 6 }];
+    render(<MyPointsPage />);
+    expect(monthLines()).toEqual([expect.stringMatching(/^November( 2026)? · 46 points$/)]);
+    expect(within(table()).getAllByRole("row")[1].hasAttribute("data-month-line")).toBe(true);
+  });
+
+  it("says a closed month under the target didn't convert and doesn't carry over", () => {
+    h.monthly = monthlyRule;
+    h.monthPoints = [{ month: "2026-10", points: 60, actions: 4 }];
+    h.activity = {
+      ...h.activity,
+      data: { pages: [{ items: [row("AMP-1", 60, { createdAt: "2026-10-10T10:00:00Z", settlement: "EXPIRED", coinReference: "EXP-2026-10" })] }] },
+    };
+    h.claims = { ...h.claims, data: [] };
+    render(<MyPointsPage />);
+    expect(monthLines()).toEqual([
+      expect.stringMatching(/October( 2026)? · 60 points · not converted \(under the monthly target\); points don't carry over/),
+    ]);
+  });
+
+  it("moves the current month's line on at the UTC month boundary without new data", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-12-31T23:59:00Z"));
+      h.monthly = monthlyRule;
+      h.monthPoints = [{ month: "2026-12", points: 60, actions: 4 }];
+      h.activity = { ...h.activity, data: { pages: [{ items: [row("AMP-1", 60, { createdAt: "2026-12-10T10:00:00Z" })] }] } };
+      h.claims = { ...h.claims, data: [] };
+      render(<MyPointsPage />);
+      expect(monthLines()[0]).toMatch(/^December( 2026)? · 60 of 100 so far/);
+      act(() => {
+        vi.advanceTimersByTime(2 * 60 * 1000);
+      });
+      // January now: December is a closed month, no longer "so far".
+      expect(monthLines()[0]).toMatch(/^December 2026 · 60 points/);
+      expect(monthLines()[0]).not.toContain("so far");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("gives a closed month without loaded settled rows its points only while more history can load", () => {
+    h.monthly = monthlyRule;
+    h.monthPoints = [{ month: "2026-11", points: 150, actions: 2 }];
+    h.activity = {
+      ...h.activity,
+      hasNextPage: true,
+      data: { pages: [{ items: [row("AMP-1", 150, { createdAt: "2026-11-30T10:00:00Z" })] }] },
+    };
+    h.claims = { ...h.claims, data: [] };
+    render(<MyPointsPage />);
+    expect(monthLines()[0]).toMatch(/^November( 2026)? · 150 points$/);
+  });
+
+  it("says a converted month became the conversion's Coins", () => {
+    h.monthly = monthlyRule;
+    h.monthPoints = [{ month: "2026-11", points: 150, actions: 30 }];
+    h.activity = {
+      ...h.activity,
+      data: {
+        pages: [
+          {
+            items: [
+              { kind: "COIN_CONVERSION", reference: "CNV-N", employeeId: "e-1", points: 150, coins: 15, createdAt: "2026-12-05T02:00:00Z", conversionStatus: "SENT" },
+              row("AMP-1", 100, { createdAt: "2026-11-10T10:00:00Z", settlement: "PAID", coinReference: "CNV-N" }),
+              row("AMP-2", 50, { createdAt: "2026-11-12T10:00:00Z", settlement: "PAID", coinReference: "CNV-N" }),
+            ],
+          },
+        ],
+      },
+    };
+    h.claims = { ...h.claims, data: [] };
+    render(<MyPointsPage />);
+    expect(monthLines()[1]).toMatch(/November( 2026)? · 150 points · converted to 15 Coins/);
+  });
+
+  it("dates each row in UTC, the month the line counts it in, either side of UTC midnight", () => {
+    const tz = process.env.TZ;
+    process.env.TZ = "Asia/Colombo"; // UTC+05:30: 2026-11-30T20:00Z is already Dec 1 there
+    try {
+      h.monthPoints = [
+        { month: "2026-12", points: 2, actions: 1 },
+        { month: "2026-11", points: 5, actions: 1 },
+      ];
+      h.activity = {
+        ...h.activity,
+        data: {
+          pages: [
+            {
+              items: [
+                row("AMP-DEC", 2, { createdAt: "2026-12-01T00:30:00Z" }),
+                row("AMP-NOV", 5, { createdAt: "2026-11-30T20:00:00Z" }),
+              ],
+            },
+          ],
+        },
+      };
+      h.claims = { ...h.claims, data: [] };
+      render(<MyPointsPage />);
+      const rows = within(table()).getAllByRole("row").slice(1).map((r) => r.textContent ?? "");
+      expect(rows[0]).toMatch(/^December/);
+      expect(rows[1]).toContain("Dec 1");
+      expect(rows[2]).toMatch(/^November/);
+      expect(rows[3]).toContain("Nov 30");
+      expect(rows[3]).not.toContain("Dec 1");
+    } finally {
+      process.env.TZ = tz;
+    }
   });
 });

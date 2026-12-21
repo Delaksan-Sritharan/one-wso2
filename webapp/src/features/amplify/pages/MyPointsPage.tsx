@@ -39,8 +39,6 @@ import { SectionLabel } from "../components/DashboardParts";
 import FilterChips from "../components/FilterChips";
 import { OwnPostLink } from "../components/OwnPostParts";
 import MyOwnPostsPanel from "../components/MyOwnPostsPanel";
-import WriteOwnPostDialog from "../components/WriteOwnPostDialog";
-import { useOwnPostDraft } from "../util/ownPostDraft";
 import {
   ACTIVITY_FILTERS,
   ACTIVITY_STATUS_LABELS,
@@ -70,7 +68,8 @@ import {
   type WalletCheck,
   walletLine,
 } from "../util/coins";
-import { localShortDate, num, postCountsLine, shortDate, utcDayShort } from "../util/dashboardFormat";
+import { num, postCountsLine, shortDate, utcDayShort } from "../util/dashboardFormat";
+import { monthKey, monthLineText, monthlyPointsMap } from "../util/monthLines";
 import { isAllowedLink } from "../util/linkedinPost";
 import { OWN_POST_STATUS_LABELS } from "../util/ownPosts";
 import { signedPoints } from "../util/points";
@@ -83,27 +82,20 @@ export const ACTIVITY_FOOTNOTE = "Something look wrong? Ask the PO team. Reactio
 /**
  * My points & Coins (every employee): the caller's Coins and progress at the top, the Reach card (allow Amplify to
  * read their reposts' impressions), then everything they did, the points it earned and where those points stand,
- * newest first. Write a post sits at the top right; the posts written in Amplify list above the activity.
+ * newest first, under a line per month saying what the month's points became. The posts written in Amplify list above
+ * the activity; writing one starts on Celebrate.
  */
 export default function MyPointsPage() {
-  const [writing, setWriting] = useState(false);
-  const draft = useOwnPostDraft();
   const walletCheck = useWalletCheckOnVisit();
   return (
     <AmplifyShell
       title="My points & Coins"
       subtitle="Everything you've done, the points it earned, and the Coins those points became."
-      action={
-        <Button variant="outlined" onClick={() => setWriting(true)}>
-          {draft ? "Continue draft" : "Write a post"}
-        </Button>
-      }
     >
       <CoinsBand walletCheck={walletCheck} />
       <ReachCard />
       <MyOwnPostsPanel />
       <ActivityPanel />
-      <WriteOwnPostDialog open={writing} onClose={() => setWriting(false)} />
     </AmplifyShell>
   );
 }
@@ -262,7 +254,8 @@ function CoinsBand({ walletCheck }: { walletCheck: WalletCheck }) {
  */
 type ActivityItem = { kind: "history"; entry: HistoryItem } | { kind: "claim"; claim: ExternalShare };
 
-const itemDate = (i: ActivityItem) => Date.parse(i.kind === "history" ? i.entry.createdAt : i.claim.createdAt) || 0;
+const itemCreatedAt = (i: ActivityItem) => (i.kind === "history" ? i.entry.createdAt : i.claim.createdAt);
+const itemDate = (i: ActivityItem) => Date.parse(itemCreatedAt(i)) || 0;
 
 /**
  * The list's rows, newest first: the ledger rows loaded so far, and the own posts waiting for review or declined.
@@ -287,6 +280,19 @@ function itemMatches(item: ActivityItem, filter: ActivityFilter): boolean {
 }
 
 /** The caller's activity: the title and filter chips, then a table of rows, a page of history at a time. */
+/** Re-renders the caller at the start of the next UTC month (00:00 on the 1st), when the "current month" changes. */
+function useRerenderAtNextUtcMonth() {
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    const now = new Date();
+    const next = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1);
+    // setTimeout holds at most ~24.8 days: a longer wait re-arms on the tick and fires again nearer the boundary.
+    const wait = Math.min(next - now.getTime() + 1000, 2_000_000_000);
+    const id = setTimeout(() => setTick((t) => t + 1), wait);
+    return () => clearTimeout(id);
+  }, [tick]);
+}
+
 function ActivityPanel() {
   const me = useAmplifyMe();
   const activity = useMyActivity(me.data?.employee.employeeId);
@@ -299,6 +305,19 @@ function ActivityPanel() {
     [rows, claims.data, activity.hasNextPage],
   );
   const shown = items.filter((i) => itemMatches(i, filter));
+  const points = useMyPoints("ALL");
+  const pointsData = points.data;
+  const monthData = useMemo(
+    () => ({
+      monthlyPoints: monthlyPointsMap(pointsData?.monthly),
+      monthly: pointsData ? monthlyCoins(pointsData.coins) : null,
+    }),
+    [pointsData],
+  );
+  // The clock is read on every render (not memoised with the data), and the panel re-renders at the next UTC month,
+  // so the current month's line moves on even when nothing else changes.
+  useRerenderAtNextUtcMonth();
+  const monthCtx = { ...monthData, now: new Date(), complete: !activity.hasNextPage };
 
   const body = () => {
     if (me.isError) {
@@ -351,15 +370,21 @@ function ActivityPanel() {
                 </TableRow>
               </TableHead>
               <TableBody>
-                {shown.map((item) =>
-                  item.kind === "claim" ? (
-                    <ClaimRow key={`claim-${item.claim.id}`} claim={item.claim} />
-                  ) : isCoinConversion(item.entry) ? (
-                    <ConversionRow key={item.entry.reference} conversion={item.entry} />
-                  ) : (
-                    <LedgerRow key={item.entry.reference} entry={item.entry} />
-                  ),
-                )}
+                {shown.flatMap((item, i) => {
+                  const month = monthKey(itemCreatedAt(item));
+                  const startsMonth = i === 0 || monthKey(itemCreatedAt(shown[i - 1])) !== month;
+                  const row =
+                    item.kind === "claim" ? (
+                      <ClaimRow key={`claim-${item.claim.id}`} claim={item.claim} />
+                    ) : isCoinConversion(item.entry) ? (
+                      <ConversionRow key={item.entry.reference} conversion={item.entry} />
+                    ) : (
+                      <LedgerRow key={item.entry.reference} entry={item.entry} />
+                    );
+                  return startsMonth
+                    ? [<MonthLine key={`month-${month}`} text={monthLineText(month, rows, monthCtx)} />, row]
+                    : [row];
+                })}
               </TableBody>
             </Table>
           </Box>
@@ -437,6 +462,23 @@ function StatusCell({ status }: { status: ActivityStatus | "PENDING_CLAIM" | "DE
   return <PlainStatus muted={status !== "HELD"}>{ACTIVITY_STATUS_LABELS[status]}</PlainStatus>;
 }
 
+/**
+ * The line above a month's rows: what the month's points became (converted, not converted, or how far this month is
+ * from the target), so a month under the target doesn't look like points still on their way to Coins.
+ */
+function MonthLine({ text }: { text: string }) {
+  return (
+    <TableRow data-month-line="">
+      <TableCell
+        colSpan={5}
+        sx={{ bgcolor: "action.hover", fontWeight: 600, py: 1, color: "text.primary" }}
+      >
+        {text}
+      </TableCell>
+    </TableRow>
+  );
+}
+
 /** The layout every row shares. */
 function Row({
   date,
@@ -482,7 +524,7 @@ function LedgerRow({ entry }: { entry: LedgerEntry }) {
   const reason = isCorrection(entry) ? employeeReason(entry) : undefined;
   return (
     <Row
-      date={localShortDate(entry.createdAt)}
+      date={shortDate(entry.createdAt)}
       what={activityText(entry)}
       sub={reason}
       post={
@@ -492,9 +534,19 @@ function LedgerRow({ entry }: { entry: LedgerEntry }) {
         </>
       }
       points={signedPoints(entry.points)}
-      status={<StatusCell status={activityStatus(entry)} />}
+      status={<StatusCell status={pointsRowStatus(entry)} />}
     />
   );
+}
+
+/**
+ * A points row's status. "Counts toward next Coins" and "Coins sent" are left off: the Coins a row went into show on
+ * the conversion row ("Converted to Coins … Coins sent"), not on each row it took. Reversals, corrections, rows waiting
+ * for the PO team and rows that didn't convert keep their status.
+ */
+function pointsRowStatus(entry: LedgerEntry): ActivityStatus | null {
+  const status = activityStatus(entry);
+  return status === "HELD" || status === "PAID" || status === "EARLIER_PAID" ? null : status;
 }
 
 /**
@@ -551,7 +603,7 @@ function ClaimRow({ claim }: { claim: ExternalShare }) {
   const declined = claim.status === "REJECTED";
   return (
     <Row
-      date={localShortDate(claim.createdAt)}
+      date={shortDate(claim.createdAt)}
       what={declined ? "Own post declined" : "Own post submitted"}
       sub={declined ? claim.decisionReason?.trim() : null}
       post={
