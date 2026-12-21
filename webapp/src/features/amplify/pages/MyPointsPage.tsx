@@ -492,9 +492,19 @@ function LedgerRow({ entry }: { entry: LedgerEntry }) {
         </>
       }
       points={signedPoints(entry.points)}
-      status={<StatusCell status={activityStatus(entry)} />}
+      status={<StatusCell status={pointsRowStatus(entry)} />}
     />
   );
+}
+
+/**
+ * A points row's status. "Counts toward next Coins" and "Coins sent" are left off: the Coins a row went into show on
+ * the conversion row ("Converted to Coins … Coins sent"), not on each row it took. Reversals, corrections, rows waiting
+ * for the PO team and rows that didn't convert keep their status.
+ */
+function pointsRowStatus(entry: LedgerEntry): ActivityStatus | null {
+  const status = activityStatus(entry);
+  return status === "HELD" || status === "PAID" || status === "EARLIER_PAID" ? null : status;
 }
 
 /**

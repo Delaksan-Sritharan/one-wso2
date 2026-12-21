@@ -341,9 +341,11 @@ describe("Coins conversions in the activity", () => {
     fireEvent.click(chip("Coins"));
     expect(items().map((r) => r.textContent)).toEqual([
       expect.stringContaining("80 Coins sent"),
-      expect.stringContaining("Coins sent"),
+      expect.stringContaining("Oct 20"),
       expect.stringContaining("Sending 40 Coins"),
     ]);
+    // The paid row itself carries no "Coins sent": the conversion row does.
+    expect(items()[1].textContent).not.toContain("Coins sent");
     fireEvent.click(chip("Reposts"));
     expect(items()).toHaveLength(2);
   });
@@ -481,7 +483,8 @@ describe("the activity list", () => {
     };
     render(<MyPointsPage />);
     const rows = items().slice(1);
-    expect(rows[0].textContent).toContain("Converted: earlier points");
+    // Converted earlier points carry no status: the catch-up's conversion row shows the Coins.
+    expect(rows[0].textContent).not.toContain("Converted: earlier points");
     expect(rows[1].textContent).toContain("Not converted: earlier points under the target");
     expect(rows[2].textContent).toContain("Not converted: month closed");
   });
@@ -510,11 +513,11 @@ describe("the activity list", () => {
     expect(rows[3].textContent).toContain("Integrator launch");
     expect(rows[3].textContent).toContain("Reversed");
     expect(rows[4].textContent).toContain("Reacted on LinkedIn");
-    expect(rows[4].textContent).toContain("Counts toward next Coins");
+    expect(rows[4].textContent).not.toContain("Counts toward next Coins");
     expect(rows[5].textContent).toContain("Reposted with your thoughts");
     expect(rows[5].textContent).toContain("Choreo GA");
     expect(rows[5].textContent).toContain("+5");
-    expect(rows[5].textContent).toContain("Coins sent");
+    expect(rows[5].textContent).not.toContain("Coins sent");
     expect(screen.getByText(/Something look wrong\? Ask the PO team/)).toBeTruthy();
   });
 
