@@ -48,6 +48,8 @@ const state: {
   listUpdatedAt: number;
   /** Whether the calls on show are the previous answer, kept while the next one loads. */
   placeholder: boolean;
+  /** Whether a fetch is under way; a cached page can be on show with this true and no placeholder. */
+  fetching: boolean;
   filterOptions: { owners: { email: string; name: string | null }[]; regions: { region: string }[] };
 } = {
   list: { trackers: [], canManage: true, canShare: true, privateLimit: 3 },
@@ -55,6 +57,7 @@ const state: {
   echoConfigured: true,
   listUpdatedAt: 0,
   placeholder: false,
+  fetching: false,
   filterOptions: { owners: [], regions: [] },
 };
 const update = vi.fn<(args: { id: number; change: TrackerChange }) => Promise<Tracker>>(async () => tracker({}));
@@ -100,7 +103,7 @@ vi.mock("../api/useTrackers", () => ({
   useTrackerCalls: (id: number | null, query: TrackerCallsQuery) => {
     callsQuery(id, query);
     const data = state.callsFor ? state.callsFor(query) : state.calls;
-    return { data, isLoading: false, error: null, isPlaceholderData: state.placeholder };
+    return { data, isLoading: false, error: null, isPlaceholderData: state.placeholder, isFetching: state.fetching };
   },
   useRefreshTrackerCalls: () => refreshCalls,
   useUpdateTracker: () => ({ mutateAsync: update, isPending: false }),
@@ -146,6 +149,7 @@ beforeEach(() => {
   callsQuery.mockClear();
   refreshCalls.mockClear();
   state.placeholder = false;
+  state.fetching = false;
   state.callsFor = undefined;
   state.echoConfigured = true;
   state.listUpdatedAt = 0;
@@ -370,7 +374,7 @@ describe("TrackerFormDialog, through the page", () => {
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
   });
 
-  it("sends the visibility that was shown with an edit, even when only the keywords change", async () => {
+  it("leaves out the visibility of a shared tracker that was not changed", async () => {
     state.list = listOf([tracker({ mine: true })], { canShare: false });
     renderPage();
     await userEvent.click(screen.getByRole("button", { name: "Edit" }));
@@ -379,8 +383,26 @@ describe("TrackerFormDialog, through the page", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     const sent = update.mock.calls[0][0].change;
     expect(sent.keywords).toEqual(["Kong", "Konnect"]);
-    // Bound to what the editor saw, so a tracker shared meanwhile elsewhere is not published by this save.
-    expect(sent.scope).toBe("SHARED");
+    // Not sent, so a tracker made private meanwhile in another tab stays private.
+    expect(sent).not.toHaveProperty("scope");
+  });
+
+  it("sends Shared when the editor made a private tracker shared", async () => {
+    state.list = listOf([mineA]);
+    renderPage();
+    await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+    await userEvent.click(screen.getByRole("radio", { name: /^Shared/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(update.mock.calls[0][0].change.scope).toBe("SHARED");
+  });
+
+  it("sends Private when the editor made a shared tracker private", async () => {
+    state.list = listOf([tracker({ mine: true })]);
+    renderPage();
+    await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+    await userEvent.click(screen.getByRole("radio", { name: /^Private/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(update.mock.calls[0][0].change.scope).toBe("PRIVATE");
   });
 
   it("opens an edit with the tracker's name, keywords, type and visibility", async () => {
@@ -631,6 +653,20 @@ describe("TrackersPage, switching off and deleting", () => {
     await waitFor(() => expect(address()).toBe(""));
   });
 
+  it("keeps the tracker picked while a delete was under way", async () => {
+    confirm.mockReturnValue(true);
+    let settle: () => void = () => undefined;
+    remove.mockImplementationOnce(() => new Promise<void>((resolve) => (settle = resolve)));
+    renderPage("/sales/trackers?tracker=2");
+    await userEvent.click(screen.getByRole("button", { name: "Delete" }));
+    await userEvent.click(rows().getByRole("button", { name: /^Kong/ }));
+    expect(address()).toBe("?tracker=1");
+    settle();
+    await waitFor(() => expect(remove).toHaveBeenCalledWith(2));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(address()).toBe("?tracker=1");
+  });
+
   it("deletes nothing when the person cancels", async () => {
     confirm.mockReturnValue(false);
     renderPage("/sales/trackers?tracker=2");
@@ -724,5 +760,25 @@ describe("TrackersPage's page of calls", () => {
     state.placeholder = true;
     await userEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(callsQuery.mock.calls.at(-1)?.[1].page).toBe(1);
+  });
+
+  it("does not go back a page while a cached page is being fetched again, and does once it settles", async () => {
+    // Page 2 of 3 holds a cached answer of eight calls that is being fetched again.
+    state.callsFor = (query) => ({ ...state.calls, count: query.page > 0 ? 8 : 25 });
+    const view = renderPage();
+    state.fetching = true;
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(callsQuery.mock.calls.at(-1)?.[1].page).toBe(1);
+    expect(callsQuery.mock.calls.every(([, q]) => q.page <= 1)).toBe(true);
+    const asked = callsQuery.mock.calls.length;
+    state.fetching = false;
+    view.rerender(
+      <MemoryRouter initialEntries={["/sales/trackers"]}>
+        <TrackersPage />
+        <Address />
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(callsQuery.mock.calls.length).toBeGreaterThan(asked));
+    await waitFor(() => expect(callsQuery.mock.calls.at(-1)?.[1].page).toBe(0));
   });
 });

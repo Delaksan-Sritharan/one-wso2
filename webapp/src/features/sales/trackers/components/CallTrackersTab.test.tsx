@@ -501,6 +501,22 @@ describe("CallTrackersTab", () => {
       expect(screen.getByRole("region", { name: "Kong tracker" })).toBeInTheDocument();
     });
 
+    it("says so, and which tracker is shown, when the call does not list the named one", () => {
+      renderTab({ data: both }, "/sales/meetings/7?tab=trackers&tracker=99");
+      expect(screen.getByRole("region", { name: "Kong tracker" })).toBeInTheDocument();
+      expect(screen.getByText(/no mentions in this call, or it is not available to you\. Showing Kong instead/)).toBeInTheDocument();
+    });
+
+    it.each([["2"], ["abc"], [""]])("shows no notice when the address names %j", (id) => {
+      renderTab({ data: both }, `/sales/meetings/7?tab=trackers&tracker=${id}`);
+      expect(screen.queryByText(/not available to you/)).not.toBeInTheDocument();
+    });
+
+    it("shows no notice when no tracker is named", () => {
+      renderTab({ data: both });
+      expect(screen.queryByText(/not available to you/)).not.toBeInTheDocument();
+    });
+
     it("opens on the first tracker when none is named", () => {
       renderTab({ data: both });
       expect(screen.getByRole("region", { name: "Kong tracker" })).toBeInTheDocument();

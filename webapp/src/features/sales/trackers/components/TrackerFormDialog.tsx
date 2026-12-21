@@ -117,10 +117,11 @@ export default function TrackerFormDialog({
               type,
               keywords: words,
               exclusions: ignored,
-              // The visibility the editor reviewed is always sent, so a tracker shared meanwhile in
-              // another tab is not published by this save. The backend acts on a scope only when it
-              // differs from the current one, so an unchanged value asks for no right to share.
-              scope,
+              // Sent only when the editor changed it, or when it is Private. The backend acts on a
+              // scope only when it differs from the stored one. An unchanged Shared left out keeps
+              // whatever the owner decided since (possibly Private in another tab); an unchanged
+              // Private sent can only keep or make something private, never publish it.
+              ...(scope !== tracker.scope || scope === "PRIVATE" ? { scope } : {}),
             },
           });
       onSaved(saved);

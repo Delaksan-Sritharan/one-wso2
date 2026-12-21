@@ -94,7 +94,10 @@ export default function CallTrackersTab({
   const [pickedId, setPickedId] = useState<number | null>(null);
   // A link from the Trackers page names the tracker to open on (?tracker=).
   const [params] = useSearchParams();
-  const linkedId = Number(params.get("tracker"));
+  const linkedParam = params.get("tracker") ?? "";
+  const linkedId = Number(linkedParam);
+  // Empty or not a number counts as no tracker named.
+  const linkNamed = linkedParam.trim() !== "" && Number.isInteger(linkedId);
   const [side, setSide] = useState<SideFilter>("ALL");
 
   if (isLoading) {
@@ -135,12 +138,20 @@ export default function CallTrackersTab({
   // The one picked here, else the linked one if the call has it, else the first.
   const picked =
     trackers.find((t) => t.tracker.id === pickedId) ?? trackers.find((t) => t.tracker.id === linkedId) ?? trackers[0];
+  // The link names a tracker this call does not list: it has no mentions here, or the viewer cannot see it.
+  const linkMissing = linkNamed && !trackers.some((t) => t.tracker.id === linkedId);
   const colorOf = (entry: CallTracker) => DOT_COLORS[trackers.indexOf(entry) % DOT_COLORS.length];
   const mentionTotal = trackers.reduce((n, t) => n + t.count, 0);
   const byCustomer = trackers.reduce((n, t) => n + t.mentions.filter((m) => m.authorRole === "CUSTOMER").length, 0);
 
   return (
     <Stack spacing={2.5}>
+      {linkMissing && (
+        <Alert severity="info">
+          The tracker in the link has no mentions in this call, or it is not available to you. Showing{" "}
+          {picked.tracker.name} instead.
+        </Alert>
+      )}
       <Typography variant="body2" color="text.secondary">
         <b>{trackers.length}</b> {trackers.length === 1 ? "tracker" : "trackers"} · <b>{mentionTotal}</b>{" "}
         {mentionTotal === 1 ? "mention" : "mentions"} · <b>{byCustomer}</b> by the {ROLE_LABEL.CUSTOMER.toLowerCase()}

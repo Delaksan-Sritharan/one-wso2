@@ -15,7 +15,7 @@
 // under the License.
 
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link as RouterLink, useSearchParams } from "react-router";
 import {
   Alert,
@@ -98,6 +98,22 @@ export default function TrackersPage() {
   // Picking one replaces whatever the address named, a bad id included.
   const select = (id: number) => setParams({ tracker: String(id) }, { replace: true });
 
+  // A delete that settles lets go of the address only when it still names the deleted tracker: a
+  // tracker picked while the delete was under way is what the person asked for last, and stays. The
+  // delete finishes in a closure of the render that started it, so the address is read from a ref
+  // that follows the latest render, not from that closure.
+  const latestParams = useRef(params);
+  useEffect(() => {
+    latestParams.current = params;
+  }, [params]);
+  const leave = (id: number) => {
+    const current = latestParams.current;
+    if (current.get("tracker") !== String(id)) return;
+    const next = new URLSearchParams(current);
+    next.delete("tracker");
+    setParams(next, { replace: true });
+  };
+
   // A filter that leaves the selected tracker out lets go of it: the address goes, and the first
   // tracker the filter leaves is shown.
   const filterBy = (next: ScopeFilter) => {
@@ -160,7 +176,7 @@ export default function TrackersPage() {
               tracker={selected}
               listUpdatedAt={list.dataUpdatedAt}
               onEdit={() => setForm({ tracker: selected })}
-              onGone={() => setParams({}, { replace: true })}
+              onGone={(id) => leave(id)}
             />
           ) : (
             <Paper variant="outlined" sx={{ p: 3 }}>
@@ -311,7 +327,8 @@ function TrackerResults({
   /** When the list last answered, which changes with every poll even when the answer is the same. */
   listUpdatedAt: number;
   onEdit: () => void;
-  onGone: () => void;
+  /** Called with the id of the tracker once its delete has gone through. */
+  onGone: (id: number) => void;
 }) {
   const [page, setPage] = useState(0);
   const [region, setRegion] = useState("");
@@ -338,9 +355,9 @@ function TrackerResults({
   const count = results.data?.count ?? 0;
   const pages = Math.max(1, Math.ceil(count / PAGE_SIZE));
   // An edit can shrink the matches under the page being read; go back to the last page there is.
-  // Only a settled answer counts: while a filter change shows the previous one, its count is not
-  // the count of the page asked for.
-  const settled = results.data !== undefined && !results.isPlaceholderData;
+  // Only a settled answer counts: while a filter change shows the previous one, or a cached page is
+  // being fetched again, the count on hand is not the count of the page asked for.
+  const settled = results.data !== undefined && !results.isPlaceholderData && !results.isFetching;
   if (settled && page >= pages) setPage(pages - 1);
 
   const act = async (run: () => Promise<unknown>, after?: () => void) => {
@@ -383,7 +400,10 @@ function TrackerResults({
               disabled={remove.isPending}
               onClick={() => {
                 if (window.confirm(`Delete the tracker "${tracker.name}"? Its results go with it.`)) {
-                  void act(() => remove.mutateAsync(tracker.id), onGone);
+                  void act(
+                    () => remove.mutateAsync(tracker.id),
+                    () => onGone(tracker.id),
+                  );
                 }
               }}
             >
