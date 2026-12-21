@@ -42,10 +42,11 @@ const row = (reference: string, points: number, createdAt: string, extra: Partia
   reversedBy: null,
   ...extra,
 });
-const ctx = (monthly: MonthlyCoins | null, points: Record<string, number> = {}) => ({
+const ctx = (monthly: MonthlyCoins | null, points: Record<string, number> = {}, complete = true) => ({
   monthlyPoints: monthlyPointsMap(Object.entries(points).map(([month, p]) => ({ month, points: p }))),
   monthly,
   now,
+  complete,
 });
 
 describe("monthLineText", () => {
@@ -99,7 +100,7 @@ describe("monthLineText", () => {
       "2026-10",
       [row("B", 60, "2026-10-10T10:00:00Z", { settlement: "EXPIRED", coinReference: "EXP-2026-10" })],
       { "2026-10": 60 },
-      "October · 60 points · under 100: not converted, points don't carry over",
+      "October · 60 points · not converted (under the monthly target); points don't carry over",
     ],
     [
       "exactly at the target, not decided yet",
@@ -120,10 +121,31 @@ describe("monthLineText", () => {
       "2025-08",
       [row("D", 5, "2025-08-02T10:00:00Z")],
       {},
-      "August 2025 · 5 points · under 100: not converted, points don't carry over",
+      "August 2025 · 5 points · under 100: won't convert, points don't carry over",
     ],
   ])("a closed month: %s", (_name, month, rows, points, text) => {
     expect(monthLineText(month, rows, ctx(rule(), points))).toBe(text);
+  });
+
+  it("a closed month that expired doesn't quote today's target, which an admin may have changed since", () => {
+    const expired = [row("E", 80, "2026-10-10T10:00:00Z", { settlement: "EXPIRED", coinReference: "EXP-2026-10" })];
+    const text = monthLineText("2026-10", expired, ctx(rule({ threshold: 50 }), { "2026-10": 80 }));
+    expect(text).toBe("October · 80 points · not converted (under the monthly target); points don't carry over");
+    expect(text).not.toContain("50");
+  });
+
+  it.each<[string, number]>([
+    ["over the target", 150],
+    ["under the target", 60],
+  ])("a closed month with no settled row loaded and more history to load (%s): points only", (_name, p) => {
+    // Its paid or expired rows may be on a page not loaded yet, so neither "converts on" nor "won't convert" is known.
+    const rows = [conversion, row("G", p, "2026-11-30T10:00:00Z")];
+    expect(monthLineText("2026-11", rows, ctx(rule(), { "2026-11": p }, false))).toBe(`November · ${p} points`);
+  });
+
+  it("a closed month with its converted rows loaded says so even with more history to load", () => {
+    const rows = [conversion, row("A", 150, "2026-11-10T10:00:00Z", { settlement: "PAID", coinReference: "CNV-1" })];
+    expect(monthLineText("2026-11", rows, ctx(rule(), { "2026-11": 150 }, false))).toBe("November · 150 points · converted to 15 Coins");
   });
 
   it.each<[string, Partial<MonthlyCoins>, string]>([

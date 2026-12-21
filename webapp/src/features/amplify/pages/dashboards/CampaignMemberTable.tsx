@@ -204,18 +204,18 @@ export default function CampaignMemberTable({
               <TableHead>
                 <TableRow data-group-header="">
                   <TableCell sx={{ borderBottom: 0, pb: 0 }} />
-                  <TableCell colSpan={3} align="center" sx={GROUP_SX}>
+                  <TableCell colSpan={2} align="center" sx={GROUP_SX}>
                     On the company post
                   </TableCell>
-                  <TableCell colSpan={4} align="center" sx={GROUP_SX}>
-                    On their own repost
+                  <TableCell colSpan={5} align="center" sx={GROUP_SX}>
+                    Their own repost
                   </TableCell>
                 </TableRow>
                 <TableRow>
                   {header("name", "Name")}
-                  {header("withComments", "With comments", "center")}
                   {header("reacted", "Reacted", "center")}
                   {header("commented", "Commented", "center")}
+                  {header("withComments", "With comments", "center")}
                   {header("reactions", "Likes", "right")}
                   {header("comments", "Comments", "right")}
                   {header("reshares", "Reshares", "right")}
@@ -251,13 +251,13 @@ export default function CampaignMemberTable({
                           </Typography>
                         )}
                       </TableCell>
-                      <TableCell align="center">{m.action ? <Tick on={m.withComments} label="With comments" /> : null}</TableCell>
                       <TableCell align="center">
                         <Tick on={m.reacted} label="Reacted" />
                       </TableCell>
                       <TableCell align="center">
                         <Tick on={m.commented} label="Commented" />
                       </TableCell>
+                      <TableCell align="center">{m.action ? <Tick on={m.withComments} label="With comments" /> : null}</TableCell>
                       {POST_KEYS.map((key) => (
                         <TableCell key={key} align="right">
                           {postCount(m, key) >= 0 ? num(postCount(m, key)) : <span aria-label="Not measured">–</span>}
@@ -271,9 +271,9 @@ export default function CampaignMemberTable({
                 <TableFooter>
                   <TableRow sx={{ "& td": { fontWeight: 700, color: "text.primary", borderBottom: 0 } }}>
                     <TableCell>Total ({num(rows.length)})</TableCell>
-                    <TableCell align="center">{num(totals.withComments)}</TableCell>
                     <TableCell align="center">{num(totals.reacted)}</TableCell>
                     <TableCell align="center">{num(totals.commented)}</TableCell>
+                    <TableCell align="center">{num(totals.withComments)}</TableCell>
                     {POST_KEYS.map((key) => (
                       <TableCell key={key} align="right">
                         {totals.measured > 0 ? num(totals.post[key]) : "–"}

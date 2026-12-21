@@ -24,6 +24,8 @@ const h = vi.hoisted(() => ({
   exportCsv: vi.fn(),
   saveFile: vi.fn(),
   days: [] as number[],
+  failDays: null as number | null,
+  refetch: vi.fn(),
 }));
 
 const post = (i: number, over: Partial<DashboardOwnPost> = {}): DashboardOwnPost => ({
@@ -54,6 +56,9 @@ const board: DashboardOwnPosts = {
 vi.mock("../../api/useAmplifyDashboards", () => ({
   useDashboardOwnPosts: (days: number) => {
     h.days.push(days);
+    if (h.failDays === days) {
+      return { data: undefined, isPending: false, isError: true, isFetching: false, error: new Error("boom"), refetch: h.refetch };
+    }
     return { data: { ...board, windowDays: days }, isPending: false, isError: false, isFetching: false, error: null, refetch: vi.fn() };
   },
   useOwnPostsExport: () => h.exportCsv,
@@ -138,6 +143,21 @@ describe("Own Posts board", () => {
     fireEvent.click(screen.getByRole("button", { name: "Download CSV" }));
     await waitFor(() => expect(h.saveFile).toHaveBeenCalledWith(blob, "amplify-own-posts-90d-2026-12-20.csv"));
     expect(h.exportCsv).toHaveBeenCalledWith(90);
+  });
+
+  it("keeps the period switch after a period fails, with Retry, so another period is one click away", () => {
+    h.failDays = 90;
+    try {
+      render(<OwnPostsPage />);
+      fireEvent.click(screen.getByRole("button", { name: "90 days" }));
+      expect(screen.getByText(/load this board/)).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: /retry/i }));
+      expect(h.refetch).toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: "30 days" }));
+      expect(screen.getByText(/last 30 days/)).toBeTruthy();
+    } finally {
+      h.failDays = null;
+    }
   });
 
   it("downloads the CSV for the board's period, for CAN_EXPORT only", async () => {

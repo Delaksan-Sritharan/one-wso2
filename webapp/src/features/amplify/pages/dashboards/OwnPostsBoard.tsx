@@ -75,12 +75,9 @@ export function ownPostsFileName(windowDays: number, asOf: string): string {
  */
 export function OwnPostsBoard({
   data,
-  period,
   download,
 }: {
   data: DashboardOwnPosts;
-  /** The period switch, beside the date line. */
-  period?: ReactNode;
   download?: ReactNode;
 }) {
   const t = data.totals;
@@ -135,12 +132,9 @@ export function OwnPostsBoard({
 
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
-      <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1.5, flexWrap: "wrap" }}>
-        <Typography variant="caption" color="text.secondary">
-          {updatedStamp(data.asOf)} · last {data.windowDays} days
-        </Typography>
-        {period}
-      </Box>
+      <Typography variant="caption" color="text.secondary">
+        {updatedStamp(data.asOf)} · last {data.windowDays} days
+      </Typography>
       <Box sx={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 2 }}>
         <StatCard label="Own posts" value={num(t.ownPosts)} detail={`by ${num(t.authors)} ${t.authors === 1 ? "person" : "people"}`} />
         <StatCard label="Points" value={num(t.points)} />
@@ -267,11 +261,14 @@ export default function OwnPostsPage() {
   const exporter = canExport.hasAccess && !canExport.isResolving;
   return (
     <AmplifyShell title="Own Posts" subtitle="Employees' own posts about WSO2: how many, by whom, and how they did on LinkedIn.">
+      {/* Outside BoardState: after a failed period the switch stays, so a working period is one click away. */}
+      <Box sx={{ display: "flex", justifyContent: "flex-end", mb: 1.5 }}>
+        <FilterChips options={OWN_POSTS_WINDOWS} value={days} onChange={setDays} ariaLabel="Period" />
+      </Box>
       <BoardState queries={[q]}>
         {q.data && (
           <OwnPostsBoard
             data={q.data}
-            period={<FilterChips options={OWN_POSTS_WINDOWS} value={days} onChange={setDays} ariaLabel="Period" />}
             download={exporter ? <OwnPostsDownload windowDays={q.data.windowDays} asOf={q.data.asOf} /> : undefined}
           />
         )}

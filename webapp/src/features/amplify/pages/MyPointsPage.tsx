@@ -280,6 +280,19 @@ function itemMatches(item: ActivityItem, filter: ActivityFilter): boolean {
 }
 
 /** The caller's activity: the title and filter chips, then a table of rows, a page of history at a time. */
+/** Re-renders the caller at the start of the next UTC month (00:00 on the 1st), when the "current month" changes. */
+function useRerenderAtNextUtcMonth() {
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    const now = new Date();
+    const next = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1);
+    // setTimeout holds at most ~24.8 days: a longer wait re-arms on the tick and fires again nearer the boundary.
+    const wait = Math.min(next - now.getTime() + 1000, 2_000_000_000);
+    const id = setTimeout(() => setTick((t) => t + 1), wait);
+    return () => clearTimeout(id);
+  }, [tick]);
+}
+
 function ActivityPanel() {
   const me = useAmplifyMe();
   const activity = useMyActivity(me.data?.employee.employeeId);
@@ -294,14 +307,17 @@ function ActivityPanel() {
   const shown = items.filter((i) => itemMatches(i, filter));
   const points = useMyPoints("ALL");
   const pointsData = points.data;
-  const monthCtx = useMemo(
+  const monthData = useMemo(
     () => ({
       monthlyPoints: monthlyPointsMap(pointsData?.monthly),
       monthly: pointsData ? monthlyCoins(pointsData.coins) : null,
-      now: new Date(),
     }),
     [pointsData],
   );
+  // The clock is read on every render (not memoised with the data), and the panel re-renders at the next UTC month,
+  // so the current month's line moves on even when nothing else changes.
+  useRerenderAtNextUtcMonth();
+  const monthCtx = { ...monthData, now: new Date(), complete: !activity.hasNextPage };
 
   const body = () => {
     if (me.isError) {

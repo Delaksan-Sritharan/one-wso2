@@ -38,6 +38,11 @@ export interface MonthLineContext {
   /** The monthly rule's numbers (GET /me/points `coins`), or null under the older block rule. */
   monthly: MonthlyCoins | null;
   now: Date;
+  /**
+   * Whether every history row is loaded (no next page). With paged history a closed month's settled rows may not be
+   * loaded yet, so without them its outcome isn't known: the line then gives the points only.
+   */
+  complete?: boolean;
 }
 
 /** Points per `YYYY-MM` from GET /me/points `monthly`. */
@@ -52,7 +57,8 @@ const isLedger = (item: HistoryItem): item is LedgerEntry => item.kind !== "COIN
 /**
  * The line above a month's activity, saying what that month's points became, e.g. "November · 150 points · converted
  * to 15 Coins", "October · 60 points · under 100: not converted, points don't carry over" or, for the current month,
- * "December · 60 of 100 so far · under 100 at month end, these points won't convert or carry over".
+ * "December · 60 of 100 so far · under 100 at month end, these points won't convert or carry over". A closed month
+ * that didn't convert doesn't quote today's target (an admin can change it later).
  *
  * @param month - `YYYY-MM`
  * @param rows - Every history row loaded so far (all months): a month's Coins are on the conversion that took its rows
@@ -90,8 +96,14 @@ export function monthLineText(month: string, rows: readonly HistoryItem[], ctx: 
   if (ledger.some((r) => r.earlierPoints && r.settlement === "EXPIRED")) {
     return `${label} · ${pointsText(points)} · earlier points under the target: not converted`;
   }
-  if (monthRows.some((r) => r.settlement === "EXPIRED") || points < rule.threshold) {
-    return `${label} · ${pointsText(points)} · under ${target}: not converted, points don't carry over`;
+  if (monthRows.some((r) => r.settlement === "EXPIRED")) {
+    // Decided: it didn't reach the target of its time, which today's (editable) target may not be.
+    return `${label} · ${pointsText(points)} · not converted (under the monthly target); points don't carry over`;
+  }
+  // No settled row loaded: with more history to load, its paid or expired rows may simply not be here yet.
+  if (!ctx.complete) return `${label} · ${pointsText(points)}`;
+  if (points < rule.threshold) {
+    return `${label} · ${pointsText(points)} · under ${target}: won't convert, points don't carry over`;
   }
   // Reached the target and not decided yet: it converts on the next conversion day.
   return `${label} · ${pointsText(points)} · converts on the ${ordinal(rule.conversionDay)}`;

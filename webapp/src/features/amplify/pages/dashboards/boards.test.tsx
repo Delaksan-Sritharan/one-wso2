@@ -440,7 +440,10 @@ describe("PostPerformanceBoard", () => {
     render(<PostPerformanceBoard data={{ ...withPeople, selected: { ...withPeople.selected!, members } }} onSelect={() => undefined} detailOpen />);
     const table = screen.getByRole("table", { name: "People on this post" });
     expect(within(table).getByText("On the company post")).toBeTruthy();
-    expect(within(table).getByText("On their own repost")).toBeTruthy();
+    expect(within(table).getByText("Their own repost")).toBeTruthy();
+    // "With comments" is about the person's own repost, so it sits in that group, after Reacted and Commented.
+    const heads = Array.from(table.querySelectorAll("thead tr:last-child th")).map((c) => c.textContent?.trim());
+    expect(heads.slice(1, 4)).toEqual([expect.stringContaining("Reacted"), expect.stringContaining("Commented"), expect.stringContaining("With comments")]);
     const total = table.querySelector("tfoot tr") as HTMLElement;
     expect(Array.from(total.querySelectorAll("td")).map((c) => c.textContent)).toEqual(["Total (3)", "1", "1", "1", "5", "2", "0", "10"]);
   });

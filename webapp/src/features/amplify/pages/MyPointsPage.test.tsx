@@ -15,7 +15,7 @@
 // under the License.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { HttpError } from "@api/http";
 import type { CoinWallet, ExternalShare, LedgerEntry } from "../api/amplifyTypes";
@@ -628,7 +628,43 @@ describe("month lines in the activity", () => {
     };
     h.claims = { ...h.claims, data: [] };
     render(<MyPointsPage />);
-    expect(monthLines()).toEqual([expect.stringMatching(/October( 2026)? · 60 points · under 100: not converted, points don't carry over/)]);
+    expect(monthLines()).toEqual([
+      expect.stringMatching(/October( 2026)? · 60 points · not converted \(under the monthly target\); points don't carry over/),
+    ]);
+  });
+
+  it("moves the current month's line on at the UTC month boundary without new data", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-12-31T23:59:00Z"));
+      h.monthly = monthlyRule;
+      h.monthPoints = [{ month: "2026-12", points: 60, actions: 4 }];
+      h.activity = { ...h.activity, data: { pages: [{ items: [row("AMP-1", 60, { createdAt: "2026-12-10T10:00:00Z" })] }] } };
+      h.claims = { ...h.claims, data: [] };
+      render(<MyPointsPage />);
+      expect(monthLines()[0]).toMatch(/^December( 2026)? · 60 of 100 so far/);
+      act(() => {
+        vi.advanceTimersByTime(2 * 60 * 1000);
+      });
+      // January now: December is a closed month, no longer "so far".
+      expect(monthLines()[0]).toMatch(/^December 2026 · 60 points/);
+      expect(monthLines()[0]).not.toContain("so far");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("gives a closed month without loaded settled rows its points only while more history can load", () => {
+    h.monthly = monthlyRule;
+    h.monthPoints = [{ month: "2026-11", points: 150, actions: 2 }];
+    h.activity = {
+      ...h.activity,
+      hasNextPage: true,
+      data: { pages: [{ items: [row("AMP-1", 150, { createdAt: "2026-11-30T10:00:00Z" })] }] },
+    };
+    h.claims = { ...h.claims, data: [] };
+    render(<MyPointsPage />);
+    expect(monthLines()[0]).toMatch(/^November( 2026)? · 150 points$/);
   });
 
   it("says a converted month became the conversion's Coins", () => {
