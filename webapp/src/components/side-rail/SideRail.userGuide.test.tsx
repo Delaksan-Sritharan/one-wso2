@@ -231,6 +231,27 @@ describe("SideRail's User Guide row", () => {
     });
   });
 
+  // The Risk Procedure no longer has a row in the pinned list, so it alone must
+  // not open that list.
+  it("draws no empty pinned list when only the Risk Procedure URL is configured", async () => {
+    authFetch.mockImplementation((url: string) =>
+      jsonOnce({ url: url.includes("risk-procedure") ? "https://example.com/risk-procedure" : "" }),
+    );
+    const queryClient = renderSideRail();
+
+    await settled(queryClient, {
+      "user-guide-url": "success",
+      "risk-procedure-url": "success",
+      "compliance-url": "success",
+      "compliance-calendar-url": "success",
+    });
+    fireEvent.click(await screen.findByText("SOP-Governance"));
+    await screen.findByRole("link", { name: /Risk Management/i });
+
+    const emptyLists = Array.from(document.querySelectorAll("ul")).filter((ul) => !ul.querySelector("li"));
+    expect(emptyLists).toHaveLength(0);
+  });
+
   it("stays hidden when the backend has no URL configured", async () => {
     authFetch.mockImplementation(() => jsonOnce({ url: "" }));
     const queryClient = renderSideRail();

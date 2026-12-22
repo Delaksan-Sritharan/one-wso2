@@ -526,7 +526,7 @@ function PerspectiveRail({ collapsed, novera }: SideRailProps & { novera?: Nover
             opening a gap from the groups above. showDividers is off, so no
             rule is drawn between the two; the gap alone is the separation.
             Only Security and Compliance has anything to put here today. */}
-        {active.key === "security" && (hasHelpLinks || (calendarPinned && complianceCalendar.data?.url)) && (
+        {active.key === "security" && (userGuide.data?.url || (calendarPinned && complianceCalendar.data?.url)) && (
           <Sidebar.Category sx={{ mt: "auto" }}>
             {userGuide.data?.url && (
               <LeafItem id="security-user-guide" label="User Guide" icon={BookOpenIcon} href={userGuide.data.url} />
