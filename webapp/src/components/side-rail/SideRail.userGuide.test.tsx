@@ -101,7 +101,7 @@ describe("SideRail's User Guide row", () => {
     expect(link.getAttribute("target")).toBe("_blank");
   });
 
-  it("shows the Risk Procedure row next to it when that URL is configured", async () => {
+  it("shows Risk Management (the Risk Procedure) under SOP-Governance when that URL is configured", async () => {
     authFetch.mockImplementation((url: string) =>
       jsonOnce({
         url: url.includes("risk-procedure") ? "https://example.com/risk-procedure" : "https://example.com/user-guide",
@@ -109,10 +109,25 @@ describe("SideRail's User Guide row", () => {
     );
     renderSideRail();
 
-    const link = await screen.findByRole("link", { name: /Risk Procedure/i });
+    // The group starts closed; open it to reach its rows.
+    fireEvent.click(await screen.findByText("SOP-Governance"));
+    const link = await screen.findByRole("link", { name: /Risk Management/i });
     expect(link.getAttribute("href")).toBe("https://example.com/risk-procedure");
     expect(link.getAttribute("target")).toBe("_blank");
     expect(screen.getByRole("link", { name: /User Guide/i })).toBeTruthy();
+    expect(screen.queryByText("Risk Procedure")).toBeNull();
+  });
+
+  it("shows Compliance under SOP-Governance from its own backend URL", async () => {
+    authFetch.mockImplementation((url: string) =>
+      jsonOnce({ url: url.endsWith("/compliance-url") ? "https://example.com/compliance" : "" }),
+    );
+    renderSideRail();
+
+    fireEvent.click(await screen.findByText("SOP-Governance"));
+    const link = await screen.findByRole("link", { name: /^Compliance(?! Calendar)/ });
+    expect(link.getAttribute("href")).toBe("https://example.com/compliance");
+    expect(screen.queryByText("Risk Management")).toBeNull();
   });
 
   it("shows the Calendar row on its own, for someone with no GRC link at all", async () => {
@@ -158,7 +173,7 @@ describe("SideRail's User Guide row", () => {
     expect(screen.queryByText("Calendar")).toBeNull();
   });
 
-  it.each(["User Guide", "Risk Procedure", "Calendar"])(
+  it.each(["User Guide", "Calendar"])(
     "clicking %s leaves the current route alone",
     async (name) => {
       authFetch.mockImplementation(() => jsonOnce({ url: "https://example.com/doc" }));
@@ -179,10 +194,11 @@ describe("SideRail's User Guide row", () => {
     await settled(queryClient, {
       "user-guide-url": "success",
       "risk-procedure-url": "success",
+      "compliance-url": "success",
       "compliance-calendar-url": "success",
     });
     expect(screen.queryByText("User Guide")).toBeNull();
-    expect(screen.queryByText("Risk Procedure")).toBeNull();
+    expect(screen.queryByText("SOP-Governance")).toBeNull();
     expect(screen.queryByText("Calendar")).toBeNull();
   });
 
