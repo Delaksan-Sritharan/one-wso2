@@ -19,6 +19,8 @@ import type { DraftResponse } from "@features/sales/cado2/quotes/api/quoteTypes"
 import { ready } from "@features/sales/cado2/quotes/testing/fixtures";
 import {
   addressFrom,
+  agreementParty,
+  agreementPartyWithSource,
   commissionProblem,
   durationText,
   emptyDraftForm,
@@ -933,5 +935,40 @@ describe("partner deal ship-to", () => {
     const input = toDraftInput({ ...filled(), dealType: "DIRECT", shipToSameAsBillTo: true });
     expect(input.shipToSameAsBillTo).toBe(true);
     expect(input.shipTo).toBeUndefined();
+  });
+});
+
+// D207: the company the partner agreement names, as section 07 signs.
+describe("agreementParty", () => {
+  const base = {
+    ...emptyDraftForm(),
+    partner: { id: "001P", name: "Acme Reseller", role: null, billingAddress: null },
+  };
+  it("is the bill-to legal entity while the bill-to signs", () => {
+    expect(agreementParty({ ...base, billTo: { ...base.billTo, companyName: " Acme Reseller Ltd " } })).toBe("Acme Reseller Ltd");
+  });
+  it("is the signing party the AM named", () => {
+    const v = { ...base, billTo: { ...base.billTo, companyName: "Acme Reseller Ltd" }, signatorySameAsBillTo: false };
+    expect(agreementParty({ ...v, signatoryName: "Example Marketplace LLC" })).toBe("Example Marketplace LLC");
+    expect(agreementParty({ ...v, signatoryName: "  " })).toBe("Acme Reseller Ltd");
+  });
+  it("ignores a name typed while 'Same as bill to' is ticked", () => {
+    expect(agreementParty({ ...base, billTo: { ...base.billTo, companyName: "Acme Reseller Ltd" }, signatoryName: "Old Co" })).toBe(
+      "Acme Reseller Ltd",
+    );
+  });
+  it("falls back to the Salesforce partner name until the bill-to has a legal entity", () => {
+    expect(agreementParty(base)).toBe("Acme Reseller");
+    expect(agreementParty({ ...base, partner: null })).toBe("");
+  });
+  it("says where the name came from, from the same rule", () => {
+    const billTo = { ...base.billTo, companyName: "Acme Reseller Ltd" };
+    expect(agreementPartyWithSource({ ...base, billTo, signatorySameAsBillTo: false, signatoryName: "Example LLC" })).toEqual({
+      name: "Example LLC",
+      source: "SIGNER",
+    });
+    expect(agreementPartyWithSource({ ...base, billTo })).toEqual({ name: "Acme Reseller Ltd", source: "BILL_TO" });
+    expect(agreementPartyWithSource(base)).toEqual({ name: "Acme Reseller", source: "SALESFORCE" });
+    expect(agreementPartyWithSource({ ...base, partner: null })).toEqual({ name: "", source: null });
   });
 });
