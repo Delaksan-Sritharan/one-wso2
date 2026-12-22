@@ -20,6 +20,7 @@ import { ready } from "@features/sales/cado2/quotes/testing/fixtures";
 import {
   addressFrom,
   agreementParty,
+  agreementPartyWithSource,
   commissionProblem,
   durationText,
   emptyDraftForm,
@@ -959,5 +960,15 @@ describe("agreementParty", () => {
   it("falls back to the Salesforce partner name until the bill-to has a legal entity", () => {
     expect(agreementParty(base)).toBe("Acme Reseller");
     expect(agreementParty({ ...base, partner: null })).toBe("");
+  });
+  it("says where the name came from, from the same rule", () => {
+    const billTo = { ...base.billTo, companyName: "Acme Reseller Ltd" };
+    expect(agreementPartyWithSource({ ...base, billTo, signatorySameAsBillTo: false, signatoryName: "Example LLC" })).toEqual({
+      name: "Example LLC",
+      source: "SIGNER",
+    });
+    expect(agreementPartyWithSource({ ...base, billTo })).toEqual({ name: "Acme Reseller Ltd", source: "BILL_TO" });
+    expect(agreementPartyWithSource(base)).toEqual({ name: "Acme Reseller", source: "SALESFORCE" });
+    expect(agreementPartyWithSource({ ...base, partner: null })).toEqual({ name: "", source: null });
   });
 });

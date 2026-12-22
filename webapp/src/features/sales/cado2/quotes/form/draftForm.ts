@@ -792,8 +792,26 @@ export const shipToIsBillTo = (v: Pick<DraftFormValues, "shipToSameAsBillTo" | "
 export function agreementParty(
   v: Pick<DraftFormValues, "signatorySameAsBillTo" | "signatoryName" | "billTo" | "partner">,
 ): string {
+  return agreementPartyWithSource(v).name;
+}
+
+/** Where agreementParty's name came from; null when there is none yet. */
+export type AgreementPartySource = "SIGNER" | "BILL_TO" | "SALESFORCE" | null;
+
+/**
+ * agreementParty's name and where it came from, so the Legal step can say so
+ * without repeating the rule.
+ */
+export function agreementPartyWithSource(
+  v: Pick<DraftFormValues, "signatorySameAsBillTo" | "signatoryName" | "billTo" | "partner">,
+): { name: string; source: AgreementPartySource } {
   const signer = v.signatorySameAsBillTo ? "" : v.signatoryName.trim();
-  return signer || v.billTo.companyName.trim() || v.partner?.name || "";
+  if (signer) return { name: signer, source: "SIGNER" };
+  const billTo = v.billTo.companyName.trim();
+  if (billTo) return { name: billTo, source: "BILL_TO" };
+  const partner = v.partner?.name?.trim() ?? "";
+  if (partner) return { name: partner, source: "SALESFORCE" };
+  return { name: "", source: null };
 }
 
 /** Why a commission % is not allowed, or "" when it is: 0–100, at most 2 decimals. */

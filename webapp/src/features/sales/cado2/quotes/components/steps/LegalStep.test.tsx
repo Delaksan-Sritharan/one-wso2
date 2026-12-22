@@ -177,6 +177,20 @@ describe("LegalStep", () => {
     expect(screen.getByText(source)).toBeInTheDocument();
   });
 
+  it("doesn't credit Salesforce when no company is named yet", () => {
+    render(
+      <Harness
+        values={{
+          dealType: "PARTNER",
+          partner: { id: "001P", name: "", role: "Value Added Reseller", billingAddress: null },
+          partnerContractName: "Value Added Reseller",
+        }}
+      />,
+    );
+    expect(screen.getByText("Choose the bill-to legal entity in Commercials")).toBeInTheDocument();
+    expect(screen.queryByText("From Salesforce, until the bill-to has a legal entity")).toBeNull();
+  });
+
   it("asks the AM for the agreement, from the three, with no partner role to hint", async () => {
     render(<Harness values={{ dealType: "PARTNER", partner: { id: "001P", name: "Acme", role: null, billingAddress: null } }} />);
     const agreement = screen.getByRole("combobox", { name: "Partner agreement" });

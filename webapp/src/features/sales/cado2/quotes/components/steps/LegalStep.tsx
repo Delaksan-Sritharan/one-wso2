@@ -38,9 +38,10 @@ import LegalRichTextField from "@features/sales/cado2/components/legal-rich-text
 import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { useLegalConfig } from "@features/sales/cado2/quotes/api/useQuoteApi";
 import {
-  agreementParty,
+  agreementPartyWithSource,
   parseDateString,
   toDateString,
+  type AgreementPartySource,
   type DraftFormValues,
 } from "@features/sales/cado2/quotes/form/draftForm";
 import {
@@ -73,6 +74,14 @@ function FromSalesforce({ label, value, source }: { label: string; value: string
   );
 }
 
+// Where the agreement's company name came from (D207), as the step says it.
+const PARTY_SOURCE_LABEL: Record<NonNullable<AgreementPartySource> | "NONE", string> = {
+  SIGNER: "The signing party, from Commercials",
+  BILL_TO: "The bill-to legal entity, from Commercials",
+  SALESFORCE: "From Salesforce, until the bill-to has a legal entity",
+  NONE: "Choose the bill-to legal entity in Commercials",
+};
+
 // The theme's switch knob is white, so it vanishes on a white card when off
 // (2026-10-24): a grey knob when off, the primary colour when on.
 const VISIBLE_SWITCH = {
@@ -101,13 +110,8 @@ export default function LegalStep({ quoteId = null }: { quoteId?: number | null 
   const partner = v.dealType === "PARTNER";
   const mix = legalMix(v.lines.map((l) => l.classification));
   // The company the agreement names, as section 07 signs (D207).
-  const party = agreementParty(v);
-  const partySource =
-    !v.signatorySameAsBillTo && v.signatoryName.trim()
-      ? "The signing party, from Commercials"
-      : v.billTo.companyName.trim()
-        ? "The bill-to legal entity, from Commercials"
-        : "From Salesforce, until the bill-to has a legal entity";
+  const { name: party, source: partyFrom } = agreementPartyWithSource(v);
+  const partySource = PARTY_SOURCE_LABEL[partyFrom ?? "NONE"];
   // Cheap to work out, so worked out on every render.
   const sections = config.data
     ? resolveLegal(
