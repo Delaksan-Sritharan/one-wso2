@@ -26,6 +26,10 @@ interface ComplianceUrlResponse {
 // The SOP-Governance "Compliance" link, served by GRC_COMPLIANCE_URL on the GRC
 // backend (GET /api/v1/meta/compliance-url) rather than frontend config.
 //
+// Same visibility as the Compliance Calendar link: the backend does not withhold
+// it from people with no GRC grant (every internal employee gets it); an
+// external caller is refused (403), which leaves the row hidden.
+//
 // `enabled` gates the fetch. The data is `{ url }`, where `url` is "" when the
 // backend has none configured.
 export function useComplianceUrl(enabled: boolean) {

@@ -217,7 +217,9 @@ function PerspectiveRail({ collapsed, novera }: SideRailProps & { novera?: Nover
   const userGuide = useUserGuideUrl(active.key === "security");
   // Same backend-served, privilege-gated link as the user guide above.
   const riskProcedure = useRiskProcedureUrl(active.key === "security");
-  // Same gate again: the Compliance SOP folder, the other half of SOP-Governance.
+  // The Compliance SOP, the other half of SOP-Governance. Like the calendar
+  // below, not gated on a GRC grant: every internal employee gets it. So it is
+  // left out of hasHelpLinks, which is how the rail tells no-access people apart.
   const complianceSop = useComplianceUrl(active.key === "security");
   const sopRows = useMemo(
     () =>
@@ -236,8 +238,8 @@ function PerspectiveRail({ collapsed, novera }: SideRailProps & { novera?: Nover
   // GRC access, so "neither has a URL" is how the rail tells that person apart.
   // Placement waits for both answers: deciding early would draw the calendar at
   // the top and then jump it to the bottom for everyone who does have access.
-  const helpLinksSettled = !userGuide.isPending && !riskProcedure.isPending && !complianceSop.isPending;
-  const hasHelpLinks = Boolean(userGuide.data?.url || riskProcedure.data?.url || complianceSop.data?.url);
+  const helpLinksSettled = !userGuide.isPending && !riskProcedure.isPending;
+  const hasHelpLinks = Boolean(userGuide.data?.url || riskProcedure.data?.url);
   const calendarOnTop = helpLinksSettled && !hasHelpLinks;
   const calendarPinned = helpLinksSettled && hasHelpLinks;
 

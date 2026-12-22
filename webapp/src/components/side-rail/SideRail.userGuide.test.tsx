@@ -118,7 +118,7 @@ describe("SideRail's User Guide row", () => {
     expect(screen.queryByText("Risk Procedure")).toBeNull();
   });
 
-  it("shows Compliance under SOP-Governance from its own backend URL", async () => {
+  it("shows Compliance under SOP-Governance for someone with no GRC link at all", async () => {
     authFetch.mockImplementation((url: string) =>
       jsonOnce({ url: url.endsWith("/compliance-url") ? "https://example.com/compliance" : "" }),
     );
@@ -128,6 +128,7 @@ describe("SideRail's User Guide row", () => {
     const link = await screen.findByRole("link", { name: /^Compliance(?! Calendar)/ });
     expect(link.getAttribute("href")).toBe("https://example.com/compliance");
     expect(screen.queryByText("Risk Management")).toBeNull();
+    expect(screen.queryByText("User Guide")).toBeNull();
   });
 
   it("shows the Calendar row on its own, for someone with no GRC link at all", async () => {
