@@ -53,12 +53,12 @@ function LocationProbe() {
   return <div data-testid="location">{useLocation().pathname}</div>;
 }
 
-function renderSideRail(initialPath = "/") {
+function renderSideRail(initialPath = "/", collapsed = false) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[initialPath]}>
-        <SideRail collapsed={false} />
+        <SideRail collapsed={collapsed} />
         <LocationProbe />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -187,6 +187,49 @@ describe("SideRail's User Guide row", () => {
       expect(screen.getByTestId("location").textContent).toBe("/security/risk/add");
     },
   );
+
+  describe("SOP-Governance rows", () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    // Both rows are real anchors in the expanded rail, so the click already opens
+    // the tab; running window.open as well would open it twice.
+    it.each(["Compliance", "Risk Management"])(
+      "clicking %s in the expanded rail leaves the route alone and does not call window.open",
+      async (name) => {
+        const open = vi.spyOn(window, "open").mockReturnValue(null);
+        authFetch.mockImplementation((url: string) =>
+          jsonOnce({
+            url: url.endsWith("/compliance-url") ? "https://example.com/compliance" : "https://example.com/doc",
+          }),
+        );
+        renderSideRail("/security/risk/add");
+
+        fireEvent.click(await screen.findByText("SOP-Governance"));
+        fireEvent.click(await screen.findByText(name));
+
+        expect(screen.getByTestId("location").textContent).toBe("/security/risk/add");
+        expect(open).not.toHaveBeenCalled();
+      },
+    );
+
+    // The collapsed rail's flyout draws the row without its anchor, so the
+    // selection itself has to open the link.
+    it("opens the link with window.open when picked from the collapsed rail's flyout", async () => {
+      const open = vi.spyOn(window, "open").mockReturnValue(null);
+      authFetch.mockImplementation((url: string) =>
+        jsonOnce({ url: url.endsWith("/compliance-url") ? "https://example.com/compliance" : "" }),
+      );
+      renderSideRail("/security/risk/add", true);
+
+      fireEvent.click(await screen.findByLabelText("SOP-Governance"));
+      fireEvent.click(await screen.findByText("Compliance"));
+
+      expect(open).toHaveBeenCalledWith("https://example.com/compliance", "_blank", "noopener,noreferrer");
+      expect(screen.getByTestId("location").textContent).toBe("/security/risk/add");
+    });
+  });
 
   it("stays hidden when the backend has no URL configured", async () => {
     authFetch.mockImplementation(() => jsonOnce({ url: "" }));

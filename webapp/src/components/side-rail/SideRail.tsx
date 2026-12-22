@@ -231,8 +231,9 @@ function PerspectiveRail({ collapsed, novera }: SideRailProps & { novera?: Nover
         : [],
     [active.key, complianceSop.data?.url, riskProcedure.data?.url],
   );
-  // Not gated on a GRC grant, unlike the two above — every internal employee
-  // gets it, so it shows even when the rest of the perspective is empty.
+  // Not gated on a GRC grant, unlike the User Guide and Risk Procedure links —
+  // every internal employee gets it, so it shows even when the rest of the
+  // perspective is empty.
   const complianceCalendar = useComplianceCalendarUrl(active.key === "security");
   // The User Guide and Risk Procedure links come back empty for anyone with no
   // GRC access, so "neither has a URL" is how the rail tells that person apart.
@@ -452,9 +453,9 @@ function PerspectiveRail({ collapsed, novera }: SideRailProps & { novera?: Nover
           )}
 
           {/* Compliance Calendar is open to every employee. Someone with no GRC
-              access has nothing else here, so it leads the list; someone with
-              access sees it pinned at the bottom beside the User Guide instead
-              (see below). */}
+              access has no app groups here, only this row and SOP-Governance >
+              Compliance, so it leads the list; someone with access sees it
+              pinned at the bottom beside the User Guide instead (see below). */}
           {active.key === "security" && complianceCalendar.data?.url && calendarOnTop && (
             <LeafItem
               id="security-compliance-calendar"
@@ -491,7 +492,9 @@ function PerspectiveRail({ collapsed, novera }: SideRailProps & { novera?: Nover
                     key={r.id}
                     id={r.id}
                     sx={{ pl: NESTED_LABEL_PL }}
-                    link={<Link href={r.url} target="_blank" rel="noopener noreferrer" color="inherit" underline="none" />}
+                    link={
+                      <Link href={r.url} target="_blank" rel="noopener noreferrer" color="inherit" underline="none" />
+                    }
                   >
                     <Sidebar.ItemLabel sx={ELLIPSIS_SX}>{r.label}</Sidebar.ItemLabel>
                     <Sidebar.ItemBadge color="default" sx={{ bgcolor: "transparent", mr: -1.5 }}>
